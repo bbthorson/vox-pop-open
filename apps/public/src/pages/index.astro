@@ -9,161 +9,119 @@ import { cn } from '@/lib/utils';
 import BetaBadge from '@/components/features/landing/BetaBadge';
 import DemoEmbed from '@/components/features/landing/DemoEmbed.astro';
 import FaqList from '@/components/features/landing/FaqList.astro';
-import ReplyLogHero from '@/components/features/landing/ReplyLogHero.astro';
-import StringMark from '@/components/features/landing/StringMark.astro';
-import { marketingCopy, replyLogHeroes } from '@/content/landingCopy';
-import { getIndividualPlans } from '@/content/plans';
-// Only the icon doing UI work survives. The rest were decoration in rounded
-// squares — design-system-public.md § 7 allows Lucide in small utility
-// contexts only.
-import { ArrowRight } from 'lucide-react';
+import HeroPlayer from '@/components/features/landing/HeroPlayer';
+import { marketingCopy } from '@/content/landingCopy';
 
-const { hero, howItWorks, features, ethos, faq, finalCta } = marketingCopy;
-const individualPlans = getIndividualPlans();
+/**
+ * The homepage in five beats — see the "Hear It" proposal (2026-09-01) for
+ * the argument. Each beat answers the question the previous one raises:
+ * hear it → how would I do that → what do I get back → is this real → what
+ * does it cost. Down from eight same-weight ruled sections; the Directory
+ * treatment now lives on /pricing, where the data is actually tabular.
+ */
+const { hero, howItWorks, whatComesBack, ethos, faq, finalCta } = marketingCopy;
 ---
 
-<MarketingLayout title={`Vox Pop | ${hero.headline}`} description={hero.subheadline}>
-  <!-- Hero — the week's replies and what became of each one. See
-       ReplyLogHero.astro for why the page opens with a table instead of a
-       sentence, and why it is a log rather than an episode rundown. -->
-  <Section className="pt-12 md:pt-20 pb-12 md:pb-16">
+<MarketingLayout title={hero.title} description={hero.description}>
+  <!-- 1 · Hear it. The player is the thesis; the words say what the product is. -->
+  <Section className="pt-10 md:pt-16 pb-14 md:pb-20">
     <Container size="lg">
-      <div class="mb-6">
-        <BetaBadge />
+      <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:gap-14">
+        <div>
+          <div class="mb-6"><BetaBadge /></div>
+          <p class="max-w-[46ch] font-mono text-2xs uppercase leading-relaxed tracking-[0.12em] text-ink-subtle">
+            {hero.thesis}
+          </p>
+          <h1 class="mt-5 font-heading text-4xl font-bold leading-[1.04] tracking-editorial text-foreground md:text-5xl lg:text-6xl" style="text-wrap: balance">
+            {hero.headline}
+          </h1>
+          <p class="mt-6 max-w-[44ch] text-lg leading-relaxed text-muted-foreground md:text-xl">
+            {hero.subheadline}
+          </p>
+          <div class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <a href={hero.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{hero.cta}</a>
+            <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">{hero.ctaNote}</span>
+          </div>
+        </div>
+        <div class="lg:pl-4">
+          <HeroPlayer client:load />
+        </div>
       </div>
-      <ReplyLogHero hero={replyLogHeroes.creator} />
     </Container>
   </Section>
 
-  <!-- The live widget kept its slot on the page, just not in the hero: the
-       reply log wants the full column width, and a 500px-tall embed alongside it
-       squeezes both. It stays because "try it before you sign up" is the one
-       thing on this page a visitor can actually DO. -->
-  <Section variant="muted" border className="py-12 md:py-16">
-    <Container size="lg" className="flex flex-col items-center gap-8 lg:flex-row lg:items-center lg:justify-between lg:gap-16">
-      <div class="max-w-md">
-        <!-- Solid string: on this section the connection is real — the embed
-             beside it records an actual reply. -->
-        <StringMark class="mb-4" />
-        <p class="font-mono text-2xs uppercase tracking-[0.14em] text-primary mb-3">Try it now</p>
-        <h2 class="text-2xl md:text-3xl font-bold text-foreground font-heading mb-3">
-          Leave a reply and hear how it lands.
-        </h2>
-        <p class="text-muted-foreground leading-relaxed">
-          This is a real embed, running the same widget your listeners would
-          use. No app, no login — press record and it works.
-        </p>
-      </div>
-      <DemoEmbed />
-    </Container>
-  </Section>
-
-  <!-- Everything below is the Directory architecture from the Dial Tone study:
-       ruled listings, square plates, a rate table, and a mono meta layer. It
-       replaces the centred-heading / icon-in-rounded-square / feature-card
-       stack, which was the shape the whole exercise set out to leave. -->
-
-  <!-- Three workflows, not three steps of one. -->
-  <Section variant="muted" border>
+  <!-- 2 · How it works. Numbered because it is a sequence. -->
+  <Section variant="muted" border className="py-16 md:py-24">
     <Container size="lg">
-      <div class="mb-8 border-b-2 border-ink-strong pb-3">
-        <p class="font-mono text-2xs uppercase tracking-[0.16em] text-primary mb-2">Three ways in</p>
-        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">{howItWorks.title}</h2>
-        <p class="mt-2 max-w-prose text-muted-foreground">{howItWorks.subtitle}</p>
+      <div class="max-w-prose">
+        <h2 class="font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl">{howItWorks.title}</h2>
+        <p class="mt-3 text-lg text-muted-foreground">{howItWorks.subtitle}</p>
       </div>
-      <div class="grid gap-px border border-rule bg-rule md:grid-cols-3">
+      <ol class="mt-10 grid gap-10 md:grid-cols-3 md:gap-8" role="list">
         {howItWorks.steps.map((step) => (
-          <div class="flex flex-col gap-2 bg-background p-5">
-            <span class="border-b border-rule pb-2 font-mono text-2xs uppercase tracking-[0.14em] text-primary">{step.number}</span>
-            <h3 class="font-heading font-bold text-foreground">{step.title}</h3>
-            <p class="text-sm leading-relaxed text-muted-foreground">{step.description}</p>
-          </div>
+          <li class="border-t-2 border-ink-strong pt-5">
+            <span class="font-mono text-sm text-primary">{step.number}</span>
+            <h3 class="mt-3 font-heading text-xl font-bold text-foreground">{step.title}</h3>
+            <p class="mt-2 leading-relaxed text-muted-foreground">{step.description}</p>
+            {'mark' in step && step.mark && (
+              <p class="mt-3 font-mono text-2xs uppercase tracking-[0.12em] text-accent-warm">{step.mark}</p>
+            )}
+          </li>
         ))}
-      </div>
+      </ol>
     </Container>
   </Section>
 
-  <!-- Features as a listing, not a card grid. -->
-  <Section border>
+  <!-- 3 · What comes back. The first product imagery on the site. -->
+  <Section border className="py-16 md:py-24">
     <Container size="lg">
-      <div class="mb-8 border-b-2 border-ink-strong pb-3">
-        <p class="font-mono text-2xs uppercase tracking-[0.16em] text-primary mb-2">What is included</p>
-        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">{features.title}</h2>
-        <p class="mt-2 max-w-prose text-muted-foreground">{features.subtitle}</p>
-      </div>
-      <div class="rounded-plate border border-rule bg-surface-raised">
-        {features.items.map((feature, i) => (
-          <div class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 border-b border-border p-4 last:border-b-0 md:grid-cols-[auto_16rem_minmax(0,1fr)] md:px-5">
-            <span class="font-mono text-2xs text-primary">{String(i + 1).padStart(2, '0')}</span>
-            <h3 class="font-heading font-bold text-foreground">{feature.title}</h3>
-            <p class="col-start-2 text-sm leading-relaxed text-muted-foreground md:col-start-3">{feature.description}</p>
-          </div>
-        ))}
-      </div>
-    </Container>
-  </Section>
-
-  <!-- The ladder as a rate table. Cards implied two products; a rate table
-       shows one product at two rungs, which is what specs/positioning.md § 4
-       says this actually is. Detail lives on /pricing. -->
-  <Section variant="muted" border>
-    <Container size="lg">
-      <div class="mb-8 border-b-2 border-ink-strong pb-3">
-        <p class="font-mono text-2xs uppercase tracking-[0.16em] text-primary mb-2">Rates</p>
-        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">One person, or an operation</h2>
-        <p class="mt-2 max-w-prose text-muted-foreground">
-          The whole product as it stands is free. The rung above it is for when a show stops being a hobby — none of it is purchasable yet.
-        </p>
-      </div>
-      <div class="overflow-x-auto rounded-plate border border-rule bg-surface-raised">
-        <table class="w-full border-collapse text-sm">
-          <thead>
-            <tr class="border-b border-ink-strong text-ink-subtle">
-              <th scope="col" class="w-full px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] sm:w-auto md:px-5">Rung</th>
-              <th scope="col" class="hidden w-full px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] sm:table-cell md:px-5">For</th>
-              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-5">Price</th>
-              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-5">State</th>
-            </tr>
-          </thead>
-          <tbody>
-            {individualPlans.map((plan) => (
-              <tr class="border-b border-border last:border-b-0">
-                <td class="whitespace-nowrap px-4 py-3 font-heading font-bold text-foreground md:px-5">{plan.name}</td>
-                <td class="hidden px-4 py-3 text-muted-foreground sm:table-cell md:px-5">{plan.tagline}</td>
-                <td class="whitespace-nowrap px-4 py-3 font-mono tabular-nums text-foreground md:px-5">{plan.price ?? '—'}</td>
-                <td class="px-4 py-3 md:px-5">
-                  <span class={cn(
-                    'inline-block whitespace-nowrap border px-1.5 py-0.5 font-mono text-2xs uppercase tracking-[0.1em]',
-                    plan.comingSoon ? 'border-accent-warm text-accent-warm' : 'border-primary text-primary',
-                  )}>{plan.comingSoon ? 'Not yet available' : 'Available'}</span>
-                </td>
-              </tr>
+      <div class="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14">
+        <div>
+          <h2 class="font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl" style="text-wrap: balance">{whatComesBack.title}</h2>
+          <p class="mt-5 text-lg leading-relaxed text-muted-foreground">{whatComesBack.body}</p>
+          <dl class="mt-8 grid gap-5 sm:grid-cols-2">
+            {whatComesBack.points.map((pt) => (
+              <div class="border-t border-rule pt-3">
+                <dt class="font-heading font-bold text-foreground">{pt.title}</dt>
+                <dd class="mt-1 text-sm leading-relaxed text-muted-foreground">{pt.description}</dd>
+              </div>
             ))}
-          </tbody>
-        </table>
+          </dl>
+        </div>
+        <div class="flex flex-col gap-6">
+          {whatComesBack.screenshots.map((shot) => (
+            <figure class="m-0">
+              <div class="overflow-hidden rounded-plate border border-rule bg-surface-raised shadow-editorial">
+                <img src={shot.src} alt={shot.alt} loading="lazy" decoding="async" class="block w-full" width="1400" height="880" />
+              </div>
+              <figcaption class="mt-2 font-mono text-2xs uppercase tracking-[0.12em] text-ink-subtle">{shot.caption}</figcaption>
+            </figure>
+          ))}
+        </div>
       </div>
-      <p class="mt-4">
-        <a href="/pricing" class="inline-flex items-center gap-1 font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle transition-colors hover:text-foreground">
-          Every plan, line by line
-          <ArrowRight className="h-3 w-3" />
-        </a>
-      </p>
     </Container>
   </Section>
 
-  <!-- Ethos as a spec plate. -->
-  <Section border>
+  <!-- 4 · Try it, and who owns what. The live widget: same dot the visitor
+       just pressed in the hero, now recording instead of playing. -->
+  <Section variant="muted" border className="py-16 md:py-24">
     <Container size="lg">
-      <div class="rounded-plate border-2 border-ink-strong bg-surface-raised p-5 md:p-7">
+      <div class="flex flex-col items-start gap-10 lg:flex-row lg:items-center lg:justify-between lg:gap-16">
+        <div class="max-w-md">
+          <h2 class="font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl">This is the real thing.</h2>
+          <p class="mt-4 text-lg leading-relaxed text-muted-foreground">
+            The same widget your listeners get, on a real prompt. No app, no login. Press the mic, say something, and hear it come back.
+          </p>
+        </div>
+        <DemoEmbed />
+      </div>
+
+      <div class="mt-16 rounded-plate border-2 border-ink-strong bg-surface-raised p-5 md:p-7">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink-strong pb-2">
           <h2 class="font-heading text-xl font-bold tracking-editorial text-foreground md:text-2xl">{ethos.title}</h2>
           <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">Checkable, not reassuring</span>
         </div>
         <p class="mb-5 max-w-prose text-sm text-muted-foreground">{ethos.description}</p>
-        <!-- Rows stack below sm. A dot-leader row needs both ends on one line,
-             and "held by the person, not rented" plus its key plus a leader
-             overran a 390px viewport by 6px — enough to scroll the whole
-             document sideways, which the register must never do. -->
         <div class="grid gap-x-10 md:grid-cols-2">
           {ethos.specs.map((spec) => (
             <div class="flex flex-col border-b border-border py-1.5 font-mono text-xs sm:flex-row sm:items-baseline sm:gap-2">
@@ -177,30 +135,21 @@ const individualPlans = getIndividualPlans();
     </Container>
   </Section>
 
-  <!-- FAQ: ruled and numbered rather than a centred accordion. -->
-  <Section variant="muted" border>
+  <!-- 5 · Free, and questions. -->
+  <Section border className="py-16 md:py-24">
     <Container size="lg">
-      <div class="mb-6 border-b-2 border-ink-strong pb-3">
-        <p class="font-mono text-2xs uppercase tracking-[0.16em] text-primary mb-2">Asked often</p>
-        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">Questions</h2>
-      </div>
-      <FaqList faq={faq} />
-    </Container>
-  </Section>
-
-  <!-- Final CTA, left-anchored like everything else on the page. The dashed
-       string is the brand mark saying what the button says: a question dot,
-       a reply dot, and no reply yet — DotString's "awaiting" state, drawn
-       statically (see StringMark.astro). -->
-  <Section border className="py-14 md:py-20">
-    <Container size="lg">
-      <div class="border-t-2 border-ink-strong pt-6">
-        <StringMark dashed class="mb-5" />
-        <h2 class="font-heading text-2xl md:text-3xl font-bold tracking-editorial text-foreground">{finalCta.headline}</h2>
-        <p class="mt-2 max-w-prose text-muted-foreground">{finalCta.subheadline}</p>
-        <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <a href={finalCta.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{finalCta.cta}</a>
-          <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">Free · no card</span>
+      <div class="grid gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+        <div>
+          <h2 class="font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl" style="text-wrap: balance">{finalCta.headline}</h2>
+          <p class="mt-4 text-lg leading-relaxed text-muted-foreground">{finalCta.subheadline}</p>
+          <div class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <a href={finalCta.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{finalCta.cta}</a>
+            <a href="/pricing" class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle transition-colors hover:text-foreground">Every plan, line by line →</a>
+          </div>
+        </div>
+        <div>
+          <h3 class="mb-4 font-heading text-xl font-bold text-foreground">Questions</h3>
+          <FaqList faq={faq} />
         </div>
       </div>
     </Container>

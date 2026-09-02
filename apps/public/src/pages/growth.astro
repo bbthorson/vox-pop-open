@@ -6,8 +6,6 @@ import { Section } from '@/components/layout/Section';
 import { Container } from '@/components/layout/Container';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import CordRule from '@/components/features/landing/CordRule.astro';
-import StringMark from '@/components/features/landing/StringMark.astro';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { marketingCopy } from '@/content/landingCopy';
 import { getPlan } from '@/content/plans';
@@ -32,7 +30,7 @@ const individualBase = new Set(getPlan('free').features.map((f) => f.label));
 const businessAdds = businessPlan.features.filter((f) => !individualBase.has(f.label));
 ---
 
-<MarketingLayout title="For Networks | Vox Pop" description="An RSS feed reports a number. It does not report a person. A voice reply is a different kind of fact — a person, a verified phone number, and forty seconds they chose to spend.">
+<MarketingLayout title="For Networks | Vox Pop" description="Downloads say how many; voices say who. A network on Vox Pop holds one verified list of the people who actually called in, across every show on the slate — a number a media kit cannot fake, and a list you own.">
   <Section className="pt-12 md:pt-20 pb-12 md:pb-16">
     <Container size="lg">
       <p class="mb-4 font-mono text-2xs uppercase tracking-[0.16em] text-primary">{growth.hero.badge}</p>
@@ -61,10 +59,6 @@ const businessAdds = businessPlan.features.filter((f) => !individualBase.has(f.l
     </Container>
   </Section>
 
-  <!-- The Cord — the section device this page shares with /mvno. -->
-  <Container size="lg">
-    <CordRule />
-  </Container>
 
   <Section variant="muted" border className="py-12 md:py-16">
     <Container size="lg">
@@ -122,7 +116,6 @@ const businessAdds = businessPlan.features.filter((f) => !individualBase.has(f.l
   <Section variant="muted" border className="py-14 md:py-20">
     <Container size="lg">
       <div class="border-t-2 border-ink-strong pt-6">
-        <StringMark dashed class="mb-5" />
         <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">{growth.cta.headline}</h2>
         <p class="mt-2 max-w-prose text-muted-foreground">{growth.cta.subheadline}</p>
         <div class="mt-6">

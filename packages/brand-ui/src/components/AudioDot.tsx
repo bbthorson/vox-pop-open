@@ -22,6 +22,10 @@ export interface AudioDotProps {
      * never reach this).
      */
     fallback?: React.ReactNode;
+    /** See `ListenDot` — progress sink, end-of-clip hook, and autoplay. */
+    onProgress?: (progress: number, isPlaying: boolean) => void;
+    onEnded?: () => void;
+    autoPlay?: boolean;
 
     // ── DotMark passthrough ──────────────────────────────────────────────
     /** Defaults to `filled` — a listen dot always means "content lives here". */
@@ -55,6 +59,9 @@ export function AudioDot({
     mediaSession,
     subject,
     fallback,
+    onProgress,
+    onEnded,
+    autoPlay,
     variant = 'filled',
     tone = 'primary',
     size,
@@ -86,6 +93,9 @@ export function AudioDot({
                         mediaSession={mediaSession}
                         subject={subject}
                         onError={setPlaybackError}
+                        onProgress={onProgress}
+                        onEnded={onEnded}
+                        autoPlay={autoPlay}
                     />
                 ) : (
                     fallback

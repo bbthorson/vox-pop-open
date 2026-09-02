@@ -42,6 +42,21 @@ interface ListenDotProps {
    * `ReplyDot`'s `onError` prop, including firing `null` on clear.
    */
   onError?: (message: string | null) => void;
+  /**
+   * Playback progress sink — `(progress 0–1, isPlaying)` on every animation
+   * frame while playing, and once on pause/end. Lets a consumer keep something
+   * outside the circle in step with the audio (the marketing hero reveals a
+   * transcript against it) without owning a second `<audio>`.
+   */
+  onProgress?: (progress: number, isPlaying: boolean) => void;
+  /** Fires when the clip plays to the end. */
+  onEnded?: () => void;
+  /**
+   * Start playing as soon as the element is ready. Only honoured when the
+   * consumer has already had a user gesture (autoplay policy) — e.g. a
+   * playlist advancing to the next clip after the previous one ended.
+   */
+  autoPlay?: boolean;
 }
 
 // Module-scope owner: identity of the ListenDot currently driving the browser's
@@ -106,6 +121,9 @@ export function ListenDot({
   mediaSession,
   subject = 'prompt audio',
   onError,
+  onProgress,
+  onEnded,
+  autoPlay = false,
 }: ListenDotProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -126,8 +144,12 @@ export function ListenDot({
   // inline `onError={(m) => …}` would otherwise change identity every render
   // and re-fire the effect on each one (same reasoning as ReplyDot's copy).
   const onErrorRef = useRef(onError);
+  const onProgressRef = useRef(onProgress);
+  const onEndedRef = useRef(onEnded);
   useEffect(() => {
     onErrorRef.current = onError;
+    onProgressRef.current = onProgress;
+    onEndedRef.current = onEnded;
   });
 
   useEffect(() => {
@@ -140,16 +162,33 @@ export function ListenDot({
     audio.addEventListener('ended', () => {
       setIsPlaying(false);
       setProgress(0);
+      onProgressRef.current?.(1, false);
       if (currentMediaSessionOwner === mediaSessionTokenRef.current && 'mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'none';
       }
+      onEndedRef.current?.();
     });
+
+    // Autoplay: the caller vouches that a gesture already happened (a playlist
+    // advancing). A rejection here is the same benign/blocked split as the
+    // button path, so it goes through the same classifier.
+    if (autoPlay) {
+      audio.play().then(
+        () => setIsPlaying(true),
+        (err: unknown) => {
+          const message = describePlaybackError(err);
+          if (message) setPlaybackError(message);
+        },
+      );
+    }
 
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       audio.pause();
       audio.src = '';
     };
+    // `autoPlay` is deliberately not a dependency: it is read once per source,
+    // and flipping it mid-clip must not restart the audio.
   }, [audioUrl]);
 
   useEffect(() => {
@@ -171,7 +210,9 @@ export function ListenDot({
   const updateProgress = useCallback(() => {
     const audio = audioRef.current;
     if (audio && audio.duration) {
-      setProgress(audio.currentTime / audio.duration);
+      const p = audio.currentTime / audio.duration;
+      setProgress(p);
+      onProgressRef.current?.(p, true);
       // Feed the lockscreen scrubber while we own MediaSession.
       if (
         currentMediaSessionOwner === mediaSessionTokenRef.current &&
@@ -212,6 +253,7 @@ export function ListenDot({
     if (isPlaying) {
       audio.pause();
       setIsPlaying(false);
+      onProgressRef.current?.(audio.duration ? audio.currentTime / audio.duration : 0, false);
       if (currentMediaSessionOwner === mediaSessionTokenRef.current && 'mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'paused';
       }

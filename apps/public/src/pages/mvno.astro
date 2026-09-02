@@ -6,8 +6,6 @@ import { Section } from '@/components/layout/Section';
 import { Container } from '@/components/layout/Container';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import CordRule from '@/components/features/landing/CordRule.astro';
-import StringMark from '@/components/features/landing/StringMark.astro';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { marketingCopy } from '@/content/landingCopy';
 
@@ -52,10 +50,6 @@ const { mvno } = marketingCopy;
     </Container>
   </Section>
 
-  <!-- The Cord — the section device this page shares with /growth. -->
-  <Container size="lg">
-    <CordRule />
-  </Container>
 
   <Section variant="muted" border className="py-12 md:py-16">
     <Container size="lg">
@@ -107,7 +101,6 @@ const { mvno } = marketingCopy;
   <Section variant="muted" border className="py-14 md:py-20">
     <Container size="lg">
       <div class="border-t-2 border-ink-strong pt-6">
-        <StringMark dashed class="mb-5" />
         <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">{mvno.cta.headline}</h2>
         <p class="mt-2 max-w-prose text-muted-foreground">{mvno.cta.subheadline}</p>
         <div class="mt-6">

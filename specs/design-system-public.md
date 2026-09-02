@@ -12,7 +12,7 @@ register: editorial
 scope: .theme-editorial            # Applied at apps/public root layout via PublicShell
 foundation: apps/public/src/app/globals.css
 colors:
-  primary: "12 86% 55%"            # Editorial coral (register expression of brand #d13610)
+  primary: "12 86% 44%"            # Brand coral #d13610 — the canonical value in tokens.css (the 55% previously quoted here was the pre-recolor orange)
   accentWarm: "20 75% 55%"         # Terracotta — reply dot
   background: "34 36% 97%"         # Warm paper
   foreground: "20 20% 14%"         # Warm ink
@@ -160,15 +160,27 @@ Arvo still owns every heading. Rubik still owns body copy. Mono is the meta laye
 
 ### Allowed treatments
 
-The reference set and the argument for each are in the Dial Tone study. In short: the **Directory** (dense ruled listings, dot leaders, rate tables, thumb index) is the architecture; the **Reply Log** is the apex hero (`ReplyLogHero.astro` — it began as the Rundown and was corrected to a log; the `replyLogHeroes` docblock in `content/landingCopy.ts` records why); spec plates, station logs, running orders, channel strips and the polar pickup pattern are section-level devices. The **Cord** belongs to `/growth` and `/mvno`, rendered by `CordRule.astro` (a hairline rule with a coiled handset-cord segment).
+The reference set and the argument for each are in the Dial Tone study. In short: the **Directory** (dense ruled listings, dot leaders, rate tables, thumb index) is the architecture; the **Reply Log** is the apex hero (`ReplyLogHero.astro` — it began as the Rundown and was corrected to a log; the `replyLogHeroes` docblock in `content/landingCopy.ts` records why); spec plates, station logs, running orders, channel strips and the polar pickup pattern are section-level devices. The **Cord** was tried on `/growth` and `/mvno` and removed — see the dot-vocabulary note below.
 
-As of the 2026-09-01 pass the architecture is applied on **every** marketing page — `/`, `/pricing` (rate-card ladder + `RateMatrix.astro`), `/growth`, `/mvno`, and the `/help*` contents listing — not just the apex. The icon-in-a-tinted-square card grids those pages carried are gone, per § 7.
+The Directory treatment is for **tabular data**: `/pricing` (rate-card ladder + `RateMatrix.astro`) and the `/help*` contents listing. The homepage does not use it — it runs five beats (hear it · how it works · what comes back · try it and who owns what · free and questions) with one ruled plate, the ownership spec. Icon-in-a-tinted-square card grids are gone everywhere, per § 7.
 
 ### The dot vocabulary on the marketing surface
 
-The two-dot brand system reaches marketing pages as **`StringMark.astro`** — the same drawing as `DotString` + two `DotMark`s (filled coral question dot, sagging string, terracotta ring reply dot), rendered as static SVG because a prerendered page has nothing to animate and should ship no hydration for a mark. Dashed string = awaiting (use on CTAs: "no reply yet — ask"); solid = connected (use beside things that actually capture, e.g. the apex demo embed). `SiteFooter` inlines the same drawing. This is the § 4 vocabulary, not an exception to it: compose these rather than drawing new circles.
+The two-dot system reaches marketing pages **only as a working player**. The
+homepage hero (`HeroPlayer.tsx`) renders the same `AudioDot` the capture
+surface and the embed use — DotMark + ListenDot + HairlineRipple — playing
+real replies, so the vocabulary is learned by pressing it. There are no
+ornamental dots: the static `StringMark`/`CordRule` marks tried on 2026-09-01
+were removed the same week because a dot that cannot be pressed reads as
+decoration, and did not match the widget's dots anyway.
 
-Deliberately not adopted: waveforms as decoration, sound-wave logo marks, headphone or microphone photography, gradient "AI audio" heroes, streaming-service green, grids of square episode art.
+### Product screenshots
+
+Allowed on the marketing surface as of 2026-09-01, and required on the
+homepage's "what comes back" beat: the inbox with transcripts, and a person
+record. They are neither photography nor illustration (§ 7's ban is
+unchanged) — they are the product. Real UI, real-shaped data, `alt` text that
+says what the screen shows rather than that it is a screenshot.
 
 ## 10. Do / Don't
 

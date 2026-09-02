@@ -5,6 +5,13 @@ last_validated: 2026-08-23
 
 # Voice
 
+> **Revised 2026-09-01 ("Hear It").** The flat, narrator-less register below
+> killed hype and also killed clarity: a visitor could read the whole homepage
+> and not learn what Vox Pop is. Two sections changed as a result — § 2 no
+> longer bans the product or the reader from a sentence, and § 9 allows one
+> concrete example of use. A new test (§ 1) breaks ties. Everything that kills
+> hype (§ 3, § 4, § 5, § 6, § 10) is unchanged.
+
 How Vox Pop's marketing copy sounds, and the rules that keep it sounding that
 way. Scope: everything under `apps/public` marketing (`/`, `/pricing`,
 `/growth`, `/mvno`, `/help*`) — the copy in
@@ -50,15 +57,32 @@ This is the single most useful check for this register, because it catches the
 failure the register is most prone to: a sentence that is really just tone. A
 plain observation survives being read like a weather report. A slogan does not.
 
+### The eleven-o'clock test
+
+**Would a tired podcaster, at 11pm, understand what this is and why they'd
+want it within five seconds?**
+
+The deadpan test filters slogans; this one filters riddles, which is the
+failure the deadpan test cannot see. *"A show reaches thousands of people and
+comes back as a number"* passes deadpan and fails eleven-o'clock — it is true,
+flat, and tells the reader nothing about the product. **When the two tests
+disagree, eleven-o'clock wins.** A headline may be plain before it is clever.
+
 ---
 
-## 2. Nobody is speaking
+## 2. Who is speaking
 
-**No corporate `we`.** Not "we built", not "we believe", not "we think a call
-should earn the interruption." The copy is not a vendor addressing a prospect;
-it is a description of how things are and how they should be. The moment a
-seller appears, the reader starts evaluating the seller's motives — which is
-exactly the sales dynamic being avoided.
+**Revised 2026-09-01.** The original rule here — no narrator, no `you` — was
+built to keep a seller out of the sentence. It worked, and it also kept the
+product and the reader out, which is how the site ended up describing a
+voice-reply inbox without ever saying so.
+
+The rule now: **Vox Pop may be the subject of a plain sentence, and the
+reader may be in it.** *"Vox Pop collects voice replies from your audience"*
+is allowed. What stays banned is the company's interior life — `we believe`,
+`we think`, `we're on a mission`, `we built this because` — and any `your`
+that exists to flatter rather than to point (*"Your listeners are waiting"*).
+The test for `your` below still applies; it is just no longer the only door.
 
 ### The collective `we` is a different word
 
@@ -349,7 +373,12 @@ who is out there — and plenty of good questions get asked with no intention of
 publishing any of the answers. The copy had quietly narrowed the audience to the
 subset whose show *is* the replies.
 
-**State what the product does. Never state what the reader will do with it.**
+**State what the product does. Then, if it helps, give one concrete example
+of use — offered as an example, never as the outcome.** (Revised 2026-09-01;
+the original rule banned examples outright, which left the copy with no
+picture of the product in anyone's hands.) *"Play the ones worth airing; skim
+the rest"* is an example. *"Your next episode is already half written"* is an
+outcome, and still wrong.
 
 | Assumes an outcome | States what happens |
 | --- | --- |
@@ -382,7 +411,7 @@ superlatives and pain agitation. What changes is who is in the sentence.
 
 | | Cool | Warm |
 | --- | --- | --- |
-| **Pages** | producer, network, carrier | the individual |
+| **Pages** | carrier (`/mvno`) | podcaster (`/`), pricing, networks (`/growth`), the individual |
 | **Pronouns** | none | collective `we`, direct `you` |
 | **Antagonist** | none named | named plainly (scammers) |
 | **Stakes** | professional — a number, a rate card, a subscriber base | personal — the people someone actually wants to hear from |

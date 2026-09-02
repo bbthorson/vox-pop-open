@@ -45,61 +45,75 @@ export const marketingCopy = {
      * ("Let them.") — revisited here as part of a full rework rather than
      * churned on its own, exactly as that note prescribed.
      */
+    /**
+     * The apex hero and the document title/description.
+     *
+     * Rewritten 2026-09-01 under the "Hear It" proposal: the page now opens
+     * on sound (HeroPlayer.tsx) and the words around it say what the product
+     * is in the first sentence. `thesis` is positioning.md § 1 verbatim — the
+     * one line that doc says belongs in public copy as written.
+     */
     hero: {
-        headline: 'Voice replies from the people who listen',
+        title: 'Vox Pop — Voice replies from your listeners',
+        description:
+            'Vox Pop collects voice replies from your audience — from a link, a widget on your site, or a phone line. Every reply lands in your inbox transcribed, with the person who sent it attached. Free for one show.',
+        thesis: 'Voice carries more than text and asks less than video. The tooling for it stopped at voicemail.',
+        headline: 'Ask your listeners a question. Hear them answer.',
         subheadline:
-            'A prompt collects voice replies from an audience. Every reply arrives timed, transcribed and sourced — an audio file, and a person who can be reached again. Free for one person running one show.',
+            'Vox Pop collects voice replies from your audience — from a link, a widget on your site, or a phone line. Every reply lands in your inbox transcribed, with the person who sent it attached.',
+        cta: 'Ask your first question',
+        ctaHref: `${APP_URL}/login`,
+        ctaNote: 'Free for one show · no card',
     },
 
     howItWorks: {
-        title: 'What actually happens',
-        subtitle: 'Three separate ways in, not three steps of one. Most shows end up using more than one.',
+        title: 'How it works',
+        subtitle: 'About five minutes, start to finish.',
         steps: [
             {
                 number: '01',
                 title: 'Ask a question',
                 description:
-                    'A prompt, written in the dashboard. "What is your worst first date?" "Who won the debate?" The question is the whole setup.',
+                    'Write it in the dashboard. It gets its own page, a link, and two lines of embed code.',
             },
             {
                 number: '02',
-                title: 'Paste two lines',
+                title: 'Share it anywhere',
                 description:
-                    'The widget goes on any page that takes HTML — WordPress, Squarespace, a static site. Or skip the site and share the link.',
+                    'Paste the widget on your site, drop the link in the show notes or a post — or give listeners a number to call.',
+                // docs/voice.md § 5: the phone line is Creator Pro and not yet
+                // purchasable, so the sentence states it and the mark qualifies it.
+                mark: 'Phone line · Creator Pro · not yet available',
             },
             {
                 number: '03',
-                title: 'Decide what it is for',
+                title: 'Listen, or just read',
                 description:
-                    'Replies arrive transcribed. Some get dragged into the edit. Some get filed against the person who sent them. Nothing has to be published for the answer to be worth having.',
+                    'Replies arrive in your inbox already transcribed. Play the ones worth airing; skim the rest. Everyone who replied is a contact you can reach again.',
             },
         ],
     },
 
-    features: {
-        title: 'What arrives, and what it leaves behind',
-        subtitle:
-            'Every reply is two things at once: an audio file, and a person who can be reached again.',
-        items: [
+    /**
+     * Beat 3 of the homepage — the payoff beyond the clip. Sits beside the
+     * first product screenshots the site has ever had (design-system-public.md
+     * § 7: screenshots are neither photography nor illustration).
+     */
+    whatComesBack: {
+        title: 'Every reply is an audio file and a person.',
+        body:
+            'Replies are transcribed the moment they arrive, so a hundred of them can be skimmed instead of played. Tag them, rate them, download the MP3 and drop it into the edit. Everyone who replies verified a phone number to do it — so your regulars stop being download counts and start being people with a history.',
+        points: [
+            { title: 'Transcribed on arrival', description: 'Read before you listen. Search what was said, not just who said it.' },
+            { title: 'Tag, rate, file', description: 'Mark the keepers, note the follow-ups, and find both again in a month.' },
+            { title: 'Download the MP3', description: 'Ordinary audio files, yours to drop into any edit.' },
+            { title: 'A record per person', description: 'Notes, history and a verified number for everyone who has ever replied.' },
+        ],
+        screenshots: [
             {
-                title: 'Every reply in one feed',
-                description:
-                    'Listen, rate, tag and download from one place. Everything is transcribed on arrival, so a hundred replies can be skimmed instead of played.',
-            },
-            {
-                title: 'A record per person, not per reply',
-                description:
-                    'Everyone who replies verified a phone number to do it. That makes them a contact with a history and notes, rather than an anonymous file in a folder.',
-            },
-            {
-                title: 'Two lines on any page',
-                description:
-                    'The widget works anywhere HTML does, and takes its shape from the page around it instead of fighting it.',
-            },
-            {
-                title: 'Every prompt and reply has a URL',
-                description:
-                    'Drop one into show notes, a newsletter or a post. It unfurls with a player already in it.',
+                src: '/screens/inbox.png',
+                alt: 'The Vox Pop inbox with one reply open: the reply list on the left, and on the right the replier, a play button, the transcript, sentiment and engagement tags, and a private notes field.',
+                caption: 'The inbox, one reply open',
             },
         ],
     },
@@ -163,10 +177,10 @@ export const marketingCopy = {
     ],
 
     finalCta: {
-        headline: 'Setup takes about five minutes.',
+        headline: 'Free for one show. Not a trial.',
         subheadline:
-            'A prompt, two lines of code, and a question worth answering. Free, unlimited, no card.',
-        cta: 'Write the first prompt',
+            'The free tier is the whole product for one person running one show. Setup takes about five minutes.',
+        cta: 'Ask your first question',
         ctaHref: `${APP_URL}/login`,
     },
 
@@ -180,9 +194,9 @@ export const marketingCopy = {
         title: 'Pricing | Vox Pop',
         description:
             'The whole product is free for one person running one show. The rungs above it — Creator Pro, networks, carrier deployments — are listed, and none is purchasable yet.',
-        headline: 'Free is the whole product.',
+        headline: 'Free for one show. Priced later for teams.',
         subheadline:
-            'It is built for one person running one show, and that is most people who use it. The rungs above exist for operations — none is purchasable yet, and no prices have been set.',
+            'Everything one person needs to run a show on Vox Pop costs nothing — and it isn’t a trial. Plans for a working show, for networks and for carriers are being designed and aren’t for sale yet. Here is what each will include.',
         ratesTitle: 'The ladder',
         ratesSubtitle:
             'A rung is listed when its shape is decided, and priced when it can be bought.',
@@ -194,10 +208,10 @@ export const marketingCopy = {
     growth: {
         hero: {
             badge: 'For networks and media companies',
-            headline: 'An RSS feed reports a number.',
-            headlineFaded: 'It does not report a person.',
+            headline: 'Downloads say how many.',
+            headlineFaded: 'Voices say who.',
             subheadline:
-                'Every rate card in podcasting is priced off downloads, which is the weakest number in advertising. A voice reply is a different kind of fact — a person, a verified phone number, and forty seconds they chose to spend.',
+                'Every rate card in podcasting is priced off downloads — the weakest number in advertising. A network on Vox Pop holds one verified list of the people who actually called in, across every show on the slate. That is a number a media kit cannot fake, and a list you own rather than rent.',
             cta: 'Book a call',
             secondaryCta: 'See it for one show',
         },

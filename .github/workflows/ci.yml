@@ -250,9 +250,12 @@ jobs:
   # A green `build` job proved nothing about that deploy for six merges, and a
   # full-install version of THIS job would have proved nothing either.
   #
-  # (`--include-workspace-root` keeps the root devDependencies, which the root
-  # `build:packages:web` script needs. The four workspace packages it builds get
-  # their toolchains because apps/web depends on them.)
+  # (The root `build:packages:web` script runs fine without the root
+  # devDependencies — `npm --prefix ../.. run` needs only the root package.json,
+  # not its install. The workspace packages it builds get their toolchains
+  # because apps/web depends on them, so every build-time tool a package needs
+  # — tsup's esbuild included — must be declared ON THAT PACKAGE, never at the
+  # root. See the `//esbuild` note in packages/shared/package.json.)
   #
   # A green check here still does NOT guarantee a deploy: it cannot see the
   # Workers Builds project settings, which live in the Cloudflare dashboard.
@@ -322,9 +325,17 @@ jobs:
         node-version: '22.x'
         cache: 'npm'
 
+    # No `--include-workspace-root`, deliberately. Workers Builds installs the
+    # app's workspace and its workspace dependencies and NOTHING from the root
+    # package.json — so a root devDependency never reaches a Workers Build. This
+    # step ran with `--include-workspace-root` until 2026-09-02, which is why it
+    # stayed green for the six builds after #927 while every vox-pop-inbox and
+    # vox-pop-public Workers Build failed with `Cannot find module 'esbuild'`:
+    # the root esbuild it was happy with is exactly what Workers Builds lacked.
+    # A mirror that installs more than the deploy does is not a mirror.
     - name: Install scoped to apps/web (what Workers Builds does)
       if: steps.filter.outputs.web == 'true'
-      run: npm ci --workspace=apps/web --include-workspace-root
+      run: npm ci --workspace=apps/web
 
     # `build:cf` = build:packages:web → next build → opennextjs-cloudflare build.
     # It rm -rf's `.next`/`.open-next` first; a stale App Hosting-shaped `.next`

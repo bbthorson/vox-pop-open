@@ -8,7 +8,6 @@ import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import FaqList from '@/components/features/landing/FaqList.astro';
 import RateMatrix from '@/components/features/landing/RateMatrix.astro';
-import StringMark from '@/components/features/landing/StringMark.astro';
 import { marketingCopy } from '@/content/landingCopy';
 import { getIndividualPlans, getOrgPlans } from '@/content/plans';
 
@@ -116,7 +115,6 @@ const ladder = [...getIndividualPlans(), ...getOrgPlans()];
   <Section border className="py-14 md:py-20">
     <Container size="lg">
       <div class="border-t-2 border-ink-strong pt-6">
-        <StringMark dashed class="mb-5" />
         <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">
           The free tier is not a trial.
         </h2>

@@ -128,10 +128,12 @@
   "dependencies": {
     "zod": "^3.24.1"
   },
+  "//esbuild": "tsup bundles through `bundle-require`, which declares esbuild as a PEER and resolves it from wherever npm hoists bundle-require — the root. Nothing else guarantees a root esbuild: root vite 8 bundles with Rolldown, and Workers Builds installs SCOPED to one app (`npm ci --workspace=apps/<app>`, no workspace root), so a root-level devDependency never lands there. Declaring it on the package that runs tsup is the one placement that survives every install shape, because a workspace dependency's devDependencies are installed with it. Keep the range in step with the root `esbuild` entry.",
   "devDependencies": {
     "@eslint/js": "^9.39.2",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.20.1",
+    "esbuild": "^0.28.1",
     "eslint": "^9.39.2",
     "js-yaml": "^4.1.0",
     "tsup": "^8.5.1",
