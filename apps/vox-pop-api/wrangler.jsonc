@@ -11,6 +11,9 @@
     // `name` MUST match the Worker created in the Cloudflare dashboard, or
     // `wrangler deploy` silently creates a second one alongside it.
     "name": "vox-pop-api",
+    "observability": {
+        "enabled": true
+    },
 
     // Keep the `*.workers.dev` trigger EXPLICITLY. It defaults to true only
     // while no `routes` are declared — add a route or Custom Domain later

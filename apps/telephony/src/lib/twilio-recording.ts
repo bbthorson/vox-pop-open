@@ -68,6 +68,25 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function fetchTwilioRecording(recordingUrl: string): Promise<Blob> {
     const { accountSid, authToken } = twilioCredentials();
 
+    let parsed: URL;
+    try {
+        parsed = new URL(recordingUrl);
+    } catch {
+        throw new RecordingFetchError(400, 'Invalid recording URL');
+    }
+
+    if (parsed.protocol !== 'https:') {
+        throw new RecordingFetchError(400, 'Recording URL must use HTTPS');
+    }
+
+    if (parsed.hostname !== 'api.twilio.com') {
+        throw new RecordingFetchError(400, `Recording URL must be on api.twilio.com (got ${parsed.hostname})`);
+    }
+
+    if (!parsed.pathname.includes(`/Accounts/${accountSid}/Recordings/`) && !parsed.pathname.includes('/Recordings/')) {
+        throw new RecordingFetchError(400, 'Recording URL must point to a Twilio recording resource');
+    }
+
     // Guard against a recording URL that already carries a format suffix.
     const url = /\.(mp3|wav)$/i.test(recordingUrl) ? recordingUrl : `${recordingUrl}.mp3`;
     const authorization = `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`;

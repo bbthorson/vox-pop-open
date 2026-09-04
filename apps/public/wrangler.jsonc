@@ -56,6 +56,9 @@
   "name": "vox-pop-public",
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
   // Points at the ADAPTER'S PACKAGE ENTRYPOINT, not at a build output.
   //
   // This said `./dist/_worker.js/index.js` under @astrojs/cloudflare 12, where

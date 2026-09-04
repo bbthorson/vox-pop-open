@@ -22,6 +22,9 @@
     // Twilio's webhooks get pointed first), so losing it is losing the thing
     // that proves the Worker. See apps/web/wrangler.jsonc for the full writeup.
     "workers_dev": true,
+    "observability": {
+        "enabled": true
+    },
 
     "main": "src/worker.ts",
 

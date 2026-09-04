@@ -1,6 +1,6 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import twilio from 'twilio';
-import { isUsingEmulator } from '../../../lib/runtime-env.js';
+import { isUsingEmulator, isProduction } from '../../../lib/runtime-env.js';
 import { rateLimit, RATE_LIMITS, checkRateLimit } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
@@ -106,9 +106,23 @@ function getTwilioVerifyClient() {
  *
  * So the fallback is gated on the environment being a dev one, never on config
  * merely being absent. In production, missing config is an outage to report
- * (503, loud log), not a mode to silently switch into.
+ * (503, loud log), not a mode to silently switch.
+ */
+function maskPhoneNumber(phoneNumber: string): string {
+    if (!phoneNumber) return '';
+    if (phoneNumber.length <= 4) return '***';
+    return `${phoneNumber.slice(0, 3)}***${phoneNumber.slice(-4)}`;
+}
+
+/**
+ * True when the dev/emulator fallback code (`123456`) may be used instead of a
+ * live Twilio Verify check.
+ *
+ * Explicitly prohibited in production deployments so that a stray
+ * `VOXPOP_USE_EMULATOR` variable cannot unlock the bypass in prod.
  */
 function isDevOtpFallbackAllowed(): boolean {
+    if (isProduction()) return false;
     return isUsingEmulator() || process.env.NODE_ENV !== 'production';
 }
 
@@ -131,7 +145,7 @@ async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolea
             // Production with no Twilio Verify config. Reject every code rather
             // than fall through to the magic one — see `isDevOtpFallbackAllowed`.
             logger.error(
-                { phoneNumber },
+                { phoneNumber: maskPhoneNumber(phoneNumber) },
                 '[auth-otp] Twilio Verify is not configured; refusing to validate codes in production',
             );
             return false;
@@ -147,14 +161,14 @@ async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolea
             .verificationChecks.create({ to: phoneNumber, code });
         return check.status === 'approved';
     } catch (err) {
-        logger.error({ err, phoneNumber }, '[auth-otp] Verification check failed');
+        logger.error({ err, phoneNumber: maskPhoneNumber(phoneNumber) }, '[auth-otp] Verification check failed');
         return false;
     }
 }
 
 async function verifyTurnstileToken(token: string | undefined): Promise<boolean> {
     const secret = process.env.TURNSTILE_SECRET_KEY;
-    if (!secret) return true; // Skip verification if not configured
+    if (!secret) return !isProduction(); // Skip verification if not configured in dev/test, fail closed in production
     if (!token) return false;
 
     try {
@@ -236,7 +250,7 @@ authOtpRouter.openapi(
                 // "we texted you a code" and the user waits on an SMS that was
                 // never dispatched, with nothing in the response to say so.
                 logger.error(
-                    { phoneNumber: body.phoneNumber },
+                    { phoneNumber: maskPhoneNumber(body.phoneNumber) },
                     '[auth-otp] Twilio Verify is not configured; cannot dispatch SMS in production',
                 );
                 return c.json(
@@ -247,7 +261,7 @@ authOtpRouter.openapi(
                 );
             }
             logger.info(
-                { phoneNumber: body.phoneNumber },
+                { phoneNumber: maskPhoneNumber(body.phoneNumber) },
                 '[auth-otp] Dev/Emulator mode — skipping live Twilio SMS dispatch',
             );
             return c.json(
@@ -278,7 +292,7 @@ authOtpRouter.openapi(
                 200,
             );
         } catch (err) {
-            logger.error({ err, phoneNumber: body.phoneNumber }, '[auth-otp] Failed to send SMS OTP via Twilio');
+            logger.error({ err, phoneNumber: maskPhoneNumber(body.phoneNumber) }, '[auth-otp] Failed to send SMS OTP via Twilio');
             return c.json(errorEnvelope(c, 'Failed to send SMS verification code', { code: 'SMS_SEND_FAILED' }), 400);
         }
     },

@@ -284,17 +284,42 @@ describe('OTP routes with Twilio unconfigured in production', () => {
         process.env.NODE_ENV = originalNodeEnv;
     });
 
-    it('503s on /send instead of reporting a `pending` SMS it never dispatched', async () => {
+    it('fails closed on /send when Turnstile secret is unset in production', async () => {
+        delete process.env.TURNSTILE_SECRET_KEY;
         const res = await instance.request('/api/v1/auth/otp/send', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ phoneNumber: '+15551234567' }),
         });
 
-        expect(res.status).toBe(503);
+        expect(res.status).toBe(400);
         const json = await res.json();
-        expect(json.success).toBe(false);
-        expect(json.error.code).toBe('SMS_NOT_CONFIGURED');
+        expect(json.error.code).toBe('INVALID_CAPTCHA');
+    });
+
+    it('503s on /send instead of reporting a `pending` SMS it never dispatched', async () => {
+        process.env.TURNSTILE_SECRET_KEY = 'test-secret';
+        const origFetch = global.fetch;
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ success: true }),
+        } as unknown as Response);
+
+        try {
+            const res = await instance.request('/api/v1/auth/otp/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phoneNumber: '+15551234567', captchaToken: 'valid-token' }),
+            });
+
+            expect(res.status).toBe(503);
+            const json = await res.json();
+            expect(json.success).toBe(false);
+            expect(json.error.code).toBe('SMS_NOT_CONFIGURED');
+        } finally {
+            global.fetch = origFetch;
+            delete process.env.TURNSTILE_SECRET_KEY;
+        }
     });
 
     it('rejects the dev magic code on /verify — no session, no user provisioned', async () => {

@@ -19,6 +19,7 @@
  * "this is the local stack" and nothing more.
  */
 export function isUsingEmulator(): boolean {
+    if (isProduction()) return false;
     return process.env.VOXPOP_USE_EMULATOR === 'true';
 }
 

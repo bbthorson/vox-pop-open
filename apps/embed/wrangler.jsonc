@@ -28,6 +28,9 @@
   // app must never send X-Frame-Options or frame-ancestors.
   "name": "vox-pop-embed",
   "compatibility_date": "2026-08-01",
+  "observability": {
+    "enabled": true
+  },
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"

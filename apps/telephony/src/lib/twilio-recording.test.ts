@@ -16,7 +16,7 @@ const originalFetch = globalThis.fetch;
 const originalSid = process.env.TWILIO_ACCOUNT_SID;
 const originalToken = process.env.TWILIO_AUTH_TOKEN;
 
-const URL_NO_EXT = 'https://api.twilio.com/rec/RE1';
+const URL_NO_EXT = 'https://api.twilio.com/2010-04-01/Accounts/AC123/Recordings/RE1';
 
 const audioResponse = () =>
     new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'audio/mpeg' } });
@@ -137,5 +137,26 @@ describe('fetchTwilioRecording', () => {
         expect((result as { e: Error }).e.message).toContain('could not be fetched');
         expect((result as { e: Error }).e.message).toContain('EAI_AGAIN');
         expect(fetchMock).toHaveBeenCalledTimes(4);
+    });
+
+    it('rejects a non-HTTPS recording URL to prevent credential exposure in cleartext', async () => {
+        const result = await run(fetchTwilioRecording('http://api.twilio.com/2010-04-01/Accounts/AC123/Recordings/RE1'));
+        expect(result.ok).toBe(false);
+        expect((result as { e: RecordingFetchError }).e.status).toBe(400);
+        expect((result as { e: RecordingFetchError }).e.message).toContain('HTTPS');
+    });
+
+    it('rejects an off-domain recording URL to prevent credential exfiltration', async () => {
+        const result = await run(fetchTwilioRecording('https://attacker.example.com/2010-04-01/Accounts/AC123/Recordings/RE1'));
+        expect(result.ok).toBe(false);
+        expect((result as { e: RecordingFetchError }).e.status).toBe(400);
+        expect((result as { e: RecordingFetchError }).e.message).toContain('api.twilio.com');
+    });
+
+    it('rejects a recording URL pointing to a non-recording endpoint', async () => {
+        const result = await run(fetchTwilioRecording('https://api.twilio.com/2010-04-01/Accounts/AC123/Messages/SM1'));
+        expect(result.ok).toBe(false);
+        expect((result as { e: RecordingFetchError }).e.status).toBe(400);
+        expect((result as { e: RecordingFetchError }).e.message).toContain('recording resource');
     });
 });

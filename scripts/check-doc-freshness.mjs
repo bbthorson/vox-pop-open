@@ -22,15 +22,16 @@
  *            that prose is only worth its length while it is true, and it
  *            cites paths exactly the way the docs do.
  *   RULE 2 — `status: active` docs must have been validated recently
- *            (warn at 45 days, fail at 60).
+ *            (warn at 45 days, fail at 60 when --check-age is supplied).
  *
- * Run: `npm run lint:docs` (alongside the link checker), or directly.
+ * Run: `npm run lint:docs` (alongside the link checker), or directly with `--check-age`.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 
 const rootDir = process.cwd();
+const enforceAge = process.argv.includes('--check-age');
 
 /** Files and trees to check. Archives are excluded — see WHY below. */
 const ROOTS = ['docs', 'specs', '.claude/skills'];
@@ -285,7 +286,11 @@ function checkFreshness(relFile, content) {
     }
     const ageDays = Math.floor((Date.now() - when.getTime()) / 86_400_000);
     if (ageDays > MAX_AGE_DAYS) {
-        errors.push(`${relFile}  ${ageDays}d since last_validated, limit is ${MAX_AGE_DAYS}d — reread it against the code, fix what drifted, then bump the date`);
+        if (enforceAge) {
+            errors.push(`${relFile}  ${ageDays}d since last_validated, limit is ${MAX_AGE_DAYS}d — reread it against the code, fix what drifted, then bump the date`);
+        } else {
+            warnings.push(`${relFile}  ${ageDays}d since last_validated (stale: exceeds ${MAX_AGE_DAYS}d; enforced in docs.yml with --check-age)`);
+        }
     } else if (ageDays > WARN_AGE_DAYS) {
         warnings.push(`${relFile}  ${ageDays}d since last_validated (fails at ${MAX_AGE_DAYS}d)`);
     }

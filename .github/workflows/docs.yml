@@ -86,4 +86,4 @@ jobs:
     # markdown links, this validates the paths docs cite in prose — which is
     # where every error the August 2026 audit found actually lived.
     - name: Check doc paths and freshness
-      run: node scripts/check-doc-freshness.mjs
+      run: node scripts/check-doc-freshness.mjs --check-age

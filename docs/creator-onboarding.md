@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-07-16
+last_validated: 2026-09-03
 ---
 
 # Creator Onboarding Flow

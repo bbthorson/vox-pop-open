@@ -60,8 +60,12 @@ const E2eLoginSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-    if (process.env.NODE_ENV !== 'test' && process.env.NODE_ENV !== 'development') {
-        return new NextResponse('Not found', { status: 404 });
+    const useEmulators = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
+    const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+
+    if (!isDev || !useEmulators) {
+        console.warn('[e2e-login] Attempted access without emulator mode - blocked');
+        return new NextResponse('Not Found', { status: 404 });
     }
 
     const body = await request.json().catch(() => null);
