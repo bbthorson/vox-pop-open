@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
+import type { SessionAudience } from '@vox-pop/shared';
 
 /**
  * Middleware self-description, so OpenAPI route declarations can derive the
@@ -26,8 +27,15 @@ import type { MiddlewareHandler } from 'hono';
 const ROUTE_EFFECT = Symbol.for('voxpop.routeEffect');
 
 type RouteEffect =
-    /** Rejects unauthenticated callers with 401. */
-    | { kind: 'auth-required' }
+    /**
+     * Rejects unauthenticated callers with 401, and callers whose credential
+     * was minted for an audience outside `audiences` with 403.
+     *
+     * `audiences` is always populated — `requireAuth()` defaults it to
+     * `['creator']` — so a route that lists fewer than every audience is the
+     * normal case, not the exception. See `middleware/auth.ts`.
+     */
+    | { kind: 'auth-required'; audiences: readonly SessionAudience[] }
     /** Accepts anonymous callers; never 401s on its own. */
     | { kind: 'auth-optional' }
     /** Can reject with 429 once the caller exceeds `limit` per `windowMs`. */

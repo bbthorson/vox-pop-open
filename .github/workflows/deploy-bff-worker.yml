@@ -3,12 +3,11 @@ name: Deploy BFF (Cloudflare Worker)
 # Deploys apps/vox-pop-api to the Cloudflare Worker `vox-pop-api` — Phase D of
 # specs/future/cloudflare-migration.md, and the last service to leave Google.
 #
-# ── This runs ALONGSIDE deploy-bff.yml, deliberately ──────────────────────────
-# The Cloud Run service is the rollback path and keeps deploying until this
-# Worker has soaked, exactly as telephony kept Cloud Run and apps/web kept App
-# Hosting. Both deploy the same commit from the same paths, so the two origins
-# cannot drift while clients are still pointed at Cloud Run. Delete
-# `deploy-bff.yml` — and the service — only after the cutover soak.
+# ── There is no second origin any more ────────────────────────────────────────
+# This ran alongside `deploy-bff.yml` during the cutover, with the Cloud Run
+# service as the rollback path. Both that workflow and that service are GONE
+# (Cloud Run BFF retired; `deploy-bff.yml` deleted), so this workflow is the
+# only thing that ships the BFF and `api.voxpop.audio` has one origin.
 #
 # ── Why wrangler-in-Actions rather than Workers Builds ────────────────────────
 # § 13. Workers Builds would deploy on push with no gate. The BFF needs two
@@ -18,12 +17,16 @@ name: Deploy BFF (Cloudflare Worker)
 # README said to deploy with `npm run deploy:cf`, because a bare
 # `wrangler deploy` skips the `--var COMMIT_SHA`. A convention is not a control.
 #
-# ── Rollback is a commit, not a console click ─────────────────────────────────
-# Worker vars live in the committed wrangler.jsonc and there are no revisions to
-# roll back to. Reverting means another commit and another deploy. That is worse
-# than Cloud Run's story and it is the price of Phase D — which is why the test
-# gate below is stricter than the Cloud Run workflow's (that one relies on ci.yml
-# running in parallel).
+# ── Rollback ──────────────────────────────────────────────────────────────────
+# `npx wrangler rollback` (run in apps/vox-pop-api) restores the previously
+# deployed VERSION of the script and is the fastest way out of a bad deploy.
+# What it does NOT restore is the committed `vars` in wrangler.jsonc — those
+# ride with the version, so a var change needs a revert commit and another
+# deploy. Prefer the revert commit when the fault is configuration, `wrangler
+# rollback` when it is code and minutes matter.
+#
+# Either way the gate below is what stops most of it landing, which is why it is
+# stricter than the workflow this replaced.
 #
 # Secrets required (repo Settings → Secrets → Actions), both already present and
 # shared with deploy-telephony-worker.yml:
@@ -69,6 +72,32 @@ jobs:
 
             - name: Install
               run: npm ci
+
+            # MUST run before the gate below, and cannot be dropped.
+            #
+            # `npm run typecheck` and `npm run test` at the ROOT fire the
+            # `pretypecheck`/`pretest` hooks, which run `build:packages`. A
+            # WORKSPACE-scoped `npm run <script> -w @vox-pop/api` does not: npm
+            # runs the hooks of the workspace it was pointed at, not the root's.
+            # So the two lines below ran against a tree where
+            # `packages/shared/dist` had never been built.
+            #
+            # That is fatal for the test step specifically. wrangler bundles the
+            # BFF from SOURCE via the tsconfig path aliases, so `build:cf` is
+            # happy without any `dist/`; vitest is not. Its alias for
+            # `@vox-pop/shared` points at the package DIRECTORY, which resolves
+            # through the package's `exports` into `dist/esm/index.js` — and
+            # every suite that reaches `adapters/outbound/postgres/refresh-tokens.ts`
+            # died with ERR_MODULE_NOT_FOUND. 55 of 92 files, on every push from
+            # 30 Aug to 5 Sep. ci.yml stayed green the whole time because its
+            # `Typecheck` step runs at the root and builds the packages first,
+            # which is exactly the divergence this step closes.
+            #
+            # Scoped to what the BFF actually imports (`@vox-pop/shared` and
+            # `@vox-pop/hosted`) rather than the full `build:packages`, which
+            # would also build the two React UI packages no Worker can use.
+            - name: Build the workspace packages the BFF imports
+              run: npm run build:packages:api
 
             # The gate Workers Builds cannot give us. See the header.
             - name: Typecheck and test the BFF
@@ -143,8 +172,21 @@ jobs:
               run: |
                   # A green deploy that left the old script running is the
                   # failure this workflow exists to prevent, so assert it.
-                  sleep 5
-                  BODY=$(curl -fsS "${BFF_ORIGIN}/health")
-                  echo "$BODY"
-                  echo "$BODY" | grep -q "$GITHUB_SHA" \
-                    || { echo "::error::/health does not report ${GITHUB_SHA} — the live Worker is not this commit"; exit 1; }
+                  #
+                  # POLLED rather than a single shot after `sleep 5`, for the
+                  # reason recorded in deploy-telephony-worker.yml: a wrangler
+                  # deploy returns when the upload is accepted, and the Custom
+                  # Domain's routing catches up separately. Telephony failed red
+                  # on 2026-09-04 on exactly that race, on a deploy that had
+                  # succeeded. The hard failure at the end is unchanged, so a
+                  # domain genuinely serving another script is still caught.
+                  for attempt in $(seq 1 20); do
+                      BODY=$(curl -fsS "${BFF_ORIGIN}/health" || true)
+                      echo "attempt ${attempt}: ${BODY}"
+                      case "$BODY" in
+                          *"$GITHUB_SHA"*) echo "live Worker is ${GITHUB_SHA}"; exit 0 ;;
+                      esac
+                      sleep 6
+                  done
+                  echo "::error::/health does not report ${GITHUB_SHA} after 2 minutes — the live Worker is not this commit"
+                  exit 1

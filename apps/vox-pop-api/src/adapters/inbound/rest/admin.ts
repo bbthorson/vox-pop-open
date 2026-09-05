@@ -67,7 +67,17 @@ function adminRoute(
     // A fixed-length tuple, not `MiddlewareHandler[]`. Hono's `.get()/.post()`
     // overloads are arity-typed, and spreading a plain array collapses them —
     // TypeScript then reads the path argument as a handler and rejects the call.
-    return [requireAuth(), requireAdmin(), rateLimit(limit)];
+    // Both audiences pass `requireAuth` here, and that is deliberate — it does
+    // NOT make this surface responder-reachable. `requireAdmin()` gates on the
+    // DID allowlist and answers 404, uniformly, to everyone who is not on it; a
+    // responder has no `did` claim at all, so it is refused one line later.
+    //
+    // The reason to refuse it THERE rather than here is § 3.5: a prober must
+    // not learn the surface exists. `requireAuth`'s audience check answers 403,
+    // which distinguishes "this path is real but not for your tier" from the
+    // 404 a nonexistent path gets — handing back exactly the map the 404 exists
+    // to withhold. The route-matrix test asserts the 404 for a responder.
+    return [requireAuth({ audiences: ['creator', 'responder'] }), requireAdmin(), rateLimit(limit)];
 }
 
 /**

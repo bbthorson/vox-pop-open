@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, MotionConfig } from 'framer-motion';
-import { type OrganizationView, type PromptView } from 'shared/types/views';
+import { type OrganizationViewPublic, type PromptView } from 'shared/types/views';
 import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
 import { EditorialDivider } from '@/components/public/EditorialDivider';
 import { EditorialPromptCard } from '@/components/public/EditorialPromptCard';
@@ -20,7 +20,7 @@ import { safeHref } from '@vox-pop/ui/lib/utils/safe-href';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 interface OrgPublicProfileProps {
-    org: OrganizationView;
+    org: OrganizationViewPublic;
     prompts: PromptView[];
 }
 

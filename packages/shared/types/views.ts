@@ -389,6 +389,72 @@ export const OrganizationViewSchema = z.object({
 });
 export type OrganizationView = z.infer<typeof OrganizationViewSchema>;
 
+/**
+ * Public-safe OrganizationView — what an anonymous caller may see.
+ *
+ * ## Why this exists
+ *
+ * `OrganizationViewSchema.record` is the whole `OrganizationRecord`, and two
+ * routes returning it are unauthenticated: `GET /organizations/slug/{slug}` and
+ * `GET /organizations/slug/{slug}/profile`. So `domainVerificationToken`,
+ * `billingEmail`, `stripeCustomerId`, `subscriptionStatus` and `ownerId` were
+ * all readable by anyone who could guess a slug. Migration 0004 states that the
+ * verification token is "never projected into a view" — but the view *was* the
+ * record, so the guarantee was written down and nowhere enforced.
+ *
+ * The token is the sharp one: it is the secret proving control of a DNS zone,
+ * and domain verification is what enables auto-join. Handing it to an anonymous
+ * reader lets them publish it themselves.
+ *
+ * Same `omit` idiom as {@link PromptViewPublicSchema} — an explicit deny list on
+ * the schema, mirrored by a projection function, so the two cannot drift.
+ * `domain` goes too: an unverified `domain` is an unproven claim about someone
+ * else's zone, and `domainVerified` alone answers everything a public page asks.
+ */
+export const OrganizationRecordPublicSchema = OrganizationRecordSchema.omit({
+    ownerId: true,
+    domain: true,
+    domainVerificationToken: true,
+    billingEmail: true,
+    stripeCustomerId: true,
+    subscriptionStatus: true,
+    tier: true,
+});
+export type OrganizationRecordPublic = z.infer<typeof OrganizationRecordPublicSchema>;
+
+export const OrganizationViewPublicSchema = z.object({
+    record: OrganizationRecordPublicSchema,
+    memberCount: z.number().default(1),
+});
+export type OrganizationViewPublic = z.infer<typeof OrganizationViewPublicSchema>;
+
+/**
+ * Projects an `OrganizationView` down to what a public page needs.
+ *
+ * Defense in depth, exactly as `toPromptViewPublic` is: a caller that forgets
+ * to validate against {@link OrganizationViewPublicSchema} still hands back an
+ * object with no billing or verification fields on it. `currentUserRole` is
+ * dropped with them — an anonymous caller has no role, and the routes that do
+ * report one are member-gated.
+ *
+ * Does not re-validate with Zod, matching the sibling projections.
+ */
+export function toOrganizationViewPublic(org: OrganizationView): OrganizationViewPublic {
+    /* eslint-disable @typescript-eslint/no-unused-vars */
+    const {
+        ownerId,
+        domain,
+        domainVerificationToken,
+        billingEmail,
+        stripeCustomerId,
+        subscriptionStatus,
+        tier,
+        ...publicRecord
+    } = org.record;
+    /* eslint-enable @typescript-eslint/no-unused-vars */
+    return { record: publicRecord, memberCount: org.memberCount };
+}
+
 export const OrganizationMemberViewSchema = z.object({
     record: OrganizationMemberRecordSchema,
     profile: ProfileViewBasicSchema,
@@ -475,7 +541,12 @@ export const HandleResolutionSchema = z.discriminatedUnion('type', [
     // PII/admin fields (email, phoneNumber, settings, blockedUsers, …) never
     // cross the public API boundary. See `toProfileViewBasic`.
     z.object({ type: z.literal('user'), profile: ProfileViewBasicSchema }),
-    z.object({ type: z.literal('org'), org: OrganizationViewSchema }),
+    // Same reasoning, same boundary — projected for the same reason the user
+    // branch above is. This line said `OrganizationViewSchema` (the whole
+    // record: billing email, Stripe id, the DNS verification token) directly
+    // beneath a comment promising the public endpoint leaks nothing, which is
+    // how it survived: the guarantee and the violation were one line apart.
+    z.object({ type: z.literal('org'), org: OrganizationViewPublicSchema }),
 ]);
 export type HandleResolution = z.infer<typeof HandleResolutionSchema>;
 
@@ -503,7 +574,9 @@ export type UserProfileData = z.infer<typeof UserProfileDataSchema>;
  * details and org-context prompts (live only).
  */
 export const OrgProfileDataSchema = z.object({
-    org: OrganizationViewSchema,
+    // The PUBLIC projection: this payload backs the anonymous `/@slug` page.
+    // See `OrganizationViewPublicSchema` for what it drops and why.
+    org: OrganizationViewPublicSchema,
     prompts: z.array(PromptViewSchema),
 });
 export type OrgProfileData = z.infer<typeof OrgProfileDataSchema>;

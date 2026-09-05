@@ -253,9 +253,7 @@ describe('resolve → fetch, end to end', () => {
      * two disagreed about the encoding.
      */
     it('resolves a download and serves it under the composed filename', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-uid' } as Awaited<
-            ReturnType<typeof sessionVerifier.verifyToken>
-        >);
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-uid', audience: 'creator' });
         vi.mocked(resolveReplierIdentities).mockResolvedValue(
             new Map(
                 Object.entries({

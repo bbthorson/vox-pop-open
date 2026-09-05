@@ -1,5 +1,9 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
-import { toProfileViewBasic, HandleResolutionSchema } from 'shared/types/views';
+import {
+    toProfileViewBasic,
+    toOrganizationViewPublic,
+    HandleResolutionSchema,
+} from 'shared/types/views';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
@@ -78,7 +82,12 @@ app.openapi(resolveHandleRoute, async (c) => {
 
     const org = await organizationService.getOrganizationBySlug(handle);
     if (org) {
-        return c.json({ success: true as const, data: { type: 'org' as const, org } }, 200);
+        // Projected, exactly as the user branch above is — see
+        // `toOrganizationViewPublic`. This is an anonymous route.
+        return c.json(
+            { success: true as const, data: { type: 'org' as const, org: toOrganizationViewPublic(org) } },
+            200,
+        );
     }
 
     return c.json({ success: true as const, data: null }, 200);

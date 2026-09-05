@@ -90,6 +90,50 @@ function mkOrgView(id: string, slug = 'acme') {
     } as unknown as Awaited<ReturnType<typeof organizationService.getOrganization>>;
 }
 
+/**
+ * An org record carrying EVERY sensitive column, for the public-projection
+ * tests below.
+ *
+ * `mkOrgView` is deliberately minimal, and that is precisely why the leak
+ * survived review: a fixture with no `billingEmail` on it cannot demonstrate
+ * that `billingEmail` is returned. The assertions that matter are negative, so
+ * the fixture has to be maximal.
+ */
+function mkFullOrgView(id = 'org-1', slug = 'acme') {
+    return {
+        record: {
+            id,
+            slug,
+            name: 'Acme',
+            description: 'We make things',
+            avatarUrl: 'https://cdn.example.com/acme.png',
+            websiteUrl: 'https://acme.example.com',
+            createdAt: new Date().toISOString(),
+            ownerId: 'u-owner',
+            domain: 'acme.example.com',
+            domainVerified: true,
+            domainVerificationToken: 'voxpop-verify-SECRET-TOKEN',
+            billingEmail: 'ap@acme.example.com',
+            tier: 'business',
+            stripeCustomerId: 'cus_SECRET123',
+            subscriptionStatus: 'active',
+        },
+        memberCount: 7,
+        currentUserRole: 'owner',
+    } as unknown as Awaited<ReturnType<typeof organizationService.getOrganization>>;
+}
+
+/** Every field an anonymous caller must never receive from a slug route. */
+const PRIVATE_ORG_FIELDS = [
+    'ownerId',
+    'domain',
+    'domainVerificationToken',
+    'billingEmail',
+    'tier',
+    'stripeCustomerId',
+    'subscriptionStatus',
+] as const;
+
 function mkMemberView(userId: string, role: 'owner' | 'admin' | 'member' = 'member') {
     return {
         userId,
@@ -240,6 +284,48 @@ describe('GET /api/v1/organizations/slug/:slug', () => {
         const res = await app().request('/api/v1/organizations/slug/ghost');
         expect(res.status).toBe(404);
     });
+
+    it('projects away billing, owner and domain-verification fields', async () => {
+        vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(mkFullOrgView());
+
+        const res = await app().request('/api/v1/organizations/slug/acme');
+        const body = (await res.json()) as {
+            data: { record: Record<string, unknown>; memberCount: number };
+        };
+
+        for (const field of PRIVATE_ORG_FIELDS) {
+            expect(body.data.record).not.toHaveProperty(field);
+        }
+        // Belt and braces: the token is the one value whose leak is immediately
+        // exploitable, so assert on the serialized body too — a nested copy
+        // under some future key would slip past the property checks above.
+        expect(JSON.stringify(body)).not.toContain('SECRET');
+        // Still useful as a public page: the safe half survives.
+        expect(body.data.record).toMatchObject({
+            id: 'org-1',
+            slug: 'acme',
+            name: 'Acme',
+            description: 'We make things',
+            domainVerified: true,
+        });
+        expect(body.data.memberCount).toBe(7);
+    });
+
+    it('projects for a signed-in member too, not just anonymous callers', async () => {
+        // The route is reachable anonymously, so a per-viewer branch would put
+        // the sensitive shape one `if` away from the public path. Members read
+        // the full record through the membership-gated `GET /{orgId}`.
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-owner', audience: 'creator' });
+        vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(mkFullOrgView());
+
+        const res = await app().request('/api/v1/organizations/slug/acme', {
+            headers: { authorization: 'Bearer t' },
+        });
+        const body = (await res.json()) as { data: Record<string, unknown> };
+
+        expect(JSON.stringify(body)).not.toContain('SECRET');
+        expect(body.data).not.toHaveProperty('currentUserRole');
+    });
 });
 
 describe('GET /api/v1/organizations/slug/:slug/profile (native)', () => {
@@ -265,6 +351,19 @@ describe('GET /api/v1/organizations/slug/:slug/profile (native)', () => {
         vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(null);
         const res = await app().request('/api/v1/organizations/slug/ghost/profile');
         expect(res.status).toBe(404);
+    });
+
+    it('projects away billing, owner and domain-verification fields', async () => {
+        vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(mkFullOrgView());
+
+        const res = await app().request('/api/v1/organizations/slug/acme/profile');
+        const body = (await res.json()) as { data: { org: { record: Record<string, unknown> } } };
+
+        for (const field of PRIVATE_ORG_FIELDS) {
+            expect(body.data.org.record).not.toHaveProperty(field);
+        }
+        expect(JSON.stringify(body)).not.toContain('SECRET');
+        expect(body.data.org.record).toMatchObject({ slug: 'acme', name: 'Acme' });
     });
 
     // Route ordering: `/slug/{slug}/profile` must be matched before

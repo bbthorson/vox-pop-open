@@ -1,6 +1,10 @@
 import { createRoute } from '@hono/zod-openapi';
 import { errorResponse } from './openapi-envelopes.js';
 import { effectsOf } from './route-effects.js';
+import { SESSION_AUDIENCES } from '@vox-pop/shared';
+
+/** Every audience name, for deciding whether a route is actually restricted. */
+const ALL_AUDIENCE_NAMES = Object.keys(SESSION_AUDIENCES);
 
 /**
  * `createRoute`, plus the error responses a route's middleware can produce.
@@ -22,7 +26,7 @@ import { effectsOf } from './route-effects.js';
  * Middleware tags itself (`lib/route-effects.ts`), and this reads the tags off
  * the route's own `middleware` array:
  *
- *   - `requireAuth()`  → 401
+ *   - `requireAuth()`  → 401, plus 403 when it accepts only some audiences
  *   - `rateLimit(...)` → 429, with the preset's actual limit in the description
  *   - always           → 500 (any handler can throw into `onError`)
  *   - `optionalAuth()` → nothing; it never 401s on its own
@@ -39,8 +43,20 @@ function derivedResponses(middleware: unknown): Record<number, ReturnType<typeof
     const effects = effectsOf(middleware);
     const out: Record<number, ReturnType<typeof errorResponse>> = {};
 
-    if (effects.some((e) => e.kind === 'auth-required')) {
+    const auth = effects.find((e) => e.kind === 'auth-required');
+    if (auth && auth.kind === 'auth-required') {
         out[401] = errorResponse('Missing, invalid, or expired credentials');
+        // A route reachable by only some session tiers can 403 a valid
+        // credential minted for another. Naming the accepted tiers matters more
+        // than the code: a client that gets 403 here needs to know it holds the
+        // wrong KIND of session, which is not something re-authenticating as
+        // the same tier fixes. Only emitted when the route is actually
+        // restricted — a route open to every audience cannot produce it.
+        if (auth.audiences.length < ALL_AUDIENCE_NAMES.length) {
+            out[403] = errorResponse(
+                `Session audience not permitted (requires ${auth.audiences.join(' or ')})`,
+            );
+        }
     }
 
     const rl = effects.find((e) => e.kind === 'rate-limited');

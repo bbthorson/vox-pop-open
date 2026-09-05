@@ -82,9 +82,7 @@ const getInit = (extra: Record<string, string> = {}) => ({
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(checkIdempotency).mockResolvedValue(null);
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' } as Awaited<
-        ReturnType<typeof sessionVerifier.verifyToken>
-    >);
+    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
     vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, status: 'live' });
     vi.mocked(getPromptAppStates).mockResolvedValue(new Map());
     // Passthrough: return the relayed posts as-is so the thread tests can assert

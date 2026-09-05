@@ -6,6 +6,7 @@ import type {
     HandleResolution,
     UserProfileData,
     OrganizationView,
+    OrganizationViewPublic,
     ProfileView,
 } from 'shared/types/views';
 
@@ -78,7 +79,7 @@ export interface InprocessImpl {
         getCachedHandleResolution: (handle: string) => Promise<HandleResolution | null>;
         getCachedOrgProfileData: (
             slug: string,
-        ) => Promise<{ org: OrganizationView; prompts: PromptView[] } | null>;
+        ) => Promise<{ org: OrganizationViewPublic; prompts: PromptView[] } | null>;
     };
     users: {
         getCachedUserByUid: (uid: string) => Promise<ProfileView | null>;

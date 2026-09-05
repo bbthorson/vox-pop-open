@@ -44,9 +44,7 @@ const audioFile = (bytes = 1024, type = 'audio/webm', name = 'reply.webm') =>
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' } as Awaited<
-        ReturnType<typeof sessionVerifier.verifyToken>
-    >);
+    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
     vi.mocked(uploadBlobToAntiphony).mockResolvedValue({ ok: true, status: 200, data: { blob: BLOB } });
 });
 
@@ -58,6 +56,24 @@ describe('POST /api/v1/audio/upload', () => {
 
         expect(res.status).toBe(401);
         expect(uploadBlobToAntiphony).not.toHaveBeenCalled();
+    });
+
+    it('accepts a responder — this is where apps/public puts the recorded reply', async () => {
+        // One of the three routes the responder tier may reach. If this ever
+        // starts 403ing, phone-verified replies stop working on apps/public and
+        // nothing else in the suite would say so.
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
+            uid: 'u-responder',
+            audience: 'responder',
+        });
+
+        const res = await upload(audioFile(2048));
+
+        expect(res.status).toBe(200);
+        expect(uploadBlobToAntiphony).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ actingActor: 'u-responder' }),
+        );
     });
 
     it('returns the Antiphony blob ref (NOT a url) and acts as the viewer', async () => {

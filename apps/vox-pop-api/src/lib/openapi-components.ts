@@ -13,7 +13,12 @@
 // makes this module correct standalone rather than correct-by-coincidence.
 import '@hono/zod-openapi';
 import { PostRecordPublicSchema, AudioEmbedSchema, AudioEmbedViewSchema, ViewerStateSchema } from 'shared/types/audio';
-import { ProfileViewBasicSchema, ProfileViewSchema, OrganizationViewSchema } from 'shared/types/views';
+import {
+    ProfileViewBasicSchema,
+    ProfileViewSchema,
+    OrganizationViewSchema,
+    OrganizationViewPublicSchema,
+} from 'shared/types/views';
 import {
     ConnectorConfigRecordSchema,
     ConnectorStatusSchema,
@@ -114,6 +119,13 @@ export const ProfileViewBasic = ProfileViewBasicSchema.openapi('ProfileViewBasic
 
 /** An organization plus the viewer's membership context. */
 export const OrganizationView = OrganizationViewSchema.openapi('OrganizationView');
+/**
+ * What the two anonymous slug routes return. A separate component rather than a
+ * variant of the one above, so the published contract SHOWS that the public
+ * surface carries no billing, owner or domain-verification fields — a reader of
+ * `/docs` can see the boundary instead of taking it on trust.
+ */
+export const OrganizationViewPublic = OrganizationViewPublicSchema.openapi('OrganizationViewPublic');
 
 // ── Connectors, screening, channels ─────────────────────────────────────────
 

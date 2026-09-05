@@ -77,9 +77,7 @@ const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(checkIdempotency).mockResolvedValue(null);
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' } as Awaited<
-        ReturnType<typeof sessionVerifier.verifyToken>
-    >);
+    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
 });
 
 describe('POST /api/v1/replies — pendingUploadId (embed-redirect bind)', () => {
@@ -293,6 +291,29 @@ describe('GET /api/v1/replies/feed', () => {
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/replies/feed');
         expect(res.status).toBe(401);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('403s a responder — this is a creator inbox, and the tier may not read one', async () => {
+        // The named case from the pre-launch audit. A responder session is
+        // minted by phone OTP alone, lives 12 hours, and cannot be revoked; a
+        // creator who linked their number was fully readable by whoever
+        // received SMS for it. The refusal must happen before the upstream
+        // call, so the assertion on `callAntiphonyJson` is half the test.
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
+            uid: 'u-1',
+            audience: 'responder',
+        });
+
+        const res = await app().request('/api/v1/replies/feed', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(403);
+        expect(await res.json()).toMatchObject({
+            success: false,
+            error: { code: 'audience_not_permitted' },
+        });
         expect(callAntiphonyJson).not.toHaveBeenCalled();
     });
 
@@ -713,9 +734,7 @@ describe('GET /api/v1/replies/search', () => {
         app().request(`/api/v1/replies/search?${qs}`, { headers: { authorization: 'Bearer t' } });
 
     beforeEach(() => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner' } as Awaited<
-            ReturnType<typeof sessionVerifier.verifyToken>
-        >);
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner', audience: 'creator' });
     });
 
     it('401s without auth', async () => {

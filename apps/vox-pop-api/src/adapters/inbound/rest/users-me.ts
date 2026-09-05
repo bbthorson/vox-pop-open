@@ -72,7 +72,13 @@ const getMeRoute = createAppRoute({
     summary: "Get the authenticated viewer's profile",
     description:
         "Returns the viewer's own `users/{uid}` profile, or null when no profile exists yet (signed in but not onboarded — not an error).",
-    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    // Responders reach this. `auth-tokens.ts` says the tier "can read its own
+    // profile", and this returns only the viewer's own row — never anyone
+    // else's. Note the WRITE routes below stay creator-only.
+    middleware: [
+        requireAuth({ audiences: ['creator', 'responder'] }),
+        rateLimit(RATE_LIMITS.read),
+    ] as const,
     responses: {
         200: jsonResponse(ProfileView.nullable(), 'The viewer profile, or null if not onboarded'),
         401: errorResponse('Not authenticated'),

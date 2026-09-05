@@ -98,9 +98,17 @@ export const OPENAPI_INFO = {
             '`{ success, error, requestId }` on failure.',
         ].join('\n'),
     },
+    /**
+     * Both entries were wrong until 2026-09. Production named the Cloud Run
+     * hostname, which has not served this API since the Worker cutover and no
+     * longer exists; local dev explained its port by reference to the Firestore
+     * emulator, which was deleted with `functions/`. A "try it" button pointed
+     * at a dead host is worse than no button, so keep these in step with the
+     * Custom Domain and with `npm run dev:stack`.
+     */
     servers: [
-        { url: 'https://vox-pop-api-606365996287.us-east4.run.app', description: 'Production (Cloud Run)' },
-        { url: 'http://localhost:8091', description: 'Local dev (the Firestore emulator owns :8080)' },
+        { url: 'https://api.voxpop.audio', description: 'Production' },
+        { url: 'http://localhost:8091', description: 'Local dev (`npm run dev:stack`)' },
     ],
     /**
      * Default-secure: every operation requires a bearer unless it explicitly

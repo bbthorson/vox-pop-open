@@ -116,8 +116,23 @@ jobs:
                   # is what proves the domain actually routes to the new script;
                   # workers.dev would still pass even if the domain were
                   # misattached.
-                  sleep 5
-                  BODY=$(curl -fsS https://telephony.voxpop.audio/health)
-                  echo "$BODY"
-                  echo "$BODY" | grep -q "$GITHUB_SHA" \
-                    || { echo "::error::/health does not report ${GITHUB_SHA} — the live Worker is not this commit"; exit 1; }
+                  # POLLED, not a single shot after `sleep 5`. A wrangler
+                  # deploy returns as soon as the upload is accepted; the Custom
+                  # Domain's routing table catches up separately, and on
+                  # 2026-09-04 it had not by second five — /health still reported
+                  # the PREVIOUS commit and the run failed red on a deploy that
+                  # had in fact succeeded. A retry loop distinguishes the two
+                  # failures this step must tell apart: "not propagated yet"
+                  # (transient, resolves in seconds) and "the domain is serving
+                  # a different script" (the real one, and still caught, because
+                  # the loop ends in the same hard failure).
+                  for attempt in $(seq 1 20); do
+                      BODY=$(curl -fsS https://telephony.voxpop.audio/health || true)
+                      echo "attempt ${attempt}: ${BODY}"
+                      case "$BODY" in
+                          *"$GITHUB_SHA"*) echo "live Worker is ${GITHUB_SHA}"; exit 0 ;;
+                      esac
+                      sleep 6
+                  done
+                  echo "::error::/health does not report ${GITHUB_SHA} after 2 minutes — the live Worker is not this commit"
+                  exit 1

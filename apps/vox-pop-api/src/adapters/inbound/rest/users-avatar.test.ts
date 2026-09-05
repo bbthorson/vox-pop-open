@@ -41,9 +41,7 @@ const imageFile = (bytes = 1024, type = 'image/png', name = 'me.png') =>
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1' } as Awaited<
-        ReturnType<typeof sessionVerifier.verifyToken>
-    >);
+    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
 });
 
 describe('POST /api/v1/users/me/avatar', () => {

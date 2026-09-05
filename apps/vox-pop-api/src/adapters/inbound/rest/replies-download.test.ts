@@ -96,9 +96,7 @@ const get = (postId: string) =>
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-uid' } as Awaited<
-        ReturnType<typeof sessionVerifier.verifyToken>
-    >);
+    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-uid', audience: 'creator' });
     vi.mocked(resolveReplierIdentities).mockResolvedValue(
         profiles({
             'owner-uid': { id: 'owner-uid', handle: 'my.show' },

@@ -8,12 +8,13 @@ import {
 import {
     OrganizationMemberViewSchema,
     OrgInviteViewSchema,
+    toOrganizationViewPublic,
 } from 'shared/types/views';
 import { ConflictError } from 'shared/errors';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
-import { OrganizationView } from '../../../lib/openapi-components.js';
+import { OrganizationView, OrganizationViewPublic } from '../../../lib/openapi-components.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
@@ -110,7 +111,7 @@ const orgProfileRoute = createAppRoute({
     request: { params: SlugParam },
     responses: {
         200: jsonResponse(
-            z.object({ org: OrganizationView, prompts: z.array(z.unknown()) }),
+            z.object({ org: OrganizationViewPublic, prompts: z.array(z.unknown()) }),
             'The organization and its public prompts',
         ),
         404: errorResponse('Organization not found'),
@@ -125,7 +126,15 @@ app.openapi(orgProfileRoute, async (c) => {
     if (!org) {
         return c.json(errorEnvelope(c, 'Organization not found'), 404);
     }
-    return c.json({ success: true as const, data: { org, prompts: [] } }, 200);
+    // PROJECTED, never the raw view. `OrganizationView.record` is the whole
+    // `OrganizationRecord` — billing email, Stripe customer id, subscription
+    // status, owner uid, and the DNS verification token that proves control of
+    // the org's domain. This route has no auth at all, so returning the view as
+    // hydrated published every one of them to anyone who could guess a slug.
+    return c.json(
+        { success: true as const, data: { org: toOrganizationViewPublic(org), prompts: [] } },
+        200,
+    );
 });
 
 // ---------------------------------------------------------------------------
@@ -142,7 +151,7 @@ const resolveSlugRoute = createAppRoute({
     middleware: [optionalAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: { params: SlugParam },
     responses: {
-        200: jsonResponse(OrganizationView, 'The organization'),
+        200: jsonResponse(OrganizationViewPublic, 'The organization'),
         404: errorResponse('Organization not found'),
     },
 });
@@ -154,7 +163,16 @@ app.openapi(resolveSlugRoute, async (c) => {
     if (!org) {
         return c.json(errorEnvelope(c, 'Organization not found'), 404);
     }
-    return c.json({ success: true as const, data: org }, 200);
+    // Projected for EVERY caller, member or not — see the note on the profile
+    // route above. A member who needs the full record has `GET /{orgId}`, which
+    // is membership-gated; this one is reachable anonymously, so a per-viewer
+    // branch here would mean the sensitive shape is one `if` away from the
+    // anonymous path. One shape, no branch.
+    //
+    // `currentUserRole` goes with it. The signed-in caller who wants their own
+    // role has `GET /organizations` (their memberships) — this route is the
+    // public slug resolver, and it now answers only what a public page asks.
+    return c.json({ success: true as const, data: toOrganizationViewPublic(org) }, 200);
 });
 
 // ---------------------------------------------------------------------------

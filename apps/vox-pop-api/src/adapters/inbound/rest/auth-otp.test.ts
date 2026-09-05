@@ -41,7 +41,7 @@ vi.mock('../../../middleware/rate-limit.js', async () => {
 
 // `/link` runs behind `requireAuth`, so the bearer has to resolve to a uid.
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: async () => ({ uid: 'signed-in-uid' }) },
+    sessionVerifier: { verifyToken: async () => ({ uid: 'signed-in-uid', audience: 'creator' as const }) },
 }));
 
 vi.mock('../../outbound/postgres/user-profile-read.js', () => ({

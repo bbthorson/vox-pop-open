@@ -51,7 +51,12 @@ const createRouteDef = createAppRoute({
         'Creates a `dev.antiphony.audio.post` with a `reply` reference to `parentPostId`, authored by ' +
         'the viewer. Only the thread participants may reply past the first turn (403 otherwise). ' +
         'Supports `Idempotency-Key`.',
-    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    // Responders reach this. Answering a prompt is the entire reason the
+    // responder tier exists, so this is the one write it must keep.
+    middleware: [
+        requireAuth({ audiences: ['creator', 'responder'] }),
+        rateLimit(RATE_LIMITS.write),
+    ] as const,
     request: {
         headers: z.object({
             'idempotency-key': z.string().optional().openapi({

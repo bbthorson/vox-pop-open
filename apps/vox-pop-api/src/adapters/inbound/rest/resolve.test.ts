@@ -52,6 +52,50 @@ describe('GET /api/v1/resolve/:handle', () => {
         expect(getOrganizationBySlug).not.toHaveBeenCalled();
     });
 
+    it('resolves an org to the public projection, not the raw record', async () => {
+        // The mirror of the user assertion above. This branch returned the whole
+        // `OrganizationRecord` — billing email, Stripe id, and the DNS
+        // verification token — from an anonymous route, directly beneath a
+        // comment saying the public boundary leaks nothing.
+        getUserProfileByHandle.mockResolvedValueOnce(null);
+        getOrganizationBySlug.mockResolvedValueOnce({
+            record: {
+                id: 'org-1',
+                slug: 'acme',
+                name: 'Acme',
+                createdAt: new Date().toISOString(),
+                ownerId: 'u-owner',
+                domain: 'acme.example.com',
+                domainVerified: true,
+                domainVerificationToken: 'voxpop-verify-SECRET-TOKEN',
+                billingEmail: 'ap@acme.example.com',
+                tier: 'business',
+                stripeCustomerId: 'cus_SECRET123',
+                subscriptionStatus: 'active',
+            },
+            memberCount: 3,
+            currentUserRole: 'owner',
+        });
+
+        const res = await app().request('/api/v1/resolve/acme');
+        const body = (await res.json()) as { data: { org: { record: Record<string, unknown> } } };
+
+        expect(res.status).toBe(200);
+        expect(JSON.stringify(body)).not.toContain('SECRET');
+        for (const field of [
+            'ownerId',
+            'domain',
+            'domainVerificationToken',
+            'billingEmail',
+            'tier',
+            'stripeCustomerId',
+            'subscriptionStatus',
+        ]) {
+            expect(body.data.org.record).not.toHaveProperty(field);
+        }
+        expect(body.data.org.record).toMatchObject({ slug: 'acme', name: 'Acme' });
+    });
+
     it('falls back to org resolution when no user matches', async () => {
         getUserProfileByHandle.mockResolvedValueOnce(null);
         getOrganizationBySlug.mockResolvedValueOnce({

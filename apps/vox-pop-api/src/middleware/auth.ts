@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
+import type { SessionAudience } from '@vox-pop/shared';
 import { sessionVerifier, type VerifiedSession } from '../lib/auth/session-verifier.js';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
@@ -47,6 +48,14 @@ declare module 'hono' {
  * Deliberately strict: case-sensitive `Bearer ` prefix matches the RFC
  * 6750 convention that most clients use.
  */
+/**
+ * The tier every route accepts unless it says otherwise.
+ *
+ * Deliberately the narrow one. See {@link requireAuth} for why the default
+ * rather than an allowlist is where this had to go.
+ */
+const DEFAULT_AUDIENCES: readonly SessionAudience[] = ['creator'];
+
 function extractBearer(authHeader: string | undefined): string | null {
     if (!authHeader) return null;
     const prefix = 'Bearer ';
@@ -74,7 +83,9 @@ function setAnonymous(
  * Tagged `auth-optional` so `createAppRoute` knows NOT to document a 401 here
  * (see `lib/route-effects.ts`).
  */
-export const optionalAuth = (): MiddlewareHandler => {
+export const optionalAuth = (options: RequireAuthOptions = {}): MiddlewareHandler => {
+    const audiences = options.audiences ?? DEFAULT_AUDIENCES;
+
     return tagEffect(async (c, next) => {
         const token = extractBearer(c.req.header('authorization'));
         if (!token) {
@@ -84,6 +95,30 @@ export const optionalAuth = (): MiddlewareHandler => {
 
         try {
             const session = await sessionVerifier.verifyToken(token);
+            if (!audiences.includes(session.audience)) {
+                // ANONYMOUS, not 403 — the route has a public branch and that is
+                // the honest answer for a tier that may not have the viewer one.
+                //
+                // This matters more than it looks. These routes hand an owner
+                // the owner-tier view of their own content, and a responder
+                // session is minted for whatever uid owns the phone number that
+                // received the OTP — which is a CREATOR's uid whenever they have
+                // linked their phone. Without this, that 12-hour token read the
+                // creator's own prompts at owner tier through the public route,
+                // which is the same escalation `requireAuth` refuses one
+                // function below, arriving by the door marked optional.
+                logger.info(
+                    {
+                        requestId: c.get('requestId'),
+                        audience: session.audience,
+                        allowed: audiences,
+                        path: c.req.path,
+                    },
+                    '[auth] optional-auth session audience not permitted; treating as anonymous',
+                );
+                setAnonymous(c);
+                return next();
+            }
             c.set('viewerUid', session.uid);
             c.set('viewerSession', session);
         } catch (err) {
@@ -102,14 +137,48 @@ export const optionalAuth = (): MiddlewareHandler => {
 };
 
 /**
- * Required auth — 401 on missing header OR invalid token. Response shape
- * follows the error-handler middleware's format so clients can consume
- * both transport-level and handler-level auth failures the same way.
- *
- * Tagged `auth-required` so `createAppRoute` documents the 401 automatically
- * (see `lib/route-effects.ts`).
+ * Which session tiers a route accepts. See {@link requireAuth}.
  */
-export const requireAuth = (): MiddlewareHandler => {
+export interface RequireAuthOptions {
+    /**
+     * Session audiences allowed through. Defaults to `['creator']`.
+     *
+     * Pass `['creator', 'responder']` only on a route a phone-verified
+     * responder genuinely needs. There are three today, and each one is
+     * annotated at its call site with why.
+     */
+    audiences?: readonly SessionAudience[];
+}
+
+/**
+ * Required auth — 401 on missing header OR invalid token, 403 when the
+ * credential's tier is not one this route accepts. Response shape follows the
+ * error-handler middleware's format so clients can consume both
+ * transport-level and handler-level auth failures the same way.
+ *
+ * ## Why the default is creator-only
+ *
+ * `packages/shared/auth-tokens.ts` has said since credential collapse that a
+ * responder "can never reach a creator's inbox". Until now that was enforced
+ * only by apps/web's own RSC verifier — the BFF verified against
+ * `ALL_SESSION_AUDIENCES` and no route or middleware read `.audience`, so a
+ * 12-hour responder token minted from a phone OTP was accepted on the reply
+ * feed, search, download, profile edits, organisations, connectors and people.
+ * Whoever received SMS for a creator's linked number could read that creator's
+ * whole inbox, with nothing server-side able to revoke it.
+ *
+ * The default is the fix, not the allowlist. Enumerating creator routes would
+ * have left every route added afterwards open until someone remembered; this
+ * way a new route is closed to responders unless its author says otherwise,
+ * which is the direction that fails safe. `VerifiedSession.audience` is total
+ * (see `lib/identity/ports.ts`), so there is no "unknown tier" case to decide.
+ *
+ * Tagged `auth-required` so `createAppRoute` documents the 401 and the 403
+ * automatically (see `lib/route-effects.ts`).
+ */
+export const requireAuth = (options: RequireAuthOptions = {}): MiddlewareHandler => {
+    const audiences = options.audiences ?? DEFAULT_AUDIENCES;
+
     return tagEffect(async (c, next) => {
         const token = extractBearer(c.req.header('authorization'));
         if (!token) {
@@ -117,10 +186,9 @@ export const requireAuth = (): MiddlewareHandler => {
             return c.json(errorEnvelope(c, 'Authentication required'), 401);
         }
 
+        let session: VerifiedSession;
         try {
-            const session = await sessionVerifier.verifyToken(token);
-            c.set('viewerUid', session.uid);
-            c.set('viewerSession', session);
+            session = await sessionVerifier.verifyToken(token);
         } catch (err) {
             setAnonymous(c);
             logger.info(
@@ -130,6 +198,41 @@ export const requireAuth = (): MiddlewareHandler => {
             return c.json(errorEnvelope(c, 'Invalid or expired session'), 401);
         }
 
+        if (!audiences.includes(session.audience)) {
+            // 403, not 401: the credential is valid and the holder is known —
+            // this tier simply may not be here, and re-authenticating as the
+            // same tier would not help. Logged at `warn` because on a
+            // creator-only route it is either a client bug or someone walking
+            // a responder token across the surface, and both are worth seeing.
+            //
+            // The uid is deliberately NOT echoed to the caller; the message
+            // names the tiers so a first-party client can tell this apart from
+            // an ownership 403 without a round trip to a human.
+            logger.warn(
+                {
+                    requestId: c.get('requestId'),
+                    uid: session.uid,
+                    audience: session.audience,
+                    allowed: audiences,
+                    method: c.req.method,
+                    path: c.req.path,
+                },
+                '[auth] session audience is not permitted on this route',
+            );
+            setAnonymous(c);
+            return c.json(
+                errorEnvelope(
+                    c,
+                    `This endpoint requires a ${audiences.join(' or ')} session`,
+                    { code: 'audience_not_permitted' },
+                ),
+                403,
+            );
+        }
+
+        c.set('viewerUid', session.uid);
+        c.set('viewerSession', session);
+
         return next();
-    }, { kind: 'auth-required' });
+    }, { kind: 'auth-required', audiences });
 };

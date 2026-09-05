@@ -55,7 +55,14 @@ const uploadRoute = createAppRoute({
         'Authenticated multipart/form-data upload with a single `file` field (max 25MB; types: m4a, ' +
         'mp4, mpeg, webm, ogg, wav). Stores the bytes content-addressed in Antiphony and returns the ' +
         'blob ref to embed on a post.',
-    middleware: [requireAuth(), rateLimit(RATE_LIMITS.hourly)] as const,
+    // Responders reach this. apps/public uploads the recorded reply here
+    // (`uploadAudioViaBff`) with the 12-hour token `POST /auth/otp/verify`
+    // minted, before posting the reply itself. One of three routes that tier
+    // may touch — see `requireAuth` in middleware/auth.ts.
+    middleware: [
+        requireAuth({ audiences: ['creator', 'responder'] }),
+        rateLimit(RATE_LIMITS.hourly),
+    ] as const,
     responses: {
         200: jsonResponse(UploadResponseSchema, 'Stored audio blob ref'),
         400: errorResponse('Missing/oversized file or unsupported audio type'),
