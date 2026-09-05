@@ -107,7 +107,7 @@ const ConsumeBodySchema = z.object({
 
 const app = new Hono();
 
-app.put('/:code', requireSystemAuth(), async (c) => {
+app.put('/:code', requireSystemAuth({ callers: ['web'] }), async (c) => {
     const codeResult = CodeSchema.safeParse(c.req.param('code'));
     if (!codeResult.success) {
         return c.json(errorEnvelope(c, 'Invalid code', { issues: codeResult.error.issues }), 400);
@@ -133,7 +133,7 @@ app.put('/:code', requireSystemAuth(), async (c) => {
     return c.json({ success: true, data: null });
 });
 
-app.post('/:code/consume', requireSystemAuth(), async (c) => {
+app.post('/:code/consume', requireSystemAuth({ callers: ['web'] }), async (c) => {
     const codeResult = CodeSchema.safeParse(c.req.param('code'));
     if (!codeResult.success) {
         return c.json(errorEnvelope(c, 'Invalid code', { issues: codeResult.error.issues }), 400);

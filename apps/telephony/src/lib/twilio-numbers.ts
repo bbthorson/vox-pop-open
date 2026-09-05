@@ -51,13 +51,47 @@ export async function provisionDedicatedNumber(uid: string): Promise<{ phoneNumb
     };
 }
 
+/** The `friendlyName` `provisionDedicatedNumber` stamps on a purchased number. */
+export function dedicatedNumberFriendlyName(uid: string): string {
+    return `VoxPop ${uid}`;
+}
+
 /**
- * Release a dedicated Twilio phone number.
+ * Release a dedicated Twilio phone number — but only if Twilio agrees it is
+ * this user's.
+ *
+ * The SID arrives from the stored connector config, and until the routing
+ * settings became connector-owned that config was user-writable: a signed-in
+ * user could put another user's `twilioNumberSid` in their own settings and
+ * then call `DELETE /users/me/call-forwarding` to release a number they do not
+ * own — taking down someone else's inbound line and forfeiting the number to
+ * the pool.
+ *
+ * The write path is closed now, but this check is what makes the release safe
+ * regardless of how the SID got there, which matters for any SID already
+ * stored. Twilio's own `friendlyName` is the authority: `provisionDedicatedNumber`
+ * stamps `VoxPop <uid>` at purchase, so the number itself records who it was
+ * bought for, and nothing in Vox Pop can rewrite that record.
+ *
+ * Refuses rather than warning. A release is irreversible — the number goes back
+ * to Twilio's pool and cannot be reclaimed — so the failure mode of being
+ * wrong in each direction is not symmetric.
  */
-export async function releaseDedicatedNumber(sid: string): Promise<void> {
+export async function releaseDedicatedNumber(sid: string, uid: string): Promise<void> {
     const client = getTwilioClient();
+
+    const number = await client.incomingPhoneNumbers(sid).fetch();
+    const expected = dedicatedNumberFriendlyName(uid);
+    if (number.friendlyName !== expected) {
+        logger.error(
+            { sid, uid, friendlyName: number.friendlyName },
+            '[Twilio] Refusing to release a number that is not this user\'s',
+        );
+        throw new Error('That number does not belong to this account');
+    }
+
     await client.incomingPhoneNumbers(sid).remove();
-    logger.info({ sid }, '[Twilio] Released number');
+    logger.info({ sid, uid }, '[Twilio] Released number');
 }
 
 /**

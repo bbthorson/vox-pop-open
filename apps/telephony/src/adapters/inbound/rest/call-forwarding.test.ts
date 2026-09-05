@@ -13,6 +13,14 @@ vi.mock('../../../lib/twilio-numbers.js', () => ({
     placeVerificationCall: vi.fn(),
 }));
 
+// The rate-limit middleware asks the BFF over `apiRequest`. Mocked so these
+// tests are deterministic — an unmocked call would reach the network, fail, and
+// fail open, which passes for the wrong reason.
+vi.mock('../../../lib/api-client.js', async (orig) => {
+    const actual = await orig<typeof import('../../../lib/api-client.js')>();
+    return { ...actual, apiRequest: vi.fn(async () => ({ success: true, data: { allowed: true } })) };
+});
+
 vi.mock('../../../lib/config.js', () => ({
     getWebBaseUrl: () => 'https://web.test',
     getTelephonyBaseUrl: () => 'https://telephony.test',
@@ -23,6 +31,7 @@ process.env.LOG_LEVEL = 'silent';
 const { app } = await import('../../../app.js');
 const forwardingMod = await import('../../../lib/forwarding.js');
 const twilioNumbersMod = await import('../../../lib/twilio-numbers.js');
+const { apiRequest, ApiClientError } = await import('../../../lib/api-client.js');
 
 const bearer = { authorization: 'Bearer user-token' };
 const json = { 'content-type': 'application/json' };
@@ -46,6 +55,7 @@ beforeEach(() => {
     // path. Default to a paying account so the existing cases still exercise
     // the happy path; the tier gate has its own describe block below.
     vi.mocked(forwardingMod.resolveViewer).mockResolvedValue({ uid: 'u-1', tier: 'creator_pro' });
+    vi.mocked(apiRequest).mockResolvedValue({ success: true, data: { allowed: true } });
 });
 
 afterEach(() => {
@@ -304,7 +314,49 @@ describe('DELETE /users/me/call-forwarding', () => {
             headers: bearer,
         });
         expect(res.status).toBe(204);
-        expect(forwardingMod.removeForwarding).toHaveBeenCalledWith('user-token');
+        // The uid comes from `resolveViewer` (the BFF's view of the bearer),
+        // never the request — it decides which Twilio number may be released.
+        expect(forwardingMod.removeForwarding).toHaveBeenCalledWith('user-token', 'u-1');
+    });
+});
+
+/**
+ * The two guards added by launch audit blocker 6, on the route that spends the
+ * most per request: a billed outbound PSTN call to a number the caller chose.
+ */
+describe('POST /users/me/call-forwarding/verify — spend guards', () => {
+    const post = () =>
+        app().request('/users/me/call-forwarding/verify', { method: 'POST', headers: bearer });
+
+    it('refuses a destination outside the allowed calling codes, before Twilio', async () => {
+        // International revenue-share fraud: point our outbound leg at a
+        // premium-rate range you control and take a cut of the bill. The
+        // feature working as designed is the exploit, so the check is a
+        // destination allowlist and it runs before anything is billed.
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
+            ...sampleConfig,
+            phoneNumber: '+252611234567',
+        } as never);
+
+        const res = await post();
+
+        expect(res.status).toBe(400);
+        expect(twilioNumbersMod.placeVerificationCall).not.toHaveBeenCalled();
+        // And no status write either — the config is left exactly as it was.
+        expect(forwardingMod.updateVerificationStatus).not.toHaveBeenCalled();
+    });
+
+    it('429s when the rate limit is spent, without placing a call', async () => {
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(apiRequest).mockRejectedValue(
+            new ApiClientError(429, '/api/v1/system/rate-limit/check', 'rate limited'),
+        );
+
+        const res = await post();
+
+        expect(res.status).toBe(429);
+        expect((await res.json()).error.code).toBe('RATE_LIMITED');
+        expect(twilioNumbersMod.placeVerificationCall).not.toHaveBeenCalled();
     });
 });
 

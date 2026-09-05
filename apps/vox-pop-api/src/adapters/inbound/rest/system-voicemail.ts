@@ -82,7 +82,7 @@ async function fetchPost(c: Context, postId: string, uid: string): Promise<Antip
     return res.ok ? (res.data ?? null) : null;
 }
 
-app.get('/routing', requireSystemAuth(), rateLimit(RATE_LIMITS.read), async (c) => {
+app.get('/routing', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.read), async (c) => {
     const parsed = z.object({ uid: z.string().min(1).max(128) }).safeParse({ uid: c.req.query('uid') });
     if (!parsed.success) {
         return c.json(errorEnvelope(c, 'Missing or invalid uid query param'), 400);

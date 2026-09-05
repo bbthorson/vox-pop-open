@@ -85,7 +85,13 @@ const CheckRequestSchema = z.object({
 
 const app = new Hono();
 
-app.post('/check', requireSystemAuth(), async (c) => {
+// The one route apps/public reaches, and the reason the caller split was
+// sequenced with apps/public first: its whole system-auth need is this.
+// apps/web's same-origin routes delegate here too, and apps/telephony — which
+// has no shared counter of its own, being a Worker with no shared memory
+// between isolates — shares these buckets rather than pretending to count
+// locally. See `apps/telephony/src/middleware/rate-limit.ts`.
+app.post('/check', requireSystemAuth({ callers: ['web', 'public', 'telephony'] }), async (c) => {
     let body: unknown;
     try {
         body = await c.req.json();

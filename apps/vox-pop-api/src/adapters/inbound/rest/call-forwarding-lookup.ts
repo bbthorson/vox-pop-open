@@ -34,7 +34,7 @@ const DedicatedQuerySchema = z.object({
 
 const app = new Hono();
 
-app.get('/by-phone', requireSystemAuth(), rateLimit(RATE_LIMITS.read), async (c) => {
+app.get('/by-phone', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.read), async (c) => {
     const parsed = PhoneQuerySchema.safeParse({
         phoneNumber: c.req.query('phoneNumber'),
     });
@@ -50,7 +50,7 @@ app.get('/by-phone', requireSystemAuth(), rateLimit(RATE_LIMITS.read), async (c)
     return c.json({ success: true, data: { uid } });
 });
 
-app.get('/by-dedicated', requireSystemAuth(), rateLimit(RATE_LIMITS.read), async (c) => {
+app.get('/by-dedicated', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.read), async (c) => {
     const parsed = DedicatedQuerySchema.safeParse({
         voxpopNumber: c.req.query('voxpopNumber'),
     });

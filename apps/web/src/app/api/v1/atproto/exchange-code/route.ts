@@ -3,6 +3,7 @@ import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { jsonData, jsonError } from '@vox-pop/bff-client/route-envelope';
 import logger from '@vox-pop/bff-client/logger';
 import { z } from 'zod';
+import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,7 +70,7 @@ export async function POST(req: NextRequest) {
     }
 
     const base = process.env.VOXPOP_API_BASE_URL;
-    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    const systemToken = resolveSystemAuthToken(['web']);
     if (!base || !systemToken) {
         logger.error('[AT Proto] exchange-code misconfigured — missing API base or system token');
         return jsonError('Sign-in is unavailable', 500);

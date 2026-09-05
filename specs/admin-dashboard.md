@@ -194,6 +194,15 @@ export interface SessionJwtClaims {
 }
 ```
 
+**Where the claim's value comes from (amended 2026-09-05).** `POST
+/system/auth/session` accepted the DID in its **request body** until the launch
+audit. That made the claim a caller assertion rather than a fact about the
+account: anything holding `SYSTEM_AUTH_TOKEN` — one flat secret shared by four
+Workers — could mint `{ uid: <a uid it controls>, did: <an admin's DID> }` and
+satisfy `requireAdmin()`. The mint now reads the DID off the uid's stored
+Bluesky identity, which `/system/atproto/signin` writes after the ceremony, and
+only for `audience: 'creator'`. Nothing on the wire can name it.
+
 **What the admin path deliberately skips:** today the atproto callback bridges
 DID → a Firebase custom token → a Firebase uid, so that the existing session and
 uid machinery keeps working for creators. The admin session skips that bridge

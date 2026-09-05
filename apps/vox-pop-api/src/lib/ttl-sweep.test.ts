@@ -21,11 +21,25 @@ vi.mock('./neon.js', () => harness.neonModule());
 
 process.env.LOG_LEVEL = 'silent';
 
+// The staged-blob half of a pending upload. Stubbed at the bindings seam so
+// this suite says nothing about whether R2 or the in-memory store is live.
+const stagedDelete = vi.fn<(path: string) => Promise<void>>();
+vi.mock('./ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('./ports/bindings.js')>()),
+    stagedAudioStore: {
+        save: vi.fn(),
+        read: vi.fn(),
+        delete: (path: string) => stagedDelete(path),
+    },
+}));
+
 const { runTtlSweep } = await import('./ttl-sweep.js');
 const refreshTokens = await import('../adapters/outbound/postgres/refresh-tokens.js');
 const atproto = await import('../adapters/outbound/postgres/atproto-oauth-store.js');
 
 beforeEach(async () => {
+    stagedDelete.mockReset();
+    stagedDelete.mockResolvedValue(undefined);
     await harness.reset();
     // The cast of users this file addresses. `0005_wave4_foreign_keys.sql`
     // makes "the uid owning this row has a profile" a database fact, which is
@@ -111,6 +125,62 @@ describe('runTtlSweep', () => {
         expect(result.handoffCodes).toBe(1);
 
         await harness.db.exec('ALTER TABLE atproto_oauth_states_x RENAME TO atproto_oauth_states');
+    });
+
+    /**
+     * A pending upload is two things — a row and the bytes it points at — and
+     * the sweep used to collect only the row. Every recording nobody bound lost
+     * its row and kept its object, forever.
+     */
+    describe('pending uploads', () => {
+        async function seedExpiredPendingUpload(id: string, path: string) {
+            await harness.db.query(
+                `INSERT INTO pending_uploads
+                    (id, storage_path, mime_type, size_bytes, parent_post_id, ip_hash, expires_at)
+                 VALUES ($1, $2, 'audio/webm', 1024, 'post-1', 'hash', now() - interval '1 hour')`,
+                [id, path],
+            );
+        }
+
+        it('deletes the staged object alongside the row', async () => {
+            await seedExpiredPendingUpload('pend_1', 'pending/pend_1.webm');
+
+            const result = await runTtlSweep();
+
+            expect(result.pendingUploads).toBe(1);
+            expect(result.stagedObjects).toBe(1);
+            expect(stagedDelete).toHaveBeenCalledWith('pending/pend_1.webm');
+        });
+
+        it('leaves an unexpired upload and its object alone', async () => {
+            await harness.db.query(
+                `INSERT INTO pending_uploads
+                    (id, storage_path, mime_type, size_bytes, parent_post_id, ip_hash, expires_at)
+                 VALUES ('pend_live', 'pending/pend_live.webm', 'audio/webm', 1024, 'post-1',
+                         'hash', now() + interval '1 hour')`,
+            );
+
+            const result = await runTtlSweep();
+
+            expect(result.pendingUploads).toBe(0);
+            expect(stagedDelete).not.toHaveBeenCalled();
+        });
+
+        it('keeps sweeping when one object delete fails', async () => {
+            // The row is already gone, so nothing retries this object — the
+            // bucket lifecycle rule on `pending/` is what catches it. What must
+            // not happen is the rest of the pass stopping.
+            await seedExpiredPendingUpload('pend_1', 'pending/pend_1.webm');
+            await seedExpiredPendingUpload('pend_2', 'pending/pend_2.webm');
+            stagedDelete.mockRejectedValueOnce(new Error('R2 unavailable'));
+
+            const result = await runTtlSweep();
+
+            expect(result.pendingUploads).toBe(2);
+            expect(result.stagedObjects).toBe(1);
+            // A blob we could not delete is not a failed *table*: the rows went.
+            expect(result.failed).toEqual([]);
+        });
     });
 
     it('reports a duration', async () => {

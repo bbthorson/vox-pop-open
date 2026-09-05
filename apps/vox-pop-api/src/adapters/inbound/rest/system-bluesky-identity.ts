@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { ConflictError } from 'shared/errors';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import {
@@ -65,7 +66,7 @@ const UidSchema = z
 
 const app = new Hono();
 
-app.put('/:uid/bluesky-identity', requireSystemAuth(), async (c) => {
+app.put('/:uid/bluesky-identity', requireSystemAuth({ callers: ['web'] }), async (c) => {
     const uidResult = UidSchema.safeParse(c.req.param('uid'));
     if (!uidResult.success) {
         return c.json(errorEnvelope(c, 'Invalid uid', { issues: uidResult.error.issues }), 400);
@@ -90,6 +91,13 @@ app.put('/:uid/bluesky-identity', requireSystemAuth(), async (c) => {
     try {
         await setBlueskyIdentity(uid, validation.data);
     } catch (err) {
+        // The DID already belongs to another account. `users_bluesky_did_key`
+        // raises it, and it is an ordinary state — one person, two Vox Pop
+        // accounts, the same Bluesky handle — so it is a 409 the settings page
+        // can explain, not the 500 an unhandled SQLSTATE 23505 produced.
+        if (err instanceof ConflictError) {
+            return c.json(errorEnvelope(c, err.message, { code: 'DID_ALREADY_LINKED' }), 409);
+        }
         // Firestore `update` on a missing doc throws NOT_FOUND (code 5).
         // Surface as 404 so the apps/web callback can redirect with a
         // meaningful error reason instead of 500.

@@ -68,7 +68,9 @@ function routeApi(overrides: Record<string, unknown> = {}) {
             return { success: true, data: { default: DEFAULT_TARGET, options: [EXT_TARGET] } };
         }
         if (path.startsWith('/api/v1/system/users/by-phone')) {
-            return { success: true, data: { uid: 'uid_from_phone' } };
+            // `isNewUser: true` — the default fixture is a first-time caller,
+            // which is the only case that gets an invite SMS.
+            return { success: true, data: { uid: 'uid_from_phone', isNewUser: true } };
         }
         if (path.startsWith('/api/v1/system/audio/upload')) {
             return { success: true, data: { blob: BLOB } };
@@ -413,5 +415,52 @@ describe('handleRecordingComplete', () => {
     it('SMS-invites a caller who is not already a Vox Pop user', async () => {
         await ivr.handleRecordingComplete(ctx);
         expect(sendCallerInviteSms).toHaveBeenCalledWith('+15551234567', 'Alice');
+    });
+
+    it('does NOT invite a caller we have seen before', async () => {
+        // The invite used to go out on every voicemail from anyone without a
+        // Vox Pop *SIP handle* — which is almost everyone dialling a phone. A
+        // repeat caller was spammed with billed SMS, and a dialer looping the
+        // IVR could burn our SMS spend on a number of its choosing. `isNewUser`
+        // is the BFF's answer to "have we ever seen this number", and it is the
+        // only thing that can answer it.
+        routeApi({
+            '/api/v1/system/users/by-phone': {
+                success: true,
+                data: { uid: 'uid_from_phone', isNewUser: false },
+            },
+        });
+
+        await ivr.handleRecordingComplete(ctx);
+
+        expect(sendCallerInviteSms).not.toHaveBeenCalled();
+    });
+
+    it('does not invite when the BFF cannot say whether the caller is new', async () => {
+        // An older BFF omits the field. No invite is the conservative direction:
+        // the failure mode of the other one is unbounded SMS.
+        routeApi({
+            '/api/v1/system/users/by-phone': { success: true, data: { uid: 'uid_from_phone' } },
+        });
+
+        await ivr.handleRecordingComplete(ctx);
+
+        expect(sendCallerInviteSms).not.toHaveBeenCalled();
+    });
+
+    it('still writes the reply when the caller gets no invite', async () => {
+        // The invite is fire-and-forget garnish; the voicemail is the product.
+        routeApi({
+            '/api/v1/system/users/by-phone': {
+                success: true,
+                data: { uid: 'uid_from_phone', isNewUser: false },
+            },
+        });
+
+        await ivr.handleRecordingComplete(ctx);
+
+        expect(callTo('/api/v1/system/replies').options).toMatchObject({
+            body: { authorUid: 'uid_from_phone' },
+        });
     });
 });

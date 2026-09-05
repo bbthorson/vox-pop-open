@@ -76,8 +76,25 @@
     // This is not optional infrastructure. The create-seam trigger sees
     // `pending` almost every time, so without this essentially nothing gets
     // scored, and it fails silently because nobody is waiting on it.
+    //
+    // ── The second cron ───────────────────────────────────────────────────────
+    // The TTL sweep (`lib/ttl-sweep.ts`), hourly at :07.
+    //
+    // It had none. Cloud Scheduler used to POST `/api/v1/system/ttl/sweep`; no
+    // scheduler survived the move to Workers and no cron line replaced it, so
+    // `runTtlSweep` had no caller at all and `rate_limits`, `refresh_tokens`,
+    // `idempotency_keys` and `pending_uploads` grew without bound. Nothing
+    // could have surfaced it: every read re-checks the clock, so an uncollected
+    // row is never used, which is exactly what makes a sweep that never runs
+    // invisible.
+    //
+    // **:07, not :00.** `*/10` fires on the hour, and two passes starting in
+    // the same instant compete for the same connection pool for no reason.
+    //
+    // `worker.ts`'s `scheduled` handler dispatches on `controller.cron`, and it
+    // holds these two strings as constants — change one here, change it there.
     "triggers": {
-        "crons": ["*/10 * * * *"]
+        "crons": ["*/10 * * * *", "7 * * * *"]
     },
 
     // ── Runtime, non-secret ───────────────────────────────────────────────────
@@ -134,6 +151,25 @@
 
         // Bucket names are here rather than defaulted in code so a staging
         // deploy can point at its own buckets without a code change.
+        // `vox-pop-staged-audio` needs a LIFECYCLE RULE on the `pending/`
+        // prefix. It is not settable from this file — R2 lifecycle is bucket
+        // configuration, and the API token here is scoped to Object Read &
+        // Write on purpose (see the secrets note below), so it cannot set one.
+        // Apply it once, out of band:
+        //
+        //   npx wrangler r2 bucket lifecycle add vox-pop-staged-audio \
+        //     --name expire-pending --prefix pending/ --expire-days 1
+        //
+        // The TTL sweep deletes staged objects alongside their expired rows,
+        // so this is the backstop rather than the mechanism — it catches what
+        // the sweep structurally cannot: bytes written by `createPendingUpload`
+        // whose row insert then failed, objects whose delete errored (the row
+        // is gone, so nothing retries them), and everything already orphaned by
+        // the period when the sweep had no caller at all.
+        //
+        // One day is generous against PENDING_UPLOAD_TTL_MS: anything still
+        // there a day later is unbindable by definition, because the row that
+        // could bind it has expired.
         "R2_STAGED_AUDIO_BUCKET": "vox-pop-staged-audio",
         "R2_AVATARS_BUCKET": "vox-pop-avatars",
 

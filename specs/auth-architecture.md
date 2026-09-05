@@ -377,6 +377,19 @@ Run instance serves them.
 - **Created** in the AT Protocol callback (`app/api/v1/atproto/callback/route.ts`
   → `lib/auth/server-login.ts`), entirely server-side. A uid goes in; two
   cookies come out. There is no browser step and no `POST /auth/session`.
+
+  **Bound to the initiating browser by a nonce** (`lib/atproto/oauth-nonce.ts`,
+  added 2026-09-05). Authorize mints a random value, puts it in the appState and
+  sets it as a short-lived HttpOnly `SameSite=Lax` cookie; the callback requires
+  the two to match. Without that, any browser reaching a valid callback URL
+  finished the ceremony and took the cookies — login CSRF (RFC 6749 § 10.12),
+  where a victim ends up signed in as the attacker and everything they record
+  lands in the attacker's inbox. The `connect` mode carries a second,
+  independent check: the live session's uid must equal the uid in the state,
+  because the state says which account the ceremony was *for* and only the
+  session says who is finishing it. apps/mobile is bound instead by its
+  `verifier` — its authorize call and its callback are in different cookie
+  jars.
 - **Renewed** in `middleware.ts`, which is the only place in a Next.js request
   that can both read the incoming credential and set the outgoing one — Server
   Components cannot write cookies. It refreshes when the JWT is within 5 minutes

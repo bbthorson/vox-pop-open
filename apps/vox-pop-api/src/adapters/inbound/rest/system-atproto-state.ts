@@ -78,7 +78,7 @@ const PutBodySchema = z
 
 const app = new Hono();
 
-app.get('/:key', requireSystemAuth(), async (c) => {
+app.get('/:key', requireSystemAuth({ callers: ['web'] }), async (c) => {
     const keyResult = KeySchema.safeParse(c.req.param('key'));
     if (!keyResult.success) {
         return c.json(errorEnvelope(c, 'Invalid key', { issues: keyResult.error.issues }), 400);
@@ -100,7 +100,7 @@ app.get('/:key', requireSystemAuth(), async (c) => {
     return c.json({ success: true, data: { state: lookup.state } });
 });
 
-app.put('/:key', requireSystemAuth(), async (c) => {
+app.put('/:key', requireSystemAuth({ callers: ['web'] }), async (c) => {
     const keyResult = KeySchema.safeParse(c.req.param('key'));
     if (!keyResult.success) {
         return c.json(errorEnvelope(c, 'Invalid key', { issues: keyResult.error.issues }), 400);
@@ -127,7 +127,7 @@ app.put('/:key', requireSystemAuth(), async (c) => {
     return c.json({ success: true, data: null });
 });
 
-app.delete('/:key', requireSystemAuth(), async (c) => {
+app.delete('/:key', requireSystemAuth({ callers: ['web'] }), async (c) => {
     const keyResult = KeySchema.safeParse(c.req.param('key'));
     if (!keyResult.success) {
         return c.json(errorEnvelope(c, 'Invalid key', { issues: keyResult.error.issues }), 400);

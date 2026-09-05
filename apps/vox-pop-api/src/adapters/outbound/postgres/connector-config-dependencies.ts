@@ -3,6 +3,7 @@ import {
     type ConnectorConfigRecord,
     type ConnectorType,
 } from 'shared/types/records';
+import { ConflictError } from 'shared/errors';
 import type { ConnectorConfigDependencies } from '@vox-pop/hosted/ports/connector-config-dependencies';
 import { getSql } from '../../../lib/neon.js';
 import { logger } from '../../../lib/logger.js';
@@ -31,6 +32,17 @@ type ConfigRow = {
     created_at: Date;
     updated_at: Date;
 };
+
+/** `pg` and PGlite both surface SQLSTATE on `.code`. */
+const UNIQUE_VIOLATION = '23505';
+
+function isUniqueViolation(err: unknown): boolean {
+    return (
+        typeof err === 'object' &&
+        err !== null &&
+        (err as { code?: string }).code === UNIQUE_VIOLATION
+    );
+}
 
 function rowToRecord(row: ConfigRow): unknown {
     return {
@@ -80,9 +92,19 @@ export const postgresConnectorConfigDependencies: ConnectorConfigDependencies = 
         return parsed.data;
     },
 
-    /** Idempotent full write — overwrites any existing config for this (owner, type). */
+    /**
+     * Idempotent full write — overwrites any existing config for this (owner, type).
+     *
+     * Migration 0007 made the telephony routing numbers unique, so this is the
+     * statement that can now lose a race for one: two accounts claiming the
+     * same forwarded number, which is never legitimate and used to be settled
+     * by whichever row `LIMIT 1` happened to return on the reverse lookup.
+     * `ConflictError` rather than a bare 23505, so the caller gets a 409 that
+     * names the problem instead of a 500 that does not.
+     */
     async saveConfig(record: ConnectorConfigRecord): Promise<void> {
-        await getSql()`
+        try {
+            await getSql()`
             INSERT INTO connector_configs
                 (owner_id, connector_type, settings, secret_ref, enabled, status, created_at, updated_at)
             VALUES (
@@ -102,7 +124,13 @@ export const postgresConnectorConfigDependencies: ConnectorConfigDependencies = 
                     status     = EXCLUDED.status,
                     created_at = EXCLUDED.created_at,
                     updated_at = EXCLUDED.updated_at
-        `;
+            `;
+        } catch (err) {
+            if (isUniqueViolation(err)) {
+                throw new ConflictError('That phone number is already in use by another account');
+            }
+            throw err;
+        }
     },
 
     /**

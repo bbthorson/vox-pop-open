@@ -12,6 +12,8 @@ export interface DevUserFixture {
     handle?: string;
     displayName?: string;
     phoneNumber?: string;
+    /** Synthetic AT Protocol DID — see the backfill note in `ensureDevUser`. */
+    blueskyDid?: string;
 }
 
 /**
@@ -42,6 +44,9 @@ export interface DevUserFixture {
  *
  * ## Create-if-absent, never update
  *
+ * With exactly one exception, `blueskyDid`, which is backfilled onto an
+ * existing row when that row has none — see the note at the statement.
+ *
  * The statement below writes only when the row is missing. That rule came with
  * this module from `apps/web`'s dev-login route (Drift #8) and exists for a
  * specific reason: `tier` and its provenance are owned by `scripts/seed-dev.ts`
@@ -66,18 +71,40 @@ export interface DevUserFixture {
  * Postgres nothing *can*, because the identity and the profile are one row.
  */
 export async function ensureDevUser(fixture: DevUserFixture): Promise<{ created: boolean }> {
-    const { uid, handle, displayName, phoneNumber } = fixture;
+    const { uid, handle, displayName, phoneNumber, blueskyDid } = fixture;
 
     // `handle` falls back to '' — the unonboarded marker the dashboard layout
     // keys on — and never to NULL: the value has to be present for
     // `!profile.handle` to mean "not onboarded yet" rather than "written by
     // something that forgot the field".
     const created = (await getSql()`
-        INSERT INTO users (uid, handle, display_name, phone_number)
-        VALUES (${uid}, ${handle ?? ''}, ${displayName ?? null}, ${phoneNumber ?? null})
+        INSERT INTO users (uid, handle, display_name, phone_number, bluesky_did)
+        VALUES (${uid}, ${handle ?? ''}, ${displayName ?? null}, ${phoneNumber ?? null},
+                ${blueskyDid ?? null})
         ON CONFLICT (uid) DO NOTHING
         RETURNING uid
     `) as { uid: string }[];
+
+    // The one thing that is backfilled onto an existing row, and the exception
+    // is narrow on purpose.
+    //
+    // dev-login's synthetic DID is what lets a dev session reach `/admin`, and
+    // it has to live on the account because the BFF stopped accepting a
+    // caller-supplied `did` at mint time. `npm run dev:stack` seeds these users
+    // before apps/web ever starts, so create-only would mean the DID never
+    // landed on the row that actually exists.
+    //
+    // `IS NULL` keeps the create-if-absent rule intact where it matters: a real
+    // linked identity is never overwritten, and re-running the shortcut is a
+    // no-op. Note this writes `bluesky_did` without `bluesky_handle` — the
+    // profile view needs both to show a Bluesky link, so the fixture stays
+    // visibly unlinked while `getLinkedDid` (which reads the column) answers.
+    if (blueskyDid) {
+        await getSql()`
+            UPDATE users SET bluesky_did = ${blueskyDid}
+            WHERE uid = ${uid} AND bluesky_did IS NULL
+        `;
+    }
 
     if (created.length === 0) return { created: false };
 

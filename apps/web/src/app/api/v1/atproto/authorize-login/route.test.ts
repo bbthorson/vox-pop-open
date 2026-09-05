@@ -67,10 +67,44 @@ describe('POST /api/v1/atproto/authorize-login', () => {
         });
     });
 
-    it("encodes mode 'login' for the web flow", async () => {
-        await POST(request({ handle: 'brad.bsky.social' }));
+    it("encodes mode 'login' for the web flow, with a nonce", async () => {
+        const res = await POST(request({ handle: 'brad.bsky.social' }));
 
-        expect(capturedState()).toEqual({ mode: 'login', handle: 'brad.bsky.social' });
+        const state = capturedState() as { mode: string; handle: string; nonce: string };
+        expect(state.mode).toBe('login');
+        expect(state.handle).toBe('brad.bsky.social');
+
+        // The nonce binds the callback to this browser. It has to be in BOTH
+        // places — the appState the callback reads back, and an HttpOnly cookie
+        // only the initiating browser holds — or there is no binding at all.
+        // Asserted off the wire rather than through `NextResponse.cookies`,
+        // because the flag values are what the browser actually acts on.
+        const setCookie = res.headers.get('set-cookie') ?? '';
+        expect(setCookie).toContain(`vp_atproto_nonce=${state.nonce}`);
+        expect(state.nonce.length).toBeGreaterThanOrEqual(32);
+        expect(setCookie).toMatch(/HttpOnly/i);
+        // `Lax`, never `Strict`: the callback arrives as a top-level cross-site
+        // redirect from the user's PDS, which `Strict` would withhold it on.
+        expect(setCookie).toMatch(/SameSite=Lax/i);
+    });
+
+    it('mints a different nonce every time', async () => {
+        const first = await POST(request({ handle: 'brad.bsky.social' }));
+        const second = await POST(request({ handle: 'brad.bsky.social' }));
+
+        expect(first.headers.get('set-cookie')).not.toBe(second.headers.get('set-cookie'));
+    });
+
+    it('sets no nonce for the mobile flow, which is bound by its verifier instead', async () => {
+        // The app authorizes from its own fetch client and completes in an
+        // in-app browser — two cookie jars, so a cookie written here would
+        // simply not be present at the callback. `verifier` is that flow's
+        // binding, and it has to be presented again to redeem the handoff code.
+        const res = await POST(
+            request({ handle: 'brad.bsky.social', client: 'mobile', verifier: VERIFIER }),
+        );
+
+        expect(res.headers.get('set-cookie') ?? '').not.toContain('vp_atproto_nonce');
     });
 
     it("encodes mode 'login-mobile' with the verifier when client is mobile", async () => {

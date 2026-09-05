@@ -20,6 +20,14 @@ vi.mock('../../outbound/postgres/refresh-tokens.js', () => ({
     isRefreshToken: (t: string) => t.startsWith('vpr_'),
 }));
 
+// Partial mock: only the DID lookup is stubbed. Everything else in the profile
+// read surface stays real, so a rename here fails loudly rather than silently
+// resolving to `undefined`.
+vi.mock('../../outbound/postgres/user-profile-read.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../outbound/postgres/user-profile-read.js')>();
+    return { ...actual, getLinkedDid: vi.fn() };
+});
+
 process.env.LOG_LEVEL = 'silent';
 // 32-char token — meets the minimum length requirement enforced by system-auth
 // middleware (L1 security hardening). Tests that verify auth rejection use a
@@ -31,6 +39,7 @@ const { createRefreshToken, rotateRefreshToken, revokeRefreshTokenFamily } = awa
     '../../outbound/postgres/refresh-tokens.js'
 );
 const { verifySessionJwt } = await import('../../../lib/auth/session-jwt.js');
+const { getLinkedDid } = await import('../../outbound/postgres/user-profile-read.js');
 
 const withSystemAuth = (extra: Record<string, string> = {}) => ({
     authorization: 'Bearer test-system-token-abcdef-1234567',
@@ -46,6 +55,8 @@ describe('POST /api/v1/system/auth/session', () => {
     const refreshExpiry = new Date('2026-08-13T00:00:00.000Z');
 
     beforeEach(() => {
+        vi.mocked(getLinkedDid).mockReset();
+        vi.mocked(getLinkedDid).mockResolvedValue(null);
         vi.mocked(createRefreshToken).mockReset();
         vi.mocked(createRefreshToken).mockResolvedValue({
             token: 'vpr_fresh',
@@ -67,6 +78,44 @@ describe('POST /api/v1/system/auth/session', () => {
 
         expect(res.status).toBe(401);
         expect(createRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it('mints for apps/web and refuses apps/telephony, on their own secrets', async () => {
+        // The launch audit's blocker 1, in two requests.
+        //
+        // Before the caller split there was one flat `SYSTEM_AUTH_TOKEN` in
+        // four Workers, so the secret sitting behind apps/telephony's
+        // unauthenticated Twilio webhooks was also a sign-in-as-anyone
+        // credential: this exact call returned 200 and a creator session for
+        // whatever uid was named. There was no way to give telephony a secret
+        // of its own — a distinct value simply did not authenticate anywhere,
+        // which is why the fix had to teach the server who was calling before
+        // it could narrow what any caller could do.
+        const WEB = 'web-secret-abcdefghijklmnopqrstuvwxy';
+        const TELEPHONY = 'telephony-secret-abcdefghijklmnopqrs';
+        const legacy = process.env.SYSTEM_AUTH_TOKEN;
+        delete process.env.SYSTEM_AUTH_TOKEN;
+        process.env.SYSTEM_AUTH_TOKEN_WEB = WEB;
+        process.env.SYSTEM_AUTH_TOKEN_TELEPHONY = TELEPHONY;
+
+        try {
+            const asWeb = await call(
+                { uid: 'u-1' },
+                { authorization: `Bearer ${WEB}`, 'content-type': 'application/json' },
+            );
+            expect(asWeb.status).toBe(200);
+
+            const asTelephony = await call(
+                { uid: 'u-1' },
+                { authorization: `Bearer ${TELEPHONY}`, 'content-type': 'application/json' },
+            );
+            expect(asTelephony.status).toBe(401);
+            expect(createRefreshToken).toHaveBeenCalledTimes(1);
+        } finally {
+            process.env.SYSTEM_AUTH_TOKEN = legacy;
+            delete process.env.SYSTEM_AUTH_TOKEN_WEB;
+            delete process.env.SYSTEM_AUTH_TOKEN_TELEPHONY;
+        }
     });
 
     it('401s with a user bearer rather than the system token', async () => {
@@ -195,6 +244,72 @@ describe('POST /api/v1/system/auth/session', () => {
 
             expect(res.status).toBe(400);
             expect(createRefreshToken).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('the `did` claim', () => {
+        /**
+         * The claim `requireAdmin()` gates the operator console on, so the only
+         * question that matters about it is where the value comes from.
+         *
+         * It used to come from the request body. That made the DID a *caller
+         * assertion* rather than a fact about the uid, and since the only thing
+         * standing between a caller and this route is `SYSTEM_AUTH_TOKEN` —
+         * one flat secret shared by four Workers — anyone holding it could mint
+         * `{ uid: <their own>, did: <an admin's> }` and be an admin. It now
+         * comes from the uid's stored Bluesky identity, which the OAuth signin
+         * path wrote after a ceremony against the user's PDS.
+         */
+        it('resolves the DID from the uid, not from the request body', async () => {
+            vi.mocked(getLinkedDid).mockResolvedValue('did:plc:really-this-uid');
+
+            const res = await call({ uid: 'u-1', did: 'did:plc:someone-elses-admin' });
+            const { data } = await res.json();
+
+            expect(getLinkedDid).toHaveBeenCalledWith('u-1');
+            await expect(verifySessionJwt(data.accessToken)).resolves.toMatchObject({
+                uid: 'u-1',
+                did: 'did:plc:really-this-uid',
+            });
+        });
+
+        it('sets no claim at all for a uid with no linked identity, whatever the body says', async () => {
+            // The phone-OTP door produces exactly this uid shape. A claim here
+            // would be an admin escalation reachable with an SMS.
+            vi.mocked(getLinkedDid).mockResolvedValue(null);
+
+            const res = await call({ uid: 'u-1', did: 'did:plc:someone-elses-admin' });
+            const { data } = await res.json();
+
+            const claims = await verifySessionJwt(data.accessToken);
+            expect(claims).toMatchObject({ uid: 'u-1' });
+            expect(claims.did).toBeUndefined();
+        });
+
+        it('never sets the claim on a responder session, even for a linked uid', async () => {
+            // A creator who linked Bluesky and then signed in by SMS must not
+            // come back holding the claim that ceremony earned — `admin-auth.ts`
+            // treats it as proof of the OAuth door.
+            vi.mocked(getLinkedDid).mockResolvedValue('did:plc:linked');
+
+            const res = await call({ uid: 'u-1', audience: 'responder' });
+            const { data } = await res.json();
+
+            const claims = await verifySessionJwt(data.accessToken);
+            expect(claims.did).toBeUndefined();
+            expect(getLinkedDid).not.toHaveBeenCalled();
+        });
+
+        it('does not fail the login when the DID lookup throws', async () => {
+            // A signed-in user with no admin claim is a degraded session; a
+            // failed mint is no session at all. The console 404s either way.
+            vi.mocked(getLinkedDid).mockRejectedValue(new Error('neon unavailable'));
+
+            const res = await call({ uid: 'u-1' });
+            expect(res.status).toBe(200);
+            const { data } = await res.json();
+            const claims = await verifySessionJwt(data.accessToken);
+            expect(claims.did).toBeUndefined();
         });
     });
 

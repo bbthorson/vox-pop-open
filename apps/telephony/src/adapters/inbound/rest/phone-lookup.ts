@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { requireUserBearer } from '../../../middleware/user-bearer.js';
 import { requireVerifiedUser } from '../../../middleware/verified-user.js';
+import { byViewerUid, rateLimit, TELEPHONY_RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { lookupLineType } from '../../../lib/lookup.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 
@@ -32,7 +33,10 @@ const E164 = /^\+?\d{10,15}$/;
 
 const app = new Hono();
 
-app.get('/', requireUserBearer(), requireVerifiedUser(), async (c) => {
+// Every request here is a billed Twilio Lookup. `requireVerifiedUser` closed
+// the "reachable with `Bearer anything`" hole; the limit closes the one after
+// it, which is a *real* session running the lookup in a loop.
+app.get('/', requireUserBearer(), requireVerifiedUser(), rateLimit(TELEPHONY_RATE_LIMITS.lookup, byViewerUid), async (c) => {
     const phone = c.req.query('phone');
     if (!phone || phone.trim().length === 0) {
         return c.json(errorEnvelope(c, 'Missing `phone` query parameter'), 400);

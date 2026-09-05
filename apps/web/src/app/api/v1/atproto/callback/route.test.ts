@@ -10,6 +10,13 @@ vi.mock('@vox-pop/bff-client/logger', () => ({
     correlationId: () => 'test-req-id',
 }));
 
+// The connect flow now checks the *live session* against the account named in
+// the state, so this is part of the route's auth surface rather than incidental.
+const mockGetAuthenticatedUid = vi.fn<() => Promise<string | null>>();
+vi.mock('@vox-pop/bff-client/auth-helper', () => ({
+    getAuthenticatedUid: () => mockGetAuthenticatedUid(),
+}));
+
 const mockCallback = vi.fn();
 vi.mock('@/lib/atproto/client', () => ({
     getAtprotoOAuthClient: (baseUrl?: string) => {
@@ -38,6 +45,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     fetchMock = vi.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
+    mockGetAuthenticatedUid.mockResolvedValue('user-1');
 });
 afterEach(() => {
     global.fetch = originalFetch;
@@ -46,8 +54,30 @@ afterEach(() => {
 
 import { GET } from './route';
 
-function makeState(payload: { uid: string; handle: string }): string {
-    return Buffer.from(JSON.stringify(payload)).toString('base64url');
+/**
+ * The nonce binding the ceremony to the browser that started it. Every happy
+ * path below carries a matching pair — appState value and cookie — because
+ * without both the callback refuses, which is the point of the binding
+ * (`src/lib/atproto/oauth-nonce.ts`).
+ */
+const NONCE = 'nonce-value-that-is-thirty-two-ch';
+
+function makeState(payload: { uid: string; handle: string; nonce?: string | null }): string {
+    const { nonce, ...rest } = payload;
+    return Buffer.from(
+        JSON.stringify(nonce === null ? rest : { ...rest, nonce: nonce ?? NONCE }),
+    ).toString('base64url');
+}
+
+/** A callback request carrying the nonce cookie, as the initiating browser would. */
+function callbackRequest(state: string, cookieNonce: string | null = NONCE): NextRequest {
+    const req = new NextRequest(
+        `http://localhost/api/v1/atproto/callback?code=abc&state=${state}`,
+        cookieNonce === null
+            ? undefined
+            : { headers: { cookie: `vp_atproto_nonce=${cookieNonce}` } },
+    );
+    return req;
 }
 
 /** State for the mobile handoff flow — arbitrary keys, so rogue ones can be tested. */
@@ -92,8 +122,7 @@ describe('GET /api/v1/atproto/callback', () => {
             }),
         );
 
-        const req = new NextRequest(`http://localhost/api/v1/atproto/callback?code=abc&state=${state}`);
-        const res = await GET(req);
+        const res = await GET(callbackRequest(state));
 
         expect(res.status).toBe(307);
         expect(res.headers.get('location')).toContain('atproto=connected');
@@ -116,8 +145,7 @@ describe('GET /api/v1/atproto/callback', () => {
         const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
 
-        const req = new NextRequest(`http://localhost/api/v1/atproto/callback?code=abc&state=${state}`);
-        const res = await GET(req);
+        const res = await GET(callbackRequest(state));
 
         // With no base there is nothing to call — the route surfaces the
         // misconfig rather than silently reaching for a deleted backend.
@@ -127,6 +155,8 @@ describe('GET /api/v1/atproto/callback', () => {
     });
 
     it('redirects to error?reason=account_missing when the BFF returns 404', async () => {
+        // The session has to match the state's uid to get as far as the write.
+        mockGetAuthenticatedUid.mockResolvedValue('missing-uid');
         const state = makeState({ uid: 'missing-uid', handle: 'brad.bsky.social' });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
         fetchMock.mockResolvedValueOnce(
@@ -136,8 +166,7 @@ describe('GET /api/v1/atproto/callback', () => {
             }),
         );
 
-        const req = new NextRequest(`http://localhost/api/v1/atproto/callback?code=abc&state=${state}`);
-        const res = await GET(req);
+        const res = await GET(callbackRequest(state));
 
         expect(res.status).toBe(307);
         expect(res.headers.get('location')).toContain('atproto=error');
@@ -149,8 +178,7 @@ describe('GET /api/v1/atproto/callback', () => {
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
         fetchMock.mockRejectedValueOnce(new Error('connection refused'));
 
-        const req = new NextRequest(`http://localhost/api/v1/atproto/callback?code=abc&state=${state}`);
-        const res = await GET(req);
+        const res = await GET(callbackRequest(state));
 
         expect(res.status).toBe(307);
         expect(res.headers.get('location')).toContain('reason=transport');
@@ -163,8 +191,7 @@ describe('GET /api/v1/atproto/callback', () => {
         const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
 
-        const req = new NextRequest(`http://localhost/api/v1/atproto/callback?code=abc&state=${state}`);
-        const res = await GET(req);
+        const res = await GET(callbackRequest(state));
 
         expect(res.status).toBe(307);
         expect(res.headers.get('location')).toContain('reason=misconfig');
@@ -179,13 +206,140 @@ describe('GET /api/v1/atproto/callback', () => {
         expect(res.headers.get('location')).toContain('atproto=error');
     });
 
-    describe("mode: 'login-mobile'", () => {
-        async function callWithState(state: string) {
+    /**
+     * Binding the callback to the browser that started the ceremony
+     * (launch audit blocker 3).
+     *
+     * `state` is opaque to the PDS — the library keeps our payload server-side
+     * — so the values in it were never attacker-supplied. What was missing is
+     * the other half: nothing tied the browser *completing* the flow to the one
+     * that *started* it, so any browser reaching a valid callback URL finished
+     * the ceremony and took the cookies. That is login CSRF: an attacker starts
+     * a flow with their own Bluesky account, gets a victim to open the callback,
+     * and the victim is signed in as the attacker — everything they record
+     * afterwards lands in the attacker's inbox.
+     */
+    describe('browser binding (nonce)', () => {
+        it('refuses a login callback from a browser with no nonce cookie', async () => {
+            const state = Buffer.from(
+                JSON.stringify({ mode: 'login', handle: 'brad.bsky.social', nonce: NONCE }),
+            ).toString('base64url');
             mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-            const req = new NextRequest(
-                `http://localhost/api/v1/atproto/callback?code=abc&state=${state}`,
+
+            const res = await GET(callbackRequest(state, null));
+
+            expect(res.headers.get('location')).toContain('atproto_state_mismatch');
+            // Nothing was minted and nothing was written.
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it("refuses a login callback whose cookie is a different browser's nonce", async () => {
+            const state = Buffer.from(
+                JSON.stringify({ mode: 'login', handle: 'brad.bsky.social', nonce: NONCE }),
+            ).toString('base64url');
+            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+
+            const res = await GET(callbackRequest(state, 'some-other-browsers-nonce-value!'));
+
+            expect(res.headers.get('location')).toContain('atproto_state_mismatch');
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('refuses a connect callback with no nonce cookie, writing no identity', async () => {
+            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
+            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+
+            const res = await GET(callbackRequest(state, null));
+
+            expect(res.headers.get('location')).toContain('reason=state_mismatch');
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('refuses a ceremony started before the nonce shipped, rather than grandfathering it', async () => {
+            // The state store's TTL is ten minutes, so the whole population of
+            // these is gone ten minutes after deploy and the cost is one extra
+            // click. Accepting a nonce-less state would leave the hole open for
+            // anyone who could craft one.
+            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social', nonce: null });
+            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+
+            const res = await GET(callbackRequest(state));
+
+            expect(res.headers.get('location')).toContain('reason=state_mismatch');
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('clears the nonce cookie once the ceremony ends', async () => {
+            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
+            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+            fetchMock.mockResolvedValueOnce(
+                new Response(JSON.stringify({ success: true, data: null }), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                }),
             );
-            return GET(req);
+
+            const res = await GET(callbackRequest(state));
+
+            expect(res.headers.get('location')).toContain('atproto=connected');
+            expect(res.cookies.get('vp_atproto_nonce')?.value).toBe('');
+        });
+    });
+
+    /**
+     * The second, independent check on the connect flow: the state says which
+     * account the ceremony was started for, and the session says who is
+     * finishing it.
+     */
+    describe('connect flow session binding', () => {
+        it('refuses to write an identity onto an account the caller is not signed in as', async () => {
+            mockGetAuthenticatedUid.mockResolvedValue('someone-else');
+            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
+            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+
+            const res = await GET(callbackRequest(state));
+
+            expect(res.headers.get('location')).toContain('reason=session_mismatch');
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('refuses a connect callback from a signed-out browser', async () => {
+            mockGetAuthenticatedUid.mockResolvedValue(null);
+            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
+            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+
+            const res = await GET(callbackRequest(state));
+
+            expect(res.headers.get('location')).toContain('reason=session_mismatch');
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('maps a 409 from the BFF to a named reason rather than upstream_500', async () => {
+            // The DID already belongs to another account — `users_bluesky_did_key`
+            // raising SQLSTATE 23505. An ordinary state (one person, two Vox Pop
+            // accounts) that used to surface as a 500.
+            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
+            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+            fetchMock.mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        success: false,
+                        error: { message: 'already linked', code: 'DID_ALREADY_LINKED' },
+                    }),
+                    { status: 409, headers: { 'Content-Type': 'application/json' } },
+                ),
+            );
+
+            const res = await GET(callbackRequest(state));
+
+            expect(res.headers.get('location')).toContain('reason=did_already_linked');
+        });
+    });
+
+    describe("mode: 'login-mobile'", () => {
+        async function callWithState(state: string, cookieNonce: string | null = NONCE) {
+            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
+            return GET(callbackRequest(state, cookieNonce));
         }
 
         /**
@@ -338,18 +492,19 @@ describe('GET /api/v1/atproto/callback', () => {
     });
 
     describe("mode: 'login' (browser)", () => {
-        async function callWithState(state: string) {
+        async function callWithState(state: string, cookieNonce: string | null = NONCE) {
             mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-            const req = new NextRequest(
-                `http://localhost/api/v1/atproto/callback?code=abc&state=${state}`,
-            );
-            return GET(req);
+            return GET(callbackRequest(state, cookieNonce));
         }
 
         /** State for the browser login flow. */
-        const loginState = () =>
+        const loginState = (nonce: string | null = NONCE) =>
             Buffer.from(
-                JSON.stringify({ mode: 'login', handle: 'brad.bsky.social' }),
+                JSON.stringify({
+                    mode: 'login',
+                    handle: 'brad.bsky.social',
+                    ...(nonce === null ? {} : { nonce }),
+                }),
             ).toString('base64url');
 
         /**
@@ -441,9 +596,6 @@ describe('GET /api/v1/atproto/callback', () => {
             expect(JSON.parse(sessionCall[1].body)).toEqual({
                 uid: 'u1',
                 audience: 'creator',
-                // The DID the ceremony just proved, lifted onto the session as
-                // a claim. This is the ONLY door that can set it — see below.
-                did: 'did:plc:abc',
             });
 
             // Identity Toolkit is not involved at all any more.
@@ -452,19 +604,24 @@ describe('GET /api/v1/atproto/callback', () => {
             }
         });
 
-        it('carries the DID the ceremony verified, not the one the state asked for', async () => {
-            // The DID comes off the completed OAuth session, never off the
-            // attacker-controllable `state` payload. `requireAdmin()` in the BFF
-            // treats this claim as proof of the OAuth path
-            // (`specs/admin-dashboard.md` § 3.3), so a DID sourced from anywhere
-            // an unauthenticated caller can write would turn the admin allowlist
-            // into a self-service grant.
+        it('sends the verified DID to signin, and no DID at all to the mint', async () => {
+            // The DID still comes off the completed OAuth session rather than
+            // the attacker-controllable `state` payload — but it now reaches the
+            // BFF only through `/system/atproto/signin`, which *stores* it on
+            // the account. The mint reads it back from there.
+            //
+            // Sending it on the mint is what made `requireAdmin()`'s proof of
+            // the OAuth path (`specs/admin-dashboard.md` § 3.3) forgeable by
+            // anything holding `SYSTEM_AUTH_TOKEN`: a body field could name any
+            // DID against any uid. This assertion is the regression guard.
             happyPath();
 
             await callWithState(loginState());
 
+            expect(JSON.parse(fetchMock.mock.calls[0][1].body).did).toBe('did:plc:abc');
+
             const sessionBody = JSON.parse(fetchMock.mock.calls[1][1].body);
-            expect(sessionBody.did).toBe('did:plc:abc');
+            expect(sessionBody.did).toBeUndefined();
         });
 
         it('gets its credentials in one call, never touching /browser-session', async () => {

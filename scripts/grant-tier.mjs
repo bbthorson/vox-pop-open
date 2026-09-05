@@ -31,9 +31,11 @@
  *     node scripts/grant-tier.mjs --uid <uid> --tier creator_pro
  *     node scripts/grant-tier.mjs --uid <uid> --tier free          # revoke
  *
- * `SYSTEM_AUTH_TOKEN` must be set — it is the shared secret the BFF's
- * `requireSystemAuth()` compares against. Locally that is the value `dev:stack`
- * passes the BFF:
+ * `SYSTEM_AUTH_TOKEN_OPS` must be set — this script is the `ops` caller, and
+ * `PUT /system/users/:uid/tier` names `ops` and nobody else. That is the whole
+ * point of the caller split: a paid-tier grant is an operator action, so no
+ * Worker's secret should carry it. Falls back to the legacy shared
+ * `SYSTEM_AUTH_TOKEN`, which locally is the value `dev:stack` passes the BFF:
  *
  *     SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 \
  *       node scripts/grant-tier.mjs --uid dev-test-user-001 --tier creator_pro
@@ -82,14 +84,16 @@ Options:
   --help                Show this message.
 
 Environment:
-  SYSTEM_AUTH_TOKEN     Shared secret for the BFF's /api/v1/system/* routes.
-                        Required. Must be at least ${TOKEN_MIN_LENGTH} characters.
+  SYSTEM_AUTH_TOKEN_OPS The 'ops' caller's secret for the BFF's /api/v1/system/*
+                        routes. Required (falls back to the legacy shared
+                        SYSTEM_AUTH_TOKEN). Must be at least ${TOKEN_MIN_LENGTH}
+                        characters.
 
 Examples:
   SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 \\
     node scripts/grant-tier.mjs --uid dev-test-user-001 --tier creator_pro
 
-  SYSTEM_AUTH_TOKEN=$(gcloud secrets versions access latest --secret=SYSTEM_AUTH_TOKEN) \\
+  SYSTEM_AUTH_TOKEN_OPS=$(gcloud secrets versions access latest --secret=SYSTEM_AUTH_TOKEN_OPS) \\
   VOXPOP_API_BASE_URL=https://vox-pop-api-xxxxxxxxx.us-east4.run.app \\
     node scripts/grant-tier.mjs --uid <uid> --tier creator_pro --granted-by brad
 `;
@@ -148,16 +152,16 @@ if (!TIERS.includes(args.tier)) {
     fail(`Invalid --tier: ${JSON.stringify(args.tier)}`, hint);
 }
 
-const token = process.env.SYSTEM_AUTH_TOKEN?.trim();
+const token = (process.env.SYSTEM_AUTH_TOKEN_OPS ?? process.env.SYSTEM_AUTH_TOKEN)?.trim();
 if (!token) {
     fail(
-        'SYSTEM_AUTH_TOKEN is not set',
-        'It is the shared secret for the BFF\'s /api/v1/system/* routes. See docs/local-dev.md.',
+        'SYSTEM_AUTH_TOKEN_OPS is not set',
+        'It is the `ops` caller\'s secret for the BFF\'s /api/v1/system/* routes (the legacy shared SYSTEM_AUTH_TOKEN still works). See docs/system-api.md § Per-caller secrets.',
     );
 }
 if (token.length < TOKEN_MIN_LENGTH) {
     fail(
-        `SYSTEM_AUTH_TOKEN is too short (${token.length} chars, minimum ${TOKEN_MIN_LENGTH})`,
+        `The system-auth secret is too short (${token.length} chars, minimum ${TOKEN_MIN_LENGTH})`,
         'The BFF fail-closes with a 503 on a short secret, so this would not have worked.',
     );
 }

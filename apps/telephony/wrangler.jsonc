@@ -86,6 +86,22 @@
         // future origin move; do not move this value alone.
         "TELEPHONY_PUBLIC_BASE_URL": "https://telephony.voxpop.audio",
 
+        // Destination allowlist for outbound voice + SMS, as E.164 country
+        // calling codes. `1` is NANP (US/Canada/Caribbean), which is where the
+        // product operates.
+        //
+        // Two routes send traffic to a number somebody else chose: the
+        // verification call goes to the number in the setup form, and the invite
+        // SMS goes to whoever just called in. Unrestricted, both are the standard
+        // shape of international revenue-share fraud — point our outbound leg at
+        // a premium-rate range you control and take a cut of what we are billed.
+        //
+        // **This is the second layer.** Twilio Geo Permissions (Console → Voice
+        // and Messaging → Geo Permissions) refuses at the carrier and covers
+        // every path out of the account, including ones this code does not know
+        // about. Set both; see `docs/telephony-setup.md` § Geo permissions.
+        "TELEPHONY_ALLOWED_CALLING_CODES": "1",
+
         // CORS allowlist for browser-direct callers, scoped at the app to
         // /users/me/* only. Mirrors the Cloud Run service's value.
         //
@@ -152,7 +168,7 @@
 
     // SECRETS ARE NOT HERE. Four, all mirroring the Cloud Run service's
     // Secret Manager bindings:
-    //   npx wrangler secret put SYSTEM_AUTH_TOKEN   --name vox-pop-telephony
+    //   npx wrangler secret put SYSTEM_AUTH_TOKEN_TELEPHONY --name vox-pop-telephony
     //   npx wrangler secret put TWILIO_ACCOUNT_SID  --name vox-pop-telephony
     //   npx wrangler secret put TWILIO_AUTH_TOKEN   --name vox-pop-telephony
     //   npx wrangler secret put TWILIO_PHONE_NUMBER --name vox-pop-telephony

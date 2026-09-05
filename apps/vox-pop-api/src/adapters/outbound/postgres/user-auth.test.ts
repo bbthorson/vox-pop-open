@@ -49,18 +49,23 @@ describe('newUid', () => {
 });
 
 describe('findOrCreateAuthUserByPhone', () => {
-    it('mints an identity for an unseen number', async () => {
-        const uid = await auth.findOrCreateAuthUserByPhone('+15551234567');
+    it('mints an identity for an unseen number, and says it did', async () => {
+        const { uid, created } = await auth.findOrCreateAuthUserByPhone('+15551234567');
         expect(uid).toMatch(/^[A-Za-z0-9]{28}$/);
         expect(await uidByPhone('+15551234567')).toBe(uid);
+        // `created` is the first-sight signal telephony gates its invite SMS
+        // on. It has to come from here because this is the only place that
+        // knows — the row is created by the statement that reports it.
+        expect(created).toBe(true);
     });
 
-    it('resolves a number it has seen to the same uid', async () => {
+    it('resolves a number it has seen to the same uid, and says it did not create it', async () => {
         // The whole point: leave a voicemail today, reply through the embed
         // tomorrow, land in one People row.
         const first = await auth.findOrCreateAuthUserByPhone('+15551234567');
         const second = await auth.findOrCreateAuthUserByPhone('+15551234567');
-        expect(second).toBe(first);
+        expect(second.uid).toBe(first.uid);
+        expect(second.created).toBe(false);
 
         const { rows } = await harness.db.query<{ n: number }>(
             'SELECT count(*)::int AS n FROM users WHERE phone_number = $1',
@@ -72,7 +77,7 @@ describe('findOrCreateAuthUserByPhone', () => {
     it('keeps two numbers apart', async () => {
         const a = await auth.findOrCreateAuthUserByPhone('+15550000001');
         const b = await auth.findOrCreateAuthUserByPhone('+15550000002');
-        expect(a).not.toBe(b);
+        expect(a.uid).not.toBe(b.uid);
     });
 });
 

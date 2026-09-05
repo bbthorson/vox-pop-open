@@ -100,17 +100,30 @@ describe('setupForwarding (free tier)', () => {
 
         const { config, instructions } = await setupForwarding('tok', 'u-1', '+15551234567', 'free');
 
+        // System-auth with an explicit ownerId, NOT the user's bearer.
+        //
+        // These settings decide where a phone call goes: `phoneNumber` is what
+        // `GET /call-forwarding/by-phone` resolves an inbound SIP call against.
+        // Writing them through the user-facing config route made them writable
+        // by anyone with a session and curl — put another user's forwarded
+        // number in your own config and their calls arrive in your inbox. The
+        // BFF now 403s those keys on the user path, so this call MUST be the
+        // system one or setup does not persist at all.
         expect(apiRequest).toHaveBeenCalledWith(
-            '/api/v1/connectors/telephony/config',
+            '/api/v1/system/connectors/telephony/routing',
             expect.objectContaining({
                 method: 'PUT',
-                auth: { mode: 'user', bearer: 'tok' },
+                auth: { mode: 'system' },
                 body: expect.objectContaining({
-                    enabled: false,
+                    ownerId: 'u-1',
                     settings: expect.objectContaining({ phoneNumber: '+15551234567', tier: 'free' }),
                 }),
             }),
         );
+        // The user's bearer is not used for this write at all.
+        for (const [, opts] of vi.mocked(apiRequest).mock.calls) {
+            expect((opts as { auth: { mode: string } }).auth.mode).not.toBe('user');
+        }
         expect(config.phoneNumber).toBe('+15551234567');
         expect(instructions).toBeDefined();
     });
@@ -151,7 +164,7 @@ describe('removeForwarding', () => {
             .mockResolvedValueOnce({ success: true, data: mkRecord() }) // getForwardingConfig
             .mockResolvedValueOnce(null); // DELETE
 
-        await removeForwarding('tok');
+        await removeForwarding('tok', 'u-1');
 
         expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/connectors/telephony/config', {
             method: 'DELETE',

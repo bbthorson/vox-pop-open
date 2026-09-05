@@ -22,7 +22,15 @@
   // (/@handle, /@handle/:promptId, /api/oembed) 500s on the first read.
   //
   // SECRETS ARE NOT HERE. This app needs exactly ONE:
-  //   npx wrangler secret put SYSTEM_AUTH_TOKEN
+  //   npx wrangler secret put SYSTEM_AUTH_TOKEN_PUBLIC
+  //
+  // Give this Worker its OWN value, not the one the other Workers hold. It is
+  // the first caller in the SYSTEM_AUTH_TOKEN split (launch audit blocker 1)
+  // because its whole system-auth need is one route, while the shared secret
+  // it used to carry also minted creator sessions and granted paid tiers —
+  // on the surface anonymous responders talk to. The BFF still accepts the
+  // legacy SYSTEM_AUTH_TOKEN as a fallback, so this can be provisioned and
+  // deployed on its own.
   // (`wrangler secret put`, not `wrangler pages secret put --project-name=…`,
   // now that this is a Worker.) It is the shared secret the rate limiter sends
   // to the BFF's /api/v1/system/rate-limit/check — see packages/bff-client/

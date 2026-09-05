@@ -152,7 +152,9 @@ export async function ensureUserStub(uid: string): Promise<boolean> {
  * reconciliation has nothing to reconcile and the delegation below is the entire
  * function. `findOrCreateAuthUserByPhone` carries the create race.
  */
-export async function ensureUserForPhone(phoneNumber: string): Promise<string> {
+export async function ensureUserForPhone(
+    phoneNumber: string,
+): Promise<{ uid: string; created: boolean }> {
     return findOrCreateAuthUserByPhone(phoneNumber);
 }
 
@@ -416,19 +418,37 @@ export async function removeBlueskyIdentity(uid: string): Promise<void> {
  * Throws when the row is missing, matching the pre-port semantics: Firestore's
  * `update` raised NOT_FOUND, this fires only for an already-provisioned user, so
  * a missing row is a genuine error the route surfaces as 404.
+ *
+ * Throws `ConflictError` when the DID already belongs to a different account.
+ * `users_bluesky_did_key` (migration 0004) is what makes `findUserByDid` a
+ * lookup rather than a guess, so the constraint is doing its job — but it was
+ * reaching the connect route as an unhandled 23505 and coming out as a 500.
+ * The state is ordinary, not exceptional: one person with two Vox Pop accounts
+ * connecting the same Bluesky handle to both, which is a 409 and a sentence on
+ * the settings page.
  */
 export async function setBlueskyIdentity(
     uid: string,
     identity: { handle: string; did: string },
 ): Promise<void> {
-    const rows = (await getSql()`
-        UPDATE users
-            SET bluesky_handle = ${identity.handle},
-                bluesky_did    = ${identity.did},
-                updated_at     = now()
-        WHERE uid = ${uid}
-        RETURNING uid
-    `) as { uid: string }[];
+    let rows: { uid: string }[];
+    try {
+        rows = (await getSql()`
+            UPDATE users
+                SET bluesky_handle = ${identity.handle},
+                    bluesky_did    = ${identity.did},
+                    updated_at     = now()
+            WHERE uid = ${uid}
+            RETURNING uid
+        `) as { uid: string }[];
+    } catch (err) {
+        if (isUniqueViolation(err)) {
+            throw new ConflictError(
+                'That Bluesky account is already linked to a different Vox Pop account',
+            );
+        }
+        throw err;
+    }
     if (rows.length === 0) throw new Error(`No users row for uid ${uid}`);
 }
 

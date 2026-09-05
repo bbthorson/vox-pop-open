@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ConflictError } from 'shared/errors';
 
 /**
  * Tests for `PUT /api/v1/system/users/:uid/bluesky-identity`.
@@ -139,6 +140,30 @@ describe('PUT /api/v1/system/users/:uid/bluesky-identity', () => {
         const body = await res.json();
         expect(body.success).toBe(false);
         expect(body.error.message).toBe('User not found');
+    });
+
+    it('409s when the DID is already linked to a different account', async () => {
+        // `users_bluesky_did_key` (migration 0004) raising SQLSTATE 23505.
+        // An entirely ordinary state — one person, two Vox Pop accounts,
+        // connecting the same Bluesky handle to both — that used to reach the
+        // error handler unrecognised and come out as a 500, so the settings
+        // page said "upstream_500" for something it could have explained.
+        setBlueskyIdentity.mockRejectedValueOnce(
+            new ConflictError(
+                'That Bluesky account is already linked to a different Vox Pop account',
+            ),
+        );
+
+        const res = await app().request('/api/v1/system/users/user-1/bluesky-identity', {
+            method: 'PUT',
+            headers: withSystemAuth(),
+            body: validBody,
+        });
+
+        expect(res.status).toBe(409);
+        const body = await res.json();
+        expect(body.success).toBe(false);
+        expect(body.error.code).toBe('DID_ALREADY_LINKED');
     });
 
     it('passes unexpected errors through to the error handler as 500', async () => {

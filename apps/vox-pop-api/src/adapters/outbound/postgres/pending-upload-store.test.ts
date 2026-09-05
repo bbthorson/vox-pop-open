@@ -89,11 +89,27 @@ describe('the Postgres row mapping, beyond the contract', () => {
 describe('deleteExpiredPendingUploads', () => {
     beforeEach(() => harness.reset());
 
-    it('collects only what is past expires_at', async () => {
-        await store.put(stagedRow({ id: 'p-dead', expiresAt: new Date(Date.now() - 60_000) }));
-        await store.put(stagedRow({ id: 'p-live', expiresAt: new Date(Date.now() + 600_000) }));
+    it('collects only what is past expires_at, and hands back its storage path', async () => {
+        await store.put(
+            stagedRow({
+                id: 'p-dead',
+                storagePath: 'pending/p-dead.webm',
+                expiresAt: new Date(Date.now() - 60_000),
+            }),
+        );
+        await store.put(
+            stagedRow({
+                id: 'p-live',
+                storagePath: 'pending/p-live.webm',
+                expiresAt: new Date(Date.now() + 600_000),
+            }),
+        );
 
-        expect(await deleteExpiredPendingUploads()).toBe(1);
+        // The path, not a count. This store cannot reach the blob store, so
+        // returning the paths is how the sweep gets to delete the bytes — and
+        // without that, a pending upload nobody bound lost its row and kept its
+        // object forever.
+        expect(await deleteExpiredPendingUploads()).toEqual(['pending/p-dead.webm']);
 
         expect(await store.get('p-dead')).toBeNull();
         expect(await store.get('p-live')).not.toBeNull();

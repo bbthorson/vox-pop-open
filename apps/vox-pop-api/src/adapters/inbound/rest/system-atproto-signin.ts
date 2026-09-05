@@ -114,7 +114,7 @@ async function claimHandleForNewUser(
 
 const app = new Hono();
 
-app.post('/signin', requireSystemAuth(), async (c) => {
+app.post('/signin', requireSystemAuth({ callers: ['web'] }), async (c) => {
     let body: unknown;
     try {
         body = await c.req.json();

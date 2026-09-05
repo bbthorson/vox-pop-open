@@ -167,25 +167,30 @@ export async function ensureAuthUser(
  * route shipped with until 2026-08-06 — is now structural. A failed `SELECT`
  * throws rather than returning no rows.
  */
-export async function findOrCreateAuthUserByPhone(phoneNumber: string): Promise<string> {
+export async function findOrCreateAuthUserByPhone(
+    phoneNumber: string,
+): Promise<{ uid: string; created: boolean }> {
     const sql = getSql();
 
     const existing = (await sql`
         SELECT uid FROM users WHERE phone_number = ${phoneNumber}
     `) as { uid: string }[];
-    if (existing[0]) return existing[0].uid;
+    if (existing[0]) return { uid: existing[0].uid, created: false };
 
     const uid = newUid();
     try {
         await sql`INSERT INTO users (uid, phone_number) VALUES (${uid}, ${phoneNumber})`;
-        return uid;
+        return { uid, created: true };
     } catch (err) {
         if (!isUniqueViolation(err, 'users_phone_number_key')) throw err;
         const winner = (await sql`
             SELECT uid FROM users WHERE phone_number = ${phoneNumber}
         `) as { uid: string }[];
         if (!winner[0]) throw err;
-        return winner[0].uid;
+        // Lost the race, so somebody else created it — `created: false` is
+        // correct for the caller's question ("is this the first time we have
+        // seen this number?"), which is about the number and not about who won.
+        return { uid: winner[0].uid, created: false };
     }
 }
 

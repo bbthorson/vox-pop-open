@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { SessionMintResponseSchema, type SessionMintResponse } from 'shared/api-codecs';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { revokeRefreshTokenFamily } from '../../../lib/ports/bindings.js';
+import { getLinkedDid, revokeRefreshTokenFamily } from '../../../lib/ports/bindings.js';
 import { issueSession, renewSession, type IssuedSession } from '../../../lib/identity/issue-session.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
@@ -121,17 +121,23 @@ const SessionMintRequestSchema = z.object({
      * active org"; omitting the field leaves the claim off entirely.
      */
     currentOrg: z.string().min(1).nullish(),
-    /**
-     * The AT Protocol DID the caller verified during the OAuth ceremony, lifted
-     * onto the session as a claim.
+    /*
+     * There is deliberately no `did` field here any more.
      *
-     * Trusted from the body for the same reason `uid` is — the caller is
-     * apps/web's server holding `SYSTEM_AUTH_TOKEN`, and it is the only party
-     * that saw the ceremony complete. Omit it for doors that prove no DID
-     * (phone OTP); **never** send a DID a door did not actually verify, because
-     * `requireAdmin()` treats this claim as proof of the OAuth path.
+     * It used to be one, trusted from the body for the same reason `uid` is:
+     * the caller holds `SYSTEM_AUTH_TOKEN` and is the only party that saw the
+     * ceremony complete. That reasoning does not survive contact with what the
+     * claim is *for*. `requireAdmin()` gates the operator console on this claim
+     * precisely because only the OAuth door can set it — so a body field made
+     * the console reachable by anyone who could reach this route at all,
+     * minting `{ uid: <a uid they control>, did: <an admin's DID> }`. One flat
+     * secret shared across four Workers is a large set of "anyone".
+     *
+     * The DID is now resolved from the uid's stored Bluesky identity below, so
+     * the claim is a fact about the account rather than an assertion about it.
+     * Zod strips the unknown key, which is what lets an apps/web deploy that
+     * still sends one get an ordinary session instead of a 400.
      */
-    did: z.string().min(1).optional(),
     /**
      * Privilege tier — `creator` gets 15 minutes and a refresh family,
      * `responder` gets 12 hours and nothing else. Defaults to `creator`, the
@@ -158,6 +164,54 @@ const SessionMintRequestSchema = z.object({
 });
 
 /**
+ * The `did` claim, resolved from the account rather than accepted from the
+ * caller.
+ *
+ * ## Why it is read here and not sent
+ *
+ * `requireAdmin()` treats this claim as proof that the holder came through the
+ * AT Protocol OAuth door (`middleware/admin-auth.ts`), because that is the only
+ * door which can prove a DID. A body field turned that proof into a caller
+ * assertion: reach this route and you can name any DID you like against any uid
+ * you like. The stored value cannot be named — it was written by
+ * `/system/atproto/signin` after a ceremony against the user's PDS, and there
+ * is no other writer on the login path.
+ *
+ * ## Responders never get one, even when the account has one
+ *
+ * A creator who linked Bluesky and then signed in by SMS is the case this
+ * guard exists for. `POST /auth/otp/verify` mints in-process and never reaches
+ * this route, so today the check is belt-and-braces — but the failure it
+ * prevents (an admin session obtainable with a recycled phone number) is
+ * exactly the one `admin-auth.ts` says the DID gate exists to make impossible,
+ * and a future responder door routed through here would otherwise reintroduce
+ * it silently.
+ *
+ * ## A lookup failure degrades the session; it does not fail the login
+ *
+ * Without the claim the holder is a signed-in user who cannot reach `/admin` —
+ * the same answer the console gives anyone not on the allowlist. Throwing would
+ * turn a Neon blip into a total login outage for a claim almost nobody uses.
+ */
+async function resolveDidClaim(
+    uid: string,
+    audience: 'creator' | 'responder',
+    requestId: string | undefined,
+): Promise<string | undefined> {
+    if (audience !== 'creator') return undefined;
+
+    try {
+        return (await getLinkedDid(uid)) ?? undefined;
+    } catch (err) {
+        logger.error(
+            { err, requestId, uid },
+            '[auth] linked-DID lookup failed; minting without the did claim',
+        );
+        return undefined;
+    }
+}
+
+/**
  * `POST /api/v1/system/auth/session` — mint a session JWT + refresh token for
  * a uid that has just authenticated.
  *
@@ -165,7 +219,7 @@ const SessionMintRequestSchema = z.object({
  * OAuth exchange with the user's PDS. See the file header on why every route
  * here is system-auth.
  */
-app.post('/session', requireSystemAuth(), async (c) => {
+app.post('/session', requireSystemAuth({ callers: ['web'] }), async (c) => {
     let body: unknown;
     try {
         body = await c.req.json();
@@ -181,10 +235,13 @@ app.post('/session', requireSystemAuth(), async (c) => {
         );
     }
 
-    const { uid, currentOrg, audience, client, did } = validation.data;
+    const { uid, currentOrg, audience, client } = validation.data;
+
+    const did = await resolveDidClaim(uid, audience, c.get('requestId'));
+
     const session = await issueSession(uid, audience, {
-        // Each claim is included only when the caller sent it, so an omitted
-        // field leaves the claim off the token entirely rather than writing an
+        // Each claim is included only when we actually have one, so an absent
+        // value leaves the claim off the token entirely rather than writing an
         // `undefined` the signer would have to interpret.
         claims: {
             ...(currentOrg === undefined ? {} : { currentOrg }),
@@ -192,6 +249,22 @@ app.post('/session', requireSystemAuth(), async (c) => {
         },
         client,
     });
+
+    // Every mint, at info. This is the only place a first-party credential
+    // comes into existence, and until now it left no trace — which meant the
+    // question "who minted an admin session, and for whom" had no answer in
+    // the logs at all. `did` is the identity the console gates on, `client`
+    // says how long the family lives, and both belong next to the uid.
+    logger.info(
+        {
+            requestId: c.get('requestId'),
+            uid,
+            did: did ?? null,
+            audience,
+            client,
+        },
+        '[auth] session minted',
+    );
 
     return c.json({ success: true, data: toSessionResponse(session) });
 });
@@ -225,7 +298,7 @@ const SessionRefreshRequestSchema = z.object({
  * is a security event: it means a spent token was replayed and the family has
  * been destroyed. `expired`/`unknown` is just an ended session.
  */
-app.post('/session/refresh', requireSystemAuth(), async (c) => {
+app.post('/session/refresh', requireSystemAuth({ callers: ['web'] }), async (c) => {
     let body: unknown;
     try {
         body = await c.req.json();
@@ -283,7 +356,7 @@ const SessionRevokeRequestSchema = z.object({
  * worse than a no-op — and a distinguishable 404 would let a caller probe
  * which tokens exist.
  */
-app.post('/session/revoke', requireSystemAuth(), async (c) => {
+app.post('/session/revoke', requireSystemAuth({ callers: ['web'] }), async (c) => {
     let body: unknown;
     try {
         body = await c.req.json();

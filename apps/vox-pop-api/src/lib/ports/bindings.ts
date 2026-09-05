@@ -622,7 +622,9 @@ export const findUserByDid = (did: string): Promise<string | null> =>
 export const ensureUserStub = (uid: string): Promise<boolean> =>
     postgresIdentityWrite.ensureUserStub(uid);
 
-export const ensureUserForPhone = (phoneNumber: string): Promise<string> =>
+export const ensureUserForPhone = (
+    phoneNumber: string,
+): Promise<{ uid: string; created: boolean }> =>
     postgresIdentityWrite.ensureUserForPhone(phoneNumber);
 
 export const linkPhoneToUser = (uid: string, phoneNumber: string): Promise<void> =>
@@ -671,7 +673,9 @@ export const ensureAuthUser = (
     profile?: { phoneNumber?: string; displayName?: string },
 ): Promise<boolean> => postgresUserAuth.ensureAuthUser(uid, profile);
 
-export const findOrCreateAuthUserByPhone = (phoneNumber: string): Promise<string> =>
+export const findOrCreateAuthUserByPhone = (
+    phoneNumber: string,
+): Promise<{ uid: string; created: boolean }> =>
     postgresUserAuth.findOrCreateAuthUserByPhone(phoneNumber);
 
 export const bindPhoneToAuthUser = (

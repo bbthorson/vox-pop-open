@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import logger from '@vox-pop/bff-client/logger';
+import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
 
 /**
  * Shared pieces of the AT Protocol login handoff.
@@ -85,7 +86,7 @@ export async function signInWithAtprotoDid(
     handle: string,
 ): Promise<{ ok: boolean; uid?: string; reason?: string }> {
     const base = atprotoSystemBase();
-    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    const systemToken = resolveSystemAuthToken(['web']);
     if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
 
     const url = `${base.replace(/\/$/, '')}/api/v1/system/atproto/signin`;
@@ -160,7 +161,7 @@ export type MintedMobileSession =
  */
 export async function mintMobileSession(uid: string): Promise<MintedMobileSession> {
     const base = atprotoSystemBase();
-    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    const systemToken = resolveSystemAuthToken(['web']);
     if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
 
     const url = `${base.replace(/\/$/, '')}/api/v1/system/auth/session`;
@@ -232,7 +233,7 @@ export async function storeHandoffCode(
     verifier: string,
 ): Promise<{ ok: boolean; code?: string; reason?: string }> {
     const base = atprotoSystemBase();
-    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    const systemToken = resolveSystemAuthToken(['web']);
     if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
 
     const code = randomBase64Url(32);

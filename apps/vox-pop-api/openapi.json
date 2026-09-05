@@ -1800,7 +1800,7 @@
             }
           },
           "403": {
-            "description": "Session audience not permitted (requires creator)",
+            "description": "`settings` names a key the connector owns",
             "content": {
               "application/json": {
                 "schema": {
@@ -2086,7 +2086,7 @@
             }
           },
           "403": {
-            "description": "Session audience not permitted (requires creator)",
+            "description": "`settings` names a key the connector owns",
             "content": {
               "application/json": {
                 "schema": {

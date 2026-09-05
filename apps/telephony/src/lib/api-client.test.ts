@@ -146,12 +146,31 @@ describe('apiRequest', () => {
         ).rejects.toThrow(/VOXPOP_API_BASE_URL is not set/);
     });
 
-    it('throws when SYSTEM_AUTH_TOKEN is unset for system-auth', async () => {
+    it('throws when no system-auth secret is set', async () => {
         delete process.env.SYSTEM_AUTH_TOKEN;
+        delete process.env.SYSTEM_AUTH_TOKEN_TELEPHONY;
 
         await expect(
             apiRequest('/api/v1/anything', { auth: { mode: 'system' } }),
-        ).rejects.toThrow(/SYSTEM_AUTH_TOKEN is not set/);
+        ).rejects.toThrow(/SYSTEM_AUTH_TOKEN_TELEPHONY .* is not set/);
+    });
+
+    it('prefers telephony\'s own secret over the legacy shared one', async () => {
+        // The caller split: the BFF identifies which deployable is calling by
+        // which secret it presents, and refuses telephony on routes it has no
+        // business reaching (session minting, tier grants, OAuth state). That
+        // only works if this Worker actually sends its own secret once it has
+        // one — the fallback below is for the window before it does.
+        process.env.SYSTEM_AUTH_TOKEN = 'legacy-shared-secret-abcdefghijklm';
+        process.env.SYSTEM_AUTH_TOKEN_TELEPHONY = 'telephony-only-secret-abcdefghijkl';
+        const fn = mockFetch({ body: { ok: true } });
+
+        await apiRequest('/api/v1/anything', { auth: { mode: 'system' } });
+
+        expect(fn.mock.calls[0][1].headers.authorization).toBe(
+            'Bearer telephony-only-secret-abcdefghijkl',
+        );
+        delete process.env.SYSTEM_AUTH_TOKEN_TELEPHONY;
     });
 
     it('normalizes trailing slash on base + leading slash on path', async () => {

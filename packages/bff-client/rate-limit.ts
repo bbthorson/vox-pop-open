@@ -1,4 +1,5 @@
 import logger from './logger';
+import { resolveSystemAuthToken } from './system-auth-token';
 
 /**
  * Typed against the WHATWG `Request`/`Response`, not `next/server`.
@@ -44,13 +45,15 @@ import logger from './logger';
  *     OPEN — apps/web stays available even if the BFF is down. A local
  *     circuit breaker trips after 5 consecutive HTTP failures and skips
  *     the check for 30s, mirroring the remote's own store-error path.
- *   - Missing base URL or `SYSTEM_AUTH_TOKEN` env var fails OPEN with a
+ *   - Missing base URL or system-auth secret fails OPEN with a
  *     one-time error log — misconfig shouldn't 500 the app.
  *
  * Config required:
  *   - `VOXPOP_API_BASE_URL` (or `CORE_API_BASE_URL` fallback) — already
  *     used by the server-proxy HTTP client.
- *   - `SYSTEM_AUTH_TOKEN` — shared secret with the BFF. Same value the
+ *   - `SYSTEM_AUTH_TOKEN_PUBLIC` / `SYSTEM_AUTH_TOKEN_WEB` — this deployable's
+ *     own system-auth secret, falling back to the legacy shared
+ *     `SYSTEM_AUTH_TOKEN`. See `system-auth-token.ts`. Same value the
  *     telephony service uses for its sibling-service calls. Set in
  *     apphosting.yaml and `.env.local` for dev.
  */
@@ -362,12 +365,15 @@ export async function rateLimit(
     // Strip a trailing slash so `${base}/api/v1/...` can't produce a
     // double slash (some proxies 404 on it). Matches session-management.ts.
     const base = process.env.VOXPOP_API_BASE_URL?.replace(/\/$/, '');
-    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    // Both names, because this module is compiled into two Workers — the
+    // apps/web one and the apps/public one — and cannot tell which it is. Each
+    // deployment sets one; both are on this route's caller allowlist.
+    const systemToken = resolveSystemAuthToken(['public', 'web']);
     if (!base || !systemToken) {
         // Misconfig — fail OPEN so missing config doesn't 500 every request.
         // The repeated log is the alarm; the request still goes through.
         logger.error(
-            '[RateLimit] VOXPOP_API_BASE_URL or SYSTEM_AUTH_TOKEN not configured — failing open',
+            '[RateLimit] VOXPOP_API_BASE_URL or a system-auth secret not configured — failing open',
         );
         return null;
     }

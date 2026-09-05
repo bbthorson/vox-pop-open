@@ -52,7 +52,7 @@
  * `DATABASE_URL` or R2 credential now throws loudly from
  * `selectStagedAudioStore` on the first request that needs one.
  *
- * ## Two entry points, not one
+ * ## Two entry points, not one — and `scheduled` carries two jobs
  *
  * `fetch` is the obvious one. `scheduled` is the one that was nearly missed:
  * the BFF has a **second** caller that is not a client at all — a 10-minute
@@ -72,6 +72,12 @@
  * the point of the migration is to stop depending on Google, and a scheduler
  * left behind in GCP is the whole dependency for the sake of one cron line.
  *
+ * The **TTL sweep** is the one that actually was missed. Same shape, same
+ * Cloud Scheduler origin, and it did not get a cron line — so `runTtlSweep`
+ * shipped with no caller and the TTL'd tables grew without bound until the
+ * launch audit. `scheduled` now takes its controller and dispatches on which
+ * cron fired; see the handler.
+ *
  * ## Bindings
  *
  * None. Postgres is reached over HTTPS (Neon), R2 over its S3 API, Antiphony
@@ -81,20 +87,53 @@
 
 import { app as createApp } from './app.js';
 import { runEnrichmentSweep } from './lib/enrichment-sweep.js';
+import { runTtlSweep } from './lib/ttl-sweep.js';
 import { logger } from './lib/logger.js';
 
 const app = createApp();
+
+/**
+ * Which cron fired. Typed structurally rather than by importing
+ * `@cloudflare/workers-types`: `cron` is the only field either branch reads,
+ * and this file is the entire surface that touches the runtime's shapes.
+ */
+interface ScheduledController {
+    cron: string;
+}
+
+/** Kept in step with `wrangler.jsonc` § triggers — see the note there. */
+const ENRICHMENT_CRON = '*/10 * * * *';
+const TTL_CRON = '7 * * * *';
 
 export default {
     fetch: app.fetch,
 
     /**
-     * The reconciliation sweep. Schedule lives in `wrangler.jsonc`'s `triggers`.
+     * The scheduled work. Schedules live in `wrangler.jsonc`'s `triggers`.
      *
-     * Calls `runEnrichmentSweep` directly rather than issuing a request to our
-     * own `/system/enrichment/sweep` route. A self-request would need the
-     * system-auth secret purely to authenticate to itself, and the point of that
-     * gate is to keep *outside* callers out — the cron is already inside.
+     * **Two crons, dispatched on `controller.cron`.** This handler took no
+     * argument and ran the enrichment sweep unconditionally, which meant a
+     * second trigger could not be added without silently running the wrong
+     * work — and, more to the point, meant `runTtlSweep` had no caller at all.
+     * Cloud Scheduler used to POST it at `/system/ttl/sweep`; no scheduler
+     * survived the move to Workers, and `wrangler.jsonc` had one cron line. So
+     * from Phase D until the launch audit nothing collected expired rows and
+     * `rate_limits`, `refresh_tokens`, `idempotency_keys` and `pending_uploads`
+     * grew without bound. It could not have been noticed from behaviour: every
+     * read re-checks the clock, so an uncollected row is never *used* — the
+     * property that makes the sweep safe to be late is the one that makes it
+     * invisible when it never runs.
+     *
+     * An unrecognised cron runs the enrichment sweep. That is the fallback
+     * rather than a throw because enrichment is the one whose absence is felt
+     * by users, and because a schedule edited in `wrangler.jsonc` without
+     * touching the constants above should degrade to "runs the important one
+     * twice" rather than to "runs nothing".
+     *
+     * Both call their sweep function directly rather than issuing a request to
+     * our own `/system/*` route. A self-request would need a system-auth secret
+     * purely to authenticate to itself, and the point of that gate is to keep
+     * *outside* callers out — the cron is already inside.
      *
      * Awaited, not `waitUntil`-ed: a scheduled invocation that returns before
      * its work completes can be torn down mid-pass, and the sweep is the thing
@@ -102,7 +141,24 @@ export default {
      * thrown, because an uncaught throw here is recorded by Cloudflare but says
      * nothing about which pass failed or how far it got.
      */
-    async scheduled(): Promise<void> {
+    async scheduled(controller: ScheduledController): Promise<void> {
+        if (controller?.cron === TTL_CRON) {
+            try {
+                const result = await runTtlSweep();
+                logger.info({ ...result }, '[cron] TTL sweep complete');
+            } catch (err) {
+                logger.error({ err }, '[cron] TTL sweep failed');
+            }
+            return;
+        }
+
+        if (controller?.cron !== undefined && controller.cron !== ENRICHMENT_CRON) {
+            logger.warn(
+                { cron: controller.cron },
+                '[cron] unrecognised schedule — running the enrichment sweep',
+            );
+        }
+
         try {
             const result = await runEnrichmentSweep();
             logger.info({ ...result }, '[cron] enrichment sweep complete');

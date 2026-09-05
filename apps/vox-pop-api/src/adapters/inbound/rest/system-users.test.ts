@@ -91,14 +91,27 @@ describe('POST /system/users/by-phone', () => {
     });
 
     it('returns the uid behind a phone number', async () => {
-        vi.mocked(ensureUserForPhone).mockResolvedValue('uid_phone');
+        vi.mocked(ensureUserForPhone).mockResolvedValue({ uid: 'uid_phone', created: false });
 
         const res = await byPhone({ phoneNumber: '+15551234567' });
         const body = await res.json();
 
         expect(res.status).toBe(200);
-        expect(body.data).toEqual({ uid: 'uid_phone' });
+        expect(body.data).toEqual({ uid: 'uid_phone', isNewUser: false });
         expect(ensureUserForPhone).toHaveBeenCalledWith('+15551234567');
+    });
+
+    it('reports the first sight of a number, which is what gates the SMS invite', async () => {
+        // Telephony sends an invite SMS only when this says the caller is new.
+        // Answered here because this is the only place that knows: the row is
+        // created by the same statement that reports it. Guessing on the
+        // telephony side is what produced an invite on *every* voicemail from
+        // an unregistered caller.
+        vi.mocked(ensureUserForPhone).mockResolvedValue({ uid: 'uid_new', created: true });
+
+        const res = await byPhone({ phoneNumber: '+15551234567' });
+
+        expect((await res.json()).data).toEqual({ uid: 'uid_new', isNewUser: true });
     });
 
     // Normalizing a malformed number could resolve it to a DIFFERENT person's

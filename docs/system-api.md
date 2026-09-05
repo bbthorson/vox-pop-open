@@ -40,30 +40,76 @@ route, it will not show up anywhere else — write it up here.
 
 ## Authentication
 
-Every system endpoint is gated by `requireSystemAuth()`
+Every system endpoint is gated by `requireSystemAuth({ callers })`
 (`apps/vox-pop-api/src/middleware/system-auth.ts`) — **shared-secret bearer
-auth**, distinct from the Firebase user-auth used by the public surface.
+auth**, distinct from the user-auth used by the public surface.
 
 ```
-Authorization: Bearer <SYSTEM_AUTH_TOKEN>
+Authorization: Bearer <that deployable's system-auth secret>
 ```
 
-- `SYSTEM_AUTH_TOKEN` is sourced from Secret Manager in prod (`apphosting.yaml`)
-  and `.env` locally. Every caller in the trust circle shares the same secret.
+- The secret both **authenticates** the request and **identifies which
+  deployable** made it. Each route names the callers it accepts; a valid secret
+  belonging to a caller that route does not name is refused.
 - Comparison is constant-time (defends against timing side-channels).
 
 | Condition | Status |
 | --- | --- |
-| Valid token | passes to handler |
+| Valid secret, caller named by the route | passes to handler |
 | Missing / malformed `Authorization` header | `401` |
-| Token mismatch | `401` |
-| `SYSTEM_AUTH_TOKEN` env var unset | `503` (fail-closed) |
-| `SYSTEM_AUTH_TOKEN` shorter than 32 chars | `503` (fail-closed) |
+| Secret matches no configured caller | `401` |
+| Valid secret, caller **not** named by the route | `401` (deliberately identical) |
+| No system-auth secret configured at all | `503` (fail-closed) |
+
+The last two share a status and a body on purpose: a leaked telephony secret
+must not be usable to map which routes it *would* have reached.
 
 **End users must never reach these endpoints.** Several expose data or
-privileges (mint a session cookie for any ID token, probe arbitrary
+privileges (mint a session for any uid, grant a paid tier, probe arbitrary
 rate-limit keys, write identity records) that would be abusable with a user
 token.
+
+### Per-caller secrets
+
+There were four callers and one secret. `apps/public` — the anonymous capture
+surface — held a value that also minted creator sessions, granted paid tiers and
+wrote AT Protocol OAuth state; `apps/telephony` held the same one behind
+unauthenticated Twilio webhooks. Blast radius of any leak: everything.
+
+The callers are now principals (`SYSTEM_CALLERS` in the middleware), each with
+its own env var:
+
+| Caller | Secret | Reaches |
+| --- | --- | --- |
+| `web` | `SYSTEM_AUTH_TOKEN_WEB` | session mint/refresh/revoke, the whole `atproto*` cluster, `users/:uid/bluesky-identity`, `rate-limit/check`, `dev/users` |
+| `public` | `SYSTEM_AUTH_TOKEN_PUBLIC` | `rate-limit/check`, and nothing else |
+| `telephony` | `SYSTEM_AUTH_TOKEN_TELEPHONY` | voicemail routing, `users/:uid` + `users/by-phone`, audio upload, `system/replies`, connector config/routing/status, call-forwarding lookups, `rate-limit/check` |
+| `ops` | `SYSTEM_AUTH_TOKEN_OPS` | `users/:uid/tier` (`scripts/grant-tier.mjs`), the enrichment and TTL sweeps |
+
+**Each caller falls back to the legacy `SYSTEM_AUTH_TOKEN` when its own var is
+unset.** That is what makes this deployable in pieces rather than as a
+four-Worker lockstep rotation: the route allowlist is enforced from the first
+BFF deploy with no new secrets at all, and each caller narrows on its own
+schedule. Sequence it by blast radius:
+
+1. **`apps/public`.** `wrangler secret put SYSTEM_AUTH_TOKEN_PUBLIC` on
+   `vox-pop-marketing` with a *fresh* value, then deploy. Its reach collapses to
+   one route. No BFF change.
+2. **`apps/telephony`.** Same, `SYSTEM_AUTH_TOKEN_TELEPHONY` on
+   `vox-pop-telephony`. It can no longer reach `system/auth/*`,
+   `users/:uid/tier` or `system/atproto*` — the point of the exercise, since its
+   front door is an unauthenticated webhook.
+3. **`ops`.** `SYSTEM_AUTH_TOKEN_OPS` in Secret Manager, then update
+   `scripts/grant-tier.mjs`'s operator env and the sweep scheduler's header.
+4. **`apps/web`.** `SYSTEM_AUTH_TOKEN_WEB` on `vox-pop-inbox`, last because it
+   is the broadest caller and gains the least.
+5. **Retire the legacy secret** once all four are on their own, by deleting
+   `SYSTEM_AUTH_TOKEN` everywhere. Until then it remains a universal key, so it
+   is the thing to rotate if any single Worker is suspected.
+
+Each step is one `secret put` plus one deploy of one Worker, and none of them
+can break another caller — which is the property the old flat secret did not
+have (see § Rotating below).
 
 ### Rotating `SYSTEM_AUTH_TOKEN`
 
@@ -100,9 +146,16 @@ real breakage:
 > `grep -viE "authorization|bearer"`** — it echoes the created/updated resource
 > with headers included, which is how the old token leaked.
 
-There is **no zero-downtime path**: the middleware compares against a single
-value, so senders and validator cannot straddle two versions. Expect a window
-where AT Proto login and rate-limit checks 401, and do it when traffic is low.
+**This describes rotating the legacy shared secret**, and it is the reason the
+per-caller split above exists. There is no zero-downtime path for *that* value:
+every consumer validates against one string, so senders and validator cannot
+straddle two versions, and you should expect a window where AT Proto login and
+rate-limit checks 401.
+
+A per-caller secret has no such window. The BFF accepts any configured caller
+secret plus the legacy fallback simultaneously, so provisioning one and
+redeploying that one Worker is the entire rotation. Prefer moving a caller onto
+its own secret over rotating the shared one.
 
 Consumers to roll, in one sitting:
 
@@ -317,6 +370,28 @@ Connector-reported status, deliberately excluded from the user-facing
 #### `GET /api/v1/system/connectors/:connectorType/config?ownerId=<uid>`
 Read an owner's connector config. **Rate limit:** `read`.
 
+#### `PUT /api/v1/system/connectors/:connectorType/routing`
+Write the connector-owned settings for an owner. **Rate limit:** `write`.
+- **Body:** `{ ownerId: string, settings: Record<string, unknown> }` — shallow-merged
+  onto the stored settings; an **upsert**, so this is the write that establishes
+  a telephony config (the connector does its Twilio lookup and provisioning
+  first, then persists once).
+- Changing `settings.phoneNumber` **resets verification** (`verificationStatus`
+  back to `pending`, attempts to 0) and sets `enabled: false`.
+  `verificationStatus: 'verified'` is a claim about one number — that a call
+  placed to it came back to us — and the reverse index requires it, so carrying
+  it across a number change would route a number nobody has proven anything
+  about. Re-writing the same number keeps its verification.
+
+The same argument that keeps `status` off the user-facing writes applies to the
+part of `settings` that decides where a call goes. `SYSTEM_OWNED_SETTINGS` in
+`@vox-pop/hosted` lists them per connector — for telephony `phoneNumber`,
+`voxpopNumber`, `tier`, `twilioNumberSid` — and `PUT`/`PATCH
+/api/v1/connectors/:type/config` **403** on any of them. They were writable
+there until 2026-09-05, which meant a signed-in user could put another user's
+forwarded number in their own config and take delivery of that user's inbound
+calls; migration 0007 adds the unique indexes that stop a duplicate at the row.
+
 #### `POST /api/v1/system/connectors/:connectorType/status`
 Report status for an owner. **Rate limit:** `write`.
 - **Body:** `{ ownerId: string, status: Partial<ConnectorStatus>, enabled?: boolean }`
@@ -411,6 +486,44 @@ auto-derived handle, then mints a custom token for `signInWithCustomToken`.
 
 ### Reply enrichment — reconciliation sweep
 
+#### `POST /api/v1/system/ttl/sweep`
+Garbage-collect expired rows in the TTL'd tables (`refresh_tokens`,
+`atproto_oauth_states`, `atproto_handoff_codes`, `rate_limits`,
+`pending_uploads`, `idempotency_keys`), and the staged blobs behind expired
+pending uploads. **Rate limit:** none.
+
+The manual door. The scheduled one is a **Cron Trigger** on the Worker
+(`wrangler.jsonc` § triggers, hourly at :07), dispatched by `worker.ts`'s
+`scheduled` handler on `controller.cron`.
+
+That trigger is new as of 2026-09-05, and its absence was the bug: Cloud
+Scheduler drove this route on Cloud Run, no scheduler survived the move to
+Workers, `wrangler.jsonc` had one cron line, and `scheduled()` took no argument
+and ran only the enrichment sweep. So `runTtlSweep` had no caller and the tables
+above grew without bound. Nothing could surface it — every read re-checks the
+clock, so an uncollected row is never *used*, which is the same property that
+makes a sweep safe to be late.
+
+##### R2 lifecycle — the half that is not in this repo
+
+`pending_uploads` is a row **and** a staged object under `pending/` in
+`vox-pop-staged-audio`. The sweep now deletes both, but three classes of object
+are structurally out of its reach: bytes written before their row insert failed,
+objects whose delete errored (the row is already gone, so nothing retries), and
+everything orphaned while the sweep had no caller. The bucket's own rule is what
+collects those. It is not settable from `wrangler.jsonc` — the BFF's R2 token is
+scoped to Object Read & Write, deliberately, so it cannot configure a bucket —
+so apply it once:
+
+```sh
+npx wrangler r2 bucket lifecycle add vox-pop-staged-audio \
+  --name expire-pending --prefix pending/ --expire-days 1
+```
+
+One day is generous against `PENDING_UPLOAD_TTL_MS`: anything still there a day
+later is unbindable by definition, because the row that could bind it has
+expired.
+
 #### `POST /api/v1/system/enrichment/sweep`
 Re-attempt replies stuck at `aiStatus: 'pending'` (tech-debt #8). Called by
 **Cloud Scheduler**, and by an operator draining a backlog by hand.
@@ -500,15 +613,22 @@ creates it.
 | `POST` | `/api/v1/system/users/by-phone` | `write` | apps/telephony |
 | `GET` | `/api/v1/call-forwarding/by-phone`, `/by-dedicated` | `read` | apps/telephony |
 | `GET` | `/api/v1/system/connectors/:connectorType/config` | `read` | connector services |
+| `PUT` | `/api/v1/system/connectors/:connectorType/routing` | `write` | connector services |
 | `POST` | `/api/v1/system/connectors/:connectorType/status` | `write` | connector services |
-| `POST` | `/api/v1/system/rate-limit/check` | — | apps/web |
+| `POST` | `/api/v1/system/rate-limit/check` | — | apps/web, apps/public, apps/telephony |
 | `GET·PUT·DELETE` | `/api/v1/system/atproto-state/:key` | — | apps/web |
 | `GET·PUT·DELETE` | `/api/v1/system/atproto-session/:key` | — | apps/web |
 | `POST` | `/api/v1/system/auth/mint-session-cookie` | — | apps/web |
 | `PUT` | `/api/v1/system/users/:uid/bluesky-identity` | — | apps/web |
 | `POST` | `/api/v1/system/atproto/signin` | — | apps/web |
-| `POST` | `/api/v1/system/enrichment/sweep` | — | Cloud Scheduler |
+| `POST` | `/api/v1/system/enrichment/sweep` | — | `ops` (Cloud Scheduler) |
+| `POST` | `/api/v1/system/ttl/sweep` | — | `ops` (Cloud Scheduler) |
+| `PUT` | `/api/v1/system/users/:uid/tier` | `write` | `ops` (`scripts/grant-tier.mjs`) |
 | `POST` | `/api/v1/system/dev/users` | none (see note) | apps/web (emulator only — 404s otherwise) |
+
+The **Caller** column is not documentation of intent — it is the `callers` list
+each route passes to `requireSystemAuth()`, and anything else is refused. Keep
+the two in step.
 
 Handlers live in `apps/vox-pop-api/src/adapters/inbound/rest/system-*.ts` plus
 `connectors-system.ts`, `rate-limit-check.ts`, and `call-forwarding-lookup.ts`;

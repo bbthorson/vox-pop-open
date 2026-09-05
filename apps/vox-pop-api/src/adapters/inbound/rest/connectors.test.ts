@@ -120,6 +120,9 @@ describe('PUT /api/v1/connectors/{connectorType}/config', () => {
             'u-1',
             'telephony',
             expect.objectContaining({ enabled: false }),
+            // The actor. Connector-owned settings (telephony's routing numbers)
+            // are a 403 on this path — see `SYSTEM_OWNED_SETTINGS`.
+            'user',
         );
     });
 
@@ -188,7 +191,9 @@ describe('PATCH /api/v1/connectors/{connectorType}/config', () => {
         expect(body.data.enabled).toBe(true);
         expect(connectorConfigService.updateConfig).toHaveBeenCalledWith('u-1', 'telephony', {
             enabled: true,
-        });
+        },
+            'user',
+        );
     });
 
     it('404s when no config exists (NotFoundError → 404)', async () => {

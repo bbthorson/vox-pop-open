@@ -13,6 +13,13 @@ import {
     ServerLoginError,
 } from '@/lib/auth/server-login';
 import logger from '@vox-pop/bff-client/logger';
+import { getAuthenticatedUid } from '@vox-pop/bff-client/auth-helper';
+import {
+    clearOAuthNonce,
+    nonceMatches,
+    readOAuthNonce,
+} from '@/lib/atproto/oauth-nonce';
+import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,7 +65,7 @@ async function writeBlueskyIdentity(
     identity: { handle: string; did: string },
 ): Promise<{ ok: boolean; reason?: string }> {
     const base = atprotoSystemBase();
-    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    const systemToken = resolveSystemAuthToken(['web']);
     if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
 
     const url = `${base.replace(/\/$/, '')}/api/v1/system/users/${encodeURIComponent(uid)}/bluesky-identity`;
@@ -76,6 +83,12 @@ async function writeBlueskyIdentity(
     }
 
     if (res.status === 404) return { ok: false, reason: 'account_missing' };
+    // The DID is already linked to a different account. A real, ordinary state
+    // — one person, two Vox Pop accounts, connecting the same Bluesky handle to
+    // both — and the unique index on `users.bluesky_did` is what stops the
+    // second link from silently orphaning the first. Named so the settings page
+    // can say what happened instead of showing "upstream_500".
+    if (res.status === 409) return { ok: false, reason: 'did_already_linked' };
     if (!res.ok) {
         const body = await res.text().catch(() => '');
         logger.error({ status: res.status, body }, '[AT Proto] bluesky-identity rejected');
@@ -106,7 +119,13 @@ export async function GET(req: NextRequest) {
             return NextResponse.redirect(new URL('/settings?atproto=error&reason=missing_state', base));
         }
 
-        let decoded: { mode?: string; uid?: string; handle?: string; verifier?: string } | null = null;
+        let decoded: {
+            mode?: string;
+            uid?: string;
+            handle?: string;
+            verifier?: string;
+            nonce?: string;
+        } | null = null;
         try {
             const payload = JSON.parse(Buffer.from(state, 'base64url').toString());
             if (payload && typeof payload === 'object') decoded = payload;
@@ -119,7 +138,7 @@ export async function GET(req: NextRequest) {
             return NextResponse.redirect(new URL('/login?error=atproto_invalid_state', base));
         }
 
-        const { mode, uid, handle: inputHandle, verifier } = decoded;
+        const { mode, uid, handle: inputHandle, verifier, nonce } = decoded;
         const did = session.did;
         const handle = inputHandle ?? '';
 
@@ -166,6 +185,35 @@ export async function GET(req: NextRequest) {
             }
         }
 
+        // ── Browser binding, before either browser flow acts ──────────────────
+        //
+        // Everything above this line is the `login-mobile` fallback, which is
+        // bound by its `verifier` instead (see `oauth-nonce.ts`). Everything
+        // below either signs a browser in or writes an identity onto an
+        // account, and both must be done by the browser that started the
+        // ceremony — otherwise a valid callback URL held by an attacker signs
+        // a victim in as the attacker (RFC 6749 § 10.12).
+        //
+        // The nonce is compared, not merely required: an absent one in the
+        // appState means the ceremony was started before this shipped, and
+        // those are refused rather than grandfathered. The state store's TTL is
+        // ten minutes, so the entire population of such ceremonies is gone ten
+        // minutes after deploy, and the failure mode is "click sign in again".
+        const isSecure = req.nextUrl.protocol === 'https:';
+        if (!nonceMatches(readOAuthNonce(req), nonce)) {
+            logger.warn(
+                { mode, hasCookie: readOAuthNonce(req) !== undefined, hasStateNonce: !!nonce },
+                '[AT Proto] callback nonce did not match the initiating browser; refusing',
+            );
+            const target =
+                mode === 'login'
+                    ? new URL('/login?error=atproto_state_mismatch', base)
+                    : new URL('/settings?atproto=error&reason=state_mismatch', base);
+            const rejected = NextResponse.redirect(target);
+            clearOAuthNonce(rejected, isSecure);
+            return rejected;
+        }
+
         // ── Login flow (mode === 'login') ──────────────────────────────────────
         if (mode === 'login') {
             try {
@@ -181,14 +229,17 @@ export async function GET(req: NextRequest) {
                 // already signed in — no `/complete-atproto-login` bounce
                 // (identity phase 1), and since phase 2 no Firebase custom
                 // token either: the BFF issues a session JWT from the uid.
-                // The DID travels onto the session as a claim. This is the only
-                // door that can set it — a ceremony against the user's PDS just
-                // proved it — and `requireAdmin()` in the BFF gates the operator
-                // console on exactly that (`specs/admin-dashboard.md` § 3.3).
-                const credentials = await completeServerLogin(result.uid, did);
+                //
+                // The DID is NOT passed. `signInWithAtprotoDid` above just wrote
+                // it to the account, and the BFF reads it from there when it
+                // mints — so the admin claim is a fact about the uid rather than
+                // a value this route asserted. See `completeServerLogin`.
+                const credentials = await completeServerLogin(result.uid);
 
                 const response = NextResponse.redirect(new URL('/', base));
-                attachLoginCookies(response, credentials, req.nextUrl.protocol === 'https:');
+                attachLoginCookies(response, credentials, isSecure);
+                // The ceremony is over; the nonce has nothing left to prove.
+                clearOAuthNonce(response, isSecure);
 
                 logger.info({ did, uid: result.uid }, '[AT Proto] login completed server-side');
                 return response;
@@ -208,16 +259,42 @@ export async function GET(req: NextRequest) {
             return NextResponse.redirect(new URL('/settings?atproto=error&reason=missing_uid', base));
         }
 
+        // The state says which account the ceremony was started for; the
+        // session says who is finishing it. They have to be the same person.
+        //
+        // The nonce above already proves this is the initiating browser, so
+        // this is the second of two independent checks — and it is the one that
+        // survives a browser being shared, or a session having been swapped
+        // between authorize and callback. Without it the write target came from
+        // the state alone, which is a write onto an account chosen by whoever
+        // opened the ceremony rather than by whoever is signed in.
+        const sessionUid = await getAuthenticatedUid(req);
+        if (!sessionUid || sessionUid !== uid) {
+            logger.warn(
+                { stateUid: uid, hasSession: !!sessionUid },
+                '[AT Proto] connect callback session does not match the account in state; refusing',
+            );
+            const rejected = NextResponse.redirect(
+                new URL('/settings?atproto=error&reason=session_mismatch', base),
+            );
+            clearOAuthNonce(rejected, isSecure);
+            return rejected;
+        }
+
         const result = await writeBlueskyIdentity(uid, { handle, did });
         if (!result.ok) {
             const reason = encodeURIComponent(result.reason ?? 'write_failed');
-            return NextResponse.redirect(
+            const failed = NextResponse.redirect(
                 new URL(`/settings?atproto=error&reason=${reason}`, base),
             );
+            clearOAuthNonce(failed, isSecure);
+            return failed;
         }
 
         logger.info({ did, handle, uid }, '[AT Proto] connected Bluesky identity to user');
-        return NextResponse.redirect(new URL('/settings?atproto=connected', base));
+        const connected = NextResponse.redirect(new URL('/settings?atproto=connected', base));
+        clearOAuthNonce(connected, isSecure);
+        return connected;
     } catch (error) {
         logger.error({ err: error }, '[AT Proto] Callback error');
         const reason = encodeURIComponent(error instanceof Error ? error.message : 'unknown');

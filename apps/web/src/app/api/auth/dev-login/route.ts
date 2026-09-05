@@ -44,6 +44,12 @@ const DEV_USERS = {
  * door because a *local* `ADMIN_DIDS` names it. Production's allowlist is a
  * Worker secret and has never heard of it, so this cannot be a backdoor even if
  * the emulator guard below were somehow bypassed.
+ *
+ * It is written onto the **fixture**, not onto the mint call. The BFF stopped
+ * accepting a caller-supplied DID (see `completeServerLogin`), which is what
+ * made the claim forgeable by anything holding `SYSTEM_AUTH_TOKEN`. Linking it
+ * to the dev user is also the more honest shortcut: a real admin's DID lives on
+ * their account, so the dev one should too.
  */
 const DEV_ADMIN_DID = 'did:plc:devadmin00000000000000000';
 
@@ -134,17 +140,19 @@ export async function POST(request: NextRequest) {
         // Normally a no-op: `npm run dev:stack` seeds all three fixture users
         // before the web server starts. It matters after an emulator wipe, and
         // for anyone running `npm run dev` on its own.
-        await ensureDevUser(TEST_USER);
+        // The synthetic DID goes on the account, where the BFF's mint reads it
+        // from. `ensureDevUser` backfills it onto a row the seed script already
+        // created, so this works on a freshly seeded stack too.
+        await ensureDevUser({ ...TEST_USER, blueskyDid: DEV_ADMIN_DID });
 
         // Step 2: Issue the exact credential set a real login produces —
         // session JWT plus refresh token — through the exact same code path the
         // AT Protocol callback uses. That sameness is the point: a
         // dev-login-only shortcut is how auth bugs stay invisible until they
         // reach production.
-        // Carries the synthetic DID so the dev session can reach the operator
-        // console. Real logins get this from the OAuth ceremony; there is no
-        // ceremony to run here, and the BFF's allowlist is still the gate.
-        const credentials = await completeServerLogin(TEST_USER.uid, DEV_ADMIN_DID);
+        // No DID argument: the BFF resolves it from the fixture linked above.
+        // The allowlist is still the gate.
+        const credentials = await completeServerLogin(TEST_USER.uid);
 
         const response = NextResponse.json({
             status: 'success',

@@ -87,6 +87,22 @@ const DevUserSchema = z.object({
         .string()
         .regex(/^\+[1-9]\d{6,14}$/, 'phoneNumber must be E.164 (e.g. +15551234567)')
         .optional(),
+    /**
+     * A synthetic AT Protocol DID to link to the fixture, so a dev session can
+     * reach `/admin` without running an OAuth ceremony.
+     *
+     * This is a *write* of the value `POST /system/auth/session` reads when it
+     * decides the `did` claim — which is the whole reason it is here rather
+     * than on the mint call. It is emulator-gated twice over (this route 404s
+     * outside emulator mode, and apps/web's dev-login 404s outside dev), and
+     * `ADMIN_DIDS` still decides whether the DID means anything.
+     */
+    blueskyDid: z
+        .string()
+        .min(1)
+        .max(512)
+        .regex(/^did:[a-z0-9]+:[a-zA-Z0-9._:%-]+$/, 'blueskyDid must be a valid DID')
+        .optional(),
 });
 
 /**
@@ -105,7 +121,7 @@ const DevUserSchema = z.object({
  * only callers are already inside the system-auth trust circle. A limit here
  * buys no safety and costs local development.
  */
-app.post('/users', requireSystemAuth(), async (c) => {
+app.post('/users', requireSystemAuth({ callers: ['web'] }), async (c) => {
     // Before auth would also be defensible; after it means an unauthenticated
     // prober cannot distinguish "no such route" from "wrong environment", which
     // is the same answer either way.

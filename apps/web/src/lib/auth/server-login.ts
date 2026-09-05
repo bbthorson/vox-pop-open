@@ -5,6 +5,7 @@ import {
 } from '@vox-pop/bff-client/constants';
 import { SessionMintResponseSchema, type SessionMintResponse } from 'shared/api-codecs';
 import type { NextResponse } from 'next/server';
+import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
 
 /**
  * Complete a login **entirely on the server**, given a uid the caller has
@@ -82,7 +83,7 @@ export class ServerLoginError extends Error {
 
 function systemCallConfig(): { base: string; systemToken: string } {
     const base = process.env.VOXPOP_API_BASE_URL;
-    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    const systemToken = resolveSystemAuthToken(['web']);
     if (!base || !systemToken) {
         throw new ServerLoginError(
             'misconfig',
@@ -205,18 +206,21 @@ export type SessionResponse = SessionMintResponse;
  * identity we were handed is how unverified-payload parsing creeps back in —
  * the exact bug `otp-sessions.ts` documents.
  *
- * ## `did` — the human identity, and why it is optional
+ * ## `did` is no longer a parameter, and that is the point
  *
- * When the caller completed an AT Protocol OAuth ceremony it knows the DID that
- * ceremony proved, and passing it here lifts it onto the session as a claim.
- * `requireAdmin()` in the BFF gates the operator console on that claim
- * (`specs/admin-dashboard.md` § 3.3) precisely because only this door can set
- * it — a phone-OTP session carries a uid like any other and must never satisfy
- * an admin check.
+ * This used to take the DID the OAuth ceremony proved and send it in the mint
+ * body, where the BFF lifted it onto the session as the claim `requireAdmin()`
+ * gates the operator console on (`specs/admin-dashboard.md` § 3.3). Sending it
+ * made the claim a *caller assertion*: anything that could reach
+ * `POST /system/auth/session` could name any DID against any uid, and what
+ * stands in front of that route is one shared secret. The BFF now reads the DID
+ * off the uid's stored Bluesky identity — written by `/system/atproto/signin`
+ * after the ceremony — so the claim says something true about the account
+ * instead of something true about the caller.
  *
- * Optional because not every caller has one: dev-login has no ceremony to run.
- * **Only ever pass a DID a ceremony actually verified.** Passing one that was
- * merely asserted would turn an allowlist into a self-service grant.
+ * Callers with no ceremony (dev-login) get the same treatment for free: no
+ * linked identity, no claim. dev-login puts its synthetic DID on the *fixture*
+ * rather than on the mint call, which is the same shape a real account has.
  *
  * ## One round trip, and now one access credential
  *
@@ -239,20 +243,10 @@ export type SessionResponse = SessionMintResponse;
  * native client's longer refresh family is requested by `mintMobileSession`,
  * which is the mobile login path and does not go through this function.
  */
-export async function completeServerLogin(
-    uid: string,
-    did?: string,
-): Promise<ServerLoginCredentials> {
+export async function completeServerLogin(uid: string): Promise<ServerLoginCredentials> {
     const path = '/api/v1/system/auth/session';
     const session = parseSessionResponse(
-        await systemPost(
-            path,
-            // `did` is omitted entirely when absent rather than sent as null:
-            // the BFF treats the claim's *presence* as proof the OAuth door was
-            // used, so a null would be a claim about an identity nobody verified.
-            { uid, audience: 'creator', ...(did ? { did } : {}) },
-            'session_mint_failed',
-        ),
+        await systemPost(path, { uid, audience: 'creator' }, 'session_mint_failed'),
         path,
         'session_mint_failed',
     );

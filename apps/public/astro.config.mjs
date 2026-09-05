@@ -127,6 +127,11 @@ const define = Object.fromEntries(
  */
 const SERVER_ENV_KEYS = [
   'VOXPOP_API_BASE_URL',
+  // apps/public's own system-auth secret, plus the legacy shared one it falls
+  // back to. This surface reaches exactly `system/rate-limit/check`; the BFF's
+  // caller allowlist is what holds it to that once the dedicated secret is
+  // provisioned. See `packages/bff-client/system-auth-token.ts`.
+  'SYSTEM_AUTH_TOKEN_PUBLIC',
   'SYSTEM_AUTH_TOKEN',
   'SESSION_ENCRYPTION_KEY',
 ];

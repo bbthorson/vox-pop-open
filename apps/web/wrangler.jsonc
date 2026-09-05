@@ -133,7 +133,13 @@
 
   // SECRETS ARE NOT HERE — there are exactly two, both runtime-only:
   //   npx wrangler secret put SESSION_ENCRYPTION_KEY --name vox-pop-inbox
-  //   npx wrangler secret put SYSTEM_AUTH_TOKEN      --name vox-pop-inbox
+  //   npx wrangler secret put SYSTEM_AUTH_TOKEN_WEB  --name vox-pop-inbox
+  //
+  // SYSTEM_AUTH_TOKEN_WEB is this Worker's own system-auth secret. The BFF
+  // identifies the calling deployable by which secret it presents and checks
+  // it against a per-route allowlist; the legacy shared SYSTEM_AUTH_TOKEN is
+  // still accepted as a fallback, so the two can be rotated one Worker at a
+  // time. docs/system-api.md § Per-caller secrets has the sequence.
   //
   // SESSION_ENCRYPTION_KEY must match the App Hosting value BYTE-IDENTICALLY.
   // It is the AES-256-GCM key for AT Proto DPoP session blobs; a different

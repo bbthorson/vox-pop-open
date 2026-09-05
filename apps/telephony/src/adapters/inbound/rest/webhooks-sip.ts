@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { requireTwilioSignature } from '../../../middleware/twilio-signature.js';
+import { rateLimit, TELEPHONY_RATE_LIMITS, type RateLimitContext } from '../../../middleware/rate-limit.js';
 import { ivrService } from '../../../lib/ivr-service.js';
 import { serializeIvrResponse } from '../../../lib/adapters/index.js';
 import { getForwardingConfig, updateVerificationStatus } from '../../../lib/forwarding.js';
@@ -20,6 +21,22 @@ import { logger } from '../../../lib/logger.js';
  */
 
 const app = new Hono();
+
+/**
+ * Key the recording webhook by the calling number.
+ *
+ * Twilio's signature proves the request came from Twilio, not that the call
+ * behind it is reasonable: a dialer looping the IVR produces perfectly signed
+ * webhooks, each of which writes a reply post and may send an SMS. Keying on
+ * `From` bounds one caller without bounding the platform.
+ *
+ * A withheld number has nothing to key on. It is not put in a shared bucket —
+ * that would let one anonymous dialer exhaust every anonymous caller's
+ * allowance, which is worse than not limiting it — so it falls through.
+ * `ANONYMOUS_CALLER_UID` already collapses those into one author.
+ */
+const byCallingNumber = (c: RateLimitContext): string | null =>
+    c.get('twilioForm')?.get('From') || null;
 
 function twiml(body: IvrResponse, headers?: Record<string, string>): Response {
     return new Response(serializeIvrResponse(body), {
@@ -67,7 +84,7 @@ app.post('/handle-input', requireTwilioSignature(), async (c) => {
     }
 });
 
-app.post('/record', requireTwilioSignature(), async (c) => {
+app.post('/record', requireTwilioSignature(), rateLimit(TELEPHONY_RATE_LIMITS.caller, byCallingNumber), async (c) => {
     const params = c.get('twilioForm');
     const ctx: RecordingCompleteContext = {
         // Set by `recordAction` on the TwiML we returned earlier in the call —

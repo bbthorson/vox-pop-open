@@ -336,7 +336,9 @@ authOtpRouter.openapi(
         // 2. Fetch or create the auth record + `users/` doc behind this number.
         // Shared with telephony on purpose: a number that left a voicemail and
         // then signs in here must resolve to the one uid.
-        const uid = await ensureUserForPhone(body.phoneNumber);
+        // `created` is telephony's first-sight signal for the SMS invite and
+        // means nothing on this path — a responder signing in is not a caller.
+        const { uid } = await ensureUserForPhone(body.phoneNumber);
 
         // 3. Hydrate user self-profile
         const profile = await loadUserProfile(uid);

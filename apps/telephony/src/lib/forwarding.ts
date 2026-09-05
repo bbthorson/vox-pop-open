@@ -42,6 +42,7 @@ const CONNECTOR_TYPE = 'telephony';
 const USER_CONFIG_PATH = `/api/v1/connectors/${CONNECTOR_TYPE}/config`;
 const SYSTEM_CONFIG_PATH = `/api/v1/system/connectors/${CONNECTOR_TYPE}/config`;
 const SYSTEM_STATUS_PATH = `/api/v1/system/connectors/${CONNECTOR_TYPE}/status`;
+const SYSTEM_ROUTING_PATH = `/api/v1/system/connectors/${CONNECTOR_TYPE}/routing`;
 
 type ForwardingAuth =
     | { mode: 'user'; bearer: string }
@@ -150,9 +151,29 @@ export async function getForwardingConfig(auth: ForwardingAuth): Promise<CallFor
 
 /**
  * Set up call forwarding for a user. Performs the Twilio line-type lookup,
- * provisions a number if paid tier, then persists the config via the
- * connector-config control plane (user bearer). Verification starts implicitly
- * 'pending' (the mapper's default until the connector reports otherwise).
+ * provisions a number if paid tier, then persists the config.
+ *
+ * ## Why this write is system-auth, not the user's bearer
+ *
+ * It used to `PUT /api/v1/connectors/telephony/config` with the user's bearer,
+ * which made the whole settings blob — `phoneNumber`, `voxpopNumber`, `tier`,
+ * `twilioNumberSid` — a thing the user could write directly with curl. Those
+ * four decide where a phone call goes and what gets spent: `phoneNumber` is
+ * what `GET /call-forwarding/by-phone` resolves, so writing another user's
+ * forwarded number into your own config takes delivery of their inbound calls.
+ *
+ * None of them was ever user input. The user types a phone number at this
+ * route; everything persisted below is *derived* — by the Twilio line-type
+ * lookup, or by provisioning. So they are written the same way `status` is:
+ * system-auth, with an explicit ownerId, on a path a browser cannot reach.
+ *
+ * `uid` comes from `resolveViewer` (the BFF's view of the bearer), never from
+ * the request — the same rule `updateVerificationStatus` carries, and for the
+ * same reason: this write now decides routing for the uid it names.
+ *
+ * The routing endpoint is an upsert, so this is still one round trip.
+ * Verification starts implicitly 'pending' (the mapper's default until the
+ * connector reports otherwise).
  */
 export async function setupForwarding(
     bearer: string,
@@ -176,10 +197,11 @@ export async function setupForwarding(
         }
     }
 
-    const res = await apiRequest<ConfigEnvelope>(USER_CONFIG_PATH, {
+    const res = await apiRequest<ConfigEnvelope>(SYSTEM_ROUTING_PATH, {
         method: 'PUT',
-        auth: { mode: 'user', bearer },
+        auth: { mode: 'system' },
         body: {
+            ownerId: uid,
             settings: {
                 phoneNumber,
                 lineType: lineInfo.lineType,
@@ -188,7 +210,6 @@ export async function setupForwarding(
                 voxpopNumber,
                 twilioNumberSid,
             },
-            enabled: false,
         },
     });
 
@@ -201,12 +222,17 @@ export async function setupForwarding(
  * was on the paid tier. Twilio release happens BEFORE the config delete so a
  * Twilio failure leaves the canonical record intact for retry.
  */
-export async function removeForwarding(bearer: string): Promise<void> {
+export async function removeForwarding(bearer: string, uid: string): Promise<void> {
     const config = await getForwardingConfig({ mode: 'user', bearer });
     if (!config) return;
 
     if (config.tier === 'paid' && config.twilioNumberSid) {
-        await releaseDedicatedNumber(config.twilioNumberSid);
+        // The uid is passed through so Twilio's own record of who the number
+        // belongs to can be checked before it is released — see
+        // `releaseDedicatedNumber`. Belt and braces now that `twilioNumberSid`
+        // is connector-written, and the braces that matter for any SID already
+        // stored from before it was.
+        await releaseDedicatedNumber(config.twilioNumberSid, uid);
     }
 
     await apiRequest(USER_CONFIG_PATH, {

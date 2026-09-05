@@ -7,6 +7,7 @@ import { deleteExpiredRateLimits } from '../adapters/outbound/postgres/rate-limi
 import { deleteExpiredPendingUploads } from '../adapters/outbound/postgres/pending-upload-store.js';
 import { deleteExpiredIdempotencyKeys } from '../adapters/outbound/postgres/idempotency-store.js';
 import { isNeonConfigured } from './neon.js';
+import { stagedAudioStore } from './ports/bindings.js';
 import { logger } from './logger.js';
 
 /**
@@ -50,11 +51,20 @@ import { logger } from './logger.js';
  *
  * ## Scheduling
  *
- * Triggered by `POST /api/v1/system/ttl/sweep`, the same shape as the
- * enrichment sweep — a system-auth route driven by Cloud Scheduler. **When the
- * BFF becomes a Worker (Phase D) this should move to a Cron Trigger**, which is
- * what § 11 actually asks for and what Cloud Run cannot offer. The endpoint is
- * the portable half; only the trigger changes.
+ * A **Cron Trigger** on the Worker (`wrangler.jsonc` § triggers, hourly at :07),
+ * dispatched by `worker.ts`'s `scheduled` handler alongside the enrichment
+ * sweep. `POST /api/v1/system/ttl/sweep` remains as the manual door.
+ *
+ * That trigger is new, and its absence is the reason this note used to say
+ * "should move to a Cron Trigger when the BFF becomes a Worker". The BFF became
+ * a Worker; nothing moved. `scheduled()` took no argument and ran only the
+ * enrichment sweep, `wrangler.jsonc` had one cron line, and no Cloud Scheduler
+ * job survived the migration — so from Phase D until the launch audit this
+ * function had **no caller at all** and `rate_limits`, `refresh_tokens`,
+ * `idempotency_keys` and `pending_uploads` grew without bound. It failed
+ * silently by construction: the housekeeping-never-correctness property below
+ * is exactly what stops a sweep that never runs from breaking anything, which
+ * is also what stops anyone noticing.
  */
 
 export interface TtlSweepResult {
@@ -63,10 +73,39 @@ export interface TtlSweepResult {
     handoffCodes: number;
     rateLimits: number;
     pendingUploads: number;
+    /** Staged blobs deleted alongside their expired `pending_uploads` rows. */
+    stagedObjects: number;
     idempotencyKeys: number;
     /** Tables whose delete threw. Empty on a clean pass. */
     failed: string[];
     durationMs: number;
+}
+
+/**
+ * Delete the staged blobs behind expired pending uploads, one at a time and
+ * best-effort.
+ *
+ * Per-object rather than batched because `StagedAudioStore` has no batch delete
+ * and adding one for a sweep would push a bucket concern into the port. A
+ * failure is logged and skipped rather than thrown: an object we could not
+ * delete this pass is retried by nothing (its row is already gone), so the
+ * bucket's own lifecycle rule on `pending/` is what actually catches it — which
+ * is the reason that rule exists as well as this loop rather than instead of it.
+ */
+async function deleteStagedObjects(paths: string[]): Promise<number> {
+    let deleted = 0;
+    for (const path of paths) {
+        try {
+            await stagedAudioStore.delete(path);
+            deleted += 1;
+        } catch (err) {
+            logger.warn(
+                { path, err },
+                '[ttl-sweep] could not delete a staged object; the bucket lifecycle rule will',
+            );
+        }
+    }
+    return deleted;
 }
 
 /**
@@ -93,6 +132,7 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
             handoffCodes: 0,
             rateLimits: 0,
             pendingUploads: 0,
+            stagedObjects: 0,
             idempotencyKeys: 0,
             failed,
             durationMs: 0,
@@ -113,8 +153,22 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
     const oauthStates = await sweep('atproto_oauth_states', deleteExpiredOAuthStates);
     const handoffCodes = await sweep('atproto_handoff_codes', deleteExpiredHandoffCodes);
     const rateLimits = await sweep('rate_limits', deleteExpiredRateLimits);
-    const pendingUploads = await sweep('pending_uploads', deleteExpiredPendingUploads);
     const idempotencyKeys = await sweep('idempotency_keys', deleteExpiredIdempotencyKeys);
+
+    // Pending uploads are two things — a row and the staged bytes it points at
+    // — so this is two deletes. The row delete hands back the storage paths and
+    // the objects go next; a row swept without its object is a blob that lives
+    // forever, which is what happened to every recording nobody bound.
+    let pendingUploads = 0;
+    let orphanedObjects = 0;
+    try {
+        const paths = await deleteExpiredPendingUploads();
+        pendingUploads = paths.length;
+        orphanedObjects = await deleteStagedObjects(paths);
+    } catch (err) {
+        failed.push('pending_uploads');
+        logger.error({ table: 'pending_uploads', err }, '[ttl-sweep] delete failed');
+    }
 
     const result: TtlSweepResult = {
         refreshTokens,
@@ -122,6 +176,7 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
         handoffCodes,
         rateLimits,
         pendingUploads,
+        stagedObjects: orphanedObjects,
         idempotencyKeys,
         failed,
         durationMs: Date.now() - startedAt,

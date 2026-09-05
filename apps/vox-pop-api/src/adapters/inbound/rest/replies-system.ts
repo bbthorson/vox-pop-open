@@ -47,7 +47,7 @@ const CreateSystemReplyRequestSchema = z
 
 const app = new Hono();
 
-app.post('/', requireSystemAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
+app.post('/', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.write), async (c) => {
     let rawBody: unknown;
     try {
         rawBody = await c.req.json();

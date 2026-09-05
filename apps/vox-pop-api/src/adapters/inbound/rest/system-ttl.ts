@@ -38,7 +38,8 @@ import { logger } from '../../../lib/logger.js';
 
 const app = new Hono();
 
-app.post('/sweep', requireSystemAuth(), async (c) => {
+// As with the enrichment sweep: an operator or scheduler, never a Worker.
+app.post('/sweep', requireSystemAuth({ callers: ['ops'] }), async (c) => {
     try {
         const result = await runTtlSweep();
 

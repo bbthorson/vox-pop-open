@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireUserBearer } from '../../../middleware/user-bearer.js';
 import { requireVerifiedUser, requireCreatorPro } from '../../../middleware/verified-user.js';
+import { byViewerUid, rateLimit, TELEPHONY_RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import {
     getForwardingConfig,
     setupForwarding,
@@ -10,6 +11,7 @@ import {
 } from '../../../lib/forwarding.js';
 import { getForwardingInstructions } from '../../../lib/carrier-codes.js';
 import { placeVerificationCall } from '../../../lib/twilio-numbers.js';
+import { isAllowedDestination } from '../../../lib/geo-permissions.js';
 import { getTelephonyBaseUrl } from '../../../lib/config.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
@@ -91,7 +93,11 @@ function dedicatedNumbersEnabled(): boolean {
 
 const app = new Hono();
 
-app.get('/', requireUserBearer(), async (c) => {
+// `requireVerifiedUser()` is mounted on the reads for the uid alone — the rate
+// limit has to key on something, and a shared fallback bucket would let one
+// caller exhaust everyone's allowance. It adds no tier check (that is
+// `requireCreatorPro`), so a lapsed plan can still read and tear down.
+app.get('/', requireUserBearer(), requireVerifiedUser(), rateLimit(TELEPHONY_RATE_LIMITS.read, byViewerUid), async (c) => {
     const bearer = c.get('userBearer') as string;
     const config = await getForwardingConfig({ mode: 'user', bearer });
     if (!config) {
@@ -123,7 +129,7 @@ app.get('/', requireUserBearer(), async (c) => {
  * Bearer-only, no `requireVerifiedUser()`: nothing here needs to name a uid, so
  * there is nothing to resolve (same § 6, rule 2).
  */
-app.get('/instructions', requireUserBearer(), async (c) => {
+app.get('/instructions', requireUserBearer(), requireVerifiedUser(), rateLimit(TELEPHONY_RATE_LIMITS.read, byViewerUid), async (c) => {
     const bearer = c.get('userBearer') as string;
     const config = await getForwardingConfig({ mode: 'user', bearer });
     if (!config) {
@@ -141,7 +147,10 @@ app.get('/instructions', requireUserBearer(), async (c) => {
 // asked for — and the thing being refused is call-forwarding setup either way.
 // Dedicated numbers have their own separate refusal (a 503 from the
 // kill-switch), which is not a tier rejection and carries no feature id.
-app.post('/', requireUserBearer(), requireVerifiedUser(), requireCreatorPro('telephony.call-forwarding'), async (c) => {
+// `spend`, not `write`: this route buys a recurring Twilio number on the paid
+// tier and opens a PSTN path on the free one. The tier gate decides *whether*
+// an account may; the rate limit decides how fast.
+app.post('/', requireUserBearer(), requireVerifiedUser(), requireCreatorPro('telephony.call-forwarding'), rateLimit(TELEPHONY_RATE_LIMITS.spend, byViewerUid), async (c) => {
     const bearer = c.get('userBearer') as string;
     const uid = c.get('viewerUid') as string;
 
@@ -194,9 +203,15 @@ app.post('/', requireUserBearer(), requireVerifiedUser(), requireCreatorPro('tel
     return c.json({ success: true, data: result });
 });
 
-app.delete('/', requireUserBearer(), async (c) => {
+// `requireVerifiedUser()` is here for the uid, not as a gate: releasing a
+// Twilio number needs to know whose number it is meant to be, and the uid has
+// to come from the BFF's view of the bearer rather than the request. Teardown
+// stays open to a lapsed plan — see the module note — and this adds no tier
+// check, only an identity.
+app.delete('/', requireUserBearer(), requireVerifiedUser(), rateLimit(TELEPHONY_RATE_LIMITS.write, byViewerUid), async (c) => {
     const bearer = c.get('userBearer') as string;
-    await removeForwarding(bearer);
+    const uid = c.get('viewerUid') as string;
+    await removeForwarding(bearer, uid);
     return c.body(null, 204);
 });
 
@@ -208,7 +223,11 @@ app.delete('/', requireUserBearer(), async (c) => {
 // can only exist if `POST /` already passed the gate. It matters for configs
 // that predate the gate, where the account is free but a forwarding record is
 // already on file — this stops those from placing further billed test calls.
-app.post('/verify', requireUserBearer(), requireVerifiedUser(), requireCreatorPro('telephony.call-forwarding'), async (c) => {
+// `spend`: every call here places a billed outbound PSTN call to a number the
+// caller chose. MAX_VERIFICATION_ATTEMPTS caps the total per config; this caps
+// the rate, which is what stops a config being deleted and re-created in a loop
+// to reset that counter.
+app.post('/verify', requireUserBearer(), requireVerifiedUser(), requireCreatorPro('telephony.call-forwarding'), rateLimit(TELEPHONY_RATE_LIMITS.spend, byViewerUid), async (c) => {
     const bearer = c.get('userBearer') as string;
     const uid = c.get('viewerUid') as string;
 
@@ -225,6 +244,25 @@ app.post('/verify', requireUserBearer(), requireVerifiedUser(), requireCreatorPr
         return c.json(
             errorEnvelope(c, 'Maximum verification attempts reached. Please delete and re-setup.'),
             429,
+        );
+    }
+
+    // Before any status write and before Twilio is touched: an outbound call to
+    // a caller-chosen number in a premium-rate range is international
+    // revenue-share fraud, and the feature working as designed is the exploit.
+    // Twilio Geo Permissions is the backstop at the carrier; this is the layer
+    // that costs nothing and says why. See `lib/geo-permissions.ts`.
+    if (!isAllowedDestination(config.phoneNumber)) {
+        logger.warn(
+            { uid, phoneNumber: config.phoneNumber },
+            '[call-forwarding] refusing a verification call outside the allowed calling codes',
+        );
+        return c.json(
+            errorEnvelope(
+                c,
+                'That phone number is in a country Vox Pop does not currently support.',
+            ),
+            400,
         );
     }
 

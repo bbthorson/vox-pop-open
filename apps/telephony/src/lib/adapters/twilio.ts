@@ -15,9 +15,11 @@ function applyAction(target: TwimlTarget, action: IvrAction): void {
             (target as twiml.VoiceResponse).hangup();
             break;
         case 'record':
+            // No `transcribe` — see the note on the `record` action in
+            // `lib/types.ts`. Omitted rather than sent as `false`: Twilio's
+            // default is off, and an explicit false invites someone to flip it.
             (target as twiml.VoiceResponse).record({
                 action: action.actionUrl,
-                transcribe: action.transcribe,
             });
             break;
         case 'gather': {

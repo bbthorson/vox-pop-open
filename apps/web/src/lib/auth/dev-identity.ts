@@ -1,4 +1,5 @@
 import 'server-only';
+import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
 
 /**
  * The BFF call behind the two dev login shortcuts (`/api/auth/dev-login` and
@@ -38,6 +39,18 @@ export interface DevUserFixture {
     handle?: string;
     displayName?: string;
     phoneNumber?: string;
+    /**
+     * A synthetic AT Protocol DID to link to the fixture.
+     *
+     * dev-login uses it to reach `/admin` locally. It has to be *stored* rather
+     * than passed at mint time, because the BFF stopped accepting a
+     * caller-supplied `did` — see `completeServerLogin` in `server-login.ts`.
+     *
+     * Backfilled onto an existing row when that row has no DID yet, so the
+     * shortcut still works after `npm run dev:stack` has already seeded the
+     * user. Never overwrites one.
+     */
+    blueskyDid?: string;
 }
 
 /**
@@ -51,7 +64,7 @@ export interface DevUserFixture {
  */
 export async function ensureDevUser(fixture: DevUserFixture): Promise<void> {
     const base = process.env.VOXPOP_API_BASE_URL;
-    const systemToken = process.env.SYSTEM_AUTH_TOKEN;
+    const systemToken = resolveSystemAuthToken(['web']);
 
     if (!base || !systemToken) {
         throw new Error(

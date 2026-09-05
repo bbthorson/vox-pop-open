@@ -96,7 +96,7 @@ describe('POST /api/v1/auth/otp/verify', () => {
         instance = app();
         // `/verify` resolves the number to whatever identity owns it, minting
         // one if needed — the returning-user path.
-        ensureUserForPhone.mockResolvedValue('mock-user-123');
+        ensureUserForPhone.mockResolvedValue({ uid: 'mock-user-123', created: false });
     });
 
     it('rejects invalid 6-digit verification code shapes with 400', async () => {
@@ -276,7 +276,7 @@ describe('OTP routes with Twilio unconfigured in production', () => {
         // Cast: `NODE_ENV` is typed as the literal union, and 'production' is
         // exactly the value under test.
         process.env.NODE_ENV = 'production' as typeof process.env.NODE_ENV;
-        ensureUserForPhone.mockResolvedValue('mock-user-123');
+        ensureUserForPhone.mockResolvedValue({ uid: 'mock-user-123', created: false });
     });
 
     afterEach(() => {

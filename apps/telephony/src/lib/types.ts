@@ -23,7 +23,16 @@ export type IvrAction =
           /** Seconds to wait for input. Omitted, Twilio applies its 5s default. */
           timeout?: number;
       }
-    | { type: 'record'; actionUrl: string; transcribe: boolean }
+    /*
+     * No `transcribe`. It was a required boolean, always sent as `true`, and
+     * nothing consumed the result — Twilio billed per transcribed minute and
+     * posted the text to a `transcribeCallback` that does not exist. It is also
+     * upstream's job: Antiphony runs transcription as a service and the BFF
+     * reads `embed.transcript` (CLAUDE.md § What belongs to Antiphony vs. to
+     * us). Removed from the type, not defaulted to false, so nothing can put it
+     * back by omission.
+     */
+    | { type: 'record'; actionUrl: string }
     | { type: 'hangup' };
 
 export type IvrResponse = IvrAction[];

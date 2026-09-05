@@ -3,6 +3,7 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import logger from '@vox-pop/bff-client/logger';
 import { adminOrigin, isAdminHostRequest } from '@/lib/admin-host';
 import { encryptSession, decryptSession } from './session-crypto';
+import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
 
 // =============================================================================
 // HTTP-backed StateStore via core-api system endpoint
@@ -56,9 +57,11 @@ function stateUrl(key: string): string {
 }
 
 function systemAuthHeader(): { Authorization: string } {
-    const token = process.env.SYSTEM_AUTH_TOKEN;
+    const token = resolveSystemAuthToken(['web']);
     if (!token) {
-        throw new Error('SYSTEM_AUTH_TOKEN must be set for AT Proto OAuth state storage');
+        throw new Error(
+            'SYSTEM_AUTH_TOKEN_WEB (or the legacy SYSTEM_AUTH_TOKEN) must be set for AT Proto OAuth state storage',
+        );
     }
     return { Authorization: `Bearer ${token}` };
 }

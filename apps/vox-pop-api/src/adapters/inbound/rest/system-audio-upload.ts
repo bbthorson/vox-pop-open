@@ -40,7 +40,7 @@ const AuthorUidSchema = z.string().min(1).max(128).regex(/^[^/]+$/, 'authorUid m
 
 const app = new Hono();
 
-app.post('/', requireSystemAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
+app.post('/', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.write), async (c) => {
     let formData: FormData;
     try {
         formData = await c.req.formData();

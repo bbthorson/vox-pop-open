@@ -223,11 +223,16 @@ describe('the bluesky identity pair', () => {
         expect((await read.loadUserProfile('u-1'))?.bluesky).toBeUndefined();
     });
 
-    it('will not let one DID address two accounts', async () => {
+    it('will not let one DID address two accounts, and says so as a conflict', async () => {
+        // `users_bluesky_did_key` is what makes `findUserByDid` a lookup rather
+        // than a guess, so the refusal is right. What was wrong is how it
+        // arrived: a bare SQLSTATE 23505 that the route did not recognise, so
+        // one person connecting the same Bluesky handle to their second Vox Pop
+        // account got a 500 instead of a sentence.
         await write.setBlueskyIdentity('u-1', { handle: 'brad.bsky.social', did: 'did:plc:abc' });
         await expect(
             write.setBlueskyIdentity('u-2', { handle: 'other.bsky.social', did: 'did:plc:abc' }),
-        ).rejects.toThrow();
+        ).rejects.toBeInstanceOf(ConflictError);
     });
 });
 

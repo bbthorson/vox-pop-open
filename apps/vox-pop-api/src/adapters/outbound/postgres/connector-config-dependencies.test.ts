@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConflictError } from 'shared/errors';
 import type { ConnectorConfigRecord } from 'shared/types/records';
 import { createPgHarness } from './testing/harness.js';
 
@@ -100,7 +101,15 @@ describe('getConfig', () => {
     });
 
     it('does not return another owner config', async () => {
-        await deps.saveConfig(mkRecord({ ownerId: 'u-2' }));
+        // Distinct routing numbers: migration 0007 made those unique per
+        // telephony row, and this fixture exists to prove owner scoping, not
+        // to test that.
+        await deps.saveConfig(
+            mkRecord({
+                ownerId: 'u-2',
+                settings: { phoneNumber: '+15550002222', tier: 'paid', voxpopNumber: '+15557772222' },
+            }),
+        );
         expect(await deps.getConfig('u-1', 'telephony')).toBeNull();
     });
 });
@@ -177,11 +186,81 @@ describe('updateConfig', () => {
     });
 
     it('does not patch another owner row', async () => {
-        await deps.saveConfig(mkRecord({ ownerId: 'u-2' }));
+        // Distinct routing numbers: migration 0007 made those unique per
+        // telephony row, and this fixture exists to prove owner scoping, not
+        // to test that.
+        await deps.saveConfig(
+            mkRecord({
+                ownerId: 'u-2',
+                settings: { phoneNumber: '+15550002222', tier: 'paid', voxpopNumber: '+15557772222' },
+            }),
+        );
 
         await deps.updateConfig('u-1', 'telephony', { enabled: false });
 
         expect((await deps.getConfig('u-2', 'telephony'))?.enabled).toBe(true);
+    });
+});
+
+/**
+ * Migration 0007 — one phone number, one account.
+ *
+ * `settings ->> 'phoneNumber'` is what `GET /call-forwarding/by-phone` resolves
+ * an inbound SIP call against, and 0002 indexed it without uniqueness. Two
+ * accounts claiming one number was therefore a state the storage layer accepted
+ * and `LIMIT 1` silently resolved — whoever the planner returned first got the
+ * calls.
+ */
+describe('telephony routing uniqueness', () => {
+    it('refuses a second account claiming the same forwarded number', async () => {
+        await deps.saveConfig(mkRecord({ ownerId: 'u-1' }));
+
+        await expect(
+            deps.saveConfig(mkRecord({ ownerId: 'u-2' })),
+        ).rejects.toBeInstanceOf(ConflictError);
+    });
+
+    it('lets one account re-save its own number', async () => {
+        // The upsert path: a repeated setup for the same owner is an update of
+        // one row, not a second claim on the number.
+        await deps.saveConfig(mkRecord());
+        await expect(deps.saveConfig(mkRecord({ enabled: false }))).resolves.toBeUndefined();
+    });
+
+    it('lets every free-tier account share the one shared VoxPop number', async () => {
+        // `voxpopNumber` is unique only for `tier: 'paid'`. On the free tier it
+        // is the single shared TWILIO_PHONE_NUMBER, so a blanket unique index
+        // would have rejected the second free setup outright.
+        const shared = { voxpopNumber: '+15558880000', tier: 'free' };
+        await deps.saveConfig(
+            mkRecord({ ownerId: 'u-1', settings: { phoneNumber: '+15550001111', ...shared } }),
+        );
+        await expect(
+            deps.saveConfig(
+                mkRecord({ ownerId: 'u-2', settings: { phoneNumber: '+15550002222', ...shared } }),
+            ),
+        ).resolves.toBeUndefined();
+    });
+
+    it('refuses two paid accounts claiming one dedicated number', async () => {
+        const dedicated = { voxpopNumber: '+15557771111', tier: 'paid' };
+        await deps.saveConfig(
+            mkRecord({ ownerId: 'u-1', settings: { phoneNumber: '+15550001111', ...dedicated } }),
+        );
+        await expect(
+            deps.saveConfig(
+                mkRecord({ ownerId: 'u-2', settings: { phoneNumber: '+15550002222', ...dedicated } }),
+            ),
+        ).rejects.toBeInstanceOf(ConflictError);
+    });
+
+    it('does not collide two configs that have no number yet', async () => {
+        // `settings ->> 'key'` is NULL for a row without the key, and Postgres
+        // treats NULLs as distinct in a unique index.
+        await deps.saveConfig(mkRecord({ ownerId: 'u-1', settings: {} }));
+        await expect(
+            deps.saveConfig(mkRecord({ ownerId: 'u-2', settings: {} })),
+        ).resolves.toBeUndefined();
     });
 });
 
@@ -198,7 +277,15 @@ describe('deleteConfig', () => {
 
     it('does not delete another owner config', async () => {
         await deps.saveConfig(mkRecord());
-        await deps.saveConfig(mkRecord({ ownerId: 'u-2' }));
+        // Distinct routing numbers: migration 0007 made those unique per
+        // telephony row, and this fixture exists to prove owner scoping, not
+        // to test that.
+        await deps.saveConfig(
+            mkRecord({
+                ownerId: 'u-2',
+                settings: { phoneNumber: '+15550002222', tier: 'paid', voxpopNumber: '+15557772222' },
+            }),
+        );
 
         await deps.deleteConfig('u-1', 'telephony');
 

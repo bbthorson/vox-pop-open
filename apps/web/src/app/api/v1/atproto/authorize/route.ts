@@ -4,6 +4,7 @@ import { RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { jsonData, jsonError } from '@vox-pop/bff-client/route-envelope';
 import { getAtprotoOAuthClient, resolveAtprotoBaseUrl } from '@/lib/atproto/client';
 import { z } from 'zod';
+import { attachOAuthNonce, createOAuthNonce } from '@/lib/atproto/oauth-nonce';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,9 +30,13 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
     // with its own redirect URIs (`specs/admin-dashboard.md` § 4).
     const client = getAtprotoOAuthClient(resolveAtprotoBaseUrl(req));
 
-    // Encode the user's UID and input handle in the state parameter
-    // so we can associate the callback with the right Firebase user.
-    const statePayload = JSON.stringify({ uid, handle });
+    // Encode the user's UID and input handle in the state parameter so we can
+    // associate the callback with the right user, plus a nonce binding the
+    // ceremony to this browser (`oauth-nonce.ts`). The uid is still checked
+    // against the caller's live session at the callback — the state says which
+    // account the ceremony was *for*, and only the session says who is asking.
+    const nonce = createOAuthNonce();
+    const statePayload = JSON.stringify({ uid, handle, nonce });
     const state = Buffer.from(statePayload).toString('base64url');
 
     const url = await client.authorize(handle, {
@@ -39,5 +44,7 @@ export const POST = protectedRoute(async (req: NextRequest, { uid }) => {
         state,
     });
 
-    return jsonData({ url: url.toString() });
+    const res = jsonData({ url: url.toString() });
+    attachOAuthNonce(res, nonce, req.nextUrl.protocol === 'https:');
+    return res;
 }, { rateLimit: RATE_LIMITS.write });

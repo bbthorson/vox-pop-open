@@ -13,6 +13,8 @@ import { ConnectorStatus } from '../../../lib/openapi-components.js';
  * `/api/v1/system/connectors`.
  *
  *   GET  /{connectorType}/config?ownerId=...  — read an owner's config.
+ *   PUT  /{connectorType}/routing             — write the connector-owned
+ *                                               routing settings for an owner.
  *   POST /{connectorType}/status              — report status for an owner.
  *
  * **System-auth, NOT user-auth.** `status` is connector-reported and
@@ -21,6 +23,15 @@ import { ConnectorStatus } from '../../../lib/openapi-components.js';
  * connector itself reports it here as a trusted service, supplying the owner's
  * uid explicitly (it has no user bearer at report time). Parallels the
  * `call-forwarding/by-*` system lookups. See `specs/connector-ingestion-contract.md`.
+ *
+ * `PUT /routing` extends that same argument from `status` to the part of
+ * `settings` that decides where a phone call goes — `phoneNumber`,
+ * `voxpopNumber`, `tier`, `twilioNumberSid` (`SYSTEM_OWNED_SETTINGS`). Those
+ * were user-writable through `PUT /api/v1/connectors/telephony/config` because
+ * `settings` is an opaque blob the control plane does not interpret, which
+ * meant a signed-in user could write another user's forwarded number into their
+ * own config and take delivery of that user's inbound calls. The user-facing
+ * routes now 403 on those keys and this is where they are set instead.
  *
  * Off the documented public contract by design (plain `Hono`, system-auth).
  */
@@ -33,9 +44,22 @@ const ReportStatusSchema = z.object({
     enabled: z.boolean().optional(),
 });
 
+/**
+ * Routing settings for one owner.
+ *
+ * `settings` is a free-form record here, as it is everywhere in the control
+ * plane: this route's job is *who may write* the connector-owned keys, not
+ * which keys telephony has. Telephony validates its own shape, and the service
+ * re-validates the whole envelope.
+ */
+const WriteRoutingSchema = z.object({
+    ownerId: z.string().trim().min(1),
+    settings: z.record(z.unknown()),
+});
+
 const app = new Hono();
 
-app.get('/:connectorType/config', requireSystemAuth(), rateLimit(RATE_LIMITS.read), async (c) => {
+app.get('/:connectorType/config', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.read), async (c) => {
     const typeParse = ConnectorTypeSchema.safeParse(c.req.param('connectorType'));
     if (!typeParse.success) {
         return c.json(errorEnvelope(c, 'Unknown connector type'), 400);
@@ -52,7 +76,37 @@ app.get('/:connectorType/config', requireSystemAuth(), rateLimit(RATE_LIMITS.rea
     return c.json({ success: true, data: config });
 });
 
-app.post('/:connectorType/status', requireSystemAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
+app.put('/:connectorType/routing', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.write), async (c) => {
+    const typeParse = ConnectorTypeSchema.safeParse(c.req.param('connectorType'));
+    if (!typeParse.success) {
+        return c.json(errorEnvelope(c, 'Unknown connector type'), 400);
+    }
+
+    let body: unknown;
+    try {
+        body = await c.req.json();
+    } catch {
+        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
+    }
+
+    const parsed = WriteRoutingSchema.safeParse(body);
+    if (!parsed.success) {
+        return c.json(errorEnvelope(c, 'Invalid request body', { issues: parsed.error.issues }), 400);
+    }
+
+    // Upsert — this is the write that establishes a telephony config, because
+    // the connector has to do its Twilio lookup and provisioning first and then
+    // persist once. See `writeRoutingSettings` for why a phone-number change
+    // resets verification.
+    const saved = await connectorConfigService.writeRoutingSettings(
+        parsed.data.ownerId,
+        typeParse.data,
+        parsed.data.settings,
+    );
+    return c.json({ success: true, data: saved });
+});
+
+app.post('/:connectorType/status', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.write), async (c) => {
     const typeParse = ConnectorTypeSchema.safeParse(c.req.param('connectorType'));
     if (!typeParse.success) {
         return c.json(errorEnvelope(c, 'Unknown connector type'), 400);

@@ -53,7 +53,9 @@ const SweepBodySchema = z
     })
     .strict();
 
-app.post('/sweep', requireSystemAuth(), async (c) => {
+// A scheduler, not a Worker. The BFF's own `scheduled()` handler runs the
+// sweep in-process and never comes through here.
+app.post('/sweep', requireSystemAuth({ callers: ['ops'] }), async (c) => {
     // Scheduler posts no body; an operator may post one. Tolerate both — an
     // absent or empty body is the normal case and must not 400.
     let raw: unknown = {};

@@ -91,6 +91,61 @@ On the `+12628103616` number in the Twilio console → **Voice & Fax**:
   via the TwiML it returns (the gather/record callbacks are relative and resolve
   against that same host).
 
+## Geo permissions — the fraud control, in two layers
+
+Two paths in this service send billed traffic to a number **somebody else
+chose**:
+
+- `POST /users/me/call-forwarding/verify` places an outbound PSTN call to the
+  number in the setup form.
+- The IVR sends an invite SMS to whoever just called in.
+
+Unrestricted by destination, that is the standard shape of **international
+revenue-share fraud** (IRSF): an attacker controls a premium-rate range in a
+high-tariff country, points our outbound leg at it, and takes a cut of every
+minute or message we are billed for. It needs no bug — the feature working
+exactly as designed is the exploit — which is why the defence is a destination
+allowlist rather than input validation.
+
+**1. Twilio Geo Permissions (the one that holds).** Console → Voice → Geo
+Permissions, and again under Messaging. Enable only the countries you serve;
+everything else is refused at the carrier, so it covers every path out of the
+account including ones added to this repo later. Do this even if you never touch
+layer 2.
+
+**2. `TELEPHONY_ALLOWED_CALLING_CODES` (the one that explains itself).** A
+comma-separated list of E.164 calling codes in `apps/telephony/wrangler.jsonc`,
+defaulting to `1` (NANP) when unset — deliberately a value rather than
+"everything", because an unset variable on a service that spends money per
+destination must not mean *any destination on earth*. It fails the request
+before the Twilio API call, so an attempt costs nothing, lands in our logs with
+the number that was tried, and shows the user a clear refusal instead of a
+Twilio error code. See `apps/telephony/src/lib/geo-permissions.ts`.
+
+Neither replaces the other. Adding a country means changing both.
+
+## Rate limits
+
+Every route in this service spends money — a billed Twilio Lookup, a recurring
+number purchase, an outbound PSTN call, an SMS — and until the 2026-09 launch
+audit none of them was rate limited. They are now, via the BFF's shared counter
+(`POST /api/v1/system/rate-limit/check`), because a Worker has no shared memory
+between isolates and an in-process counter would limit nothing.
+
+| Route | Preset | Keyed by |
+| --- | --- | --- |
+| `GET /users/me/call-forwarding`, `/instructions` | 60/min | viewer uid |
+| `DELETE /users/me/call-forwarding` | 10/15min | viewer uid |
+| `POST /users/me/call-forwarding` | 5/hour | viewer uid |
+| `POST /users/me/call-forwarding/verify` | 5/hour | viewer uid |
+| `GET /users/me/phone-lookup` | 20/hour | viewer uid |
+| `POST /webhooks/sip/record` | 20/hour | calling number |
+
+The checks **fail open**: a BFF that is down must not take the inbound call path
+with it. A caller who cannot leave a voicemail because a rate-limit *check*
+failed has lost something real; an unlimited window during an outage is a cost
+risk bounded by the outage.
+
 ## Deploy prerequisites
 
 Three things ops must set (the code path itself is done as of PR-E4). Items 1–2

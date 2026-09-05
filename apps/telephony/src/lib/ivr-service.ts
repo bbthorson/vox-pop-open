@@ -207,21 +207,31 @@ async function fetchVoicemailRouting(uid: string): Promise<VoicemailRouting> {
  * than dropping the message: the owner still gets the audio, still hears it, and
  * the reply still hangs off the right prompt.
  */
-async function resolveCallerUid(callerPhoneNumber: string | undefined): Promise<string> {
-    if (!callerPhoneNumber) return ANONYMOUS_CALLER_UID;
+async function resolveCallerUid(
+    callerPhoneNumber: string | undefined,
+): Promise<{ uid: string; isFirstSight: boolean }> {
+    if (!callerPhoneNumber) return { uid: ANONYMOUS_CALLER_UID, isFirstSight: false };
 
     try {
-        const res = await apiRequest<Envelope<{ uid: string }>>('/api/v1/system/users/by-phone', {
-            method: 'POST',
-            auth: { mode: 'system' },
-            body: { phoneNumber: callerPhoneNumber },
-        });
-        return res.data.uid;
+        const res = await apiRequest<Envelope<{ uid: string; isNewUser?: boolean }>>(
+            '/api/v1/system/users/by-phone',
+            {
+                method: 'POST',
+                auth: { mode: 'system' },
+                body: { phoneNumber: callerPhoneNumber },
+            },
+        );
+        // `isNewUser` is the BFF's answer to "have we ever seen this number?",
+        // and it is the one thing that can answer it — the row is created by
+        // the statement that reports it. It gates the invite SMS below.
+        // Defaults to `false` on a BFF that predates the field, which is the
+        // conservative direction: no invite rather than an unbounded one.
+        return { uid: res.data.uid, isFirstSight: res.data.isNewUser === true };
     } catch (err) {
         // Never fail the call over identity. An un-attributed voicemail the owner
         // can still listen to beats a dropped one.
         logger.error({ err }, '[IVR] caller identity resolution failed; falling back to anonymous');
-        return ANONYMOUS_CALLER_UID;
+        return { uid: ANONYMOUS_CALLER_UID, isFirstSight: false };
     }
 }
 
@@ -448,7 +458,7 @@ export class IvrService {
             ];
         }
 
-        const callerUid = await resolveCallerUid(ctx.callerPhoneNumber);
+        const { uid: callerUid, isFirstSight } = await resolveCallerUid(ctx.callerPhoneNumber);
         const isExistingUser = await this.callerIsRegistered(ctx.callerAddress);
 
         try {
@@ -461,8 +471,16 @@ export class IvrService {
             ];
         }
 
-        // SMS invite to non-VoxPop callers (fire-and-forget).
-        if (!isExistingUser && ctx.callerPhoneNumber) {
+        // SMS invite to non-VoxPop callers, **the first time we see the number**
+        // (fire-and-forget).
+        //
+        // `isFirstSight` is the new half. `isExistingUser` only asks whether the
+        // caller reached us over SIP with a Vox Pop handle, which almost nobody
+        // dialling a phone does — so every voicemail from an ordinary caller
+        // sent another invite. A repeat caller got spammed with billed SMS, and
+        // a dialer looping the IVR was a way to burn our SMS spend and harass a
+        // number of its choosing. Twilio would have carried on sending them.
+        if (!isExistingUser && isFirstSight && ctx.callerPhoneNumber) {
             const recipientName = await this.resolveRecipientName(ctx.promptOwnerUid);
             sendCallerInviteSms(ctx.callerPhoneNumber, recipientName).catch(() => {});
         }
@@ -549,9 +567,22 @@ function recordAction(promptPostId: string, ownerUid: string): IvrResponse[numbe
     return {
         type: 'record',
         actionUrl: `/webhooks/sip/record?${qs.toString()}`,
-        transcribe: true,
     };
 }
+
+/*
+ * `transcribe: true` used to be on that record verb, and nothing read the
+ * result.
+ *
+ * Twilio bills per transcribed minute and posts the text to a `transcribeCallback`
+ * that does not exist here, so every voicemail paid for a transcript that went
+ * nowhere. It is also the wrong side of the boundary: transcription is a service
+ * **Antiphony** provides (its `transcribe` stage, on an ElevenLabs adapter), and
+ * the BFF opts a post in and reads `embed.transcript` — see CLAUDE.md § What
+ * belongs to Antiphony vs. to us. Asking Twilio for a second transcript we throw
+ * away is a recurring charge for a duplicate of something upstream already does
+ * better.
+ */
 
 /**
  * "101" → "1 0 1". Twilio's TTS reads a bare number as a quantity ("one hundred

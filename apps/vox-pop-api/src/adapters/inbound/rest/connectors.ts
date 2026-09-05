@@ -25,6 +25,13 @@ import { ConnectorConfigRecord, ConnectorStatus } from '../../../lib/openapi-com
  * status, timestamps) and treats `settings` as an opaque, connector-validated
  * blob. Secrets are never stored — `secretRef` points into a secret store.
  *
+ * **`settings` is opaque but not unguarded.** Keys a connector owns —
+ * telephony's `phoneNumber`, `voxpopNumber`, `tier`, `twilioNumberSid`, which
+ * decide where a phone call goes and what gets spent — are refused here with a
+ * 403 and written only through `PUT /api/v1/system/connectors/{type}/routing`.
+ * See `SYSTEM_OWNED_SETTINGS` in `@vox-pop/hosted` for why "opaque to the
+ * control plane" was read as "safe for a user to write" and what that cost.
+ *
  * User-scoped: every route operates on the authenticated viewer's own config.
  * Cross-user system-auth lookups (e.g. telephony's SIP reverse-index) are an
  * ingestion-plane concern and live elsewhere, not on this primitive.
@@ -92,6 +99,7 @@ const putConfigRoute = createAppRoute({
         200: jsonResponse(ConnectorConfigRecord, 'The saved config'),
         400: errorResponse('Invalid request'),
         401: errorResponse('Not authenticated'),
+        403: errorResponse('`settings` names a key the connector owns'),
     },
 });
 
@@ -99,7 +107,10 @@ app.openapi(putConfigRoute, async (c) => {
     const uid = c.get('viewerUid')!;
     const { connectorType } = c.req.valid('param');
     const input = c.req.valid('json');
-    const saved = await connectorConfigService.saveConfig(uid, connectorType, input);
+    // `'user'` is the default, named here because this is the boundary it
+    // guards: connector-owned settings (telephony's routing numbers) are
+    // rejected with a 403 rather than written. `SYSTEM_OWNED_SETTINGS`.
+    const saved = await connectorConfigService.saveConfig(uid, connectorType, input, 'user');
     return c.json({ success: true as const, data: saved }, 200);
 });
 
@@ -123,6 +134,7 @@ const patchConfigRoute = createAppRoute({
         200: jsonResponse(ConnectorConfigRecord, 'The updated config'),
         400: errorResponse('Invalid request'),
         401: errorResponse('Not authenticated'),
+        403: errorResponse('`settings` names a key the connector owns'),
         404: errorResponse('No config for this connector'),
     },
 });
@@ -131,8 +143,9 @@ app.openapi(patchConfigRoute, async (c) => {
     const uid = c.get('viewerUid')!;
     const { connectorType } = c.req.valid('param');
     const updates = c.req.valid('json');
-    // NotFoundError (no config) is mapped to 404 by the error handler.
-    const updated = await connectorConfigService.updateConfig(uid, connectorType, updates);
+    // NotFoundError (no config) is mapped to 404 by the error handler, and
+    // ForbiddenError (a connector-owned settings key) to 403.
+    const updated = await connectorConfigService.updateConfig(uid, connectorType, updates, 'user');
     return c.json({ success: true as const, data: updated }, 200);
 });
 

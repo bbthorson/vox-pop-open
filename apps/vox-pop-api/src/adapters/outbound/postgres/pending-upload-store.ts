@@ -125,17 +125,22 @@ export const postgresPendingUploadStore: PendingUploadStore = {
 /**
  * Garbage collection for `lib/ttl-sweep.ts`.
  *
- * Note what this does *not* do: delete the staged bytes the row points at. The
- * two stores have separate lifecycles and this one cannot reach the other —
- * sweeping a row whose object still exists leaks an object in the staging
- * bucket. That leak predates the port (Firestore's TTL policy had the same
- * blind spot) and is bounded by however long the bucket's own lifecycle rule
- * keeps `pending/` objects. Recorded here because the R2 move is when it can
- * actually be fixed, with a lifecycle rule on the bucket.
+ * **Returns the storage paths it deleted rows for**, which is the whole point
+ * of the signature. This store cannot reach the blob store — the two have
+ * separate lifecycles and wiring one into the other here would put an HTTP
+ * call inside a Postgres adapter — so it hands the caller the paths and the
+ * sweep deletes the objects. Before that, a pending upload that was never
+ * bound lost its row and kept its bytes, forever: a leak that predates the
+ * port (Firestore's TTL policy had the same blind spot) and grew with every
+ * abandoned recording.
+ *
+ * The bucket's own lifecycle rule on `pending/` is the backstop — see
+ * `docs/system-api.md` § R2 lifecycle. It covers the objects this misses:
+ * anything staged whose row never existed, and everything already orphaned.
  */
-export async function deleteExpiredPendingUploads(): Promise<number> {
+export async function deleteExpiredPendingUploads(): Promise<string[]> {
     const rows = (await getSql()`
-        DELETE FROM pending_uploads WHERE expires_at < now() RETURNING 1
-    `) as unknown[];
-    return rows.length;
+        DELETE FROM pending_uploads WHERE expires_at < now() RETURNING storage_path
+    `) as { storage_path: string }[];
+    return rows.map((r) => r.storage_path).filter((p): p is string => typeof p === 'string');
 }

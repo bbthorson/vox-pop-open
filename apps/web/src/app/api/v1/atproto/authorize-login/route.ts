@@ -4,6 +4,7 @@ import { atprotoMobileRedirectUri, getAtprotoOAuthClient, resolveAtprotoBaseUrl 
 import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { jsonData, jsonError } from '@vox-pop/bff-client/route-envelope';
 import { z } from 'zod';
+import { attachOAuthNonce, createOAuthNonce } from '@/lib/atproto/oauth-nonce';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,9 +78,15 @@ export async function POST(req: NextRequest) {
         const client = getAtprotoOAuthClient(
             isMobile ? APP_CONFIG.BASE_URL : resolveAtprotoBaseUrl(req),
         );
+        // The browser flow gets a nonce cookie binding the callback to this
+        // user agent (`oauth-nonce.ts`); the mobile flow already has a binding
+        // of the same shape in `verifier`, and could not use a cookie anyway —
+        // it authorizes from the app's fetch client and completes in an in-app
+        // browser, which are different cookie jars.
+        const nonce = isMobile ? undefined : createOAuthNonce();
         const statePayload = isMobile
             ? JSON.stringify({ mode: 'login-mobile', handle, verifier })
-            : JSON.stringify({ mode: 'login', handle });
+            : JSON.stringify({ mode: 'login', handle, nonce });
         const state = Buffer.from(statePayload).toString('base64url');
         // Mobile authorizes against its own registered redirect URI so the
         // callback can dispatch on path — see ATPROTO_MOBILE_CALLBACK_PATH.
@@ -90,7 +97,9 @@ export async function POST(req: NextRequest) {
             state,
             ...(isMobile ? { redirect_uri: atprotoMobileRedirectUri() } : {}),
         });
-        return jsonData({ url: url.toString() });
+        const res = jsonData({ url: url.toString() });
+        if (nonce) attachOAuthNonce(res, nonce, req.nextUrl.protocol === 'https:');
+        return res;
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to initiate Bluesky login';
         // A handle that doesn't resolve is the user's typo, not our upstream

@@ -65,7 +65,9 @@ const PhoneSchema = z.string().regex(/^\+[1-9]\d{6,14}$/, 'phoneNumber must be E
 
 const app = new Hono();
 
-app.post('/by-phone', requireSystemAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
+// Telephony's ingress path: an inbound call arrives, the number resolves to
+// a uid. apps/web has no reason to look a user up by phone.
+app.post('/by-phone', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.write), async (c) => {
     let body: unknown;
     try {
         body = await c.req.json();
@@ -78,8 +80,14 @@ app.post('/by-phone', requireSystemAuth(), rateLimit(RATE_LIMITS.write), async (
         return c.json(errorEnvelope(c, 'Invalid request body', { issues: parsed.error.issues }), 400);
     }
 
-    const uid = await ensureUserForPhone(parsed.data.phoneNumber);
-    return c.json({ success: true as const, data: { uid } }, 200);
+    // `isNewUser` is the first-sight signal telephony's SMS invite keys on. It
+    // is answered here rather than guessed there because this is the only place
+    // that knows: the row is created in the same statement that reports it.
+    // Before it existed, every voicemail from an unregistered caller sent
+    // another invite SMS — a repeat caller got spammed and a dialer looping the
+    // IVR could burn SMS spend on a number of its choosing.
+    const { uid, created } = await ensureUserForPhone(parsed.data.phoneNumber);
+    return c.json({ success: true as const, data: { uid, isNewUser: created } }, 200);
 });
 
 /**
@@ -94,7 +102,12 @@ const SetTierSchema = z.object({
     grantedBy: z.string().min(1).max(128),
 });
 
-app.put('/:uid/tier', requireSystemAuth(), rateLimit(RATE_LIMITS.write), async (c) => {
+// `ops`, not `telephony` — a paid-tier grant is an operator action, and
+// `scripts/grant-tier.mjs` is its only caller. Telephony answers
+// unauthenticated Twilio webhooks and held the same flat secret until the
+// caller split, which made "grant myself Creator Pro" reachable from a
+// compromise of the channel adapter.
+app.put('/:uid/tier', requireSystemAuth({ callers: ['ops'] }), rateLimit(RATE_LIMITS.write), async (c) => {
     const uidParsed = UidSchema.safeParse(c.req.param('uid'));
     if (!uidParsed.success) {
         return c.json(errorEnvelope(c, 'Invalid uid', { issues: uidParsed.error.issues }), 400);
@@ -135,7 +148,7 @@ app.put('/:uid/tier', requireSystemAuth(), rateLimit(RATE_LIMITS.write), async (
     return c.json({ success: true as const, data: { uid: uidParsed.data, tier } }, 200);
 });
 
-app.get('/:uid', requireSystemAuth(), rateLimit(RATE_LIMITS.read), async (c) => {
+app.get('/:uid', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.read), async (c) => {
     const parsed = UidSchema.safeParse(c.req.param('uid'));
     if (!parsed.success) {
         return c.json(errorEnvelope(c, 'Invalid uid', { issues: parsed.error.issues }), 400);
