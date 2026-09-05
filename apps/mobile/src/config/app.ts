@@ -78,6 +78,25 @@ export const PUBLIC_BASE_URL = (
 export const PUBLIC_HOST = PUBLIC_BASE_URL.replace(/^https?:\/\//i, '');
 
 /**
+ * The embed surface (apps/embed — `embed.voxpop.audio`), scheme included: the
+ * origin the copy-pasteable embed snippet points at.
+ *
+ * **Not {@link PUBLIC_BASE_URL}, and the difference is load-bearing.** apps/embed
+ * is the chrome-less, cookie-less recorder that is safe to frame from any
+ * third-party site. apps/public carries the responder session cookie and sends
+ * `frame-ancestors 'none'`, and serves no `widget.js` at all — a snippet built
+ * off it 404s and then refuses to frame. See `promptEmbedCode` in
+ * `@vox-pop/shared/types/prompt-share`.
+ *
+ * Mirrors `APP_CONFIG.EMBED_BASE_URL` in `@vox-pop/bff-client/config/app`, for
+ * the same reason {@link PUBLIC_BASE_URL} mirrors its counterpart: that module
+ * reads `NEXT_PUBLIC_*`, which does not exist in Hermes.
+ */
+export const EMBED_BASE_URL = (
+    process.env.EXPO_PUBLIC_EMBED_BASE_URL || 'https://embed.voxpop.audio'
+).replace(/\/+$/, '');
+
+/**
  * Deep link the in-app browser is expected to land on at the end of the OAuth
  * ceremony, and the `returnUrl` handed to `WebBrowser.openAuthSessionAsync`.
  *

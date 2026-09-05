@@ -45,9 +45,15 @@ export function promptPublicUrl(prompt: PromptView): string {
     return buildPublicUrl(shareTarget(prompt), APP_CONFIG.PUBLIC_BASE_URL);
 }
 
-/** Copy-pasteable embed snippet for a prompt. */
+/**
+ * Copy-pasteable embed snippet for a prompt.
+ *
+ * `EMBED_BASE_URL`, not `PUBLIC_BASE_URL` — apps/public serves no `widget.js`
+ * and is `frame-ancestors 'none'`, so the public base produced a snippet that
+ * 404'd and then refused to frame. See `shared/types/prompt-share`.
+ */
 export function promptEmbedCode(prompt: PromptView): string {
-    return buildEmbedCode(shareTarget(prompt), APP_CONFIG.PUBLIC_BASE_URL);
+    return buildEmbedCode(shareTarget(prompt), APP_CONFIG.EMBED_BASE_URL);
 }
 
 /**

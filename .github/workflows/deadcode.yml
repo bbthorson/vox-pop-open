@@ -1,0 +1,119 @@
+name: Dead code
+
+# `npm run deadcode` (knip), on a schedule.
+#
+# ## Why scheduled rather than a job in ci.yml
+#
+# Two reasons, both structural.
+#
+#   - deploy-workers.yml gates on `workflows: ["CI"]` via `workflow_run`, so a
+#     job added to ci.yml is a job that can block a deploy. Dead code is not a
+#     reason to hold a release, and `continue-on-error` to dodge that only
+#     produces a check nobody reads. Its own workflow has its own conclusion.
+#   - ci.yml is deliberately cost-tuned (read its `paths-ignore` note — it
+#     counts billed minutes). knip needs a full install plus `build:packages`
+#     via `predeadcode`; paying that on every PR to find rot that has never
+#     once been urgent is the wrong trade. Weekly costs ~1 run.
+#
+# ## Why this exists at all
+#
+# It didn't, and the tool rotted. On 2026-09-05 knip.jsonc still declared entry
+# points for `apps/marketing` (absorbed into apps/public in #791) and
+# `functions` (deleted 2026-08-15). knip prints a configuration hint for every
+# pattern that matches nothing, and knip.jsonc's own header asks that a clean
+# run print none — so it had been reporting its own staleness into a void for
+# weeks. A linter nobody runs is worse than no linter: it accumulates false
+# findings until the next person to run it declares the whole thing noise.
+#
+# ## This job REPORTS. It does not gate.
+#
+# That distinction was wrong in the first version of this file, which called
+# itself advisory in this comment while `npm run deadcode` exited non-zero on
+# findings — so it was a hard gate that happened to be documented as a report.
+# It failed on PR #932 against a backlog that PR did not create: dozens of
+# `@eslint/js` / `typescript-eslint` / `@vitejs/plugin-react` devDependencies
+# reported unused across every workspace (they are used, by each workspace's
+# own eslint.config.mjs, through a resolution knip cannot follow), plus
+# unlisted-dependency and config-hint noise.
+#
+# The sibling repo had already written the lesson down. bbthorson/antiphony's
+# knip.jsonc: "It is deliberately NOT wired into CI: a meaningful share of what
+# it reports on this repo is either a false positive or an `export` keyword
+# that is redundant but harmless, and gating merges on that trades real review
+# attention for churn. Treat it as a periodic sweep, not a gate."
+#
+# So: the run always succeeds, and the report goes to the job summary where it
+# can be read. A permanently-red weekly workflow teaches people to ignore the
+# workflow, which costs more than the rot it was meant to catch.
+#
+# NOTE: dead code comes in chains — deleting a wrapper orphans what it imported,
+# which only surfaces on the NEXT run. Re-run until the report stops changing.
+
+on:
+  schedule:
+    # Mondays 14:00 UTC. Early enough in the week that anything found can be
+    # dealt with before it compounds, late enough not to land mid-weekend.
+    - cron: '0 14 * * 1'
+  # On demand, after a large deletion or a knip.jsonc change — which is exactly
+  # when the report is most useful.
+  #
+  # Deliberately NO `pull_request` trigger. It had one, scoped to changes to
+  # knip.jsonc, on the theory that a config change should be validated before
+  # merge. What that actually did was gate the first PR to touch the config on
+  # the repo's entire accumulated backlog. A config error surfaces on the next
+  # scheduled run at no cost to anyone's merge.
+  workflow_dispatch:
+
+concurrency:
+  group: deadcode-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  knip:
+    name: Report unused files, exports and dependencies
+    runs-on: ubuntu-latest
+
+    # A ceiling on pathology, not a budget — see the longer note in ci.yml.
+    # This is an install plus `build:packages` plus one knip pass.
+    timeout-minutes: 20
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Use Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22.x'
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    # `predeadcode` runs `build:packages` first — knip resolves the workspace
+    # packages through their `exports` into `dist/`, which no install builds.
+    # Without it every `@vox-pop/*` import reads as unresolved and the report is
+    # noise. Same reason ci.yml builds packages immediately after `npm ci`.
+    # `|| true`, with the output captured either way. knip exits non-zero on any
+    # finding, and this job's product is the finding list, not the exit code —
+    # see the note above on why this reports rather than gates.
+    - name: Run knip
+      run: |
+        set -o pipefail
+        npm run deadcode 2>&1 | tee knip-report.txt || true
+
+    - name: Publish the report to the job summary
+      if: always()
+      run: |
+        {
+          echo "## Dead-code report"
+          echo
+          echo "Findings need triage, not action — knip cannot follow this repo's"
+          echo "tsconfig path aliases or its eslint config resolution, so some of"
+          echo "what follows is a false positive. See knip.jsonc."
+          echo
+          echo '```'
+          # Cap it: a job summary is limited to 1 MiB and an un-triaged report
+          # can run long.
+          head -c 900000 knip-report.txt
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"

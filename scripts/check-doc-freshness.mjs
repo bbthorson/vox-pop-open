@@ -111,7 +111,7 @@ const FILE_OPT_OUT = '<!-- doc-check-ignore-file -->';
  */
 const DELETED_PATHS = [
     'apps/core-api', 'packages/core/', 'functions/', 'apps/ivr',
-    'apps/marketing', 'apps/audio-rendition', 'firestore.rules',
+    'apps/marketing', 'apps/audio-rendition', 'firestore.rules', 'cors.json',
     'apps/web/src/services/', 'apps/vox-pop-api/src/adapters/outbound/firebase',
 ];
 

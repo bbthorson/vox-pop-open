@@ -7,7 +7,7 @@ import {
 } from '@vox-pop/shared/types/prompt-share';
 import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
-import { PUBLIC_BASE_URL } from '@/config/app';
+import { EMBED_BASE_URL, PUBLIC_BASE_URL } from '@/config/app';
 
 /**
  * Prompt distribution — the device half.
@@ -44,9 +44,17 @@ export function promptPublicUrl(target: PromptShareTarget): string {
     return buildPublicUrl(target, PUBLIC_BASE_URL);
 }
 
-/** Copy-pasteable embed snippet, identical to the one the dashboard hands out. */
+/**
+ * Copy-pasteable embed snippet, identical to the one the dashboard hands out.
+ *
+ * `EMBED_BASE_URL`, not `PUBLIC_BASE_URL` — see the note on that constant, and
+ * on `promptEmbedCode` in the shared module. Both clients got this wrong
+ * together, which is the failure mode a shared builder is supposed to prevent
+ * and did not: the shared code took the wrong base, so agreeing with each other
+ * only meant being identically broken.
+ */
 export function promptEmbedCode(target: PromptShareTarget): string {
-    return buildEmbedCode(target, PUBLIC_BASE_URL);
+    return buildEmbedCode(target, EMBED_BASE_URL);
 }
 
 /**

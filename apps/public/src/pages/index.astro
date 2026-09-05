@@ -8,6 +8,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import BetaBadge from '@/components/features/landing/BetaBadge';
 import DemoEmbed from '@/components/features/landing/DemoEmbed.astro';
+import EmbedSnippet from '@/components/features/landing/EmbedSnippet.astro';
 import FaqList from '@/components/features/landing/FaqList.astro';
 import HeroPlayer from '@/components/features/landing/HeroPlayer';
 import { marketingCopy } from '@/content/landingCopy';
@@ -114,6 +115,12 @@ const { hero, howItWorks, whatComesBack, ethos, faq, finalCta } = marketingCopy;
           </p>
         </div>
         <DemoEmbed />
+      </div>
+
+      {/* The snippet that produces the demo above, from the same builder the
+          dashboard hands creators — see EmbedSnippet.astro. */}
+      <div class="mt-16">
+        <EmbedSnippet />
       </div>
 
       <div class="mt-16 rounded-plate border-2 border-ink-strong bg-surface-raised p-5 md:p-7">

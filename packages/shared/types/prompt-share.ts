@@ -41,6 +41,17 @@
 export type PublicBaseUrl = string;
 
 /**
+ * The base URL of the **embed** surface (apps/embed — `embed.voxpop.audio`),
+ * scheme included and trailing slashes stripped.
+ *
+ * Deliberately a distinct type from {@link PublicBaseUrl}, because passing one
+ * where the other belongs is exactly the bug this alias exists to make
+ * visible — see {@link promptEmbedCode} for why the two are not
+ * interchangeable.
+ */
+export type EmbedBaseUrl = string;
+
+/**
  * The two facts a share link is built from, plus the title the OS share sheet
  * shows as its subject.
  *
@@ -101,16 +112,37 @@ export function promptPublicUrl(target: PromptShareTarget, publicBaseUrl: Public
 /**
  * Copy-pasteable embed snippet for a prompt.
  *
- * `widget.js` AND the embedded prompt page are served by apps/public — the
- * widget derives its iframe target from its own `<script src>` origin, so
- * pointing the script at the public base makes the iframe load from there too.
+ * ## This takes the EMBED base, not the public base
+ *
+ * It used to take the public base, on the stated premise that "widget.js AND
+ * the embedded prompt page are served by apps/public". Neither half was true,
+ * and the snippet every creator copied was broken twice over:
+ *
+ *   1. **404.** `widget.js` lives in `apps/embed/public/` and is served from
+ *      `embed.voxpop.audio`. apps/public has no such file, so the `<script>`
+ *      tag resolved to nothing and the custom element never registered.
+ *   2. **Refused to frame.** `widget.js` derives its iframe target from its own
+ *      `document.currentScript.src` origin, so a script served from the apex
+ *      would frame the apex — and apps/public sends
+ *      `Content-Security-Policy: frame-ancestors 'none'` (middleware.ts and
+ *      public/_headers both). Any third-party page framing it gets a blocked
+ *      frame, by design: that surface carries the responder session cookie and
+ *      the header is a clickjacking control, not an oversight.
+ *
+ * apps/embed exists precisely because it is the chrome-less, cookie-less
+ * recorder that IS safe to frame from anywhere — which is why its README
+ * forbids ever adding a frame header to it.
+ *
+ * The landing page's live demo had this right all along
+ * (`DemoEmbed.astro` uses `APP_CONFIG.EMBED_BASE_URL`); only the snippet handed
+ * to creators was wrong, which is why nobody noticed from the inside.
  *
  * Defense-in-depth: handles and ids are validated upstream to safe character
  * sets, but this snippet is pasted into arbitrary third-party HTML, so escape
  * the attribute values regardless.
  */
-export function promptEmbedCode(target: PromptShareTarget, publicBaseUrl: PublicBaseUrl): string {
-    const base = trimTrailingSlashes(publicBaseUrl);
+export function promptEmbedCode(target: PromptShareTarget, embedBaseUrl: EmbedBaseUrl): string {
+    const base = trimTrailingSlashes(embedBaseUrl);
     return (
         `<script src="${base}/${WIDGET_SCRIPT}" defer></script>\n` +
         `<${WIDGET_TAG} handle="${escapeAttr(normalizeShareHandle(target.handle))}" ` +

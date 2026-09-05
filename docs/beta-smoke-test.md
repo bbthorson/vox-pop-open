@@ -86,7 +86,9 @@ The fix is almost always a **config**, not code — see the recurring culprits:
 
 - API-key HTTP referrers: Google Cloud Console → Credentials → the browser key.
 - Auth authorized domains: Firebase Console → Auth → Settings.
-- Storage CORS: `gcloud storage buckets update --cors-file=cors.json gs://vox-pop-simple.firebasestorage.app`.
+- Blob CORS: an R2 bucket setting in the Cloudflare dashboard. (Was a
+  `gcloud storage buckets update --cors-file=cors.json` against the Firebase
+  Storage bucket until that bucket was retired; the file is gone.)
 - Per-app origins: `apphosting.*.yaml` (`NEXT_PUBLIC_BASE_URL`,
   `NEXT_PUBLIC_PUBLIC_BASE_URL`, `CORE_API_BASE_URL`, `ALLOWED_ORIGINS`). These are
   **build-time** — they require a **redeploy**, not just a config edit.

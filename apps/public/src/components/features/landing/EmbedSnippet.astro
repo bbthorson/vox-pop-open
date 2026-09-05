@@ -1,0 +1,98 @@
+---
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { promptEmbedCode } from 'shared/types/prompt-share';
+
+/**
+ * The copy-pasteable embed snippet, shown next to the live demo it produces.
+ *
+ * ## Why it calls the real builder
+ *
+ * `promptEmbedCode` is the same function `SharePromptDialog` (apps/web) and
+ * `SharePromptSheet` (apps/mobile) hand creators. Hardcoding the snippet in
+ * this template would make the marketing page a fourth, independent answer to
+ * "what do I paste?" — and the one nobody would think to update.
+ *
+ * That is not hypothetical. Until 2026-09-05 the builder pointed at
+ * `PUBLIC_BASE_URL`, producing a snippet that 404'd (apps/public serves no
+ * `widget.js`) and then refused to frame (`frame-ancestors 'none'`). It went
+ * unnoticed precisely because the only embed anyone looked at was
+ * `DemoEmbed.astro`, which wires the element by hand against the correct
+ * origin. Rendering the builder's own output here means the marketing page now
+ * fails the same way the product would — visibly, on the homepage.
+ *
+ * ## Escaping
+ *
+ * Astro escapes `{expression}` output, so the snippet renders as visible text
+ * rather than executing. The `<script>` tag inside the string never becomes a
+ * real tag. Do NOT reach for `set:html` here.
+ */
+const demoHandle = process.env.NEXT_PUBLIC_DEMO_HANDLE || 'voxpop.audio';
+const demoPromptId = process.env.NEXT_PUBLIC_DEMO_PROMPT_ID || '3mi5a5dynk2n3';
+
+const snippet = promptEmbedCode(
+  { handle: demoHandle, promptId: demoPromptId },
+  APP_CONFIG.EMBED_BASE_URL,
+);
+---
+
+<div class="rounded-plate border-2 border-ink-strong bg-surface-raised p-5 md:p-7">
+  <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink-strong pb-2">
+    <h2 class="font-heading text-xl font-bold tracking-editorial text-foreground md:text-2xl">
+      Two lines on your site
+    </h2>
+    <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">
+      Paste anywhere
+    </span>
+  </div>
+
+  <p class="mb-5 max-w-prose text-sm text-muted-foreground">
+    Drop this into any page — a site, a Substack, a show-notes template. It renders
+    the recorder above. Every prompt you publish gets its own snippet in your dashboard.
+  </p>
+
+  <div class="relative">
+    <pre
+      class="overflow-x-auto rounded-md border border-ink-strong bg-background p-4 font-mono text-xs leading-relaxed text-foreground"
+    ><code id="embed-snippet">{snippet}</code></pre>
+    <button
+      type="button"
+      id="embed-snippet-copy"
+      class="absolute right-3 top-3 rounded border border-ink-strong bg-surface-raised px-2 py-1 font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle transition-colors hover:text-foreground"
+    >
+      Copy
+    </button>
+  </div>
+
+  <p class="mt-4 text-xs text-muted-foreground">
+    Replace <code class="font-mono">handle</code> and
+    <code class="font-mono">prompt-id</code> with your own. The recorder runs in a
+    sandboxed frame on <code class="font-mono">{APP_CONFIG.EMBED_BASE_URL.replace(/^https?:\/\//, '')}</code>,
+    so it can’t read anything on your page.
+  </p>
+</div>
+
+{/*
+  `is:inline` so Astro emits this verbatim instead of bundling it as a module —
+  it is four lines against two ids on a prerendered page, and a bundled island
+  would cost a network round trip to do the same thing.
+*/}
+<script is:inline>
+  (function () {
+    var button = document.getElementById('embed-snippet-copy');
+    var code = document.getElementById('embed-snippet');
+    if (!button || !code) return;
+    button.addEventListener('click', function () {
+      // `navigator.clipboard` is undefined on an insecure origin, and rejects
+      // when a permissions policy blocks it. Either way the snippet is still
+      // selectable on the page, so a failed copy is not worth an error state —
+      // just don't claim success.
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(code.textContent || '').then(function () {
+        button.textContent = 'Copied';
+        setTimeout(function () {
+          button.textContent = 'Copy';
+        }, 2000);
+      }, function () {});
+    });
+  })();
+</script>

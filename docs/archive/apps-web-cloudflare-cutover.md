@@ -583,7 +583,7 @@ the backend is already gone, so nothing below is load-bearing.
 - [x] Remove both `apphosting` blocks from `firebase.json` (the backend list *and* the emulator stanza) — the file itself was deleted with the rest of GCP in #914
 - [x] Delete `apps/web/src/scripts/sync-secrets.js` — it shelled out to `firebase apphosting:secrets:access`
 - [x] Delete the App Hosting build step from [`ci.yml`](../.github/workflows/ci.yml)
-- [x] Drop the dead `*.hosted.app` origins from [`cors.json`](../cors.json) and telephony's `ALLOWED_ORIGINS`
+- [x] Drop the dead `*.hosted.app` origins from `cors.json` and telephony's `ALLOWED_ORIGINS`
 - [x] Update [`CLAUDE.md`](../CLAUDE.md)
 - [ ] Remove the standalone copy-dance from `apps/web`'s `build` script; `build:cf` becomes `build`
 - [ ] Retire the `VOXPOP_BUILD_WORKSPACE` indirection in the root `build` script — App Hosting was its only setter, so it now always resolves to its `'web'` default
@@ -591,7 +591,9 @@ the backend is already gone, so nothing below is load-bearing.
 - [ ] Update [`specs/architecture.md`](../specs/architecture.md) and [`apps/README.md`](../apps/README.md) — both still describe apps/web as App Hosting-deployed
 - [ ] **Ops:** delete orphaned Secret Manager entries (including `FIREBASE_SERVER_API_KEY`, long flagged unused)
 - [ ] **Ops:** remove the stale `inbox.voxpop.phonicfactory.com` custom domain
-- [ ] **Ops:** re-apply [`cors.json`](../cors.json) to the bucket — the file edit alone changes nothing
+- [x] ~~**Ops:** re-apply `cors.json` to the bucket~~ — moot. The Firebase
+      Storage bucket holds nothing we need and blobs are on R2; `cors.json` was
+      deleted 2026-09-05 rather than re-applied.
 
 ---
 

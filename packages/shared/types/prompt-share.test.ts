@@ -64,19 +64,36 @@ describe('promptPublicUrl', () => {
 });
 
 describe('promptEmbedCode', () => {
+    /**
+     * The embed origin, deliberately different from `BASE` (the apex) so a
+     * regression that swaps the two is visible rather than a no-op.
+     */
+    const EMBED_BASE = 'https://embed.voxpop.audio';
+
     it('names the script and element apps/embed registers', () => {
-        const snippet = promptEmbedCode(target, BASE);
-        expect(snippet).toContain(`src="https://voxpop.audio/${WIDGET_SCRIPT}"`);
+        const snippet = promptEmbedCode(target, EMBED_BASE);
+        expect(snippet).toContain(`src="https://embed.voxpop.audio/${WIDGET_SCRIPT}"`);
         expect(snippet).toContain(`<${WIDGET_TAG} `);
         expect(snippet).toContain(`</${WIDGET_TAG}>`);
         expect(snippet).toContain('handle="devtester"');
         expect(snippet).toContain('prompt-id="abc123"');
     });
 
+    it('points the script at the embed origin, never the public apex', () => {
+        // The regression this pins shipped: the snippet was built off
+        // PUBLIC_BASE_URL, which 404s (apps/public serves no widget.js) and
+        // then refuses to frame (`frame-ancestors 'none'`). Both failures are
+        // invisible from inside the product — the landing page's live demo
+        // uses the embed origin directly and always worked.
+        const snippet = promptEmbedCode(target, EMBED_BASE);
+        expect(snippet).not.toContain(`src="${BASE}/`);
+        expect(snippet).toContain(`src="${EMBED_BASE}/`);
+    });
+
     it('escapes attribute values — this is pasted into third-party HTML', () => {
         const snippet = promptEmbedCode(
             { handle: 'a"><script>x</script>', promptId: "b'&<>" },
-            BASE,
+            EMBED_BASE,
         );
         expect(snippet).not.toContain('<script>x');
         expect(snippet).toContain('&quot;');

@@ -307,9 +307,13 @@ can't drift; org-scoped reads should verify membership rather than trusting a
 stale claim on a long-lived session. Membership removal must be effective
 immediately, not at next token refresh.
 
-Firestore rules need matching clauses for `organizations/{orgId}/prompts`,
-`prompt_orgs`, and `org_people` — see `firestore.rules` and the emulator suite
-(`npm run test:rules`).
+> ⚠️ **Stale as written — there are no Firestore rules any more.** Firestore,
+> `firestore.rules` and its emulator suite were retired with the Neon migration
+> (#914; the last dead rules test went 2026-09-05). The *requirement* survives
+> the storage change: `organizations/{orgId}/prompts`, `prompt_orgs` and
+> `org_people` still need a membership gate, but it is enforced in the BFF's
+> route handlers against Postgres, not in a declarative rules file. Whoever
+> builds this phase owes § 12.3 a rewrite in those terms.
 
 ---
 

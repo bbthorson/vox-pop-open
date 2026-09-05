@@ -18,8 +18,7 @@
     ".": {
       "entry": [
         "eslint-rules/*.mjs",
-        "scripts/*.{mjs,ts}",
-        "firestore.rules.test.mjs"
+        "scripts/*.{mjs,ts}"
       ]
     },
 
@@ -30,7 +29,6 @@
         "e2e/**/*.spec.ts"
       ]
     },
-    "apps/marketing": { "entry": ["public/sw.js"] },
     "apps/embed": { "entry": ["public/widget.js"] },
 
     // expo-router does file-system routing over app/; knip has no expo plugin.
@@ -52,8 +50,6 @@
         "src/tw/**/*.tsx"
       ]
     },
-
-    "functions": { "entry": ["scripts/*.ts"] },
 
     // test/empty.ts is a vitest alias target for the `server-only` marker,
     // wired via path.resolve() in vitest.config.ts — knip can't follow that.
