@@ -125,9 +125,18 @@ export function describeAuthError(error: AuthError): AuthErrorMessage {
                         // knows which handle failed and can suggest the fix
                         // (`.bsky.app` → `.bsky.social`, the common mix-up).
                         // The static line is the floor, not the ceiling.
+                        //
+                        // "that account", not "that Bluesky account": handle
+                        // resolution is PDS-agnostic, so this same line greets a
+                        // typo'd handle on a self-hosted server, where naming
+                        // Bluesky would point at a service the user never used.
+                        // The example handle stays `you.bsky.social` — it is
+                        // where nearly every account is, and a concrete example
+                        // teaches the "full domain" rule better than a generic
+                        // one does.
                         message:
                             error.detail ??
-                            'We couldn’t find that Bluesky account. Handles include the full domain — e.g. you.bsky.social.',
+                            'We couldn’t find that account. Handles include the full domain — e.g. you.bsky.social.',
                         recovery: 'refresh',
                     };
                 default:

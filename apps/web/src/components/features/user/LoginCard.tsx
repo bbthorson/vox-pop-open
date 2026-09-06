@@ -17,7 +17,7 @@ export default function LoginCard() {
                     {isReturning ? 'Welcome back' : 'Sign in'}
                 </h1>
                 <CardDescription className="text-muted-foreground text-base sm:text-lg">
-                    {isReturning ? 'Continue where you left off.' : 'Sign in with your Bluesky account.'}
+                    {isReturning ? 'Continue where you left off.' : 'Use your Bluesky handle — or any ATmosphere account.'}
                 </CardDescription>
             </CardHeader>
             <CardContent>

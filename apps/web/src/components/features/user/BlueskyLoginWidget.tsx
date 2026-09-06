@@ -11,6 +11,15 @@ import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-message
 import type { ProfileView } from 'shared/types/views';
 import { getRedirectPath } from '@/lib/navigation';
 import { api, ApiError } from '@vox-pop/bff-client/client';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+
+/**
+ * The "where does my account live" explainer, served by apps/public on the
+ * marketing/capture origin. Absolute, built from PUBLIC_BASE_URL: apps/web runs
+ * on `inbox.`, so a relative `/help/...` here resolves against the dashboard,
+ * which serves no such route.
+ */
+const ACCOUNT_EXPLAINER_URL = `${APP_CONFIG.PUBLIC_BASE_URL}/help/where-your-account-lives`;
 
 // Validate redirect URLs: only allow relative paths to prevent open redirects.
 // Absolute URLs (even https://) are rejected because an attacker could craft
@@ -56,9 +65,9 @@ interface BlueskyLoginWidgetProps {
 }
 
 /**
- * Inbox (creator dashboard) sign-in widget — AT Protocol / Bluesky only.
+ * Inbox (creator dashboard) sign-in widget — AT Protocol only.
  *
- * The inbox authenticates creators exclusively via Bluesky OAuth. The user
+ * The inbox authenticates creators exclusively via AT Protocol OAuth. The user
  * enters their handle; we hand off to the AT Proto OAuth redirect flow
  * (`authAdapter.signIn({ method: 'did-oauth' })` → `/api/v1/atproto/authorize-login`
  * → PDS → `/api/v1/atproto/callback`, which completes the login server-side).
@@ -70,6 +79,22 @@ interface BlueskyLoginWidgetProps {
  * (`usePhoneOtpFlow`, `HttpOtpAuthAdapter`) run on the BFF's Twilio Verify
  * endpoints and serve two live flows: the public reply gate in apps/public, and
  * adding a number to an existing account from Settings.
+ *
+ * ## Why the copy says ATmosphere and the file still says Bluesky
+ *
+ * Nothing in this flow is Bluesky-specific. `authorize-login` hands the typed
+ * handle to `@atproto/oauth-client`, which resolves it to whatever PDS hosts
+ * that account — a self-hosted one included. The old copy ("Sign in with
+ * Bluesky", "Bluesky sign-in failed") described one popular host as if it were
+ * the requirement, which undersold the product and, on a failure, told a user on
+ * some other PDS that a service they do not use had broken.
+ *
+ * So the visible strings name the network (ATmosphere) and keep Bluesky as the
+ * worked example — it is what nearly every account is on, and the placeholder
+ * `you.bsky.social` does more for a first-time reader than a generic one would.
+ * The identifiers here (`blueskyHandle`, this component's name) are untouched on
+ * purpose: renaming them is a mechanical sweep across settings, mobile and the
+ * auth adapters, and folding it into a copy change would bury the copy change.
  */
 const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, className }) => {
   useEffect(() => {
@@ -97,18 +122,18 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
   useEffect(() => {
     if (!paramError) return;
     const messages: Record<string, string> = {
-      atproto_token_missing: 'Bluesky sign-in timed out. Please try again.',
-      atproto_signin_failed: 'Bluesky sign-in failed. Please try again.',
-      atproto_invalid_state: 'Bluesky sign-in could not be verified. Please try again.',
+      atproto_token_missing: 'Sign-in timed out. Please try again.',
+      atproto_signin_failed: 'Sign-in failed. Please try again.',
+      atproto_invalid_state: 'Sign-in could not be verified. Please try again.',
       // Bluesky authenticated you fine; issuing the session afterwards did not.
       // Named separately because the recovery is different — retrying the same
       // second will fail the same way, and the cause is server-side (typically
       // apps/web and the BFF briefly disagreeing about the session contract
       // mid-deploy), not anything the user did.
       atproto_session_mint_failed:
-        'Signed in with Bluesky, but we could not start your session. Please try again in a moment.',
+        'Signed in, but we could not start your session. Please try again in a moment.',
       atproto_misconfig:
-        'Signed in with Bluesky, but this app is misconfigured and cannot start a session.',
+        'Signed in, but this app is misconfigured and cannot start a session.',
     };
     setGlobalError(messages[paramError] ?? 'Sign-in error. Please try again.');
   }, [paramError]);
@@ -165,7 +190,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
   const handleBlueskySignIn = useCallback(async () => {
     const handle = blueskyHandle.trim().replace(/^@/, '');
     if (!handle) {
-      setGlobalError('Enter your Bluesky handle (e.g. you.bsky.social)');
+      setGlobalError('Enter your handle (e.g. you.bsky.social)');
       return;
     }
     setIsBlueskyLoading(true);
@@ -184,7 +209,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
       if (result.value.method !== 'did-oauth') return;
       window.location.href = result.value.redirectUrl;
     } catch {
-      setGlobalError('Could not start Bluesky sign-in. Please try again.');
+      setGlobalError('Could not start sign-in. Please try again.');
     } finally {
       setIsBlueskyLoading(false);
     }
@@ -238,7 +263,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
           onChange={(e) => setBlueskyHandle(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') void handleBlueskySignIn(); }}
           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          aria-label="Bluesky handle"
+          aria-label="Handle"
           autoFocus
         />
         {globalError && <p className="text-sm text-destructive">{globalError}</p>}
@@ -251,7 +276,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
           {isBlueskyLoading
             ? <Loader2 className="animate-spin h-4 w-4 mr-2" />
             : <AtSign className="h-4 w-4 mr-2" />}
-          Sign in with Bluesky
+          Sign in
         </Button>
       </div>
 
@@ -267,10 +292,24 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
         </Button>
       )}
 
+      {/*
+        * Two sentences, deliberately in this order. A person with no account
+        * needs ONE door, not a menu: "pick a PDS" is a choice they have no way
+        * to make yet, and specs/positioning.md § 6 already settled that the word
+        * itself does not belong in copy a podcaster reads. So Bluesky is named
+        * as the concrete door and the plurality follows as a fact about the
+        * network rather than as the instruction.
+        */}
       <p className="text-2xs text-muted-foreground text-center">
-        Don&apos;t have a Bluesky account?{' '}
+        Don&apos;t have an account?{' '}
         <a href="https://bsky.app" target="_blank" rel="noopener noreferrer" className="underline">
-          Create one
+          Create one on Bluesky
+        </a>
+        {' '}— it isn&apos;t the only host that works here.
+      </p>
+      <p className="text-2xs text-muted-foreground text-center">
+        <a href={ACCOUNT_EXPLAINER_URL} className="underline">
+          Why sign-in works this way
         </a>
       </p>
     </div>

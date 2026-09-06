@@ -33,7 +33,8 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'Create your account',
                 body: [
-                    'Sign in with your Bluesky account — that is the only way in, and it means your identity is portable rather than another password to remember. There is no credit card required; the free tier includes unlimited prompts and replies.',
+                    'Sign in with your Bluesky handle — or any ATmosphere account. That is the only way in, and it means the account is one you already hold rather than another password to remember. "Where your account lives" explains what that network is and why sign-in works this way.',
+                    'There is no credit card required; the free tier includes unlimited prompts and replies.',
                     'During onboarding you will claim a handle (for example, @yourshow). That handle is the home for your public prompts, and it travels with you.',
                 ],
             },
@@ -50,6 +51,44 @@ export const helpArticles: HelpArticle[] = [
                 heading: 'What to do next',
                 body: [
                     'Post your first prompt (see "Create your first prompt"), then put it where your audience already is by embedding the widget on your site or sharing the link.',
+                ],
+            },
+        ],
+    },
+    {
+        slug: 'where-your-account-lives',
+        title: 'Where your account lives',
+        summary: 'Why sign-in asks for a handle instead of a password, and what that means for the account.',
+        intro:
+            'Vox Pop has no signup form and no password field. Signing in means proving you control a handle on the ATmosphere — the open network Bluesky runs on. Here is what that is, and why it is set up this way.',
+        sections: [
+            {
+                heading: 'What the ATmosphere is',
+                body: [
+                    'The ATmosphere is the set of services built on the AT Protocol. Bluesky is the largest of them and is where nearly every account lives today, but it is one host among many: the protocol is open, the server software is open source, and anyone can run a server. The server holding an account is called a PDS — a personal data server.',
+                    'An account on any of those hosts signs into Vox Pop. Nothing here checks which one a handle resolves to.',
+                ],
+            },
+            {
+                heading: 'What signing in actually does',
+                body: [
+                    'You type a handle. Vox Pop looks it up, finds the server holding that account, and sends you there to approve the sign-in. The password is entered on that server. Vox Pop never sees it and never stores one, so there is no password here to reset and none to leak.',
+                    'What comes back is permission to act as that account, and nothing else.',
+                    'This is a different handle from the one claimed during onboarding. The sign-in handle identifies the account on the network; the Vox Pop handle (@yourshow) is the public address prompts are published at.',
+                ],
+            },
+            {
+                heading: 'Why it works this way',
+                body: [
+                    'The account is not one Vox Pop issued, which means it is not one Vox Pop can take away. The same handle signs into every other app built on the network.',
+                    'The platform underneath Vox Pop — Antiphony, which stores the audio and produces the transcripts — is open source under the MIT licence and can be run by anyone. Same principle one layer down: the parts a show depends on should not be parts a single company has to keep operating.',
+                ],
+            },
+            {
+                heading: 'If you do not have an account yet',
+                body: [
+                    'Create one at bsky.app. It takes a minute, and the handle it gives you — yourname.bsky.social — is what you type on the Vox Pop sign-in page.',
+                    'If you already run your own server, or would rather sign up elsewhere on the network, that works the same way. Use the full handle, including the domain.',
                 ],
             },
         ],
