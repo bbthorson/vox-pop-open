@@ -16,6 +16,7 @@ import { ReplyList } from '../ReplyList';
 import { AudioDot, DOT_SIZE, EditorialMeta } from '@vox-pop/brand-ui';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
+import { summarizeReach, formatReplyRate } from '@/lib/prompt-reach';
 
 interface PromptDetailPanelProps {
     prompt: PromptView | null;
@@ -236,6 +237,8 @@ export function PromptDetailPanel({
                     </div>
                 )}
 
+                <ReachSection prompt={prompt} />
+
                 <section aria-labelledby="performance-summary-heading" className="grid grid-cols-2 gap-4">
                     <h3 id="performance-summary-heading" className="sr-only">Summary metrics</h3>
                     <Metric label="Replies" value={String(replyCount)} />
@@ -303,6 +306,55 @@ interface MetricProps {
     label: string;
     value: string;
     hint?: string;
+}
+
+/**
+ * Reach — how many people the prompt actually got in front of.
+ * `specs/prompt-reach-analytics.md` § 10.
+ *
+ * This exists because a reply count alone is a numerator with no denominator:
+ * "12 replies" cannot tell a creator whether the prompt is bad or the
+ * distribution is, and those have opposite fixes. It sits ABOVE the summary
+ * metrics deliberately — reach is the context the reply count is read in, so it
+ * should be read first.
+ *
+ * The numbers are advisory. The beacon feeding them is public and inflatable
+ * (spec § 8), so nothing here may become an input to billing, gating or
+ * ranking.
+ */
+function ReachSection({ prompt }: { prompt: PromptView }) {
+    const reach = summarizeReach(prompt);
+
+    if (reach.state === 'untracked') {
+        return (
+            <section aria-labelledby="reach-heading">
+                <h3 id="reach-heading" className="text-sm font-medium mb-2">Reach</h3>
+                <p className="text-sm text-muted-foreground">
+                    Not tracked — this prompt was published before view counting existed. New
+                    prompts, and any new views of this one, are counted from now on.
+                </p>
+            </section>
+        );
+    }
+
+    return (
+        <section aria-labelledby="reach-heading" className="space-y-2">
+            <h3 id="reach-heading" className="text-sm font-medium">Reach</h3>
+            {/* Two columns, or three once listens exist — matching the summary
+                grid below rather than inventing a second column rhythm. */}
+            <div className={`grid gap-4 ${reach.listens === undefined ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                <Metric label="Views" value={String(reach.views)} />
+                {reach.listens !== undefined && <Metric label="Listens" value={String(reach.listens)} />}
+                <Metric
+                    label="Reply rate"
+                    /* An em dash, not "0%": below the floor we do not know the
+                       rate, and 0% is a claim about it. */
+                    value={reach.replyRate === null ? '—' : formatReplyRate(reach.replyRate)}
+                />
+            </div>
+            {reach.note && <p className="text-sm text-muted-foreground">{reach.note}</p>}
+        </section>
+    );
 }
 
 function Metric({ label, value, hint }: MetricProps) {

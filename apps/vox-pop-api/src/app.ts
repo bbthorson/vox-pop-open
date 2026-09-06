@@ -17,6 +17,7 @@ import { usersAvatarRoute } from './adapters/inbound/rest/users-avatar.js';
 import { devAvatarsRoute } from './adapters/inbound/rest/dev-avatars.js';
 import { usersPublicRoute } from './adapters/inbound/rest/users-public.js';
 import { resolveRoute } from './adapters/inbound/rest/resolve.js';
+import { reachRoute } from './adapters/inbound/rest/reach.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
 import { audioUploadRoute } from './adapters/inbound/rest/audio-upload.js';
@@ -319,6 +320,12 @@ export function app(): OpenAPIHono {
     // Public handle resolution (`/resolve/:handle`) — F7 G3, Stance A. Resolves
     // the user half natively + composes the org half on the OrganizationService.
     a.route('/api/v1/resolve', resolveRoute);
+
+    // Public audience-reach beacon (`specs/prompt-reach-analytics.md` phase 1).
+    // Sits beside `/resolve` because it is the same kind of thing: an
+    // unauthenticated route the capture surface calls on behalf of a responder
+    // who has no account.
+    a.route('/api/v1/reach', reachRoute);
 
     // Call-forwarding reverse-index (`/api/v1/call-forwarding`, system-auth) —
     // apps/telephony's SIP webhook resolves an inbound number → uid here. Uses the

@@ -88,6 +88,9 @@ describe('OpenAPI contract', () => {
             // no auth at all — phone OTP endpoints for public capture flow
             'POST /api/v1/auth/otp/send',
             'POST /api/v1/auth/otp/verify',
+            // no auth at all — the reach beacon counts anonymous responders,
+            // who are the majority of the people it exists to count
+            'POST /api/v1/reach',
         ]);
     });
 
@@ -160,6 +163,7 @@ describe('OpenAPI contract', () => {
             'GET /api/v1/users/handles',
             'GET /api/v1/users/{handle}',
             'POST /api/v1/audio/upload-pending',
+            'POST /api/v1/reach',
         ]);
     });
 

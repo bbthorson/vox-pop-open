@@ -587,6 +587,14 @@
                   "archived"
                 ],
                 "default": "live"
+              },
+              "views": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "listens": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           }
@@ -13776,6 +13784,168 @@
           },
           "429": {
             "description": "Rate limit exceeded (60 per 1 min)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reach": {
+      "post": {
+        "tags": [
+          "Prompts"
+        ],
+        "operationId": "recordReach",
+        "summary": "Record a prompt view or listen (public beacon)",
+        "description": "Fire-and-forget audience counter behind the creator performance panel. Public and unauthenticated — responders have no account. Always answers 200 with `{ recorded }`: an unknown prompt is `recorded: false`, not a 404, because a beacon must never tell an anonymous caller which post ids exist, and a client that cannot act on the answer should not be handed an error to log.",
+        "security": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "promptId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "The Antiphony post id of the prompt that was reached",
+                    "example": "3miadskrlc2n3"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "view",
+                      "listen"
+                    ],
+                    "description": "What happened. `view` = the prompt page or embed became visible to a human. `listen` = its audio was played past a meaningful threshold.",
+                    "example": "view"
+                  }
+                },
+                "required": [
+                  "promptId",
+                  "kind"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the event was counted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "recorded": {
+                          "type": "boolean",
+                          "description": "False when the prompt id does not resolve to a real prompt."
+                        }
+                      },
+                      "required": [
+                        "recorded"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (20 per 1 min)",
             "content": {
               "application/json": {
                 "schema": {

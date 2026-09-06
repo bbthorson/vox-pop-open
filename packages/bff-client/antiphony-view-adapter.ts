@@ -29,9 +29,15 @@ import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
  * for now. The one enrichment Antiphony DOES lift is the transcript
  * (`embed.transcript`), which is carried through.
  *
- * **F4 cluster** (analytics/sentiment/AI-summary/moderation/CRM notes) is not on
- * these reads yet — left `undefined` rather than faked, so those surfaces render
- * their empty state until F4 merges the enrichment layer.
+ * **F4 cluster** (sentiment/AI-summary/moderation/CRM notes) is not on these
+ * reads yet — left `undefined` rather than faked, so those surfaces render their
+ * empty state until F4 merges the enrichment layer.
+ *
+ * The one exception is `analytics.views`/`.listens`, which ARE composed as of
+ * `specs/prompt-reach-analytics.md` phase 1. They were never part of F4: reach
+ * is app-layer audience behaviour with no enrichment dependency, which is
+ * exactly why it could ship first. `analytics.avgEngagementScore` and
+ * `.sentimentBreakdown` remain undefined and are still F4's.
  */
 
 // ---------------------------------------------------------------------------
@@ -46,6 +52,10 @@ import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
 export const PromptSummaryWireSchema = AudioPostViewSchema.extend({
     replyCount: z.number().int().min(0).default(0),
     lastReplyAt: TimestampSchema.optional(),
+    // Reach — `specs/prompt-reach-analytics.md` phase 1. Optional, not
+    // defaulted: absent means "never observed", not "seen zero times".
+    views: z.number().int().min(0).optional(),
+    listens: z.number().int().min(0).optional(),
 });
 type PromptSummaryWire = z.infer<typeof PromptSummaryWireSchema>;
 
@@ -134,8 +144,19 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
             status: 'live',
             waveformPeaks: normalizeWaveform(v.embed?.waveform),
         },
-        // analytics / moderation / aiSummary / aiLabels / tags left undefined —
-        // F4 enrichment cluster, not merged into the composed reads yet.
+        // Reach is composed (phase 1 of `specs/prompt-reach-analytics.md`);
+        // `avgEngagementScore` / `sentimentBreakdown` are NOT — they are the F4
+        // enrichment rollup and are still absent from these reads, along with
+        // moderation / aiSummary / aiLabels / tags.
+        //
+        // The whole `analytics` object stays undefined when neither counter has
+        // been observed, so a prompt that predates the counters renders "not
+        // tracked" rather than a zero it never earned. `PromptDetailPanel`
+        // discriminates the two with `replyCount` — see the spec's § 10.
+        analytics:
+            v.views === undefined && v.listens === undefined
+                ? undefined
+                : { views: v.views, listens: v.listens },
     };
 }
 

@@ -317,6 +317,11 @@ app.openapi(orgPromptsRoute, async (c) => {
             replyCount: state?.replyCount ?? 0,
             lastReplyAt: state?.lastReplyAt,
             status: state?.status ?? 'live',
+            // Absent stays absent — see `AntiphonyPromptSummarySchema`. A `?? 0`
+            // here would report "seen zero times" for every prompt that predates
+            // the counters.
+            views: state?.viewCount,
+            listens: state?.listenCount,
         };
     });
 

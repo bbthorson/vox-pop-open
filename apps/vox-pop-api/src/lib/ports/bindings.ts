@@ -26,7 +26,7 @@ import { ConnectorConfigService } from '@vox-pop/hosted/services/connector-confi
 import { ScreeningService } from '@vox-pop/hosted/services/screening';
 import type { ConnectorConfigDependencies } from '@vox-pop/hosted/ports/connector-config-dependencies';
 import type { ScreeningRuleDependencies } from '@vox-pop/hosted/ports/screening-dependencies';
-import type { PromptAppState, PromptStatus } from './prompt-app-state.js';
+import type { PromptAppState, PromptStatus, ReachKind } from './prompt-app-state.js';
 import type { VoicemailRouting } from './voicemail-routing.js';
 
 // Wave 2 — enrichment and CRM. See the Wave 2 section below.
@@ -292,6 +292,12 @@ export const setPromptStatus = (postId: string, status: PromptStatus): Promise<v
 
 export const incrementPromptReplyCount = (rootPostId: string): Promise<void> =>
     postgresPromptState.incrementPromptReplyCount(rootPostId);
+
+export const bumpPromptReach = (postId: string, kind: ReachKind): Promise<boolean> =>
+    postgresPromptState.bumpPromptReach(postId, kind);
+
+export const startPromptReach = (postId: string, kind: ReachKind): Promise<void> =>
+    postgresPromptState.startPromptReach(postId, kind);
 
 // --- user_app_state + voicemail_extensions ---------------------------------
 

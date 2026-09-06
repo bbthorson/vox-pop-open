@@ -13,8 +13,14 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-const { getPromptAppState, getPromptAppStates, setPromptStatus, incrementPromptReplyCount } =
-    await import('./prompt-app-state.js');
+const {
+    getPromptAppState,
+    getPromptAppStates,
+    setPromptStatus,
+    incrementPromptReplyCount,
+    bumpPromptReach,
+    startPromptReach,
+} = await import('./prompt-app-state.js');
 
 beforeEach(() => harness.reset());
 afterAll(() => harness.close());
@@ -135,5 +141,83 @@ describe('incrementPromptReplyCount', () => {
     it('is atomic under concurrent increments', async () => {
         await Promise.all(Array.from({ length: 10 }, () => incrementPromptReplyCount('p1')));
         expect((await getPromptAppState('p1')).replyCount).toBe(10);
+    });
+});
+
+/**
+ * Reach counters — `specs/prompt-reach-analytics.md` phase 1.
+ *
+ * The cases that matter here are all about the columns being NULLABLE, which
+ * `reply_count` is not. That difference is deliberate (0 and "never observed"
+ * are different facts) and it is exactly what a `NULL + 1` would silently
+ * destroy, so it is asserted rather than assumed.
+ */
+describe('reach counters', () => {
+    it('reports no row to bump, so the caller knows to verify the post first', async () => {
+        expect(await bumpPromptReach('nope', 'view')).toBe(false);
+        // Critically: nothing was written. This is the whole defence against a
+        // public endpoint creating rows keyed by an attacker-supplied string.
+        expect((await harness.db.query('SELECT 1 FROM prompt_app_state')).rows).toHaveLength(0);
+    });
+
+    it('starts the counter at 1 and leaves the other counter absent', async () => {
+        await startPromptReach('p1', 'view');
+        expect(await getPromptAppState('p1')).toMatchObject({ viewCount: 1, listenCount: undefined });
+    });
+
+    it('reads absent counters as undefined rather than 0', async () => {
+        // A row created by a reply, before any reach event. The distinction is
+        // what lets the panel say "not tracked" instead of "seen zero times".
+        await seedState('p1', 3);
+        const state = await getPromptAppState('p1');
+        expect(state.replyCount).toBe(3);
+        expect(state.viewCount).toBeUndefined();
+        expect(state.listenCount).toBeUndefined();
+    });
+
+    it('COALESCEs a NULL counter on a row that already exists', async () => {
+        // `NULL + 1` is NULL. Without the COALESCE this counter would never
+        // leave zero on any prompt that got a reply before it got a view — and
+        // it would fail silently, which is the reason for this test.
+        await seedState('p1', 3);
+        expect(await bumpPromptReach('p1', 'view')).toBe(true);
+        expect((await getPromptAppState('p1')).viewCount).toBe(1);
+    });
+
+    it('keeps views and listens independent', async () => {
+        await startPromptReach('p1', 'view');
+        await startPromptReach('p1', 'listen');
+        await bumpPromptReach('p1', 'listen');
+        expect(await getPromptAppState('p1')).toMatchObject({ viewCount: 1, listenCount: 2 });
+    });
+
+    it('does not clobber reply_count or status', async () => {
+        await seedState('p1', 7, 'archived');
+        await bumpPromptReach('p1', 'view');
+        expect(await getPromptAppState('p1')).toMatchObject({
+            replyCount: 7,
+            status: 'archived',
+            viewCount: 1,
+        });
+    });
+
+    it('is atomic under concurrent views', async () => {
+        await startPromptReach('p1', 'view');
+        await Promise.all(Array.from({ length: 10 }, () => bumpPromptReach('p1', 'view')));
+        expect((await getPromptAppState('p1')).viewCount).toBe(11);
+    });
+
+    it('does not lose an event when two first views race', async () => {
+        // Both find no row, both verify, both call start. The loser's
+        // ON CONFLICT increments instead of raising.
+        await Promise.all([startPromptReach('p1', 'view'), startPromptReach('p1', 'view')]);
+        expect((await getPromptAppState('p1')).viewCount).toBe(2);
+    });
+
+    it('surfaces the counters through the batched read', async () => {
+        await startPromptReach('p1', 'view');
+        const states = await getPromptAppStates(['p1', 'p2']);
+        expect(states.get('p1')).toMatchObject({ viewCount: 1 });
+        expect(states.has('p2')).toBe(false);
     });
 });

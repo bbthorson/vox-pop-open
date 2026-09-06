@@ -60,4 +60,17 @@ export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
     replyCount: z.number().int().min(0).default(0),
     lastReplyAt: TimestampSchema.optional(),
     status: z.enum(['live', 'archived']).default('live'),
+    /**
+     * Reach — `specs/prompt-reach-analytics.md` phase 1. App-layer counts of how
+     * an audience behaved toward the post, which is why they compose on HERE
+     * rather than arriving from Antiphony: per CLAUDE.md's boundary test, the
+     * platform holds facts about the bytes and the app holds facts about the
+     * audience.
+     *
+     * `.optional()` and NOT `.default(0)`: absent means "never observed", which
+     * a prompt published before the counters existed genuinely is. Defaulting
+     * would tell its owner it was seen zero times.
+     */
+    views: z.number().int().min(0).optional(),
+    listens: z.number().int().min(0).optional(),
 }).openapi('AntiphonyPromptSummary');

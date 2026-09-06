@@ -280,6 +280,31 @@
     through a second surface, and it is gated there, by compute_cost. Counts
     stay free for everyone. Every remaining gate now has a bill behind it.
 
+- id: dashboard.prompt-reach
+  name: Prompt reach
+  description: Views and listens per prompt, and the reply rate they make readable.
+  layer: client
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/reach.ts
+    - apps/public/src/lib/reach.ts
+    - apps/web/src/lib/prompt-reach.ts
+    - apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx
+  status: shipped
+  paid: false
+  ties_into: [dashboard.prompt-analytics, capture.web-recording, prompts.authoring]
+  note: >-
+    Free, on the same reasoning that dropped the gate next door: counts with no
+    per-unit bill behind them. The point is the denominator — a reply count
+    alone cannot separate "the prompt is bad" from "nobody saw it", and those
+    have opposite fixes. Counted from a client beacon rather than the SSR
+    render, because the prompt page, the OG card renderer and the oEmbed
+    endpoint all fetch the same prompt, so one social unfurl would post three
+    views and no humans. Crawlers do not run JS, so a beacon excludes them for
+    free. The beacon is public and therefore inflatable: these numbers are
+    advisory, and nothing that spends, gates, bills or ranks may read them.
+    Listens ship in phase 2 — the endpoint accepts them, no client sends one
+    yet. See specs/prompt-reach-analytics.md.
+
 - id: crm.people
   name: Listener CRM
   description: Every listener who replied, with notes, merge, and per-person history.

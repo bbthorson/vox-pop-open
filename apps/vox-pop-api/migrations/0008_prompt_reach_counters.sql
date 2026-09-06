@@ -1,0 +1,34 @@
+-- ---------------------------------------------------------------------------
+-- prompt_app_state — reach counters (views, listens)
+-- ---------------------------------------------------------------------------
+--
+-- `specs/prompt-reach-analytics.md` phase 1. `PromptView.analytics.views` and
+-- `.listens` have existed in the shared schema since they were defined and
+-- nothing has ever written them; these are the columns that make them real.
+--
+-- They live here, beside `reply_count`, because they are the same grain (one
+-- row per Antiphony post), the same lifecycle, and — the part that decides it —
+-- already on the read path: every composed prompt read selects this row, so the
+-- headline numbers cost no extra query and no extra latency.
+--
+-- ## NULLABLE, and deliberately so
+--
+-- `reply_count` is `NOT NULL DEFAULT 0`. These are not, because 0 and "never
+-- observed" are different facts and a default would collapse them.
+--
+-- There is no backfill and none is possible — no historical source exists — so
+-- every prompt published before this migration has reach that happened and was
+-- never recorded. `NULL` says exactly that. Combined with `reply_count` it
+-- discriminates precisely:
+--
+--   view_count IS NULL AND reply_count > 0   → predates tracking ("not tracked")
+--   view_count IS NULL AND reply_count = 0   → nothing has happened yet ("no views")
+--   view_count = 0                            → cannot occur; the counter is
+--                                               created BY a view (see the
+--                                               INSERT … VALUES (…, 1) upsert)
+--
+-- That is what lets the UI avoid telling a creator their year-old prompt was
+-- seen zero times, without hardcoding a ship date anywhere.
+ALTER TABLE prompt_app_state
+    ADD COLUMN IF NOT EXISTS view_count   integer,
+    ADD COLUMN IF NOT EXISTS listen_count integer;

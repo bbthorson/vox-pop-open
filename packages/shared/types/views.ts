@@ -176,8 +176,24 @@ export const PromptViewSchema = z.object({
     tags: z.array(z.string()).optional(),
     visibility: z.enum(["public", "private", "unlisted", "archived"]).default("public"),
     analytics: z.object({
-        views: z.number().default(0),
-        listens: z.number().default(0),
+        /**
+         * Audience reach — `specs/prompt-reach-analytics.md`. Composed by the
+         * BFF from `prompt_app_state`, NOT by Antiphony: per CLAUDE.md's
+         * boundary test the platform holds facts about the audio bytes and the
+         * app holds facts about how an audience behaved toward them.
+         *
+         * These read `.optional()` and NOT `.default(0)`, which they were until
+         * phase 1 wrote them for the first time. Absent means "never observed",
+         * which every prompt published before the counters existed genuinely
+         * is — there is no backfill and no historical source. Defaulting to 0
+         * would tell a creator their year-old prompt was seen zero times, next
+         * to the replies proving otherwise.
+         *
+         * Advisory only. The beacon that feeds them is public and inflatable, so
+         * nothing that spends, gates, bills or ranks may read them.
+         */
+        views: z.number().optional(),
+        listens: z.number().optional(),
         /**
          * Mean engagementScore (1–10) across this prompt's `status: 'live'`
          * replies that completed AI enrichment. `null` when no such replies

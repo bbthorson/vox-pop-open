@@ -10,6 +10,7 @@ import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
 import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { uploadAudioViaBff } from '@vox-pop/bff-client/upload-audio';
+import { useReachBeacon } from '@/lib/reach';
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
 
@@ -49,6 +50,13 @@ interface PublicPromptProps {
  * removed in Stream 4 F7 I.
  */
 export function PublicPrompt({ user, prompt }: PublicPromptProps) {
+    // Count this page load as one view of the prompt, once per tab, after the
+    // page is idle and actually visible. See `lib/reach.ts` for why the count
+    // happens here rather than in the SSR render that already fetches this
+    // prompt — short version: the OG card renderer and the oEmbed endpoint make
+    // the same fetch, so a social unfurl would count three views and no humans.
+    useReachBeacon(prompt.record.id);
+
     // Structured data for the editorial layout.
     // Use jsonLd() to escape `<` — user-controlled fields (title, description,
     // displayName) could otherwise inject a closing </script> and break out.

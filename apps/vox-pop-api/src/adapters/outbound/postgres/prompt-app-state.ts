@@ -1,5 +1,5 @@
 import { getSql } from '../../../lib/neon.js';
-import type { PromptAppState, PromptStatus } from '../../../lib/ports/prompt-app-state.js';
+import type { PromptAppState, PromptStatus, ReachKind } from '../../../lib/ports/prompt-app-state.js';
 
 /**
  * Vox Pop app-enrichment for prompts, keyed by Antiphony post id — Postgres
@@ -18,6 +18,8 @@ type StateRow = {
     reply_count: number;
     last_reply_at: Date | null;
     status: string;
+    view_count: number | null;
+    listen_count: number | null;
 };
 
 function rowToState(row: StateRow): PromptAppState {
@@ -31,6 +33,10 @@ function rowToState(row: StateRow): PromptAppState {
         // a prompt vanish from its owner's list — which is also why the DDL puts
         // no CHECK constraint on the column.
         status: row.status === 'archived' ? 'archived' : 'live',
+        // `NULL` stays `undefined` rather than collapsing to 0 — see the port,
+        // and the migration that explains why the columns are nullable.
+        viewCount: row.view_count ?? undefined,
+        listenCount: row.listen_count ?? undefined,
     };
 }
 
@@ -58,7 +64,7 @@ export async function getPromptAppStates(postIds: string[]): Promise<Map<string,
     // between "correct" and "correct as long as every driver serializes an
     // array parameter the way the test harness does".
     const rows = (await getSql()`
-        SELECT post_id, reply_count, last_reply_at, status
+        SELECT post_id, reply_count, last_reply_at, status, view_count, listen_count
         FROM prompt_app_state
         WHERE post_id = ANY(${uniqueIds}::text[])
     `) as StateRow[];
@@ -71,6 +77,8 @@ export async function getPromptAppStates(postIds: string[]): Promise<Map<string,
 
 export async function getPromptAppState(postId: string): Promise<PromptAppState> {
     const states = await getPromptAppStates([postId]);
+    // No row means nothing has happened to this prompt at all. `replyCount` is
+    // genuinely 0; the reach counters are genuinely unknown, so they stay absent.
     return states.get(postId) ?? { replyCount: 0, status: 'live' };
 }
 
@@ -131,5 +139,83 @@ export async function incrementPromptReplyCount(rootPostId: string): Promise<voi
             SET reply_count   = prompt_app_state.reply_count + 1,
                 last_reply_at = now(),
                 updated_at    = now()
+    `;
+}
+
+/**
+ * Record one reach event against a prompt that ALREADY has an app-state row.
+ * Returns whether such a row existed — `false` means "nothing recorded, ask
+ * someone whether this post is real", which is what `startPromptReach` is for.
+ *
+ * `specs/prompt-reach-analytics.md` § 5.2 and § 8. The split into
+ * bump-then-start is a defence, not an optimisation: the caller is the public
+ * `POST /api/v1/reach` beacon, unauthenticated by construction (responders have
+ * no account), so `postId` is an attacker-controlled string. A plain upsert
+ * would let anyone create unbounded rows in this table keyed by anything they
+ * liked. Splitting it means the *insert* path can be gated on the post actually
+ * existing, while the overwhelmingly common path — every view after the first —
+ * stays a single UPDATE with no upstream call.
+ *
+ * The increment is atomic for the same reason `incrementPromptReplyCount` is:
+ * read and write are one statement, so two concurrent viewers cannot both read
+ * 41 and both write 42.
+ *
+ * ## `COALESCE`, because the column is nullable
+ *
+ * `reply_count` is `NOT NULL DEFAULT 0` and can say `n + 1` outright. These
+ * columns are nullable on purpose (the migration argues why), and `NULL + 1` is
+ * `NULL` — a counter that silently never leaves zero. `COALESCE(…, 0) + 1` also
+ * makes the first reach event on a row created by a *reply* start at 1 rather
+ * than staying null forever.
+ */
+export async function bumpPromptReach(postId: string, kind: ReachKind): Promise<boolean> {
+    // The column is an identifier, not a value, so it cannot be bound — and
+    // interpolating it would hand a caller-supplied string to the SQL builder.
+    // `ReachKind` is a closed union, so these two branches are exhaustive.
+    const rows =
+        kind === 'listen'
+            ? await getSql()`
+                UPDATE prompt_app_state
+                    SET listen_count = COALESCE(listen_count, 0) + 1,
+                        updated_at   = now()
+                WHERE post_id = ${postId}
+                RETURNING 1
+            `
+            : await getSql()`
+                UPDATE prompt_app_state
+                    SET view_count = COALESCE(view_count, 0) + 1,
+                        updated_at = now()
+                WHERE post_id = ${postId}
+                RETURNING 1
+            `;
+    return rows.length > 0;
+}
+
+/**
+ * Create the app-state row for a prompt's first-ever reach event.
+ *
+ * Only call this once the post is known to exist — see `bumpPromptReach` for
+ * why that ordering is the whole point. Still an upsert rather than a bare
+ * INSERT, because two first views can race: the loser's `ON CONFLICT` increments
+ * to 2 instead of raising, so neither event is lost.
+ */
+export async function startPromptReach(postId: string, kind: ReachKind): Promise<void> {
+    if (kind === 'listen') {
+        await getSql()`
+            INSERT INTO prompt_app_state (post_id, listen_count)
+            VALUES (${postId}, 1)
+            ON CONFLICT (post_id) DO UPDATE
+                SET listen_count = COALESCE(prompt_app_state.listen_count, 0) + 1,
+                    updated_at   = now()
+        `;
+        return;
+    }
+
+    await getSql()`
+        INSERT INTO prompt_app_state (post_id, view_count)
+        VALUES (${postId}, 1)
+        ON CONFLICT (post_id) DO UPDATE
+            SET view_count = COALESCE(prompt_app_state.view_count, 0) + 1,
+                updated_at = now()
     `;
 }

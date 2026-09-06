@@ -35,4 +35,20 @@ export interface PromptAppState {
      * (on first reply, or on first archive), so "no state" is the norm.
      */
     status: PromptStatus;
+    /**
+     * Reach counters — `specs/prompt-reach-analytics.md` phase 1.
+     *
+     * `undefined` is NOT zero, and the distinction is the whole reason these
+     * are optional where `replyCount` is not. There is no backfill, so a prompt
+     * published before the counters existed reads `undefined`: it was seen, and
+     * we have no idea how often. Zero would be a claim; absence is the truth.
+     *
+     * The counter is created by the first event (`incrementPromptReach` inserts
+     * with 1), so a stored 0 does not occur.
+     */
+    viewCount?: number;
+    listenCount?: number;
 }
+
+/** The reach events `incrementPromptReach` knows how to record. */
+export type ReachKind = 'view' | 'listen';
