@@ -1,30 +1,29 @@
-import { z } from 'zod';
-
 /**
- * AT Protocol Blob Reference.
+ * AT Protocol blob references — **re-exported from `@antiphony/shared`.**
  *
- * Represents a reference to a binary blob (audio, image, etc.) stored outside
- * the record itself, addressed by the CID of its bytes.
+ * This module used to hand-maintain a copy of Antiphony's `types/blob.ts`, and
+ * the copy had already diverged (its `size` was an unbounded `z.number()`
+ * against upstream's `z.number().int().min(0)`). Antiphony mints every `BlobRef`
+ * this repo ever sees — `POST /api/v1/audio/upload` hashes the bytes to a CID
+ * and hands back the object, which clients pass verbatim as the post embed's
+ * `audio` — so the shape is upstream's to define and ours to consume.
  *
- * This is the **canonical atproto wire shape** — `ref` is the `{ $link: cid }`
- * envelope a real PDS expects, not a bare string. Antiphony
- * (`POST /api/v1/audio/upload`) hashes the uploaded bytes to a CID, stores them
- * content-addressed, and hands back exactly this object; clients pass it
- * verbatim as the post embed's `audio`. Nothing constructs a `BlobRef` by hand.
+ * It stays a Vox Pop module rather than the 9 call sites importing
+ * `@antiphony/shared/types/blob` directly, for one mechanical reason: every app
+ * here resolves `shared/*` through a tsconfig path alias **to source**, while
+ * `@antiphony/shared` resolves through node_modules to built `dist/`. Keeping
+ * the specifier stable is what let the fork die without a rename storm across
+ * the tree. See `specs/antiphony-contract-adoption.md`.
  *
- * Historically `ref` was a `string` holding a Firebase Storage URL — the legacy
- * core-api signed it as an object path. That made Antiphony reject every post
- * (`Expected object, received string` at `embed.audio.ref`). Stream 4 F7 E1
- * flipped it; see `specs/stream4-f7-execution.md`.
+ * **Nothing Vox Pop-specific belongs in here.** An addition would be a new
+ * fork; `types/audio.ts` documents the bar a local override has to clear.
+ *
+ * The named list rather than `export *` is forced, not stylistic: tsup keeps
+ * `@antiphony/shared` external, and esbuild cannot resolve a named import
+ * through a star re-export it is not allowed to look inside — `records.ts`
+ * importing `BlobRefSchema` from here fails the ESM build outright. What a star
+ * would have bought (a schema added upstream arriving without an edit) is
+ * bought instead by `types/audio.contract.test.ts`, which fails when this list
+ * stops covering everything upstream publishes.
  */
-export const BlobRefSchema = z.object({
-    /** Discriminator for AT Protocol type system */
-    $type: z.literal('blob'),
-    /** Content-addressed link to the blob's bytes (CIDv1, raw, sha2-256). */
-    ref: z.object({ $link: z.string().min(1) }),
-    /** MIME type of the blob (e.g., 'audio/webm') */
-    mimeType: z.string(),
-    /** Size of the blob in bytes */
-    size: z.number(),
-});
-export type BlobRef = z.infer<typeof BlobRefSchema>;
+export { BlobRefSchema, type BlobRef } from '@antiphony/shared/types/blob';

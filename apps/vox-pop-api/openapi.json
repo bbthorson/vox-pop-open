@@ -13911,7 +13911,8 @@
                               "type": "string"
                             },
                             "size": {
-                              "type": "number"
+                              "type": "integer",
+                              "minimum": 0
                             }
                           },
                           "required": [
@@ -14474,7 +14475,8 @@
                             "type": "string"
                           },
                           "size": {
-                            "type": "number"
+                            "type": "integer",
+                            "minimum": 0
                           }
                         },
                         "required": [
@@ -16769,7 +16771,8 @@
                             "type": "string"
                           },
                           "size": {
-                            "type": "number"
+                            "type": "integer",
+                            "minimum": 0
                           }
                         },
                         "required": [

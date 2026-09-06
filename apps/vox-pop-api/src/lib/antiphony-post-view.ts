@@ -3,24 +3,9 @@ import { z } from 'zod';
 // `openapi-components.ts`. They parse identically; the only difference is that
 // each renders as a `$ref` instead of being inlined at every use site.
 import { PostRecordPublic, AudioEmbedView, ViewerState } from './openapi-components.js';
+import { AudioPostViewSchema } from 'shared/types/audio';
 import { TimestampSchema } from 'shared/types/records';
 
-/**
- * The REAL wire shape Antiphony (`api.antiphony.dev`) returns for a hydrated
- * post view: a FLAT `authorId`/`authorDid`, NOT the nested `author` object the
- * `@vox-pop/shared` `AudioPostView` still models.
- *
- * Antiphony is headless — user profiles live in the calling app (this BFF), not
- * the protocol — so it returns identity as bare ids and the app hydrates them.
- * The shared `AudioPostViewSchema` is stale on this point: nothing produces the
- * nested shape any more — the only thing that did was the core-api mirror,
- * deleted in Stream 4 E2. This schema is the honest contract the BFF relays — used for
- * the feed route's OpenAPI response doc + relay typing; the dashboard side
- * mirrors it in `packages/bff-client/antiphony-view-adapter.ts`.
- *
- * Reuses the shared record/embed/viewer sub-schemas (those DO match the live
- * contract); only the top-level author shape differs.
- */
 /**
  * Recover a post id from its `at://` uri — the id is the last path segment.
  * Matches Antiphony's own `postIdFromUri` and bff-client's copy in the view
@@ -31,12 +16,28 @@ export function postIdFromUri(uri: string): string {
     return uri.slice(uri.lastIndexOf('/') + 1);
 }
 
-export const AntiphonyPostViewSchema = z.object({
-    uri: z.string(),
-    cid: z.string(),
-    kind: z.enum(['prompt', 'reply']),
-    authorId: z.string(),
-    authorDid: z.string().optional(),
+/**
+ * The wire shape Antiphony (`api.antiphony.dev`) returns for a hydrated post
+ * view, as the BFF relays it — **the published `AudioPostViewSchema` from
+ * `@antiphony/shared`**, re-registered here under an OpenAPI component name.
+ *
+ * This file used to hand-write that schema, because `@vox-pop/shared`'s copy
+ * was stale: it still modelled a nested `author` object, while Antiphony is
+ * headless (user profiles live in the calling app, not the protocol) and
+ * returns a flat `authorId`/`authorDid`. That copy is now a re-export of the
+ * published contract, which has always carried the flat identity — so the
+ * reason for a second hand-written schema is gone, and this is the contract
+ * itself rather than a description of it. `packages/bff-client`'s mirror of
+ * this schema was deleted in the same change.
+ *
+ * What is still local is the `.extend()` below, and only that: it swaps the
+ * three sub-schemas for their **registered (named) variants** from
+ * `openapi-components.ts`, so each renders as a `$ref` instead of being
+ * inlined at every use site. They parse identically — `.openapi()` returns a
+ * new schema that validates the same way — so this changes the generated
+ * document, never the validation.
+ */
+export const AntiphonyPostViewSchema = AudioPostViewSchema.extend({
     record: PostRecordPublic,
     embed: AudioEmbedView.optional(),
     viewer: ViewerState,

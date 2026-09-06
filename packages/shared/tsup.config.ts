@@ -49,7 +49,14 @@ const entry = [
 
 const common: Options = {
   entry,
-  external: ['zod'],
+  // `zod` and `@antiphony/shared` both stay external so there is a single
+  // module instance of each. For zod that is the dual-package hazard
+  // `@hono/zod-openapi`'s `.openapi()` extension trips over; for the contract
+  // it is the same argument one layer up — `types/audio.ts` and `types/blob.ts`
+  // are re-exports of it, and bundling a copy in here would put a second set of
+  // protocol schemas in the tree, which is the shape of the problem adopting it
+  // was meant to remove. It is a real `dependency`, so consumers resolve it.
+  external: ['zod', '@antiphony/shared'],
   dts: true,
   sourcemap: false,
   treeshake: true,

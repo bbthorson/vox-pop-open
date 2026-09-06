@@ -162,3 +162,71 @@ describe('antiphonyReplyToReplyView', () => {
         expect(view.record.status).toBe('live');
     });
 });
+
+/**
+ * The processed-variant alignment (`specs/antiphony-contract-adoption.md` § 5
+ * phase 4).
+ *
+ * **Where the resolution actually happens.** Antiphony's `AudioPostService`
+ * hydrator calls `resolveAudioVariant` and serves `url`, `durationMs` and
+ * `waveform` already resolved against the processed variant; the variant fields
+ * that function needs (`processedBlobCid`, `processedDurationMs`,
+ * `waveformPeaks`) are internal storage state that `toProcessingView` strips
+ * before anything crosses the wire. So the BFF cannot call `resolveAudioVariant`
+ * — it never receives its inputs — and does not need to.
+ *
+ * What Vox Pop owns is not re-separating them. This adapter is the one place
+ * the three come apart: `url` becomes `record.audioUrl`, `waveform` becomes
+ * `record.waveformPeaks`, and `durationMs` becomes `duration` /
+ * `record.audioDurationSec`. Reading any one of them from somewhere other than
+ * this embed — a cached duration from upload time, say — is what would put a
+ * scrubber out of alignment with the audio under it. These pin that they are
+ * read as a set.
+ */
+describe('processed audio variants stay aligned', () => {
+    /** Post-processing embed: trimmed audio, so URL, duration and peaks all moved. */
+    const PROCESSED_EMBED = {
+        $type: 'dev.antiphony.embed.audio#view' as const,
+        url: 'https://signed.example.com/prompt-denoised.mp3?sig=z',
+        // Shorter than the original take: `trim` cut the leading silence.
+        durationMs: 9500,
+        // Recomputed over the trimmed variant, so a different shape entirely.
+        waveform: [10, 90, 40, 0],
+        processing: { denoise: 'ready' as const, trim: 'ready' as const, waveform: 'ready' as const },
+    };
+
+    it('carries a prompt’s processed url, duration and peaks from one embed', () => {
+        const base = promptWireFixture();
+        const view = promptSummaryToPromptView(
+            PromptSummaryWireSchema.parse({ ...base, embed: PROCESSED_EMBED }),
+        );
+
+        expect(view.record.audioUrl).toBe(PROCESSED_EMBED.url);
+        // Not the original 12000ms take's peaks — the variant's own.
+        expect(view.record.waveformPeaks).toEqual([0.1, 0.9, 0.4, 0]);
+    });
+
+    it('derives a reply’s duration from the same embed that supplied the url', () => {
+        const view = antiphonyReplyToReplyView(
+            replyWireFixture({ embed: { ...PROCESSED_EMBED, url: 'https://signed.example.com/reply-trimmed.mp3' } }),
+            'viewer-uid',
+        );
+
+        expect(view.record.audioUrl).toBe('https://signed.example.com/reply-trimmed.mp3');
+        // 9500ms is the TRIMMED duration. A scrubber drawn against the
+        // pre-processing 12000ms would run past the end of the audio served.
+        expect(view.duration).toBe(9.5);
+        expect(view.record.audioDurationSec).toBe(10);
+        expect(view.record.waveformPeaks).toEqual([0.1, 0.9, 0.4, 0]);
+    });
+
+    /**
+     * The stage map is what a client polls on. It survived being dropped once
+     * already (the fork did not model `embed.processing`, and Zod strips unknown
+     * keys), so parsing it through the wire schema is worth an assertion.
+     */
+    it('keeps the per-stage status on the parsed wire view', () => {
+        const parsed = PromptSummaryWireSchema.parse({ ...promptWireFixture(), embed: PROCESSED_EMBED });
+        expect(parsed.embed?.processing).toEqual({ denoise: 'ready', trim: 'ready', waveform: 'ready' });
+    });
+});

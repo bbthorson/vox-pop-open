@@ -6,6 +6,11 @@
  * and presets, the audio recorder, and the composed `EmbedPrompt`. Distinct from
  * `@vox-pop/ui`, which is the generic shadcn/Radix primitive layer underneath.
  *
+ * The MediaRecorder state machine it used to own is gone — that is
+ * `@antiphony/capture-kit` now (browser primitives, no styling, no protocol
+ * knowledge). What is left here is the half that is a product judgement rather
+ * than a fact about the audio: what a record button looks like.
+ *
  * All three clients consume it, and it is worth knowing the shape of that,
  * because the name used to imply otherwise:
  *
@@ -68,12 +73,21 @@ export {
 // Hooks (exposed because apps may render auxiliary surfaces that
 // need them — e.g., apps/web's TwoDotsAuthProvider uses
 // `useContainerSize` for its own measurements).
-export { useAudioRecorder } from './hooks/use-audio-recorder';
-export type {
-    UseAudioRecorderProps,
-    AudioRecorderState,
-} from './hooks/use-audio-recorder';
 export { useContainerSize } from './hooks/use-container-size';
+
+/**
+ * `useAudioRecorder` used to be exported from here. The MediaRecorder state
+ * machine now lives in `@antiphony/capture-kit` — import it from there.
+ *
+ * Deliberately not re-exported, and neither is `recorderErrorMessage` beside
+ * it: no app ever imported the hook (both consumers are components in this
+ * package), and the error copy reaches consumers already mapped, through
+ * `ReplyDot`'s `onError` and `RecordingContent`'s `onPermissionError`. Passing
+ * either through the design system would add a name to keep in step and buy
+ * nothing. What stays here is the half the kit deliberately does not have —
+ * the dots, `HairlineRipple`, the motion presets: what a record button looks
+ * like, rather than how a microphone works.
+ */
 
 // Dot geometry — the shared source of truth for control/glyph sizes and the
 // canonical dot diameters. Exported so consumers stop re-typing `w-40 h-40`

@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Mic, Square, Play, Pause, Send, X } from 'lucide-react';
-import { useAudioRecorder } from '../hooks/use-audio-recorder';
+import { useAudioRecorder } from '@antiphony/capture-kit';
+import { recorderErrorMessage } from '../recorder-copy';
 import { useContainerSize } from '../hooks/use-container-size';
 import { HairlineRipple } from './HairlineRipple';
 import { CaptureSweep } from './CaptureSweep';
@@ -90,7 +91,6 @@ export function RecordingContent({
     const { containerRef, size: dotSize } = useContainerSize();
     const reducedMotion = useReducedMotion() ?? false;
 
-    const recordingStartRef = useRef<number>(0);
 
     // Emit the initial phase once on mount so a restored draft (hasRecording=true)
     // seeds the parent's recordPhase without waiting for the next phase change.
@@ -113,27 +113,43 @@ export function RecordingContent({
         onPhaseChange?.(next);
     }
 
-    const { startRecording, stopRecording, isRecording, analyserNode } = useAudioRecorder({
-        onRecordingComplete: (blob) => {
-            onRecordingComplete(blob);
-            updatePhase('review');
-        },
-        onError: (err) => onPermissionError?.(err),
-    });
+    // `analyser: true` opens an AudioContext for the take (opt-in in the kit
+    // because it holds the audio hardware awake). `HairlineRipple` reads
+    // frequency data off it — that is the dot's audio reactivity.
+    const { status, recording, elapsedMs, errorKind, analyser, start, stop, reset } =
+        useAudioRecorder({ analyser: true });
+
+    const isRecording = status === 'recording';
+
+    /**
+     * Record-complete. Gated on the phase for the same reason ReplyDot's is:
+     * `status` stays `recorded` until `reset()`, so an ungated effect would
+     * re-announce the take (and re-enter `review`) on every later render.
+     */
+    useEffect(() => {
+        if (status !== 'recorded' || phase !== 'recording' || !recording) return;
+        onRecordingComplete(recording.blob);
+        updatePhase('review');
+        // `onRecordingComplete` and `updatePhase` are excluded deliberately —
+        // both are recreated every render by the caller, and including them
+        // would re-fire this on each one. Keyed on the state transition, which
+        // is the actual event. Same convention as the mount note above.
+    }, [status, phase, recording]);
 
     useEffect(() => {
-        if (!onRecordingSecondsChange) return;
-        if (!isRecording) {
-            onRecordingSecondsChange(0);
-            return;
-        }
-        recordingStartRef.current = Date.now();
-        const interval = setInterval(() => {
-            const secs = Math.floor((Date.now() - recordingStartRef.current) / 1000);
-            onRecordingSecondsChange(secs);
-        }, 200);
-        return () => clearInterval(interval);
-    }, [isRecording, onRecordingSecondsChange]);
+        if (status !== 'error' || !errorKind) return;
+        onPermissionError?.(recorderErrorMessage(errorKind));
+    }, [status, errorKind, onPermissionError]);
+
+    /**
+     * The elapsed counter is the kit's now. It ticks one interval for both the
+     * counter and its own `maxDurationMs` enforcement, which is strictly better
+     * than the parallel `setInterval` this used to run against the same clock —
+     * two timers reading one start time is how a cap and a counter disagree.
+     */
+    useEffect(() => {
+        onRecordingSecondsChange?.(isRecording ? Math.floor(elapsedMs / 1000) : 0);
+    }, [isRecording, elapsedMs, onRecordingSecondsChange]);
 
     useEffect(() => {
         onRecordingStatusChange?.(isRecording);
@@ -164,12 +180,16 @@ export function RecordingContent({
     }, [audioBlob]);
 
     const handleTapToRecord = () => {
-        startRecording();
+        // `reset()` first so a previous take's `recorded` status cannot satisfy
+        // the record-complete effect the instant the phase flips — see
+        // ReplyDot's handleTapToRecord for the same note.
+        reset();
+        start();
         updatePhase('recording');
     };
 
     const handleStop = () => {
-        stopRecording();
+        stop();
     };
 
     const handleDiscard = () => {
@@ -234,7 +254,7 @@ export function RecordingContent({
 
                         {showBlob && dotSize > 0 && (
                             <HairlineRipple
-                                analyser={analyserNode}
+                                analyser={analyser}
                                 dotSize={dotSize}
                                 reach={28}
                                 active

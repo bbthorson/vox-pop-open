@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Mic, Square, Send, X, Loader2 } from 'lucide-react';
-import { useAudioRecorder } from '../hooks/use-audio-recorder';
+import { useAudioRecorder } from '@antiphony/capture-kit';
+import { recorderErrorMessage } from '../recorder-copy';
 import { useContainerSize } from '../hooks/use-container-size';
 import { HairlineRipple } from './HairlineRipple';
 import { CaptureSweep } from './CaptureSweep';
@@ -172,8 +173,6 @@ export function ReplyDot({
     dotTone = 'accent-warm',
 }: ReplyDotProps) {
     const [phase, setPhase] = useState<ReplyPhase>('idle');
-    const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-    const [audioUrl, setAudioUrl] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const { containerRef, size: dotSize } = useContainerSize();
     const reducedMotion = useReducedMotion() ?? false;
@@ -200,9 +199,29 @@ export function ReplyDot({
         onErrorRef.current?.(error);
     }, [error]);
 
-    // Release the blob URL when it's replaced or the component goes away.
-    // Playback teardown is NOT our problem any more — the review phase renders
-    // a `ListenDot`, which pauses and detaches its own Audio element when it
+    // `analyser: true` is opt-in because it opens an AudioContext for the
+    // duration of the take, which holds the audio hardware awake and counts
+    // against the browser's per-page cap. We want one: it is what
+    // `HairlineRipple` reads frequency data from, and that reactivity is the
+    // dot-mark's signature.
+    const { status, recording, errorKind, analyser, start, stop, reset } = useAudioRecorder({
+        analyser: true,
+    });
+
+    const isRecording = status === 'recording';
+    // The kit owns the take, so these are derived rather than mirrored into
+    // local state — one blob, one preview URL, no second copy to keep in step.
+    const audioBlob = recording?.blob ?? null;
+    const audioUrl = recording?.previewUrl ?? null;
+
+    // Release the kit's preview URL when a new take replaces it or the
+    // component goes away. `reset()` revokes the one it is holding, but a
+    // second take overwrites `recording` without revoking the first, and
+    // unmounting revokes nothing — so this covers the two cases the kit does
+    // not. Revoking twice is a no-op, which is what makes the overlap safe.
+    //
+    // Playback teardown is NOT our problem — the review phase renders a
+    // `ListenDot`, which pauses and detaches its own Audio element when it
     // unmounts (which is exactly what leaving the review phase does).
     useEffect(() => {
         return () => {
@@ -210,25 +229,33 @@ export function ReplyDot({
         };
     }, [audioUrl]);
 
-    const handleRecordingComplete = (blob: Blob) => {
-        setAudioBlob(blob);
-        setAudioUrl(URL.createObjectURL(blob));
-        setPhase('review');
-    };
+    /**
+     * Record-complete. The kit is a state machine rather than a callback, so
+     * "a take finished" is `status` landing on `recorded`.
+     *
+     * Gated on `phase === 'recording'` deliberately: `status` STAYS `recorded`
+     * after the take (until `reset()`), so an ungated effect would drag the
+     * user back to `review` from `sending`, `authenticating` and `success`
+     * alike. Only the recording→review edge is a phase change.
+     */
+    useEffect(() => {
+        if (status === 'recorded' && phase === 'recording') setPhase('review');
+    }, [status, phase]);
 
-    const { startRecording, stopRecording, isRecording, analyserNode } = useAudioRecorder({
-        onRecordingComplete: handleRecordingComplete,
-        // Without this, a denied / missing mic stranded the user: the phase
-        // optimistically flips to `recording` (see handleTapToRecord) but
-        // getUserMedia rejects, the hook's typed error went to a no-op, and
-        // the dot was left showing a Stop button for a recording that never
-        // started — with no message and no way back to idle but a reload.
-        // Surface the friendly string and return to idle so they can retry.
-        onError: (message) => {
-            setError(message);
-            setPhase('idle');
-        },
-    });
+    /**
+     * Mic failure. Without this a denied or missing mic stranded the user: the
+     * phase flips to `recording` optimistically (see handleTapToRecord) but
+     * `start()` rejects, so the dot showed a Stop button for a recording that
+     * never began — no message, and no way back to idle but a reload.
+     *
+     * The message is Vox Pop's, keyed off the kit's `errorKind` discriminant
+     * rather than its raw DOMException text. See `recorder-copy.ts`.
+     */
+    useEffect(() => {
+        if (status !== 'error' || !errorKind) return;
+        setError(recorderErrorMessage(errorKind));
+        setPhase('idle');
+    }, [status, errorKind]);
 
     const needsAuth = useCallback((): boolean => {
         // Embed never auths in the iframe — it uploads anonymously and
@@ -240,22 +267,28 @@ export function ReplyDot({
 
     const handleTapToRecord = () => {
         // Clear any prior permission/device error from a previous attempt.
-        // The phase flip is optimistic — if startRecording rejects (denied
-        // mic, no device), the recorder's onError reverts us to idle and
-        // sets a fresh error.
+        // The phase flip is optimistic — if `start()` rejects (denied mic, no
+        // device), the kit lands on `status === 'error'` and the effect above
+        // reverts us to idle with a fresh message.
         setError(null);
-        startRecording();
+        // `reset()` before `start()` is load-bearing, not tidiness: the kit
+        // holds `status === 'recorded'` from any previous take, and the
+        // record-complete effect above keys on that. Without clearing it
+        // first, flipping to `recording` would immediately satisfy
+        // `recorded && phase === 'recording'` and jump straight to review.
+        reset();
+        start();
         setPhase('recording');
     };
 
     const handleStop = () => {
-        stopRecording();
+        stop();
     };
 
     const handleDiscard = () => {
-        setAudioBlob(null);
-        if (audioUrl) URL.revokeObjectURL(audioUrl);
-        setAudioUrl(null);
+        // Throws away the take and revokes its preview URL — the kit made both,
+        // so it is the thing that can release them.
+        reset();
         setPhase('idle');
         setError(null);
         // Embed contexts don't have an auth gate; the on-domain path
@@ -577,7 +610,7 @@ export function ReplyDot({
                         {/* HairlineRipple — renders behind content, extends beyond dot */}
                         {showBlob && dotSize > 0 && (
                             <HairlineRipple
-                                analyser={analyserNode}
+                                analyser={analyser}
                                 dotSize={dotSize}
                                 reach={28}
                                 active

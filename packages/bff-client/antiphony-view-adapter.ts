@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PostRecordPublicSchema, AudioEmbedViewSchema, ViewerStateSchema } from 'shared/types/audio';
+import { AudioPostViewSchema } from 'shared/types/audio';
 import { TimestampSchema } from 'shared/types/records';
 import { ProfileViewSchema } from 'shared/types/views';
 import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
@@ -16,12 +16,12 @@ import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
  *
  * **Wire shape.** Deployed Antiphony (`api.antiphony.dev`) is HEADLESS — it
  * returns posts with a flat `authorId`/`authorDid`, NOT a hydrated `author`
- * object (profiles live in the app/BFF, not the protocol). The
- * `AudioPostView`/`PromptSummaryView` schemas in `@vox-pop/shared` still model
- * the old nested-`author` shape (stale since #681; the frozen core-api mirror
- * is the only thing that still produces it, and it's on the cutover chopping
- * block). So this module owns the REAL wire contract the BFF relays —
- * `AntiphonyPostViewSchema` below — decoupled from the stale shared view.
+ * object (profiles live in the app/BFF, not the protocol). This module used to
+ * hand-write that shape as `AntiphonyPostViewSchema`, because
+ * `@vox-pop/shared`'s `AudioPostView` still modelled the old nested-`author`
+ * shape (stale since #681). That schema is now a re-export of the published
+ * `@antiphony/shared` contract, which has always been flat — so the local copy
+ * is gone and the two wire schemas below compose the real contract directly.
  *
  * **Identity is app-layer.** With only `authorId`/`authorDid` on the wire, the
  * synthesized `author` carries just the id; handle/displayName/avatar hydration
@@ -35,24 +35,15 @@ import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
  */
 
 // ---------------------------------------------------------------------------
-// Wire schemas — what the BFF actually returns (relayed Antiphony shape).
-// Reuses the shared record/embed/viewer sub-schemas (those DO match the live
-// contract); only the top-level author shape differs from `@vox-pop/shared`.
+// Wire schemas — what the BFF actually returns: the published Antiphony post
+// view, plus the app-layer cluster the BFF composes onto it. The BFF's own
+// mirror of these lives in `apps/vox-pop-api/src/lib/antiphony-post-view.ts`
+// and `composed-reply-view.ts`; both sides now extend the same contract, so
+// "the BFF added a field" is a type error here rather than a silent drop.
 // ---------------------------------------------------------------------------
 
-const AntiphonyPostViewSchema = z.object({
-    uri: z.string(),
-    cid: z.string(),
-    kind: z.enum(['prompt', 'reply']),
-    authorId: z.string(),
-    authorDid: z.string().optional(),
-    record: PostRecordPublicSchema,
-    embed: AudioEmbedViewSchema.optional(),
-    viewer: ViewerStateSchema,
-});
-
 /** The BFF composes prompts with its own `replyCount`/`lastReplyAt` app-state. */
-export const PromptSummaryWireSchema = AntiphonyPostViewSchema.extend({
+export const PromptSummaryWireSchema = AudioPostViewSchema.extend({
     replyCount: z.number().int().min(0).default(0),
     lastReplyAt: TimestampSchema.optional(),
 });
@@ -66,7 +57,7 @@ type PromptSummaryWire = z.infer<typeof PromptSummaryWireSchema>;
  * populated by the BFF when the viewer owns the thread root, so every field
  * past the base post is optional here.
  */
-export const ComposedReplyViewWireSchema = AntiphonyPostViewSchema.extend({
+export const ComposedReplyViewWireSchema = AudioPostViewSchema.extend({
     author: ProfileViewSchema,
     transcription: z.string().optional(),
     isRead: z.boolean().optional().default(false),
