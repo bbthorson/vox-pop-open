@@ -72,6 +72,7 @@ import {
     type ConfirmLinkPhoneOptions,
     type Result,
 } from '../../ports/auth-port';
+import { classifyOtpError } from './otp-error-classification';
 
 const SIGNED_OUT: AuthState = { status: 'signed-out' };
 const HYDRATING: AuthState = { status: 'hydrating' };
@@ -404,7 +405,7 @@ export class SessionTokenAuthAdapter implements AuthPort {
             await api.postData('/auth/otp/send', { phoneNumber: opts.phoneNumber }, { headers: auth.value });
             return ok({ confirmationId: opts.phoneNumber });
         } catch (error) {
-            return err(classifyError(error, 'phone'));
+            return err(classifyOtpError(error, 'phone'));
         }
     }
 
@@ -426,7 +427,7 @@ export class SessionTokenAuthAdapter implements AuthPort {
                 { headers: auth.value },
             );
         } catch (error) {
-            return err(classifyError(error, 'code'));
+            return err(classifyOtpError(error, 'code'));
         }
 
         // The link happened server-side, so nothing will notify us. Emit the
@@ -472,20 +473,6 @@ function toPortUser(profile: SelfProfile): PortUser {
     // The BFF names the id field `id`; the port names it `uid`. Getting this
     // wrong is how apps/public once carried `uid: undefined` as an identity.
     return { uid: profile.id, phoneNumber: profile.phoneNumber ?? null };
-}
-
-/** Map a failed BFF call onto a typed `AuthError`. */
-function classifyError(error: unknown, which: 'phone' | 'code'): AuthError {
-    if (error instanceof ApiError) {
-        if (error.status === 429) return { code: 'rate-limited' };
-        if (error.status === 400) return { code: 'invalid-credential', which };
-        if (error.status === 409) return { code: 'invalid-credential', which };
-        return { code: 'internal-error', cause: `${error.status}: ${error.message}` };
-    }
-    return {
-        code: 'internal-error',
-        cause: error instanceof Error ? error.message : String(error),
-    };
 }
 
 let instance: SessionTokenAuthAdapter | null = null;

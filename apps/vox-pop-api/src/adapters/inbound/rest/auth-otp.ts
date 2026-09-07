@@ -166,9 +166,45 @@ async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolea
     }
 }
 
+/**
+ * Check the Turnstile token, when a challenge is actually deployed.
+ *
+ * Enforcement is gated on the SECRET being bound, not on the environment,
+ * because "fail closed in production" only protects something when a client
+ * can produce a token to pass. No surface renders a Turnstile widget — the
+ * capture sheet says so in as many words (`AuthGate.tsx`, "If Turnstile is
+ * ever switched on…"), `usePhoneOtpFlow` calls `signIn` with no
+ * `captchaToken`, and the field has never been populated anywhere in the
+ * tree — so the old `!secret → !isProduction()` line did not make the route
+ * strict, it made it **dead**: with `TURNSTILE_SECRET_KEY` unset on the
+ * Worker (it is not among the twelve secrets in `wrangler.jsonc`) and
+ * `NODE_ENV=production` set there, EVERY `POST /auth/otp/send` answered 400
+ * `INVALID_CAPTCHA` before it reached Twilio. The public prompt page renders
+ * that 400 as "That phone number doesn't look right", so the failure read as
+ * the responder's typo rather than as our own missing configuration, and
+ * on-site replies were impossible for everyone.
+ *
+ * What still guards this route: the per-IP `auth` preset (5/min) on the
+ * middleware, and the per-phone-number bucket below (3/hour). Those are the
+ * limits that were doing the real work the whole time.
+ *
+ * ⚠️ Binding `TURNSTILE_SECRET_KEY` switches enforcement ON, and every
+ * current client would immediately start failing again because none of them
+ * sends a token. Set it only in the same change that renders the widget.
+ */
 async function verifyTurnstileToken(token: string | undefined): Promise<boolean> {
     const secret = process.env.TURNSTILE_SECRET_KEY;
-    if (!secret) return !isProduction(); // Skip verification if not configured in dev/test, fail closed in production
+    if (!secret) {
+        // Unconfigured is not a challenge the caller failed — see above. Say so
+        // in production so an operator reading logs knows bot protection on this
+        // route is rate limiting alone, rather than assuming a captcha runs.
+        if (isProduction()) {
+            logger.warn(
+                '[auth-otp] TURNSTILE_SECRET_KEY is not set; OTP dispatch is protected by rate limits only',
+            );
+        }
+        return true;
+    }
     if (!token) return false;
 
     try {
@@ -217,9 +253,13 @@ authOtpRouter.openapi(
     async (c) => {
         const body = c.req.valid('json');
 
-        // 1. Verify Turnstile Bot Protection
+        // 1. Verify Turnstile Bot Protection (only when one is deployed —
+        //    see `isTurnstileConfigured`).
         const isBotCheckPassed = await verifyTurnstileToken(body.captchaToken);
         if (!isBotCheckPassed) {
+            // Only reachable with a challenge deployed — the unconfigured case
+            // passes above — so `INVALID_CAPTCHA` is now a true statement about
+            // what happened rather than a stand-in for missing config.
             return c.json(errorEnvelope(c, 'Captcha verification failed', { code: 'INVALID_CAPTCHA' }), 400);
         }
 

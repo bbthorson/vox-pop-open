@@ -1,0 +1,95 @@
+/**
+ * One classifier for every OTP call, shared by the two adapters that make them.
+ *
+ * `HttpOtpAuthAdapter` (apps/public responders) and `SessionTokenAuthAdapter`
+ * (apps/web settings → link a number) post to the SAME three BFF routes, so a
+ * failure means the same thing on both surfaces and had no business being
+ * classified twice. It was, and the copies had already drifted — only one of
+ * them knew what a 409 was.
+ *
+ * ## Why this reads `ApiError.code` and not just the status
+ *
+ * The status alone is not enough, and treating it as enough is what produced a
+ * production bug that looked like a user error. `POST /auth/otp/send` answers
+ * 400 for four unrelated things: a malformed number (Zod), a failed captcha, an
+ * upstream Twilio rejection, and — until the fix that accompanies this file —
+ * an unconfigured Turnstile secret. Collapsing all of them into
+ * `invalid-credential` rendered "That phone number doesn't look right. Please
+ * check it and try again." for every one, so a responder whose number was
+ * perfectly fine was told to check it, and kept checking it, while the actual
+ * fault was ours and server-side.
+ *
+ * `ApiError` has carried the envelope's `error.code` since `TIER_REQUIRED`
+ * needed it (see `packages/bff-client/client.ts`), so the distinction was
+ * available all along — the adapters' "the client throws away the error body's
+ * code" comment was stale.
+ *
+ * The rule this encodes: only blame the credential the user typed when the
+ * server actually blamed it. Everything else is ours to own in the copy.
+ */
+
+import { ApiError } from '@vox-pop/bff-client/client';
+import type { AuthError } from '../../ports/auth-port';
+
+/**
+ * Machine-readable `error.code`s the OTP routes emit (`auth-otp.ts`). A Zod
+ * rejection carries no code at all, which is itself the signal for "the number
+ * as typed did not parse".
+ */
+const OTP_ERROR_CODES = {
+    /** Turnstile challenge failed — never the user's phone number. */
+    invalidCaptcha: 'INVALID_CAPTCHA',
+    /** Twilio Verify refused or errored on dispatch. */
+    smsSendFailed: 'SMS_SEND_FAILED',
+    /** The BFF has no Twilio credentials bound (503). */
+    smsNotConfigured: 'SMS_NOT_CONFIGURED',
+    /** Wrong or expired 6-digit code. */
+    invalidOtp: 'INVALID_OTP',
+    /** The number is already bound to a different account (409). */
+    phoneInUse: 'PHONE_IN_USE',
+} as const;
+
+/**
+ * Map a failed OTP call onto a typed `AuthError`.
+ *
+ * `which` names the credential the CALLER just submitted — `'phone'` for a
+ * send/link dispatch, `'code'` for a verify — and is used only on the branches
+ * where the server really did reject that credential.
+ */
+export function classifyOtpError(error: unknown, which: 'phone' | 'code'): AuthError {
+    if (!(error instanceof ApiError)) {
+        // Network failure, CORS, JSON parse — not the user's credential.
+        return {
+            code: 'internal-error',
+            cause: error instanceof Error ? error.message : String(error),
+        };
+    }
+
+    switch (error.code) {
+        case OTP_ERROR_CODES.invalidCaptcha:
+        case OTP_ERROR_CODES.smsNotConfigured:
+            // Both are configuration faults on our side. `verification-mis-
+            // configured` is the one catalog entry that tells the user the
+            // truth ("contact the site owner") instead of sending them back to
+            // re-type a number that was never the problem.
+            return { code: 'verification-misconfigured', cause: `${error.status}: ${error.message}` };
+        case OTP_ERROR_CODES.smsSendFailed:
+            // Twilio could not dispatch. That covers a carrier refusal as well
+            // as an outage, and the response does not say which — so this stays
+            // a generic failure rather than an accusation. The E.164 regex and
+            // the client's per-country digit check have already filtered out
+            // the shapes a user can actually mistype.
+            return { code: 'internal-error', cause: `${error.status}: ${error.message}` };
+        case OTP_ERROR_CODES.invalidOtp:
+            return { code: 'invalid-credential', which: 'code' };
+        case OTP_ERROR_CODES.phoneInUse:
+            return { code: 'credential-in-use' };
+    }
+
+    if (error.status === 429) return { code: 'rate-limited' };
+    // A coded 400 is handled above, so an uncoded one is the Zod rejection:
+    // the credential really did not parse.
+    if (error.status === 400) return { code: 'invalid-credential', which };
+    if (error.status === 409) return { code: 'credential-in-use' };
+    return { code: 'internal-error', cause: `${error.status}: ${error.message}` };
+}

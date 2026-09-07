@@ -284,7 +284,13 @@ describe('OTP routes with Twilio unconfigured in production', () => {
         process.env.NODE_ENV = originalNodeEnv;
     });
 
-    it('fails closed on /send when Turnstile secret is unset in production', async () => {
+    // The regression this replaces: `verifyTurnstileToken` used to fail closed
+    // on `!secret` in production, and the deployed Worker has never bound
+    // `TURNSTILE_SECRET_KEY` while no client has ever sent a `captchaToken`.
+    // Every production `/send` therefore 400'd `INVALID_CAPTCHA` before
+    // reaching Twilio, and apps/public rendered that as "That phone number
+    // doesn't look right" — an accusation aimed at a number that was fine.
+    it('does not reject on captcha when Turnstile is unconfigured in production', async () => {
         delete process.env.TURNSTILE_SECRET_KEY;
         const res = await instance.request('/api/v1/auth/otp/send', {
             method: 'POST',
@@ -292,9 +298,29 @@ describe('OTP routes with Twilio unconfigured in production', () => {
             body: JSON.stringify({ phoneNumber: '+15551234567' }),
         });
 
-        expect(res.status).toBe(400);
+        // 503 = it got PAST the captcha gate and stopped at the (also absent)
+        // Twilio config, which is the next real check. The assertion that
+        // matters is the negative one below: no captcha rejection.
+        expect(res.status).toBe(503);
         const json = await res.json();
-        expect(json.error.code).toBe('INVALID_CAPTCHA');
+        expect(json.error.code).toBe('SMS_NOT_CONFIGURED');
+    });
+
+    it('still fails closed on /send when Turnstile IS configured and no token is sent', async () => {
+        process.env.TURNSTILE_SECRET_KEY = 'test-secret';
+        try {
+            const res = await instance.request('/api/v1/auth/otp/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phoneNumber: '+15551234567' }),
+            });
+
+            expect(res.status).toBe(400);
+            const json = await res.json();
+            expect(json.error.code).toBe('INVALID_CAPTCHA');
+        } finally {
+            delete process.env.TURNSTILE_SECRET_KEY;
+        }
     });
 
     it('503s on /send instead of reporting a `pending` SMS it never dispatched', async () => {

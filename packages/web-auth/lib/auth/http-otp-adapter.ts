@@ -38,7 +38,7 @@
  */
 
 import { z } from 'zod';
-import { api, ApiError } from '@vox-pop/bff-client/client';
+import { api } from '@vox-pop/bff-client/client';
 import {
     ok,
     err,
@@ -51,6 +51,7 @@ import {
     type ConfirmSignInOptions,
     type Result,
 } from '../../ports/auth-port';
+import { classifyOtpError } from './otp-error-classification';
 import type { SendOtpResponse, VerifyOtpResponse } from '@vox-pop/shared';
 
 const SIGNED_OUT: AuthState = { status: 'signed-out' };
@@ -133,32 +134,6 @@ function toPortUser(profile: VerifyOtpResponse['user']): PortUser {
     return {
         uid: profile.id,
         phoneNumber: profile.phoneNumber ?? null,
-    };
-}
-
-/**
- * Classify a failed BFF call into a typed `AuthError`.
- *
- * Every failure used to collapse into `invalid-credential`, so a rate-limited
- * send ("try again in an hour") and a genuinely malformed number rendered the
- * same "that phone number doesn't look right" copy — advice that cannot resolve
- * either. `ApiError.status` is the only signal available (the client throws away
- * the error body's `code`), and it's enough for the distinction that matters.
- */
-function classifyOtpError(error: unknown, which: 'phone' | 'code'): AuthError {
-    if (error instanceof ApiError) {
-        if (error.status === 429) return { code: 'rate-limited' };
-        // 400 is the BFF's answer for a bad number, a failed captcha, a wrong or
-        // expired code, and an upstream Twilio rejection. Treat it as "the
-        // credential the user just typed didn't work" — the only one of those
-        // they can act on.
-        if (error.status === 400) return { code: 'invalid-credential', which };
-        return { code: 'internal-error', cause: `${error.status}: ${error.message}` };
-    }
-    // Network failure, CORS, JSON parse — not the user's credential.
-    return {
-        code: 'internal-error',
-        cause: error instanceof Error ? error.message : String(error),
     };
 }
 

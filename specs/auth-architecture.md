@@ -109,6 +109,29 @@ one is in scope is the whole story of a surface's auth posture:
 | `http-otp-adapter.ts` | apps/public responders | Phone OTP over the BFF's `/api/v1/auth/otp/{send,verify}`. No Firebase Web SDK (~200kB saved). Bot mitigation is server-side: per-IP and per-phone rate limits plus optional Turnstile. There is no reCAPTCHA on any surface. |
 | `stub-adapter.ts` | anonymous routes | Answers every read as `signed-out`. A real adapter, not a throwing proxy, so anonymous surfaces render without special-casing. |
 
+> **Turnstile is enforced only when it is deployed, and "deployed" means the
+> secret is bound.** `verifyTurnstileToken` (`auth-otp.ts`) passes when
+> `TURNSTILE_SECRET_KEY` is unset, in production included. That reads like a
+> hole and is the opposite: no client renders a Turnstile widget and no client
+> populates `captchaToken`, so the previous "fail closed in production" line
+> rejected every single `POST /auth/otp/send` on the deployed Worker (where the
+> secret has never been bound) with a 400 `INVALID_CAPTCHA` — before Twilio was
+> ever called. Nobody could sign in to reply, and because the client collapsed
+> every 400 into `invalid-credential`, the page told each responder their own
+> phone number looked wrong. Rate limiting (per-IP `auth`, 5/min; per-number,
+> 3/hour) is what actually guards the route today.
+>
+> ⚠️ Binding `TURNSTILE_SECRET_KEY` switches enforcement on and would break
+> every current client, since none sends a token. Set it in the same change
+> that renders the widget, never before.
+>
+> **Client-side classification lives in one place**, `lib/auth/otp-error-classification.ts`,
+> shared by both adapters that call these routes. It branches on the envelope's
+> `error.code` (which `ApiError` carries) rather than the status alone, because
+> `/send` answers 400 for a malformed number, a failed captcha and a Twilio
+> rejection alike. The rule: only blame the credential the user typed when the
+> server actually blamed it.
+
 **Rule:** no component constructs credentials or Bearer headers itself. Auth
 operations go through the port; token handling is a transport concern
 (`useAuthenticatedApi()`).
