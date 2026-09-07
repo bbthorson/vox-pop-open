@@ -69,7 +69,19 @@ function checkNode() {
 const PORTS = [
     { port: 8091, who: 'BFF (vox-pop-api)' },
     { port: 3000, who: 'web (next dev)' },
-    { port: 3002, who: 'public (next dev)' },
+    {
+        port: 3002,
+        who: 'public (astro dev)',
+        // apps/public is Astro, not Next — and astro 7 can leave a DETACHED dev
+        // server holding this port that no `Ctrl-C` ever reached, because it
+        // auto-daemonizes when it detects an agentic coding environment. The
+        // repo pins `ASTRO_DEV_BACKGROUND=1` in apps/public's `dev` script to
+        // keep it in the foreground (see the `//dev` note in that package.json),
+        // so a fresh stack no longer produces one — but a daemon started before
+        // that fix, or by a bare `astro dev`, survives and shows up here as a
+        // busy port whose PID belongs to nothing you started.
+        hint: 'If that PID is a stray astro daemon: npm exec -w @vox-pop/public -- astro dev stop',
+    },
 ];
 
 function portInUse(port) {
@@ -93,10 +105,13 @@ function pidOnPort(port) {
 
 async function checkPorts() {
     let anyBusy = false;
-    for (const { port, who } of PORTS) {
+    for (const { port, who, hint } of PORTS) {
         if (await portInUse(port)) {
             anyBusy = true;
-            warnings.push(`Port ${port} (${who}) is in use by PID ${pidOnPort(port)} — stop it or the stack will fail to bind.`);
+            warnings.push(
+                `Port ${port} (${who}) is in use by PID ${pidOnPort(port)} — stop it or the stack will fail to bind.` +
+                (hint ? `\n      ${hint}` : '')
+            );
         }
     }
     if (!anyBusy) ok(`Ports free: ${PORTS.map((p) => p.port).join(', ')}`);

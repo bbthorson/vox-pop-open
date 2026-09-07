@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-01
+last_validated: 2026-09-06
 ---
 
 # Local Development Runbook
@@ -38,7 +38,10 @@ curl -X POST http://localhost:3000/api/auth/dev-login   # session for seeded `de
 (`dev-login` is an `apps/web` route on :3000, not a BFF route — it mints the
 `__session` cookie the browser then presents to the BFF on :8091.)
 
-`Ctrl-C` tears the whole stack down.
+`Ctrl-C` tears the whole stack down — all four processes, including the Astro
+dev server on `:3002`. That is only true because `apps/public`'s `dev` script
+pins `ASTRO_DEV_BACKGROUND=1`; see
+[Astro auto-daemonizes under an AI agent](#astro-auto-daemonizes-under-an-ai-agent).
 
 ---
 
@@ -105,6 +108,50 @@ only "this is the local stack", and it is what gates the dev-only endpoints
 (`/api/v1/system/dev/*`, `/api/v1/dev-avatars/*`) — deliberately a variable that
 nothing which deploys ever sets. See `apps/vox-pop-api/src/lib/runtime-env.ts`
 for why those gates do not key off `NODE_ENV` instead.
+
+### Astro auto-daemonizes under an AI agent
+
+`apps/public`'s dev script is `ASTRO_DEV_BACKGROUND=1 astro dev --port 3002`,
+and the env var is the load-bearing part.
+
+Astro 7 detects agentic coding environments — Claude Code, Cursor, Codex,
+Gemini CLI and about a dozen others, via the `am-i-vibing` dependency, which
+reads marker variables (`CLAUDECODE`, `CURSOR_TRACE_ID`, `AI_AGENT`, …) and
+process ancestry. When it sees one, `astro dev` **forks the real server as a
+detached background process** and the foreground process exits 0, printing:
+
+```
+Dev server running at http://localhost:3002 (pid 12527)
+  Stop:   astro dev stop
+  Status: astro dev status
+  Logs:   astro dev logs
+```
+
+Handing an agent its terminal back is reasonable on its own. Under
+`npm run dev:stack` it was fatal: `concurrently -k` kills every sibling as soon
+as **any** process exits, and a clean exit 0 counts — so Astro *succeeding*
+SIGTERM'd the BFF and web a few seconds after they came up, while the real
+Astro server stayed alive, detached, holding `:3002` where the next
+`npm run doctor` reported it as a mysteriously busy port.
+
+The variable is the only off switch. Astro gates the behaviour on
+`!process.env.ASTRO_DEV_BACKGROUND && isRunByAgent()`, and sets that same
+variable on the detached child so it does not re-daemonize. There is no
+`--no-background` flag, no `astro.config.mjs` option and no preference;
+`--ignore-lock` is a hard error when the agent heuristic fires, not an opt-out.
+Setting it ourselves makes us look like that child: one foreground server,
+owned by `concurrently`, killed by `Ctrl-C` like everything else. `preview` has
+the identical trap under `ASTRO_PREVIEW_BACKGROUND`, and is pinned the same way.
+
+Nothing else changes: Astro still writes `.astro/dev.json`, so `astro dev stop`
+and `astro dev status` keep working, and a lock left behind by a hard kill is
+reaped on the next start by a pid + command check.
+
+**This only reproduces under an agent.** In a plain human terminal `astro dev`
+never daemonized, which is how the broken `dev:stack` survived on `master`.
+If you are hunting a stack that dies seconds after "✓ Ready", check whether
+your terminal is inside an agent session before you suspect your machine.
+
 
 ## PGlite: the default local database
 
@@ -412,5 +459,25 @@ the dev server keeps serving the old `dist` until you restart it. See
   check the path in your `DATABASE_URL` is writable.
 - **Everything is empty after a clean checkout** — `.pglite/` is gitignored, so
   a fresh clone has no database. `npm run dev:stack` migrates and seeds it.
+- **`dev:stack` comes up and immediately tears itself down** — the `[public]`
+  process exits 0 right after "Dev server running at … (pid N)", and
+  `concurrently` SIGTERMs the BFF and web. That is Astro daemonizing because it
+  detected an AI agent; the fix is the `ASTRO_DEV_BACKGROUND=1` already pinned
+  in `apps/public`'s dev script — see
+  [Astro auto-daemonizes under an AI agent](#astro-auto-daemonizes-under-an-ai-agent).
+  If you hit it anyway, you are running `astro dev` from somewhere that bypasses
+  that script.
+- **`[public]` dies on a fresh clone with "The file does not exist at
+  `…/.vite/deps_ssr/…js?v=…`"** — Astro's SSR dependency optimizer discovering a
+  new dep mid-boot, re-bundling, and triggering a reload that the workerd module
+  runner answers with a now-stale `?v=` hash. It exits 1, so `concurrently -k`
+  takes the rest of the stack with it. **It is a cold-cache race and it
+  self-heals:** `node_modules/.vite/deps_ssr` is empty on a fresh
+  `npm install`, each start caches more of the graph, and by the second or third
+  `npm run dev:stack` it stops happening. Just run it again. If it persists past
+  a few tries, `rm -rf apps/public/node_modules/.vite` and start over.
 - **Port already in use** — `npm run doctor` names the PID holding each port. Run `kill -9 <PID>` to free it up.
+  On `:3002` the culprit is often a detached Astro daemon from before the fix
+  above, which no `Ctrl-C` ever reached — stop that one properly with
+  `npm exec -w @vox-pop/public -- astro dev stop`.
 - **Replies show "Transcription pending…" / reply search returns nothing** — The seed didn't write the reply enrichments. Re-run `npm run seed:dev -w @vox-pop/api`.

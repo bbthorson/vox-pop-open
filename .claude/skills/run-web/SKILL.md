@@ -50,7 +50,21 @@ npm run dev:stack
 Run it in the background (it stays up until killed). It migrates and seeds the
 PGlite database, then starts the workspace package watchers, the BFF (:8091),
 web (:3000) and public (:3002) under `concurrently`. Wait for **web on
-http://localhost:3000** to respond before driving.
+http://localhost:3000** to respond before driving — a cold start takes ~40s,
+and `[public]` is the last to become ready (~20s after the BFF).
+
+> ⚠️ **You are an agent, so this one is aimed at you.** Astro 7 detects agentic
+> environments (`am-i-vibing` — `CLAUDECODE`, `CURSOR_TRACE_ID` and friends) and
+> daemonizes `astro dev` into a detached background process, exiting 0 in the
+> foreground. Under `concurrently -k` that clean exit killed the BFF and web
+> seconds after they came up, and left an untracked server holding :3002.
+> `apps/public`'s dev script pins `ASTRO_DEV_BACKGROUND=1` to keep it in the
+> foreground, so `dev:stack` is safe — but **do not work around a problem by
+> running bare `astro dev`**, and if you ever see
+> `Dev server running at … (pid N) / Stop: astro dev stop`, you have spawned a
+> daemon that will outlive your session. Stop it with
+> `npm exec -w @vox-pop/public -- astro dev stop`, not `Ctrl-C`.
+> See `docs/local-dev.md` § Astro auto-daemonizes under an AI agent.
 
 | Service | URL |
 |---------|-----|

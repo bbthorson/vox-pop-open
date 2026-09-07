@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "description": "Vox Pop marketing site + public capture surface — an Astro app serving the voxpop.audio apex: landing/pricing/help/legal, plus anonymous-to-read creator profiles, prompt reply-capture pages and oEmbed discovery. Absorbed the former apps/marketing. Pure HTTP client of the Vox Pop BFF (@vox-pop/api) via @vox-pop/bff-client; responder phone-OTP auth via @vox-pop/web-auth. Deploys to the Cloudflare Pages project vox-pop-marketing, isolated from the inbox dashboard (apps/web).",
+  "//dev": "ASTRO_DEV_BACKGROUND / ASTRO_PREVIEW_BACKGROUND are what keep `dev` and `preview` in the FOREGROUND. Astro 7 auto-daemonizes `astro dev` when it detects an agentic coding environment (`isRunByAgent()` in astro/dist/cli/agent.js, backed by the `am-i-vibing` dependency, which sniffs CLAUDECODE / CURSOR_TRACE_ID / CODEX_THREAD_ID / AI_AGENT / ~15 others plus process ancestry): it forks the real server with `detached: true`, prints `Dev server running at … (pid N) / Stop: astro dev stop`, and the foreground process exits 0. Under the root `dev:stack` that is fatal — `concurrently -k` kills every sibling the moment ANY process exits, and a clean exit 0 counts, so astro succeeding tore down the BFF and web a few seconds after they came up (and left an untracked daemon holding :3002 that the next `npm run doctor` reported as a busy port). The only switch is this env var: `dev/index.js` gates the whole thing on `!process.env.ASTRO_DEV_BACKGROUND && isRunByAgent()`, and it is the same variable astro sets on its own detached child so that child does not re-daemonize. There is no `--no-background` flag, no astro.config option and no preference; `--ignore-lock` is a hard ERROR when the agent heuristic fires, not an opt-out. Astro still writes .astro/dev.json, so `astro dev stop/status` keep working and a stale lock is reaped by pid+cmd check. Note the bug only reproduces UNDER an agent — in a plain human terminal `astro dev` never daemonized, which is why this survived on master. Setting it here rather than in the root dev:stack fixes `npm run dev -w @vox-pop/public` too, and makes this app block like every other dev server in the repo.",
   "scripts": {
-    "dev": "astro dev --port 3002",
+    "dev": "ASTRO_DEV_BACKGROUND=1 astro dev --port 3002",
     "build": "astro build",
     "build:cf": "npm --prefix ../.. run build:packages:public && npm run build",
     "deploy": "wrangler deploy",
-    "preview": "astro preview --port 3002",
+    "preview": "ASTRO_PREVIEW_BACKGROUND=1 astro preview --port 3002",
     "lint": "eslint .",
     "typecheck": "astro check && tsc --noEmit",
     "test": "vitest run"
