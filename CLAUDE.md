@@ -245,6 +245,36 @@ Presets: `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr), 
 
 ---
 
+## How work lands on master
+
+`master` is protected by a repository ruleset (not the legacy branch-protection
+API — `gh api repos/:owner/:repo/rules/branches/master` is where to read it):
+
+*   **A pull request is required.** A direct push is refused, including by the
+    owner: there are no bypass actors.
+*   **Force-pushes and branch deletion are refused.**
+*   **Four status checks must pass**, all from ci.yml: `build`, and the three
+    `Build <app> for Cloudflare (mirrors Workers Builds)` jobs. Each is pinned
+    to the GitHub Actions app id, so a check with a matching name from any other
+    app does not satisfy it.
+
+Two consequences worth knowing before you touch `.github/workflows/ci.yml`:
+
+*   **Never add `paths-ignore` to ci.yml.** A required check that does not run
+    never reports, and GitHub blocks a pull request whose required check has not
+    reported — so a prose-only PR would be permanently unmergeable with nothing
+    red to explain why. The prose saving lives INSIDE the `build` job as a
+    step-level guard that always reports a conclusion. See the header in
+    ci.yml, which explains it at length.
+*   **`Docs` is deliberately not a required check.** docs.yml uses a positive
+    `paths:` filter, so it does not run for code-only changes — requiring it
+    would reintroduce the same problem from the other direction.
+
+Approvals are set to zero, because a solo maintainer cannot approve their own
+pull request and a `1` would block every merge. The gate here is CI, not review.
+
+---
+
 ## Agent Navigation Guide (Documentation & Specs Index)
 
 Read these architectural and setup documents to understand different parts of the system.
