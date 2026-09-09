@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-20
+last_validated: 2026-09-09
 ---
 
 # Deploying the BFF by hand
@@ -69,7 +69,60 @@ unaffected by a deploy. `wrangler secret list --name vox-pop-api` shows the
 names. See `wrangler.jsonc` for the list and where each value comes from.
 
 **Bucket contents and schema.** R2 objects and the Neon schema are their own
-lifecycles — `npm run migrate:prod -w @vox-pop/api` for the latter.
+lifecycles — `npm run migrate:prod -w @vox-pop/api` for the latter. Which
+lifecycle runs *first* is not a detail; see the next section.
+
+## Schema changes: migrate before you merge
+
+**The deploy is automatic and the migration is not.** `deploy-bff-worker.yml`
+fires on every push to master touching `apps/vox-pop-api/**` or `packages/**`,
+so code reaches production within minutes of a merge. `migrate:prod` is an
+operator action someone has to remember. Nothing enforces an order between them,
+which means the default order is the wrong one.
+
+So, for a change where new code reads new schema:
+
+```bash
+npm run migrate:prod -w @vox-pop/api -- --dry-run   # what is pending
+npm run migrate:prod -w @vox-pop/api               # apply it
+# only then merge the PR
+```
+
+An **additive** migration is safe to apply ahead of its code: a column the
+running Worker does not select is a column it cannot notice. That asymmetry is
+what makes migrate-first the correct default rather than a trade-off.
+
+A migration that **drops or renames** is the mirror image — the running code
+still reads the old shape, so it deploys first and the migration follows. There
+is no single rule that covers both; decide which direction your change is before
+you merge it.
+
+### The incident this is written from
+
+PR #935 (prompt reach, 2026-09-06) added two nullable columns to
+`prompt_app_state` and, in the same change, added them to the `SELECT` in
+`getPromptAppStates`. The BFF auto-deployed on merge at 13:09 UTC; the migration
+was applied by hand some minutes later. In between, every composed prompt read
+was hitting columns that did not exist.
+
+Two things worth taking from it:
+
+**The blast radius was not the new feature.** The obvious reading was "the new
+`POST /api/v1/reach` route will not work". But the columns went into the SELECT
+that backs *every* prompt read — the dashboard list, prompt detail, org prompts,
+and the public `/@handle/:promptId` pages. A missing column is not a degraded
+feature; it is a failed query, everywhere that query runs.
+
+**Ask what else is pending.** That run applied `0007` as well as `0008`.
+`0007_telephony_routing_uniqueness.sql` is a security fix — launch audit blocker
+5, one phone number to one account — and it shipped in #931 on 2026-09-05
+alongside the code half that closes the same hole (`SYSTEM_OWNED_SETTINGS`). The
+code went live on merge; the unique indexes sat unapplied until an unrelated
+migration run picked them up the next day. A day, not a disaster, and it applied
+cleanly (a duplicate would have failed the index, so there was no hijack to find)
+— but nobody chose that gap, and nobody would have noticed it. Run `--dry-run`
+first and read what comes back: the ledger knows what production is missing, and
+memory does not.
 
 ## Rollback
 

@@ -193,11 +193,21 @@
     (now "Shareable Links"), and the `helpCopy.ts` Share section. Nothing in the
     product advertises video any more.
 
-    Kept as a `removed` row rather than deleted so the decision stays legible,
-    and because the vestigial `socialVideo*` field cluster on `ReplyView` is
-    still in the tree. Video remains decided app-tier: Antiphony is
-    waveform-only and will never render video, so a revival renders from
-    `embed.waveform` rather than re-analyzing raw audio.
+    Kept as a `removed` row rather than deleted so the decision stays legible.
+    The vestigial `socialVideo*` field cluster this row used to point at is gone
+    too — stripped from `ReplyView` with the rest; the only mention left in the
+    tree is `packages/shared/types/records.test.ts` asserting the schema drops
+    it. Video remains decided app-tier: Antiphony is waveform-only and will
+    never render video, so a revival renders from `embed.waveform` rather than
+    re-analyzing raw audio.
+
+    A revival is now specced: `specs/future/social-video-revival.md`. Prompts
+    only (never replies — that reopens a consent question this row never had to
+    answer), rendered client-side rather than by a service, and posted as a
+    two-post Bluesky thread because that platform's single `embed` field cannot
+    carry a video and a link card at once. Reviving it means moving this row off
+    `status: removed` and re-checking the apps/public copy, since the claim was
+    deliberately dropped in #919/#920.
 
 # ---------------------------------------------------------------------------
 # Creator dashboard

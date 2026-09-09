@@ -283,6 +283,7 @@ Read these architectural and setup documents to understand different parts of th
 *   **Telecom Voicemail as an Identity Wedge (carrier deployment + DID attestation)**: Read `specs/future/telecom-identity.md`
 *   **Scheduled Callback Escape Hatch**: Read `specs/future/callback-scheduling.md`
 *   **Upload Anti-Virus Scanning (ClamAV)**: Read `specs/future/upload-scanning.md`
+*   **Social Video (posting a prompt to Bluesky as an audiogram)**: Read `specs/future/social-video-revival.md` (design — the revival case for `enrichment.social-video`, deleted 2026-08-14. Prompts only, never replies. Bluesky's one-embed union means inline playback requires a real video record and rules out a link card in the same post, so the post is a two-post thread; the render is client-side WebCodecs, since the boundary call on the features row keeps video app-tier and Antiphony waveform-only. Phase 0 (a better OG card) ships alone; phase 3 needs an OAuth scope change and therefore re-consent)
 *   **Firebase → Cloudflare (Neon, R2, own JWTs)**: Read `specs/future/cloudflare-migration.md` (design — the plan to retire `functions/`, move the BFF + telephony to Workers, and replace Firestore/Firebase Auth/GCS. Gated on the `apps/web` cutover's Phase 6 soak)
 
 ### 4. Setup, Operations & Health
