@@ -18,6 +18,31 @@ name: Deploy telephony (Cloudflare Worker)
 # cheap defence against this class: it asserts the deployed Worker reports the
 # commit that triggered the run, so "deployed" cannot diverge from "running".
 #
+# ── Why `workflow_run` and not `push` ─────────────────────────────────────────
+# This ran on `push` to master, which put it BESIDE ci.yml rather than behind
+# it, and its own gate was narrower than CI's: `typecheck` and `test` for
+# `@vox-pop/telephony` only, so lint, the OpenAPI drift check and every other
+# workspace's suite were not in front of the deploy at all. For the one Worker
+# with live inbound callers, "the tests that happen to be in this directory
+# passed" is a thinner gate than it reads as.
+#
+# Chaining off CI's completion is what makes "a red CI cannot ship" true. The
+# `if:` on the jobs below is the other half: `workflow_run` fires on completion
+# whatever the outcome, so the conclusion is checked rather than assumed. The
+# per-workspace typecheck/test step is gone with the conversion — ci.yml's root
+# scripts fan out with `--workspaces` and already cover this workspace, so it
+# was a second, slower copy of a check that had already run.
+#
+# ⚠️ TWO `workflow_run` CONSEQUENCES, THE SECOND OF WHICH IS A FOOTGUN.
+#   - The workflow FILE is read from the default branch, not from the commit
+#     being deployed. Edits take effect only once merged to master.
+#   - `github.sha` is the DEFAULT BRANCH HEAD, not the deployed commit — a
+#     different commit as soon as anything merges while CI is in flight. This
+#     workflow used it for both the COMMIT_SHA var and the verify assertion;
+#     both now read the `changes` job's `sha` output. Deploying `github.sha`
+#     would ship a tree CI never saw, and the verify would then assert the
+#     wrong SHA and fail a deploy that had worked.
+#
 # ── Rollback is NOT one command ────────────────────────────────────────────────
 # Worker vars live in the committed wrangler.jsonc and there are no revisions to
 # roll back to, unlike Cloud Run. Reverting means another commit and another
@@ -37,13 +62,10 @@ name: Deploy telephony (Cloudflare Worker)
 # TELEPHONY_PUBLIC_BASE_URL would 403 every webhook and drop every inbound call.
 
 on:
-    push:
-        branches:
-            - master
-        paths:
-            - 'apps/telephony/**'
-            - 'packages/**'
-            - '.github/workflows/deploy-telephony-worker.yml'
+    workflow_run:
+        workflows: [CI]
+        types: [completed]
+        branches: [master]
     workflow_dispatch:
 
 # Stated rather than inherited from the repo setting — see the longer note in
@@ -59,7 +81,80 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
+    # Does this commit change anything telephony is built from?
+    #
+    # `workflow_run` has no `paths`, so the filter has to be a job. Plain git
+    # rather than a third-party paths-filter action, to keep the dependency
+    # surface of a DEPLOY workflow as small as possible.
+    #
+    # ⚠️ THE PATTERN INCLUDES THE ROOT MANIFESTS, AND THAT IS THE BUG FIX.
+    # The `paths:` filter this replaces listed `apps/telephony/**` and
+    # `packages/**` only, so a transitive dependency bump that changed nothing
+    # but the root `package-lock.json` matched no path, deployed nothing, and
+    # reported success — leaving the Worker Twilio actually calls quietly
+    # diverged from the tree. `.github/actions/**` is in there too, and is new:
+    # the setup step is a composite action now, so it is a real build input.
+    #
+    # Keeping a filter at all is a deliberate choice for THIS Worker. The
+    # sibling antiphony repo dropped its filter entirely on the argument that a
+    # redundant deploy of an identical bundle is cheap. It is not quite cheap
+    # here: this is the live voice path, and re-uploading it on every merge that
+    # touches apps/web would be churn on the one service where a bad deploy
+    # drops real calls. The filter stays, but it now fails toward deploying
+    # rather than toward silence.
+    changes:
+        # Only deploy a GREEN master. `workflow_run` fires on completion
+        # regardless of outcome, so without this a failing CI would deploy.
+        # `workflow_dispatch` carries no `workflow_run` context and falls
+        # through the empty-string comparison.
+        if: >-
+            github.event_name == 'workflow_dispatch' ||
+            github.event.workflow_run.conclusion == 'success'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        outputs:
+            sha: ${{ steps.filter.outputs.sha }}
+            telephony: ${{ steps.filter.outputs.telephony }}
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+                  # 2, not 0: the diff needs one parent and nothing more.
+                  fetch-depth: 2
+
+            - id: filter
+              run: |
+                  SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
+                  echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+                  # Diff against the first parent. For the merge/squash commits
+                  # that land on master this is master-before-the-merge, so the
+                  # diff is the whole change that just landed.
+                  #
+                  # A manual dispatch, or a commit whose parent we cannot reach,
+                  # deploys: a redundant deploy is recoverable, a skipped one
+                  # ships nothing while reporting success.
+                  if [ "${{ github.event_name }}" = "workflow_dispatch" ] \
+                     || ! git rev-parse -q --verify "$SHA^" >/dev/null; then
+                      echo "No usable diff base — deploying."
+                      echo "telephony=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+
+                  CHANGED=$(git diff --name-only "$SHA^" "$SHA")
+                  echo "Changed files:"
+                  echo "$CHANGED"
+
+                  if echo "$CHANGED" | grep -qE '^(apps/telephony/|packages/|package(-lock)?\.json$|\.github/(workflows/deploy-telephony-worker\.yml$|actions/))'; then
+                      echo "telephony=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "telephony=false" >> "$GITHUB_OUTPUT"
+                      echo "::notice::Nothing telephony is built from changed — skipping the deploy."
+                  fi
+
     deploy_telephony_worker:
+        needs: [changes]
+        if: needs.changes.outputs.telephony == 'true'
         runs-on: ubuntu-latest
         # Recorded as a deployment against the `production` environment, so
         # "what is live and since when" is answerable from the repo rather than
@@ -76,6 +171,9 @@ jobs:
         timeout-minutes: 15
         steps:
             - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  # The commit CI verified, not the branch tip. See the header.
+                  ref: ${{ needs.changes.outputs.sha }}
 
             - uses: ./.github/actions/setup-node
 
@@ -84,12 +182,13 @@ jobs:
             - name: Install
               run: npm ci
 
-            # The gate the Cloud Run workflows don't have, for the reason in the
-            # header: no revisions to roll back to, and live callers.
-            - name: Typecheck and test telephony
-              run: |
-                  npm run typecheck -w @vox-pop/telephony
-                  npm run test -w @vox-pop/telephony
+            # NO typecheck/test step here any more. ci.yml's root `npm run
+            # typecheck` and `npm run test` both fan out with `--workspaces`,
+            # so they already cover `@vox-pop/telephony` — and now that this
+            # workflow runs BEHIND CI rather than beside it, that coverage is
+            # in front of the deploy instead of racing it. The step this
+            # replaces was a second, slower copy of a check that had already
+            # run, and a narrower one than the gate it is now behind.
 
             - name: Stamp the build time
               id: stamp
@@ -106,45 +205,56 @@ jobs:
                   # gets stamped is exactly the commit that triggered the run.
                   command: >-
                       deploy
-                      --var COMMIT_SHA:${{ github.sha }}
+                      --var COMMIT_SHA:${{ needs.changes.outputs.sha }}
                       --var BUILD_TIME:${{ steps.stamp.outputs.time }}
 
             - name: Verify the deployed Worker is the commit we just built
+              env:
+                  # Duplicated from wrangler.jsonc's TELEPHONY_PUBLIC_BASE_URL on
+                  # purpose: that value is part of webhook signature auth and must
+                  # equal the origin Twilio calls, so if it moves, this must move
+                  # WITH it, in the same commit. Its canonical (first) entry is the
+                  # Custom Domain; verifying against that is what proves the domain
+                  # routes to the new script, where workers.dev would still pass
+                  # even if the domain were misattached.
+                  TELEPHONY_ORIGIN: https://telephony.voxpop.audio
+                  EXPECT_SHA: ${{ needs.changes.outputs.sha }}
+                  EXPECT_BUILD_TIME: ${{ steps.stamp.outputs.time }}
               run: |
                   # The whole point of this workflow. A green deploy that left the
                   # old script running is the failure this replaces — and it is
                   # exactly what "sha: dev" was telling anyone who looked.
                   #
-                  # The origin is duplicated from wrangler.jsonc's
-                  # TELEPHONY_PUBLIC_BASE_URL on purpose: that value is part of
-                  # webhook signature auth and must equal the origin Twilio calls,
-                  # so if it ever moves to a custom domain, this must move WITH it,
-                  # in the same commit.
+                  # ── TWO assertions, because the SHA alone has a blind spot ──
+                  # `sha` proves the live script was built from this commit. It
+                  # does NOT prove THIS RUN deployed it: re-run the workflow on a
+                  # commit already live and the check passes instantly, satisfied
+                  # by the PREVIOUS deploy — so a re-run whose upload silently did
+                  # nothing reports success. `deployedAt` comes from the BUILD_TIME
+                  # var this run stamped seconds ago, so matching it proves the
+                  # live version is the one this run uploaded. Matched EXACTLY, not
+                  # "at or after": the concurrency group serialises deploys, so a
+                  # NEWER deployedAt would mean something shipped underneath us,
+                  # which is worth failing on.
                   #
-                  # It has now moved: TELEPHONY_PUBLIC_BASE_URL is a comma-
-                  # separated LIST whose canonical (first) entry is the Custom
-                  # Domain, with workers.dev retained only until the last Twilio
-                  # number is repointed. Verifying against the canonical origin
-                  # is what proves the domain actually routes to the new script;
-                  # workers.dev would still pass even if the domain were
-                  # misattached.
-                  # POLLED, not a single shot after `sleep 5`. A wrangler
-                  # deploy returns as soon as the upload is accepted; the Custom
-                  # Domain's routing table catches up separately, and on
-                  # 2026-09-04 it had not by second five — /health still reported
-                  # the PREVIOUS commit and the run failed red on a deploy that
-                  # had in fact succeeded. A retry loop distinguishes the two
-                  # failures this step must tell apart: "not propagated yet"
-                  # (transient, resolves in seconds) and "the domain is serving
-                  # a different script" (the real one, and still caught, because
-                  # the loop ends in the same hard failure).
+                  # POLLED, not a single shot after `sleep 5`. A wrangler deploy
+                  # returns as soon as the upload is accepted; the Custom Domain's
+                  # routing table catches up separately, and on 2026-09-04 it had
+                  # not by second five — /health still reported the PREVIOUS commit
+                  # and the run failed red on a deploy that had in fact succeeded.
+                  # The loop distinguishes "not propagated yet" (transient) from
+                  # "the domain serves a different script" (real, and still caught,
+                  # because the loop ends in the same hard failure).
                   for attempt in $(seq 1 20); do
-                      BODY=$(curl -fsS https://telephony.voxpop.audio/health || true)
+                      BODY=$(curl -fsS "${TELEPHONY_ORIGIN}/health" || true)
                       echo "attempt ${attempt}: ${BODY}"
-                      case "$BODY" in
-                          *"$GITHUB_SHA"*) echo "live Worker is ${GITHUB_SHA}"; exit 0 ;;
-                      esac
+                      if printf '%s' "$BODY" | grep -q "\"sha\":\"${EXPECT_SHA}\"" \
+                         && printf '%s' "$BODY" | grep -q "\"deployedAt\":\"${EXPECT_BUILD_TIME}\""; then
+                          echo "live Worker is ${EXPECT_SHA}, deployed at ${EXPECT_BUILD_TIME} by this run"
+                          exit 0
+                      fi
                       sleep 6
                   done
-                  echo "::error::/health does not report ${GITHUB_SHA} after 2 minutes — the live Worker is not this commit"
+                  echo "::error::/health at ${TELEPHONY_ORIGIN} does not report sha=${EXPECT_SHA} deployedAt=${EXPECT_BUILD_TIME} after 2 minutes."
+                  echo "::error::If sha matches but deployedAt does not, the live version is an EARLIER deploy of this same commit — this run's upload did not take."
                   exit 1

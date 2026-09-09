@@ -134,8 +134,20 @@ jobs:
                       echo "$CHANGED" | grep -qE "$1"
                   }
 
-                  # `packages/**` is a shared dependency of all three.
-                  SHARED='^packages/|^\.github/workflows/deploy-workers\.yml$'
+                  # Shared inputs of all three, and note what is here beyond
+                  # `packages/**` — each addition is a path that could change
+                  # every byte of all three bundles while matching none of the
+                  # per-app patterns below:
+                  #
+                  #   - The ROOT MANIFESTS. A transitive dependency bump can
+                  #     change nothing but `package-lock.json`. Under the old
+                  #     pattern that matched no path, deployed nothing, and
+                  #     reported success — leaving all three running Workers
+                  #     quietly diverged from the tree, with no failure anywhere
+                  #     to say so. It is the most shared input there is.
+                  #   - `.github/actions/**`, because the setup step is a
+                  #     composite action now and is therefore a build input.
+                  SHARED='^packages/|^package(-lock)?\.json$|^\.github/(workflows/deploy-workers\.yml$|actions/)'
                   matches "^apps/web/|$SHARED"    && echo "web=true"    >> "$GITHUB_OUTPUT" || echo "web=false"    >> "$GITHUB_OUTPUT"
                   matches "^apps/public/|$SHARED" && echo "public=true" >> "$GITHUB_OUTPUT" || echo "public=false" >> "$GITHUB_OUTPUT"
                   matches "^apps/embed/|$SHARED"  && echo "embed=true"  >> "$GITHUB_OUTPUT" || echo "embed=false"  >> "$GITHUB_OUTPUT"

@@ -27,6 +27,20 @@ on:
             - '.github/workflows/deploy-did-cloudflare.yml'
     workflow_dispatch:
 
+# ── Why this one is still on `push` ───────────────────────────────────────────
+# The BFF, telephony and the three app Workers were all moved to `workflow_run`
+# so a red CI cannot ship. This workflow deliberately stayed on `push`, and the
+# inconsistency is a decision rather than an oversight.
+#
+# What it deploys is `infra/did-web/public` — a static `.well-known/did.json`
+# document. No job in ci.yml builds it, typechecks it, or tests it: there is no
+# suite whose result would tell you anything about whether that JSON is
+# correct. Gating it on CI would add several minutes of latency and the wait
+# for an unrelated verdict, in exchange for no gate at all.
+#
+# If a check ever exists that actually validates the DID document, this should
+# move behind it like the others.
+
 # Stated rather than inherited from the repo setting — see the longer note in
 # ci.yml. Nothing here runs `gh`, reads `GITHUB_TOKEN`, or writes to the repo,
 # so read-only is the true requirement and not merely today's default.
