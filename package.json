@@ -6,6 +6,8 @@
     "apps/*",
     "packages/*"
   ],
+  "//packageManager": "PINNED, and pinned to the npm that already wrote this lockfile — 10.9.8, which is what Node 22.22.3 bundles and what CI has always used. The gap this closes is the ABSENCE of a pin, not the version: without it, CI (setup-node's bundled npm), Cloudflare Workers Builds (its own default) and a contributor's shell each resolve whatever npm they happen to have, and npm majors install DIFFERENT TREES from one lockfile. That is the failure the sibling antiphony repo documents at length in its own ci.yml — 'identical config both passed and failed' — and it is invisible until a build breaks somewhere you are not looking. Deliberately NOT npm 12 (which antiphony pins): this tree is 2502 packages across ten workspaces with `legacy-peer-deps=true` in .npmrc, i.e. peer conflicts already being papered over, so a major npm bump is a resolution change to verify on its own merits rather than something to ride in on a determinism fix. Raise it deliberately, with the regenerated lockfile in the same commit. ⚠️ `actions/setup-node` does NOT honour this field, so the pin alone would change nothing in CI — `.github/actions/setup-node` reads it and installs it explicitly. If you move the pin, that action is what makes it real.",
+  "packageManager": "npm@10.9.8",
   "scripts": {
     "dev": "npm run dev -w @vox-pop/web",
     "doctor": "node scripts/preflight.mjs",

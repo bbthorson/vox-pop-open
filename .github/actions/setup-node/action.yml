@@ -32,8 +32,25 @@ description: >-
 # So the install stays visible at each call site, where its scope is a decision
 # somebody made rather than a parameter somebody inherited.
 #
+# ── Why the npm step exists, and why it is conditional ────────────────────────
+# `actions/setup-node` does NOT honour `packageManager` — corepack-aware tools
+# do, and it is not one. So the root package.json's `npm@10.9.8` pin would be
+# decoration on its own: every job would keep building on whatever npm the
+# pinned Node happens to bundle, which is the very thing the pin exists to stop.
+# npm MAJORS install different trees from one lockfile, and the divergence is
+# invisible until something breaks in a place you were not looking. The sibling
+# antiphony repo has the long version of this in its own composite action.
+#
+# The step is a NO-OP in the common case, and says so. Right now the pin (10.9.8)
+# is exactly what Node 22 bundles, so there is nothing to install and paying ~10s
+# of registry round-trip per job to reinstall an identical npm across four jobs
+# every run would be waste. It compares first and installs only on a mismatch —
+# which is what makes this a guarantee rather than a coincidence: the day
+# `.nvmrc` moves to a Node whose bundled npm differs, or the pin is raised, the
+# step starts doing something without anyone having to remember it should.
+#
 # ⚠️ Requires `actions/checkout` to have run first: composite actions are read
-# from the checked-out tree, and so is the `.nvmrc` below.
+# from the checked-out tree, and so are the `.nvmrc` and `package.json` below.
 
 runs:
     using: composite
@@ -44,3 +61,29 @@ runs:
               # major (`22`), which is what .nvmrc holds.
               node-version-file: .nvmrc
               cache: npm
+
+        - name: Use the npm package.json pins
+          shell: bash
+          run: |
+              set -euo pipefail
+
+              # Strip any `+sha…` integrity suffix; `npm install -g` wants a
+              # plain spec. Absent field -> nothing to enforce, and say so
+              # rather than failing: this action is used by jobs that may run
+              # before the pin exists on a branch.
+              PM="$(node -p "require('./package.json').packageManager || ''" | sed 's/+.*//')"
+              if [ -z "$PM" ]; then
+                  echo "::warning::package.json declares no packageManager — using the npm bundled with this Node ($(npm --version)). Whatever installs here is not pinned."
+                  exit 0
+              fi
+
+              WANT="${PM#npm@}"
+              HAVE="$(npm --version)"
+              if [ "$WANT" = "$HAVE" ]; then
+                  echo "package.json pins ${PM}; this Node already bundles npm ${HAVE}. Nothing to do."
+                  exit 0
+              fi
+
+              echo "package.json pins ${PM}; npm is ${HAVE}. Installing the pinned version."
+              npm install --global "npm@${WANT}"
+              echo "npm is now $(npm --version)"
