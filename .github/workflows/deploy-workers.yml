@@ -243,8 +243,23 @@ jobs:
                   ref: ${{ needs.changes.outputs.sha }}
             - uses: ./.github/actions/setup-node
 
-            - name: Install
-              run: npm ci
+            # Scoped, with NO `--include-workspace-root` — the same shape as
+            # the inbox job above and as ci.yml's mirrors. This was a plain
+            # `npm ci` (a FULL root install) until now, and that is exactly how
+            # the embed break hid for three weeks:
+            #
+            # `apps/embed` never declared `@types/node`, inheriting it from the
+            # root. Workers Builds installs scoped and so has no root
+            # devDependencies, so ITS build failed on `vite.config.ts` importing
+            # `node:url` — while this job, installing everything, built and
+            # deployed happily. The deploy path being the most forgiving of the
+            # three is what made a red dashboard check look ignorable.
+            #
+            # Safe to tighten now that #942 declared the dependency where it
+            # belongs. If this ever fails with a missing module, the fix is to
+            # declare it on the app, never to widen the install back.
+            - name: Install scoped to apps/public (what Workers Builds does)
+              run: npm ci --workspace=apps/public
 
             - name: Build for Cloudflare
               run: npm run build:cf -w @vox-pop/public
@@ -276,8 +291,23 @@ jobs:
                   ref: ${{ needs.changes.outputs.sha }}
             - uses: ./.github/actions/setup-node
 
-            - name: Install
-              run: npm ci
+            # Scoped, with NO `--include-workspace-root` — the same shape as
+            # the inbox job above and as ci.yml's mirrors. This was a plain
+            # `npm ci` (a FULL root install) until now, and that is exactly how
+            # the embed break hid for three weeks:
+            #
+            # `apps/embed` never declared `@types/node`, inheriting it from the
+            # root. Workers Builds installs scoped and so has no root
+            # devDependencies, so ITS build failed on `vite.config.ts` importing
+            # `node:url` — while this job, installing everything, built and
+            # deployed happily. The deploy path being the most forgiving of the
+            # three is what made a red dashboard check look ignorable.
+            #
+            # Safe to tighten now that #942 declared the dependency where it
+            # belongs. If this ever fails with a missing module, the fix is to
+            # declare it on the app, never to widen the install back.
+            - name: Install scoped to apps/embed (what Workers Builds does)
+              run: npm ci --workspace=apps/embed
 
             - name: Build for Cloudflare
               run: npm run build:cf -w @vox-pop/embed

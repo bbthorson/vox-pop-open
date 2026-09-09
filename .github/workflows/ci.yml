@@ -69,6 +69,27 @@ permissions:
 # instead. A blanket `cancel-in-progress: true` here would save a little more
 # and quietly remove the check that matters most.
 #
+# ⚠️ THAT IS THE INTENT, AND IT IS NOT A GUARANTEE. `cancel-in-progress: false`
+# does not mean "never cancelled": a concurrency group holds ONE in-progress
+# run and ONE pending run, so a third arrival DISPLACES the pending one, and the
+# displaced run is cancelled. Two merges landing close together therefore lose
+# the middle commit's post-merge verification — exactly what this comment used
+# to claim could not happen. Observed on 2026-09-09: b4299f9c was displaced by
+# 2f5d3500 and its CI was cancelled.
+#
+# It is NOT fixed by giving each push its own group. That would stop the
+# displacement and start a worse problem: master CI runs would then execute
+# concurrently, so an older run finishing later would deploy older code AFTER
+# newer code — the superseded-deploy hazard deploy-workers.yml's own
+# concurrency note exists to prevent. Ordering is worth more than the
+# occasional lost verification.
+#
+# What IS fixed is the consequence. The deploy workflows no longer assume the
+# previous commit was deployed: they diff from the SHA the running service
+# reports, so a commit whose CI was cancelled has its changes picked up by the
+# next successful deploy instead of being skipped forever. See the filter note
+# in deploy-bff-worker.yml.
+#
 # `github.ref` is `refs/pull/<n>/merge` for a pull_request event, so PRs never
 # share a group with each other or with master.
 concurrency:

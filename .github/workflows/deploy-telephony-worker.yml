@@ -119,30 +119,78 @@ jobs:
             - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
               with:
                   ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-                  # 2, not 0: the diff needs one parent and nothing more.
-                  fetch-depth: 2
+                  # 0, not 2. The diff base is the LIVE commit (see the
+                  # filter below), which can be arbitrarily far back when a
+                  # deploy has been missed — so the whole history has to be
+                  # here. This was 2 when the base was always `$SHA^`.
+                  fetch-depth: 0
 
+            # ⚠️ THE DIFF BASE IS WHAT IS LIVE, NOT WHAT IS ONE COMMIT BACK.
+            #
+            # This diffed `$SHA^..$SHA`, and that has a hole with teeth. A
+            # commit whose deploy never happened has its changes skipped by
+            # every later filter, permanently, because the NEXT commit's
+            # first-parent diff covers only itself. Two ways in:
+            #
+            #   1. A CANCELLED CI. ci.yml's concurrency group holds one
+            #      in-progress run and one pending run per branch, so two merges
+            #      landing close together displace the middle one — and its
+            #      deploys then fire off a cancelled CI and are correctly
+            #      refused. Observed on 2026-09-09: b4299f9c was displaced by
+            #      2f5d3500, and 2f5d3500's own diff was two unrelated files, so
+            #      b4299f9c's lockfile change matched no filter and never would.
+            #   2. A FAILED DEPLOY. Same shape: the commit's changes are behind
+            #      us in history, and nothing looks at them again.
+            #
+            # Asking the RUNNING SERVICE what it is serving fixes both, because
+            # it replaces a guess drawn from git topology with the fact. The
+            # filter then answers the question it was always meant to answer —
+            # "is there anything between what is live and what is merged?" —
+            # and converges rather than drifting: a missed deploy stays pending
+            # until one succeeds.
+            #
+            # `/health` reports the COMMIT_SHA var this workflow stamps, and the
+            # verify step at the end of the deploy already asserts it, so this
+            # adds no new coupling — it reads a value this workflow put there.
+            #
+            # Falls back to `$SHA^` if the live SHA is unusable (service down,
+            # a `dev` placeholder, a commit not in this clone) and to deploying
+            # if even that is unavailable. Every branch fails TOWARD deploying:
+            # a redundant deploy is recoverable, a skipped one ships nothing
+            # while reporting success.
             - id: filter
+              env:
+                  # The canonical origin, matching the verify step at the end
+                  # of the deploy. Not the workers.dev one: that would answer
+                  # even if the Custom Domain were misattached.
+                  ORIGIN: https://telephony.voxpop.audio
               run: |
                   SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
                   echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
-                  # Diff against the first parent. For the merge/squash commits
-                  # that land on master this is master-before-the-merge, so the
-                  # diff is the whole change that just landed.
-                  #
-                  # A manual dispatch, or a commit whose parent we cannot reach,
-                  # deploys: a redundant deploy is recoverable, a skipped one
-                  # ships nothing while reporting success.
-                  if [ "${{ github.event_name }}" = "workflow_dispatch" ] \
-                     || ! git rev-parse -q --verify "$SHA^" >/dev/null; then
+                  # What is live right now, per the service itself.
+                  LIVE=$(curl -fsS --max-time 10 "${ORIGIN}/health" 2>/dev/null \
+                         | grep -o '"sha":"[0-9a-f]\{40\}"' | head -1 | cut -d'"' -f4 || true)
+
+                  BASE=""
+                  if [ -n "$LIVE" ] \
+                     && git cat-file -e "${LIVE}^{commit}" 2>/dev/null \
+                     && git merge-base --is-ancestor "$LIVE" "$SHA" 2>/dev/null; then
+                      BASE="$LIVE"
+                      echo "Live commit is ${LIVE}; diffing everything since."
+                  elif git rev-parse -q --verify "$SHA^" >/dev/null; then
+                      BASE="$SHA^"
+                      echo "::notice::Could not use the live commit as a diff base (reported '${LIVE:-nothing}') — falling back to the first parent, which is the pre-2026-09-09 behaviour."
+                  fi
+
+                  if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ -z "$BASE" ]; then
                       echo "No usable diff base — deploying."
                       echo "telephony=true" >> "$GITHUB_OUTPUT"
                       exit 0
                   fi
 
-                  CHANGED=$(git diff --name-only "$SHA^" "$SHA")
-                  echo "Changed files:"
+                  CHANGED=$(git diff --name-only "$BASE" "$SHA")
+                  echo "Changed files since ${BASE}:"
                   echo "$CHANGED"
 
                   if echo "$CHANGED" | grep -qE '^(apps/telephony/|packages/|package(-lock)?\.json$|\.github/(workflows/deploy-telephony-worker\.yml$|actions/))'; then
