@@ -27,18 +27,33 @@ on:
             - '.github/workflows/deploy-did-cloudflare.yml'
     workflow_dispatch:
 
+# Stated rather than inherited from the repo setting — see the longer note in
+# ci.yml. Nothing here runs `gh`, reads `GITHUB_TOKEN`, or writes to the repo,
+# so read-only is the true requirement and not merely today's default.
+permissions:
+    contents: read
+
 jobs:
     deploy_did_cloudflare:
         runs-on: ubuntu-latest
+        # Recorded as a deployment against the `production` environment, so
+        # "what is live and since when" is answerable from the repo rather than
+        # from the Cloudflare dashboard. Deliberately carries NO protection rules:
+        # a required reviewer here would pause a deploy waiting on the only person
+        # who could approve it. It exists for the history, and as the scope that
+        # holds environment-level secrets.
+        environment:
+            name: production
+            url: https://did.voxpop.audio/.well-known/did.json
 
         # See the note on `build` in ci.yml. Nothing is built — this uploads a
         # static directory — so the ceiling is the tightest of the set.
         timeout-minutes: 10
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
             - name: Deploy to Cloudflare Pages (direct upload)
-              uses: cloudflare/wrangler-action@v3
+              uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
               with:
                   apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

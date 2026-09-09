@@ -1,0 +1,46 @@
+name: Set up Node
+description: >-
+    Node plus the npm cache, on the version .nvmrc names. The one place this
+    repo's CI Node version is decided.
+
+# ── Why a composite action ────────────────────────────────────────────────────
+# Eight jobs across six workflows set Node up, and before this they did it eight
+# times by hand — in two different spellings of the same thing (`node-version:
+# 22` in the deploy workflows, `node-version: '22.x'` in ci.yml and
+# deadcode.yml). Neither read `.nvmrc`, which has said `22` the whole time, so
+# the repo had three declarations of one fact and no single place to change it.
+#
+# That is not a tidiness complaint. `.nvmrc` is what a contributor's `nvm use`
+# reads and what `engines.node` (>=22) is checked against, so the workflows
+# being independent of it means CI could drift off the version everyone
+# develops on and nothing would say so. Reading `.nvmrc` here makes the file
+# that already existed authoritative.
+#
+# ── What this deliberately does NOT do ────────────────────────────────────────
+# It does not run `npm ci`. The installs are genuinely different and the
+# differences are load-bearing, not incidental:
+#
+#   - `npm ci` at the root — the BFF, telephony, public and embed deploys.
+#   - `npm ci --workspace=apps/web` — ci.yml's `cloudflare-web-build` job and
+#     the inbox deploy, which must install exactly what Workers Builds installs
+#     and NOTHING from the root package.json. See the long note at that step:
+#     a mirror that installs more than the deploy does is not a mirror.
+#
+# Folding the install in here would give one default that is wrong for one of
+# those two, and the wrong one is the one that fails silently — a root
+# devDependency reaching a build that Workers Builds would not have given it.
+# So the install stays visible at each call site, where its scope is a decision
+# somebody made rather than a parameter somebody inherited.
+#
+# ⚠️ Requires `actions/checkout` to have run first: composite actions are read
+# from the checked-out tree, and so is the `.nvmrc` below.
+
+runs:
+    using: composite
+    steps:
+        - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+          with:
+              # Single source of truth. `node-version-file` accepts a bare
+              # major (`22`), which is what .nvmrc holds.
+              node-version-file: .nvmrc
+              cache: npm

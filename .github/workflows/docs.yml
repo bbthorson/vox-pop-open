@@ -58,6 +58,12 @@ on:
       - 'scripts/check-doc-freshness.mjs'
       - '.github/workflows/docs.yml'
 
+# Stated rather than inherited from the repo setting — see the longer note in
+# ci.yml. Nothing here runs `gh`, reads `GITHUB_TOKEN`, or writes to the repo,
+# so read-only is the true requirement and not merely today's default.
+permissions:
+  contents: read
+
 # Same reasoning as ci.yml: cancel superseded PR runs, never cancel a master run.
 concurrency:
   group: docs-${{ github.workflow }}-${{ github.ref }}
@@ -73,7 +79,7 @@ jobs:
     timeout-minutes: 5
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
     # No setup-node: ubuntu-latest ships a Node new enough for an ESM script
     # that imports only `fs` and `path`, and `actions/setup-node` without a

@@ -32,6 +32,23 @@ on:
       - '**/*.md'
       - 'docs/ux-audit-2026-06/**'
 
+# The token this workflow's jobs get, stated rather than inherited.
+#
+# The repo default is read-only TODAY, so this changes nothing about what runs.
+# That is the point: the default is a repo SETTING, editable in the UI by
+# anyone with admin, and it applies to every workflow at once. Flipping it back
+# to "read and write" — which is a single radio button, and the old default
+# GitHub still applies to repos created before 2023 — would silently hand every
+# job here a token that can push commits, move tags, and open pull requests.
+# Nothing in this repo needs any of that: no job runs `gh`, reads
+# `GITHUB_TOKEN`, or writes anything back. Declaring the floor per workflow
+# means the blast radius of that setting is zero.
+#
+# Any job that later needs more asks for more, at the JOB level, next to the
+# step that needs it — never by widening this.
+permissions:
+  contents: read
+
 # Stop paying for runs nobody will read.
 #
 # This workflow had no concurrency group, so every push to a PR branch started a
@@ -78,14 +95,10 @@ jobs:
     timeout-minutes: 30
 
     steps:
-    - uses: actions/checkout@v4
-    
-    - name: Use Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '22.x'
-        cache: 'npm'
-        
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - uses: ./.github/actions/setup-node
+
     - name: Install dependencies
       run: npm ci
 
@@ -271,7 +284,7 @@ jobs:
     steps:
     # fetch-depth: 2 is what the filter below needs and all it needs — one
     # parent, not the whole history.
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       with:
         fetch-depth: 2
 
@@ -318,12 +331,8 @@ jobs:
           echo "::notice::No apps/web or packages/ changes — skipping the OpenNext build."
         fi
 
-    - name: Use Node.js
+    - uses: ./.github/actions/setup-node
       if: steps.filter.outputs.web == 'true'
-      uses: actions/setup-node@v4
-      with:
-        node-version: '22.x'
-        cache: 'npm'
 
     # No `--include-workspace-root`, deliberately. Workers Builds installs the
     # app's workspace and its workspace dependencies and NOTHING from the root

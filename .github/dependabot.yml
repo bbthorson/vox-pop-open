@@ -1,0 +1,89 @@
+# Action and dependency updates arrive as reviewable PRs rather than as work
+# nobody remembers to do.
+#
+# ── Why this exists ───────────────────────────────────────────────────────────
+# Every action in this repo was pinned to a commit SHA in the same change that
+# added this file, which fixes the supply-chain half of the problem (a moved
+# `@v4` tag can no longer change what runs) and creates the other half: a
+# pinned SHA never updates, so a security fix in `actions/checkout` would sit
+# unapplied indefinitely. Pinning without Dependabot trades one silent failure
+# for another. The two belong together.
+#
+# ⚠️ THE FIRST RUN WILL PROPOSE MAJOR BUMPS, AND THAT IS EXPECTED.
+# The pins were deliberately set to the SHAs the `@v4`/`@v3` tags already
+# resolved to, so the pinning change shipped ZERO behaviour change. Upstream has
+# since moved on — checkout and setup-node are on v7, wrangler-action on v4 — so
+# Dependabot will open those as major-version PRs. They are real upgrades to
+# read, not noise the config got wrong.
+version: 2
+
+updates:
+    # ── GitHub Actions ───────────────────────────────────────────────────────
+    - package-ecosystem: github-actions
+      directory: /
+      schedule:
+          interval: weekly
+          # Monday, to land beside deadcode.yml's weekly cron rather than
+          # scattering CI-adjacent noise through the week.
+          day: monday
+      # One PR for all of them. Seven workflow files reference the same four
+      # actions, so per-action PRs would mean four PRs that each touch most of
+      # `.github/workflows/` and conflict with each other on rebase.
+      groups:
+          actions:
+              patterns:
+                  - '*'
+      commit-message:
+          prefix: 'ci'
+      labels:
+          - dependencies
+
+    # ── npm (the workspace root) ─────────────────────────────────────────────
+    #
+    # `directory: /` is correct for a workspaces monorepo and is NOT a
+    # simplification: there is one `package-lock.json` at the root, and it is
+    # the file Cloudflare Workers Builds installs from with `npm ci`. Listing
+    # each workspace separately would have Dependabot propose edits to
+    # per-app `package.json` files without regenerating the single lockfile
+    # they all resolve through — which is exactly the failure mode CLAUDE.md
+    # calls out: `npm ci` refuses to run when the two disagree, so the
+    # Cloudflare build breaks while every local check stays green.
+    - package-ecosystem: npm
+      directory: /
+      schedule:
+          interval: weekly
+          day: monday
+      # A solo repo cannot read 30 dependency PRs a week. Grouping by intent
+      # keeps the volume at roughly three: the routine patch sweep, the dev
+      # tooling, and anything major that genuinely wants reading on its own.
+      groups:
+          # Patch and minor across the whole tree, in one PR. These are the
+          # ones that are almost always safe and almost never read.
+          production-minor:
+              applies-to: version-updates
+              dependency-type: production
+              update-types:
+                  - minor
+                  - patch
+          development:
+              applies-to: version-updates
+              dependency-type: development
+              update-types:
+                  - minor
+                  - patch
+      # Majors stay ungrouped so each arrives with its own changelog.
+      open-pull-requests-limit: 5
+      commit-message:
+          prefix: 'deps'
+          prefix-development: 'deps(dev)'
+      labels:
+          - dependencies
+      ignore:
+          # Pinned EXACTLY at 0.5.0 on packages/shared as a deliberate act —
+          # `types/audio.ts` and `types/blob.ts` re-export this package as the
+          # platform's protocol contract, and `types/audio.contract.test.ts`
+          # fails if the re-export list stops covering what upstream publishes.
+          # Raising the pin is a contract adoption decision (see
+          # specs/antiphony-contract-adoption.md), not a dependency bump, so it
+          # should not arrive as one.
+          - dependency-name: '@antiphony/shared'

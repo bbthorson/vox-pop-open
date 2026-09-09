@@ -67,6 +67,12 @@ on:
         branches: [master]
     workflow_dispatch:
 
+# Stated rather than inherited from the repo setting — see the longer note in
+# ci.yml. Nothing here runs `gh`, reads `GITHUB_TOKEN`, or writes to the repo,
+# so read-only is the true requirement and not merely today's default.
+permissions:
+    contents: read
+
 # Never let two deploys race to overwrite the same Worker script. Queue rather
 # than cancel — a superseded deploy that lands AFTER a newer one ships older
 # code, which is worse than waiting.
@@ -96,7 +102,7 @@ jobs:
             public: ${{ steps.filter.outputs.public }}
             embed: ${{ steps.filter.outputs.embed }}
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
               with:
                   ref: ${{ github.event.workflow_run.head_sha || github.sha }}
                   fetch-depth: 0
@@ -136,32 +142,63 @@ jobs:
 
     # ── inbox (apps/web) ──────────────────────────────────────────────────────
     # Its own job rather than a matrix entry: it is the only one needing the
-    # scoped `--include-workspace-root` install and the OpenNext build, and a
-    # matrix carrying a per-app `if` on every step reads worse than three
-    # honest jobs.
+    # OpenNext build, and a matrix carrying a per-app `if` on every step reads
+    # worse than three honest jobs.
     inbox:
         needs: [changes]
         if: needs.changes.outputs.web == 'true'
         runs-on: ubuntu-latest
+        # Recorded as a deployment against the `production` environment, so
+        # "what is live and since when" is answerable from the repo rather than
+        # from the Cloudflare dashboard. Deliberately carries NO protection rules:
+        # a required reviewer here would pause a deploy waiting on the only person
+        # who could approve it. It exists for the history, and as the scope that
+        # holds environment-level secrets.
+        environment:
+            name: production
+            url: https://inbox.voxpop.audio
         timeout-minutes: 30
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
               with:
                   ref: ${{ needs.changes.outputs.sha }}
-            - uses: actions/setup-node@v4
-              with:
-                  node-version: 22
-                  cache: npm
+            - uses: ./.github/actions/setup-node
 
-            # Mirrors what Workers Builds did, so a build that passed there
-            # passes here. See ci.yml's cloudflare-web-build job.
-            - name: Install scoped to apps/web
-              run: npm ci --workspace=apps/web --include-workspace-root
+            # Scoped to the workspace, with NO `--include-workspace-root` — the
+            # same install ci.yml's `cloudflare-web-build` job runs, and the
+            # agreement between them is the point.
+            #
+            # This passed `--include-workspace-root` until now, which made the
+            # deploy strictly MORE permissive than both of the other two things
+            # that build apps/web:
+            #
+            #   - ci.yml dropped the flag on 2026-09-02 (#855) with the finding
+            #     spelled out in that job: Workers Builds installs the app's
+            #     workspace and its workspace dependencies and NOTHING from the
+            #     root package.json, so a root devDependency never reaches a
+            #     Workers Build. Keeping the flag is why CI stayed green for six
+            #     builds after #927 while every vox-pop-inbox and
+            #     vox-pop-public Workers Build failed on `Cannot find module
+            #     'esbuild'`. "A mirror that installs more than the deploy does
+            #     is not a mirror."
+            #   - Workers Builds still runs `wrangler versions upload` on every
+            #     push (see the header), on that same scoped install.
+            #
+            # So the flag meant a root-only dependency could deploy green from
+            # HERE while failing in Workers Builds and failing in CI — the
+            # deploy path being the most forgiving of the three is backwards.
+            # Dropping it makes all three prove the same property.
+            #
+            # This is safe on CI's evidence rather than on assertion: ci.yml has
+            # run `build:cf -w @vox-pop/web` on this exact install for every
+            # apps/web change since 2026-09-02.
+            - name: Install scoped to apps/web (what Workers Builds does)
+              run: npm ci --workspace=apps/web
 
             - name: Build for Cloudflare
               run: npm run build:cf -w @vox-pop/web
 
-            - uses: cloudflare/wrangler-action@v3
+            - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
               with:
                   apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -179,15 +216,20 @@ jobs:
         needs: [changes]
         if: needs.changes.outputs.public == 'true'
         runs-on: ubuntu-latest
+        # Recorded as a deployment against the `production` environment, so
+        # "what is live and since when" is answerable from the repo rather than
+        # from the Cloudflare dashboard. Deliberately carries NO protection rules:
+        # a required reviewer here would pause a deploy waiting on the only person
+        # who could approve it. It exists for the history, and as the scope that
+        # holds environment-level secrets.
+        environment:
+            name: production
         timeout-minutes: 20
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
               with:
                   ref: ${{ needs.changes.outputs.sha }}
-            - uses: actions/setup-node@v4
-              with:
-                  node-version: 22
-                  cache: npm
+            - uses: ./.github/actions/setup-node
 
             - name: Install
               run: npm ci
@@ -195,7 +237,7 @@ jobs:
             - name: Build for Cloudflare
               run: npm run build:cf -w @vox-pop/public
 
-            - uses: cloudflare/wrangler-action@v3
+            - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
               with:
                   apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -207,15 +249,20 @@ jobs:
         needs: [changes]
         if: needs.changes.outputs.embed == 'true'
         runs-on: ubuntu-latest
+        # Recorded as a deployment against the `production` environment, so
+        # "what is live and since when" is answerable from the repo rather than
+        # from the Cloudflare dashboard. Deliberately carries NO protection rules:
+        # a required reviewer here would pause a deploy waiting on the only person
+        # who could approve it. It exists for the history, and as the scope that
+        # holds environment-level secrets.
+        environment:
+            name: production
         timeout-minutes: 20
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
               with:
                   ref: ${{ needs.changes.outputs.sha }}
-            - uses: actions/setup-node@v4
-              with:
-                  node-version: 22
-                  cache: npm
+            - uses: ./.github/actions/setup-node
 
             - name: Install
               run: npm ci
@@ -223,7 +270,7 @@ jobs:
             - name: Build for Cloudflare
               run: npm run build:cf -w @vox-pop/embed
 
-            - uses: cloudflare/wrangler-action@v3
+            - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
               with:
                   apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

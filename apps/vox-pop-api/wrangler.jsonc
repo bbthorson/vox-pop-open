@@ -2,11 +2,23 @@
     // Cloudflare WORKER for the Vox Pop BFF — Phase D of
     // specs/future/cloudflare-migration.md, and the last service to move.
     //
-    // Entry is src/worker.ts; the Node entry (src/index.ts) remains the local
-    // dev entry (`npm run dev`) AND the rollback deployable until this Worker
-    // has soaked — the Cloud Run service `vox-pop-api` stays up and
-    // `.github/workflows/deploy-bff.yml` keeps deploying it. Delete both only
-    // after the soak, exactly as telephony did.
+    // Entry is src/worker.ts. The Node entry (src/index.ts) is the LOCAL DEV
+    // entry (`npm run dev`) and nothing else.
+    //
+    // It used to be described here as "the rollback deployable until this
+    // Worker has soaked", alongside a Cloud Run service `vox-pop-api` kept up
+    // and a `.github/workflows/deploy-bff.yml` still deploying it. All of that
+    // is GONE: the soak finished, the Cloud Run BFF was retired, and that
+    // workflow was deleted. `api.voxpop.audio` has exactly one origin and this
+    // Worker is it.
+    //
+    // That matters for how a bad deploy gets undone, which is why the sentence
+    // is corrected rather than dropped. There is no second deployable to fail
+    // over to. The rollback is `npx wrangler rollback` in this directory, which
+    // restores the previously deployed VERSION of the script — and does NOT
+    // restore the `vars` below, because those ride with the version. See
+    // .github/workflows/deploy-bff-worker.yml § Rollback for which of the two
+    // to reach for.
     //
     // `name` MUST match the Worker created in the Cloudflare dashboard, or
     // `wrangler deploy` silently creates a second one alongside it.
@@ -20,9 +32,25 @@
     // without restating this and wrangler removes the trigger on the next
     // deploy, and it does NOT roll that back if the deploy then fails.
     //
-    // The workers.dev URL is the pre-cutover validation surface: every client
-    // still points at Cloud Run, so this is the only way to exercise the Worker
-    // with real secrets before anything depends on it.
+    // ⚠️ This is a SECOND PUBLIC ORIGIN for the BFF, and its justification has
+    // expired. It read: "the pre-cutover validation surface: every client still
+    // points at Cloud Run, so this is the only way to exercise the Worker with
+    // real secrets before anything depends on it." The cutover is done — every
+    // client points at api.voxpop.audio, and nothing in the tree names the
+    // BFF's workers.dev host as an origin.
+    //
+    // So what is left is a second hostname serving the same Worker, with the
+    // same secrets, that no client needs. It is not free: the CORS allowlist in
+    // `vars` below is keyed to the canonical origin, and a second entry point
+    // is a second thing to reason about whenever that list changes.
+    //
+    // Left ENABLED here deliberately, as a separate decision rather than a
+    // side effect of a comment fix — flipping it to false removes a hostname
+    // and wants its own change. What it should NOT be is undocumented, or
+    // believed to still be load-bearing for validation. It is not: the deploy
+    // workflow verifies against api.voxpop.audio precisely BECAUSE workers.dev
+    // would still answer if the Custom Domain were misattached
+    // (docs/manual-bff-deploy.md:61 makes the same point).
     "workers_dev": true,
 
     // The canonical origin every client uses. Declared HERE rather than attached
@@ -36,8 +64,9 @@
     //
     // Note the interaction with `workers_dev` above: declaring `routes` is
     // exactly what makes that setting stop defaulting to true, which is why it
-    // is stated explicitly. The workers.dev origin stays enabled on purpose —
-    // it is the surface a deploy can be validated on before DNS is trusted.
+    // is stated explicitly. That reason still holds. The *other* reason given
+    // there — that workers.dev is "the surface a deploy can be validated on
+    // before DNS is trusted" — does not, and is corrected at that key.
     "routes": [
         {
             "pattern": "api.voxpop.audio",

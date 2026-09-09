@@ -64,6 +64,12 @@ on:
   # scheduled run at no cost to anyone's merge.
   workflow_dispatch:
 
+# Stated rather than inherited from the repo setting — see the longer note in
+# ci.yml. Nothing here runs `gh`, reads `GITHUB_TOKEN`, or writes to the repo,
+# so read-only is the true requirement and not merely today's default.
+permissions:
+  contents: read
+
 concurrency:
   group: deadcode-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -78,13 +84,9 @@ jobs:
     timeout-minutes: 20
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-    - name: Use Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '22.x'
-        cache: 'npm'
+    - uses: ./.github/actions/setup-node
 
     - name: Install dependencies
       run: npm ci
