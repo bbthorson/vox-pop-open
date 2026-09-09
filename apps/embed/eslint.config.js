@@ -44,6 +44,22 @@ export default tseslint.config(
         },
     },
     {
+        // Build-time scripts, which run under Node rather than in the browser.
+        // `scripts/emit-version.mjs` writes `dist/version.json` after `vite
+        // build` so the deploy can assert which commit is being served, and it
+        // reads `process.env` and logs to `console` — both undefined under the
+        // browser globals every other non-`.cjs` file here gets. Without this
+        // entry the default `globals.browser` applies and lint fails with
+        // `'process' is not defined`, which is exactly how it failed the first
+        // time.
+        files: ['scripts/**/*.mjs'],
+        languageOptions: {
+            ecmaVersion: 2022,
+            sourceType: 'module',
+            globals: globals.node,
+        },
+    },
+    {
         files: ['src/**/*.{ts,tsx}'],
         languageOptions: {
             ecmaVersion: 2022,

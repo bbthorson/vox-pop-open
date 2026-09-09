@@ -1,0 +1,77 @@
+name: Assert the deployed version
+description: >-
+    Poll a version endpoint until it reports the commit AND the build stamp this
+    run produced, or fail after two minutes.
+
+# ── Why this is an action and not three copies of a shell block ───────────────
+# `deploy-workers.yml` needs this assertion three times, identically, for
+# inbox / public / embed. The BFF's and telephony's equivalents are inline
+# because each carries service-specific commentary (a Custom Domain caveat, a
+# Twilio signature-auth caveat) worth keeping next to the code — but three
+# copies of the same twenty lines in one file is how they drift.
+#
+# ── What it asserts, and why the SHA alone is not enough ──────────────────────
+# `sha` proves the deployed artefact was built from this commit. It does NOT
+# prove THIS RUN deployed it: re-run a workflow on a commit already live and a
+# SHA-only check passes instantly, satisfied by the PREVIOUS deploy, so a
+# re-run whose upload silently did nothing reports success. `deployedAt` comes
+# from the build stamp seconds old, so matching both proves the live artefact is
+# this run's. Matched EXACTLY, not "at or after": the deploy concurrency groups
+# serialise, so a newer stamp means something shipped underneath us.
+#
+# ── ⚠️ IT READS THE BODY, NEVER THE STATUS CODE ───────────────────────────────
+# A status check would be worthless for at least two of the three callers:
+#
+#   - embed's `wrangler.jsonc` sets `not_found_handling:
+#     single-page-application`, so EVERY unknown path returns index.html with
+#     200. Verified against production before `version.json` existed, where
+#     `GET /version.json` already answered 200 with the SPA's HTML.
+#   - the inbox's old check fetched `/login` and asserted a 200 — a file in
+#     `.open-next/assets` that, as that wrangler.jsonc says, "never wakes the
+#     Worker". It passed for a deploy that shipped a broken server bundle.
+#
+# ── Polling, and why two minutes ──────────────────────────────────────────────
+# A wrangler deploy returns when the upload is accepted; route and asset
+# propagation catch up separately. In this repo telephony failed red on
+# 2026-09-04 on a deploy that had in fact succeeded because a single shot at
+# second five was too early. 20 x 6s matches every other deploy assertion
+# across both repos, so none of them disagree about how long is allowed.
+
+inputs:
+    url:
+        description: The version endpoint to poll.
+        required: true
+    sha:
+        description: The commit this run deployed.
+        required: true
+    build-time:
+        description: The BUILD_TIME stamp this run produced.
+        required: true
+    label:
+        description: Name used in log lines, e.g. "inbox".
+        required: true
+
+runs:
+    using: composite
+    steps:
+        - shell: bash
+          env:
+              URL: ${{ inputs.url }}
+              EXPECT_SHA: ${{ inputs.sha }}
+              EXPECT_BUILD_TIME: ${{ inputs.build-time }}
+              LABEL: ${{ inputs.label }}
+          run: |
+              for attempt in $(seq 1 20); do
+                  BODY=$(curl -fsS --max-time 10 "$URL" || true)
+                  echo "[${LABEL}] attempt ${attempt}: ${BODY}"
+                  if printf '%s' "$BODY" | grep -q "\"sha\":\"${EXPECT_SHA}\"" \
+                     && printf '%s' "$BODY" | grep -q "\"deployedAt\":\"${EXPECT_BUILD_TIME}\""; then
+                      echo "[${LABEL}] live is ${EXPECT_SHA}, deployed at ${EXPECT_BUILD_TIME} by this run"
+                      exit 0
+                  fi
+                  sleep 6
+              done
+              echo "::error::[${LABEL}] ${URL} does not report sha=${EXPECT_SHA} deployedAt=${EXPECT_BUILD_TIME} after 2 minutes."
+              echo "::error::[${LABEL}] If sha matches but deployedAt does not, the live version is an EARLIER deploy of this same commit — this run's upload did not take."
+              echo "::error::[${LABEL}] If the body is HTML rather than JSON, the version endpoint is not being served: for a Worker that means the route did not deploy, and for embed it means version.json is missing from the asset bundle."
+              exit 1

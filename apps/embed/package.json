@@ -4,9 +4,10 @@
   "private": true,
   "description": "Vox Pop embed — standalone Vite + React SPA serving the chrome-less prompt iframe. Cross-origin from apps/web; reads the Vox Pop BFF (@vox-pop/api) directly. Deploys as static assets to embed.voxpop.audio.",
   "type": "module",
+  "//scripts.build": "The `emit-version` step writes dist/version.json from COMMIT_SHA/BUILD_TIME so the deploy can assert which commit is being served. This app is an assets-only Worker (no `main` in wrangler.jsonc), so unlike apps/web and apps/public it cannot answer a dynamic route from a deploy-time --var — the value has to be baked in at build time. See the script.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/emit-version.mjs",
     "build:cf": "npm --prefix ../.. run build:packages:embed && npm run build",
     "deploy": "wrangler deploy",
     "preview": "vite preview",

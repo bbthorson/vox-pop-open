@@ -107,50 +107,95 @@ jobs:
                   ref: ${{ github.event.workflow_run.head_sha || github.sha }}
                   fetch-depth: 0
 
+            # ⚠️ THE DIFF BASE IS PER-APP AND IS WHAT THAT APP IS SERVING.
+            #
+            # This diffed `$SHA^..$SHA`, which is only correct if the parent
+            # commit was deployed. When it was not — a cancelled CI, or a failed
+            # deploy — that commit's changes are skipped by every later filter
+            # PERMANENTLY, because the next commit's first-parent diff covers
+            # only itself. #951 fixed this for the BFF and telephony by asking
+            # the running service what it serves; it could not fix it here,
+            # because none of these three reported a commit anywhere.
+            #
+            # They do now (report item 4), so this closes the last of it. And it
+            # has to be PER-APP rather than one shared base: these three deploy
+            # independently, so they routinely sit on different commits. Right
+            # now is such a moment — the BFF is on master while telephony is a
+            # commit behind, for exactly this reason. A single base would either
+            # under-deploy the app that is furthest behind or over-deploy the
+            # other two.
+            #
+            # Every fallback fails TOWARD deploying: no usable live SHA falls
+            # back to `$SHA^`, and no usable parent deploys everything. A
+            # redundant deploy is recoverable; a skipped one ships nothing while
+            # reporting success.
             - id: filter
               run: |
                   SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
                   echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
-                  # Diff against the first parent. For the merge/squash commits
-                  # that land on master this is master-before-the-merge, so the
-                  # diff is the whole change that just landed.
-                  #
-                  # A manual dispatch, or a commit whose parent we cannot reach,
-                  # deploys everything: a redundant deploy is recoverable, a
-                  # skipped one ships nothing while reporting success.
-                  if [ "${{ github.event_name }}" = "workflow_dispatch" ] \
-                     || ! git rev-parse -q --verify "$SHA^" >/dev/null; then
-                      echo "No usable diff base — deploying all three."
-                      CHANGED='ALL'
-                  else
-                      CHANGED=$(git diff --name-only "$SHA^" "$SHA")
-                      echo "Changed files:"
-                      echo "$CHANGED"
-                  fi
-
-                  matches() {
-                      [ "$CHANGED" = "ALL" ] && return 0
-                      echo "$CHANGED" | grep -qE "$1"
-                  }
-
-                  # Shared inputs of all three, and note what is here beyond
-                  # `packages/**` — each addition is a path that could change
-                  # every byte of all three bundles while matching none of the
-                  # per-app patterns below:
+                  # Shared inputs of all three — a path that could change every
+                  # byte of all three bundles while matching none of the per-app
+                  # patterns:
                   #
                   #   - The ROOT MANIFESTS. A transitive dependency bump can
-                  #     change nothing but `package-lock.json`. Under the old
-                  #     pattern that matched no path, deployed nothing, and
-                  #     reported success — leaving all three running Workers
-                  #     quietly diverged from the tree, with no failure anywhere
-                  #     to say so. It is the most shared input there is.
+                  #     change nothing but `package-lock.json`, which is the most
+                  #     shared input there is.
                   #   - `.github/actions/**`, because the setup step is a
-                  #     composite action now and is therefore a build input.
+                  #     composite action and is therefore a build input.
                   SHARED='^packages/|^package(-lock)?\.json$|^\.github/(workflows/deploy-workers\.yml$|actions/)'
-                  matches "^apps/web/|$SHARED"    && echo "web=true"    >> "$GITHUB_OUTPUT" || echo "web=false"    >> "$GITHUB_OUTPUT"
-                  matches "^apps/public/|$SHARED" && echo "public=true" >> "$GITHUB_OUTPUT" || echo "public=false" >> "$GITHUB_OUTPUT"
-                  matches "^apps/embed/|$SHARED"  && echo "embed=true"  >> "$GITHUB_OUTPUT" || echo "embed=false"  >> "$GITHUB_OUTPUT"
+
+                  # `version_url` is the endpoint that reports the running
+                  # commit. apps/web and apps/public answer it dynamically from
+                  # a deploy-time --var (so a 200 also proves the Worker boots);
+                  # embed is an assets-only Worker with no code, so its file is
+                  # baked at build time. See the sources for why they differ.
+                  decide () {
+                      local name="$1" pattern="$2" version_url="$3"
+
+                      # ⚠️ Parse the SHA out of the BODY, never trust the status.
+                      # embed's wrangler sets `not_found_handling:
+                      # single-page-application`, so ANY unknown path returns
+                      # index.html with 200 — verified against production before
+                      # version.json existed, where it already answered 200 with
+                      # the SPA's HTML. A status check would pass whether or not
+                      # the file shipped.
+                      local live
+                      live=$(curl -fsS --max-time 10 "$version_url" 2>/dev/null \
+                             | grep -o '"sha":"[0-9a-f]\{40\}"' | head -1 | cut -d'"' -f4 || true)
+
+                      local base=""
+                      if [ -n "$live" ] \
+                         && git cat-file -e "${live}^{commit}" 2>/dev/null \
+                         && git merge-base --is-ancestor "$live" "$SHA" 2>/dev/null; then
+                          base="$live"
+                          echo "[$name] live is ${live}; diffing everything since."
+                      elif git rev-parse -q --verify "$SHA^" >/dev/null; then
+                          base="$SHA^"
+                          echo "::notice::[$name] could not use the live commit as a diff base (reported '${live:-nothing}') — falling back to the first parent."
+                      fi
+
+                      if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ -z "$base" ]; then
+                          echo "[$name] no usable diff base — deploying."
+                          echo "${name}=true" >> "$GITHUB_OUTPUT"
+                          return
+                      fi
+
+                      local changed
+                      changed=$(git diff --name-only "$base" "$SHA")
+                      if echo "$changed" | grep -qE "$pattern"; then
+                          echo "[$name] changed since ${base}:"
+                          echo "$changed" | grep -E "$pattern" | sed 's/^/    /'
+                          echo "${name}=true" >> "$GITHUB_OUTPUT"
+                      else
+                          echo "${name}=false" >> "$GITHUB_OUTPUT"
+                          echo "::notice::[$name] nothing it is built from changed since ${base} — skipping."
+                      fi
+                  }
+
+                  decide web    "^apps/web/|$SHARED"    https://inbox.voxpop.audio/api/version
+                  decide public "^apps/public/|$SHARED" https://voxpop.audio/api/version
+                  decide embed  "^apps/embed/|$SHARED"  https://embed.voxpop.audio/version.json
 
     # ── inbox (apps/web) ──────────────────────────────────────────────────────
     # Its own job rather than a matrix entry: it is the only one needing the
@@ -210,18 +255,39 @@ jobs:
             - name: Build for Cloudflare
               run: npm run build:cf -w @vox-pop/web
 
+            - name: Stamp the build time
+              id: stamp
+              run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
             - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
               with:
                   apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
                   workingDirectory: apps/web
-                  command: deploy
+                  # Stamped at DEPLOY time rather than baked into the bundle, as
+                  # the BFF and telephony are: the bundle stays identical across
+                  # redeploys of the same tree, and the stamp cannot drift from
+                  # the deploy that applied it. `/api/version` reads these from
+                  # `process.env`, which Workers populates from `vars` because
+                  # this Worker's compatibility_date is >= 2025-04-01.
+                  command: >-
+                      deploy
+                      --var COMMIT_SHA:${{ needs.changes.outputs.sha }}
+                      --var BUILD_TIME:${{ steps.stamp.outputs.time }}
 
-            - name: Verify the deploy is serving
-              run: |
-                  sleep 10
-                  curl -fsS -o /dev/null https://inbox.voxpop.audio/login \
-                    || { echo "::error::inbox.voxpop.audio/login is not serving after deploy"; exit 1; }
+            # This replaced a `curl -fsS /login` that asserted a 200 and nothing
+            # else — and `apps/web/wrangler.jsonc` says why that proved nothing:
+            # `/login` is a prerendered file in `.open-next/assets` and "never
+            # wakes the Worker". A deploy that shipped a broken server bundle
+            # passed it. `/api/version` is `force-dynamic`, so answering it
+            # requires the Worker to boot, and it reports the commit.
+            - name: Verify the deployed Worker is this commit
+              uses: ./.github/actions/assert-deployed-version
+              with:
+                  url: https://inbox.voxpop.audio/api/version
+                  sha: ${{ needs.changes.outputs.sha }}
+                  build-time: ${{ steps.stamp.outputs.time }}
+                  label: inbox
 
     # ── public (apps/public) ──────────────────────────────────────────────────
     public:
@@ -264,12 +330,34 @@ jobs:
             - name: Build for Cloudflare
               run: npm run build:cf -w @vox-pop/public
 
+            - name: Stamp the build time
+              id: stamp
+              run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
             - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
               with:
                   apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
                   workingDirectory: apps/public
-                  command: deploy
+                  # See the note on the inbox deploy above for why the stamp is
+                  # applied here rather than baked into the build.
+                  command: >-
+                      deploy
+                      --var COMMIT_SHA:${{ needs.changes.outputs.sha }}
+                      --var BUILD_TIME:${{ steps.stamp.outputs.time }}
+
+            # This job had NO verification at all: it deployed and reported
+            # success. `/api/version` is `prerender = false`, so answering it
+            # requires the Astro server entry to run — a prerendered endpoint
+            # would have been a file in `dist/` served by the assets binding
+            # without the Worker booting, which is the inbox's old mistake.
+            - name: Verify the deployed Worker is this commit
+              uses: ./.github/actions/assert-deployed-version
+              with:
+                  url: https://voxpop.audio/api/version
+                  sha: ${{ needs.changes.outputs.sha }}
+                  build-time: ${{ steps.stamp.outputs.time }}
+                  label: public
 
     # ── embed (apps/embed) ────────────────────────────────────────────────────
     embed:
@@ -309,7 +397,20 @@ jobs:
             - name: Install scoped to apps/embed (what Workers Builds does)
               run: npm ci --workspace=apps/embed
 
+            - name: Stamp the build time
+              id: stamp
+              run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+            # The stamp goes in at BUILD time here, unlike the other two, and
+            # the reason is structural: `apps/embed/wrangler.jsonc` has NO
+            # `main`. It is an assets-only Worker — no code, no server entry,
+            # nothing to pass a `--var` to and nothing to read one. So
+            # `scripts/emit-version.mjs` writes `dist/version.json` from these
+            # env vars after `vite build`.
             - name: Build for Cloudflare
+              env:
+                  COMMIT_SHA: ${{ needs.changes.outputs.sha }}
+                  BUILD_TIME: ${{ steps.stamp.outputs.time }}
               run: npm run build:cf -w @vox-pop/embed
 
             - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
@@ -317,4 +418,19 @@ jobs:
                   apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
                   workingDirectory: apps/embed
+                  # No `--var`: there is no Worker code to read one. The commit
+                  # is already inside the asset bundle, from the build step.
                   command: deploy
+
+            # This job had NO verification at all. Note the assertion reads the
+            # BODY: this Worker's `not_found_handling` is
+            # `single-page-application`, so any missing path returns index.html
+            # with 200 and a status check would pass whether or not
+            # version.json shipped.
+            - name: Verify the deployed assets are this commit
+              uses: ./.github/actions/assert-deployed-version
+              with:
+                  url: https://embed.voxpop.audio/version.json
+                  sha: ${{ needs.changes.outputs.sha }}
+                  build-time: ${{ steps.stamp.outputs.time }}
+                  label: embed
