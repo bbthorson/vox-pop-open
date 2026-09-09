@@ -139,6 +139,31 @@ updates:
       labels:
           - dependencies
       ignore:
+          # ⚠️ `@next/env` MOVES WITH `next`, SO IT MUST NOT MOVE ALONE.
+          #
+          # The two are published in lockstep from the Next monorepo with
+          # identical version numbers, and `apps/web/src/scripts/generate-sw.js`
+          # depends on that: it calls `loadEnvConfig()` specifically so the
+          # service worker is built from THE SAME env values `next build` will
+          # use. The moment the packages disagree about .env precedence they
+          # stop being the same values.
+          #
+          # CI CANNOT CATCH THE SKEW, which is why this needs an ignore rather
+          # than a review. Dependabot proposed @next/env 16.3.4 against next
+          # 15.5.24 (#949) and EVERY CHECK PASSED — @next/env 16 is still
+          # CommonJS, so the `require` resolves and the build succeeds. What
+          # changes is which values land in the generated worker, and
+          # generate-sw.js warns about a missing value and writes an empty
+          # string rather than failing. The symptom is push notifications
+          # quietly not working in production, discovered by a user.
+          #
+          # Only the MAJOR is ignored: within one Next major the two ranges
+          # overlap and resolve to the same version anyway. Bump this with
+          # `next` itself, in the same commit, as part of a Next upgrade.
+          - dependency-name: '@next/env'
+            update-types:
+                - version-update:semver-major
+
           # Pinned EXACTLY at 0.5.0 on packages/shared as a deliberate act —
           # `types/audio.ts` and `types/blob.ts` re-export this package as the
           # platform's protocol contract, and `types/audio.contract.test.ts`
