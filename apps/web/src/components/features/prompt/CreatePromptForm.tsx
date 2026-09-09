@@ -20,6 +20,7 @@ import { cn } from "@vox-pop/ui/lib/utils";
 import { TIMING } from "@/config/timing";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { generatePromptTitle } from "@/lib/ai/generate-prompt-title";
+import { PROMPT_MAX_DURATION_MS } from "shared/types/audio-limits";
 
 interface CreatePromptFormProps {
   onRecordingStatusChange?: (isRecording: boolean) => void;
@@ -221,6 +222,10 @@ export default function CreatePromptForm({
               (tech-debt #3's "the DotMark is only 80px" — archived to
               docs/archive/tech-debt-resolved-2026H1.md). Measured 2026-07-26. */}
           <RecordingContent
+            // A prompt is a question; 90s is the cap. See
+            // `shared/types/audio-limits` for why, and for the four other
+            // surfaces that read the same numbers.
+            maxDurationMs={PROMPT_MAX_DURATION_MS}
             dotClassName={cn(
               "transition-[width,height] duration-500 ease-in-out motion-reduce:transition-none",
               showDetails ? "size-40" : "size-[min(78vw,22rem)]"

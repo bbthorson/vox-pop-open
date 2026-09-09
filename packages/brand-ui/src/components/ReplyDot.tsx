@@ -128,6 +128,16 @@ interface ReplyDotProps {
     /** Dot visual treatment — reply dots are a warm ring by default. */
     dotVariant?: DotMarkVariant;
     dotTone?: DotMarkTone;
+    /**
+     * Hard stop for a take, in milliseconds. The kit auto-stops at the limit
+     * rather than refusing to continue, so the responder keeps what they said —
+     * the alternative is bouncing the upload afterwards, which loses all of it.
+     *
+     * **Required, and deliberately not defaulted.** Callers pass
+     * `REPLY_MAX_DURATION_MS` from `@vox-pop/shared/types/audio-limits`, which
+     * is where the number is decided; a default here would be a second answer.
+     */
+    maxDurationMs: number;
 }
 
 /**
@@ -171,6 +181,7 @@ export function ReplyDot({
     dotLayoutId,
     dotVariant = 'ring',
     dotTone = 'accent-warm',
+    maxDurationMs,
 }: ReplyDotProps) {
     const [phase, setPhase] = useState<ReplyPhase>('idle');
     const [error, setError] = useState<string | null>(null);
@@ -206,6 +217,7 @@ export function ReplyDot({
     // dot-mark's signature.
     const { status, recording, errorKind, analyser, start, stop, reset } = useAudioRecorder({
         analyser: true,
+        maxDurationMs,
     });
 
     const isRecording = status === 'recording';

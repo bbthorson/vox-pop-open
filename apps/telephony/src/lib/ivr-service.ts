@@ -6,6 +6,7 @@ import { fetchTwilioRecording, RECORDING_MIME_TYPE } from './twilio-recording.js
 import { isTwilioPlayable } from './playable-audio.js';
 import { buildRenditionUrl } from './config.js';
 import { ANONYMOUS_REPLIER_UID } from 'shared/types/records';
+import { REPLY_MAX_DURATION_SECONDS } from 'shared/types/audio-limits';
 import type {
     IvrAction,
     IvrResponse,
@@ -567,6 +568,12 @@ function recordAction(promptPostId: string, ownerUid: string): IvrResponse[numbe
     return {
         type: 'record',
         actionUrl: `/webhooks/sip/record?${qs.toString()}`,
+        // The phone line is one of four doors onto the same reply, and a
+        // responder does not know which one they came through — so it enforces
+        // the same ceiling the browser and embed recorders do. Twilio truncates
+        // at the limit and still posts the recording, which is the behaviour we
+        // want: the caller keeps what they said.
+        maxLengthSeconds: REPLY_MAX_DURATION_SECONDS,
     };
 }
 

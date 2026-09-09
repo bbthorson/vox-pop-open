@@ -2,7 +2,7 @@ import { z } from 'zod';
 // The registered (named) variants, not the raw shared schemas — see
 // `openapi-components.ts`. They parse identically; the only difference is that
 // each renders as a `$ref` instead of being inlined at every use site.
-import { PostRecordPublic, AudioEmbedView, ViewerState } from './openapi-components.js';
+import { PostRecordPublic, AudioEmbedView, ViewerState, ProfileView as ProfileViewComponent } from './openapi-components.js';
 import { AudioPostViewSchema } from 'shared/types/audio';
 import { TimestampSchema } from 'shared/types/records';
 
@@ -57,6 +57,18 @@ export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
 // so the base is referenced rather than copied and the "prompt summary IS a post
 // view, plus app state" relationship survives into the document.
 export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
+    /**
+     * The flat `authorId` hydrated to a Vox Pop identity — always the basic,
+     * PII-stripped projection, because a prompt is a public artifact (see
+     * `prompt-author.ts`).
+     *
+     * Required, not optional. `handle` is what every share link, OG card and
+     * oEmbed lookup is built from, and leaving hydration to the client is what
+     * published `/@<uid>/<postId>` links that resolve to nothing. An author with
+     * no `users` row composes as the id-only profile rather than being absent,
+     * so the field is always there to read.
+     */
+    author: ProfileViewComponent,
     replyCount: z.number().int().min(0).default(0),
     lastReplyAt: TimestampSchema.optional(),
     status: z.enum(['live', 'archived']).default('live'),

@@ -8,6 +8,8 @@ import {
     type RecordingOptions,
 } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PROMPT_MAX_DURATION_MS } from '@vox-pop/shared/types/audio-limits';
+
 import {
     createLevelBuffer,
     normalizeMeteringDb,
@@ -60,13 +62,18 @@ const POLL_INTERVAL_MS = 100;
 /**
  * Hard stop for a single recording.
  *
- * The real ceiling is the BFF's 25MB upload limit, which at this preset's
- * 128kbps is about 26 minutes — far past any prompt anyone would record, and
- * far past what is pleasant to lose to a mistake. Ten minutes is a generous
- * product limit that keeps a runaway recording (phone in a pocket) well clear of
- * a rejected upload.
+ * This hook only ever records **prompts** (`use-create-prompt.ts` is its one
+ * consumer — replies reach this app as voicemail, captured on the phone line),
+ * so it takes the prompt cap.
+ *
+ * It used to be a local ten minutes, chosen against the BFF's 25MB upload limit
+ * — a technical ceiling, not a product one, and one of four different answers
+ * the tree gave to the same question. The number now comes from
+ * `@vox-pop/shared/types/audio-limits`, which is where it is decided and why.
+ * Re-exported rather than inlined at the two call sites below so
+ * `RecordingPanel`'s countdown import keeps working.
  */
-export const MAX_RECORDING_MS = 10 * 60 * 1000;
+export const MAX_RECORDING_MS = PROMPT_MAX_DURATION_MS;
 
 export type MicPermission = 'unknown' | 'granted' | 'denied' | 'blocked';
 

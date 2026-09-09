@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
 import type { PromptView } from 'shared/types/views';
 import { Check, Copy, Share2 } from 'lucide-react';
@@ -18,6 +19,7 @@ import { TIMING } from '@/config/timing';
 import {
     copyText,
     promptEmbedCode,
+    canSharePrompt,
     promptPublicUrl,
     sharePromptLink,
     type ShareOutcome,
@@ -53,8 +55,12 @@ export function SharePromptDialog({ prompt, open, onOpenChange }: SharePromptDia
     // and re-tapping one control would leave its earlier timer to fire late.
     const resetTimers = useRef(new Map<unknown, ReturnType<typeof setTimeout>>());
 
-    const url = promptPublicUrl(prompt);
-    const embedCode = promptEmbedCode(prompt);
+    // No handle, no working link. This is the one case where every share
+    // affordance below would hand the creator a URL that resolves to nothing,
+    // so the dialog says what is missing instead of rendering one.
+    const shareable = canSharePrompt(prompt);
+    const url = shareable ? promptPublicUrl(prompt) : '';
+    const embedCode = shareable ? promptEmbedCode(prompt) : '';
 
     useEffect(() => {
         const timers = resetTimers.current;
@@ -104,6 +110,16 @@ export function SharePromptDialog({ prompt, open, onOpenChange }: SharePromptDia
                     </DialogDescription>
                 </DialogHeader>
 
+                {!shareable ? (
+                    <p className="text-sm text-muted-foreground" data-testid="share-prompt-blocked">
+                        This prompt needs a handle before it can be shared — a public link is
+                        built from yours. Set one in{' '}
+                        <Link href="/settings" className="underline underline-offset-4">
+                            Settings
+                        </Link>{' '}
+                        and the link and embed code will appear here.
+                    </p>
+                ) : (
                 <div className="space-y-5">
                     {/* Link — the primary action. A readonly input rather than
                         plain text so the URL stays selectable on platforms
@@ -171,6 +187,7 @@ export function SharePromptDialog({ prompt, open, onOpenChange }: SharePromptDia
                         posts. Rebuilding it on the Antiphony data model is
                         tracked in docs/tech-debt.md. */}
                 </div>
+                )}
 
                 {/* Copy outcomes, announced. The inline check marks are visual
                     only; screen-reader users get the same confirmation here. */}

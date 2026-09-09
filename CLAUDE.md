@@ -57,10 +57,46 @@ npm run lint                                    # all workspaces
 npm run lint -w @vox-pop/api                    # single workspace
 ```
 
+**Regenerating checked-in build products — CI fails if either is stale:**
+```bash
+npm run openapi -w @vox-pop/api                 # after ANY BFF route/schema change
+npm install                                     # after ANY package.json dependency change
+```
+
 **Other:**
 ```bash
 npm run seed:dev -w @vox-pop/api                # migrate + seed the local dev database
 ```
+
+### Two generated files CI will fail you on
+
+Both are committed artifacts derived from source, and both are checked by a job
+that compares the regenerated file to the committed one. Neither `npm run
+typecheck`, `npm run lint`, `npm run test` nor `npm run build` catches either —
+they all pass with the file stale, which is exactly how it gets missed.
+
+**1. `apps/vox-pop-api/openapi.json` — the API documentation.**
+CI runs `npm run openapi:check -w @vox-pop/api`, which is `emit-openapi.ts &&
+git diff --exit-code -- openapi.json`. **Any** change to a BFF route or to a
+schema a route references regenerates this file, including changes that look
+purely internal: adding a field to a response schema, extending a shared Zod
+schema, renaming an `operationId`. Run `npm run openapi -w @vox-pop/api` and
+commit the result in the same commit as the change that caused it.
+
+**2. `package-lock.json` — after editing any `package.json`.**
+Cloudflare Workers Builds deploys `apps/embed`, `apps/telephony` and the BFF
+with a scoped `npm ci --workspace=<app>`, and **`npm ci` fails hard when
+`package.json` and `package-lock.json` disagree** — it does not resolve, it
+refuses. So hand-adding a dependency and committing without running `npm
+install` breaks the Cloudflare build while every local check stays green (local
+runs use the already-installed `node_modules`, which is why nothing catches it).
+
+`npm run build` does not cover this either, and does not cover much: it builds
+**one** workspace, `VOXPOP_BUILD_WORKSPACE` or `web` by default. To check the
+app you actually touched, name it — `npm run build -w @vox-pop/embed`. To
+reproduce a Workers Build, run its own `build:cf` script, which builds only that
+app's package subset (`build:packages:embed` is design-tokens + brand-ui, NOT
+`@vox-pop/shared`).
 
 ---
 
@@ -203,6 +239,7 @@ Presets: `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr), 
 *   **Auth Hygiene:** Never manually construct Bearer headers in components. Use `authenticatedApi` (from `useAuthenticatedApi()`) for authenticated requests, `api` for public ones. Token handling is a transport concern, not a component concern. See `specs/auth-architecture.md` for details.
 *   **No Server Actions:** No `use server` in RSC components. All request handlers live in `apps/web/src/app/api/*` or `apps/vox-pop-api/src/adapters/inbound/rest/*`.
 *   **No Raw Casts:** Never use `as User` or `any`. Zod validates every DB read and API input/output.
+*   **Regenerate What Is Generated:** Two committed files are derived from source and gated in CI, and **nothing you run locally catches either** — typecheck, lint, test and build all pass with them stale. Touch a BFF route or any schema it references → `npm run openapi -w @vox-pop/api`. Touch any `package.json` → `npm install`, because Workers Builds deploys with `npm ci`, which refuses to run when the lockfile disagrees. Commit the regenerated file alongside the change that caused it. See § Two generated files CI will fail you on.
 *   **Features:** Every feature gets an entry in `docs/features.yaml` — what it is, where it lives, whether it's paid, what it ties into. Paid entries also need a doc in `docs/features/` and a member in `FeatureIdSchema`. `packages/shared/types/features.test.ts` enforces all of that against the tree, so a wrong path or an unenforced gate fails CI rather than rotting.
 *   **Paid Features:** The consolidation pass **ran** (2026-08-13) — new gates now land with their feature, not in a later sweep. Follow the 6-step checklist in `docs/feature-gates.md`: enforce server-side on the route that spends, emit `TierRequiredError`, render the shared `FeatureUpsell`, and gate the spend but never the teardown. `UNGATED_PENDING_CONSOLIDATION` in `features.test.ts` is empty; adding an id back to it is an admission, not a shortcut. A tier is granted by `scripts/grant-tier.mjs` (there is no Stripe yet). **Note `tier` means three unrelated things** — user plan, call-forwarding number kind, org plan; check which one you're reading.
 

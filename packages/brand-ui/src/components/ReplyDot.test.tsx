@@ -50,6 +50,16 @@ const FAKE_ANALYSER = {
     getByteFrequencyData: vi.fn(),
 } as unknown as AnalyserNode;
 
+/**
+ * A stand-in cap. The real number lives in
+ * `@vox-pop/shared/types/audio-limits` and this package deliberately does not
+ * depend on it — brand-ui is presentation and has no opinion about how long a
+ * reply may run, which is exactly why `maxDurationMs` is a required prop rather
+ * than a default. What is asserted below is that whatever the consumer passes
+ * reaches the kit.
+ */
+const MAX_MS = 42_000;
+
 let recorderOverride: Record<string, unknown> | null = null;
 /** What `useAudioRecorder` was called with — asserted for the analyser opt-in. */
 const recorderOptions = vi.fn();
@@ -112,7 +122,7 @@ async function recordSomething(user: ReturnType<typeof userEvent.setup>) {
 describe('ReplyDot review phase', () => {
     it('previews the recording with the shared ListenDot control', async () => {
         const user = userEvent.setup();
-        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" />);
+        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" maxDurationMs={MAX_MS} />);
 
         await recordSomething(user);
 
@@ -126,7 +136,7 @@ describe('ReplyDot review phase', () => {
 
     it('toggles the preview to pause on play', async () => {
         const user = userEvent.setup();
-        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" />);
+        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" maxDurationMs={MAX_MS} />);
 
         await recordSomething(user);
         await user.click(await screen.findByRole('button', { name: 'Play your recording' }));
@@ -144,7 +154,7 @@ describe('ReplyDot review phase', () => {
         );
         const onError = vi.fn();
         const user = userEvent.setup();
-        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" onError={onError} />);
+        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" maxDurationMs={MAX_MS} onError={onError} />);
 
         await recordSomething(user);
         await user.click(await screen.findByRole('button', { name: 'Play your recording' }));
@@ -158,7 +168,7 @@ describe('ReplyDot review phase', () => {
 
     it('returns to idle when the recording is discarded', async () => {
         const user = userEvent.setup();
-        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" />);
+        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" maxDurationMs={MAX_MS} />);
 
         await recordSomething(user);
         await user.click(await screen.findByRole('button', { name: 'Discard recording' }));
@@ -179,11 +189,19 @@ describe('ReplyDot review phase', () => {
 describe('ReplyDot ↔ capture-kit wiring', () => {
     it('opts into the analyser and hands it to HairlineRipple', async () => {
         const user = userEvent.setup();
-        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" />);
+        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" maxDurationMs={MAX_MS} />);
 
         // Opt-in, because an AudioContext holds the audio hardware awake — so
         // a consumer that wants a reactive dot has to ask. We do.
         expect(recorderOptions).toHaveBeenCalledWith(expect.objectContaining({ analyser: true }));
+
+        // The take's hard stop, forwarded rather than reimplemented. The kit
+        // auto-stops at the limit and still yields the blob, so a responder who
+        // runs long keeps what they said — which is the whole reason the cap is
+        // enforced here and not at the upload.
+        expect(recorderOptions).toHaveBeenCalledWith(
+            expect.objectContaining({ maxDurationMs: MAX_MS }),
+        );
 
         // The ripple only mounts while a take is rolling.
         await user.click(screen.getByRole('button', { name: 'Start recording your reply' }));
@@ -202,7 +220,7 @@ describe('ReplyDot ↔ capture-kit wiring', () => {
         // optimistically, so a rejected getUserMedia used to leave a Stop
         // button for a take that never started — no message, no way back.
         recorderOverride = { status: 'error', errorKind: 'permission-denied', analyser: null };
-        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" />);
+        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" maxDurationMs={MAX_MS} />);
 
         expect(await screen.findByText(/microphone access was denied/i)).toBeInTheDocument();
         // Back to idle: the record button is offered again, and no Stop button
@@ -216,7 +234,7 @@ describe('ReplyDot ↔ capture-kit wiring', () => {
         // message clips inside the small circle and has to render outside it.
         const onError = vi.fn();
         recorderOverride = { status: 'error', errorKind: 'no-device', analyser: null };
-        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" onError={onError} />);
+        render(<ReplyDot promptId="p1" isEmbed creatorHandle="brad" maxDurationMs={MAX_MS} onError={onError} />);
 
         await waitFor(() =>
             expect(onError).toHaveBeenCalledWith(expect.stringMatching(/no microphone found/i)),

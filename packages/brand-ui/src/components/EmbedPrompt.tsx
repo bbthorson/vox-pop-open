@@ -44,6 +44,16 @@ export interface EmbedPromptProps {
      * top-frame redirect target). See ReplyDot's `hostAppBaseUrl`.
      */
     hostAppBaseUrl: string;
+    /**
+     * Hard stop for a reply take, in milliseconds — forwarded to `ReplyDot`.
+     *
+     * Required and undefaulted for the same reason it is there: this package is
+     * presentation, and the number is decided in
+     * `@vox-pop/shared/types/audio-limits`. Both consumers pass
+     * `REPLY_MAX_DURATION_MS`, which is what keeps the embed and the full
+     * public page enforcing one limit instead of two.
+     */
+    maxDurationMs: number;
 }
 
 /**
@@ -74,6 +84,7 @@ export function EmbedPrompt({
     displayName,
     voxPopApiBaseUrl,
     hostAppBaseUrl,
+    maxDurationMs,
 }: EmbedPromptProps) {
     // Recording / upload errors surface here, below the dots — the ReplyDot
     // lives inside a round `overflow-hidden` DotMark that clips wide captions,
@@ -124,6 +135,7 @@ export function EmbedPrompt({
                             hostAppBaseUrl={hostAppBaseUrl}
                             onError={setReplyError}
                             dotClassName={EMBED_DOT_SIZE}
+                            maxDurationMs={maxDurationMs}
                         />
                     }
                     between={

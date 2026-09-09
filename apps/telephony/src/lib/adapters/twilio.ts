@@ -18,8 +18,13 @@ function applyAction(target: TwimlTarget, action: IvrAction): void {
             // No `transcribe` — see the note on the `record` action in
             // `lib/types.ts`. Omitted rather than sent as `false`: Twilio's
             // default is off, and an explicit false invites someone to flip it.
+            //
+            // `maxLength` IS sent, unlike `transcribe`: Twilio's default here
+            // is 3600 seconds, so silence means a one-hour voicemail rather
+            // than no limit at all. See `maxLengthSeconds` in `lib/types.ts`.
             (target as twiml.VoiceResponse).record({
                 action: action.actionUrl,
+                maxLength: action.maxLengthSeconds,
             });
             break;
         case 'gather': {

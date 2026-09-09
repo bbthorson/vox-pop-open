@@ -28,16 +28,39 @@ export type { ShareOutcome };
 /**
  * Project a hydrated `PromptView` onto the two fields a share link needs.
  *
- * `author.handle` falls back to `author.id`, matching the pre-move behaviour —
- * a profile mid-onboarding can have an id and no handle yet, and a link built
- * off the id at least resolves for the owner.
+ * ## There is no fallback to `author.id`, deliberately
+ *
+ * There used to be — `author.handle || author.id` — on the stated premise that
+ * "a link built off the id at least resolves for the owner". That premise was
+ * never true: `GET /api/v1/resolve/:handle` matches a handle or an org slug and
+ * has no uid branch, so `/@<uid>/<postId>` 404s for everyone including its
+ * author, and the OG card and oEmbed lookups miss with it.
+ *
+ * It was also not the rare mid-onboarding case the comment described. The BFF
+ * did not hydrate prompt authors at all, so `author.handle` was undefined on
+ * *every* prompt and the fallback fired on *every* share — which is why no
+ * shared prompt link has ever unfurled. The BFF hydrates it now
+ * (`lib/prompt-author.ts`); what is left here is the genuinely handle-less
+ * account, and for that a dead link is worse than no link. Callers check
+ * {@link canSharePrompt} and offer the fix instead.
  */
 function shareTarget(prompt: PromptView): PromptShareTarget {
     return {
-        handle: prompt.author?.handle || prompt.author?.id || '',
+        handle: prompt.author?.handle ?? '',
         promptId: prompt.record.id,
         title: prompt.record.title,
     };
+}
+
+/**
+ * Whether this prompt can produce a working public link.
+ *
+ * False only when the author carries no handle — an account that has not
+ * finished onboarding, or one whose profile row is gone. Every share surface
+ * gates on this rather than rendering a URL that resolves to nothing.
+ */
+export function canSharePrompt(prompt: PromptView): boolean {
+    return Boolean(prompt.author?.handle);
 }
 
 /** Canonical public capture URL for a prompt (apps/public, not this origin). */

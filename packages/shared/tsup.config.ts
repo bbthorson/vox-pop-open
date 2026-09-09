@@ -33,6 +33,7 @@ const entry = [
   'observability/index.ts',
   'observability/report-error.ts',
   'types/api.ts',
+  'types/audio-limits.ts',
   'types/blob.ts',
   'types/channels.ts',
   'types/envelope.ts',

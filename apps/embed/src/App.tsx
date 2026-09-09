@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { EmbedPrompt } from '@vox-pop/brand-ui';
 
+import { REPLY_MAX_DURATION_MS } from 'shared/types/audio-limits';
+
 import { VOXPOP_API_BASE_URL, HOST_APP_BASE_URL } from './lib/config';
 import { ApiError, fetchEmbedData, type ProfileView, type PromptView } from './lib/api';
 
@@ -122,6 +124,10 @@ function EmbedView({ user, prompt }: { user: ProfileView; prompt: PromptView }) 
             displayName={user.displayName || undefined}
             voxPopApiBaseUrl={VOXPOP_API_BASE_URL}
             hostAppBaseUrl={HOST_APP_BASE_URL}
+            // The same reply ceiling the public page and the phone line
+            // enforce. This is the app's one value import from `shared/*`
+            // — see the alias note in vite.config.ts.
+            maxDurationMs={REPLY_MAX_DURATION_MS}
         />
     );
 }

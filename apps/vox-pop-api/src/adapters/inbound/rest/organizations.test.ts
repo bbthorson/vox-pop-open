@@ -30,6 +30,12 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     getPromptAppState: vi.fn(),
     getPromptAppStates: vi.fn(async () => new Map()),
     setPromptStatus: vi.fn(),
+    // Prompt reads hydrate their author through here (`lib/prompt-author.ts`).
+    // Unmocked it reaches for Postgres and the composed page 500s.
+    loadUserProfiles: vi.fn(
+        async () =>
+            new Map([['u-member', { id: 'u-member', handle: 'member', phoneNumber: '+15550100' }]]),
+    ),
     incrementPromptReplyCount: vi.fn(),
     organizationService: {
         getOrganization: vi.fn(),

@@ -57,6 +57,17 @@ interface RecordingContentProps {
     dotClassName?: string;
     /** Dot color tone. Defaults to the canonical coral. */
     dotTone?: DotMarkTone;
+    /**
+     * Hard stop for a take, in milliseconds. The kit auto-stops at the limit
+     * rather than refusing to continue, so the speaker keeps what they said.
+     *
+     * **Required, and deliberately not defaulted.** This kit is presentation —
+     * it has no idea whether it is capturing a 90-second prompt or a five-minute
+     * reply, and a default here would be a fourth answer to a question
+     * `@vox-pop/shared/types/audio-limits` exists to answer once. Callers pass
+     * `PROMPT_MAX_DURATION_MS` or `REPLY_MAX_DURATION_MS` from there.
+     */
+    maxDurationMs: number;
 }
 
 /**
@@ -83,6 +94,7 @@ export function RecordingContent({
     acceptLabel = 'Accept recording',
     dotClassName,
     dotTone = 'primary',
+    maxDurationMs,
 }: RecordingContentProps) {
     const [phase, setPhase] = useState<RecordPhase>(hasRecording ? 'review' : 'idle');
     const [isPlayingBack, setIsPlayingBack] = useState(false);
@@ -117,7 +129,7 @@ export function RecordingContent({
     // because it holds the audio hardware awake). `HairlineRipple` reads
     // frequency data off it — that is the dot's audio reactivity.
     const { status, recording, elapsedMs, errorKind, analyser, start, stop, reset } =
-        useAudioRecorder({ analyser: true });
+        useAudioRecorder({ analyser: true, maxDurationMs });
 
     const isRecording = status === 'recording';
 

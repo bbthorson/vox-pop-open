@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -8,12 +10,16 @@ import react from '@vitejs/plugin-react';
  * assets — no Worker, no adapter (see `wrangler.jsonc`). No SSR: the browser
  * fetches prompt data from the Vox Pop BFF at runtime over CORS.
  *
- * Note on `shared/*` paths: the only consumer in this app is a
- * type-only import (`import type { ProfileView, PromptView } from
- * 'shared/types'`) which TypeScript resolves via tsconfig's `paths`
- * mapping and then erases at compile time, so no runtime alias is
- * needed. If a value import ever appears, add a `resolve.alias`
- * entry mirroring the tsconfig path.
+ * Note on `shared/*` paths: these used to be type-only imports, erased at
+ * compile time, so no runtime alias was needed — and this note used to say
+ * "if a value import ever appears, add a `resolve.alias` entry mirroring the
+ * tsconfig path". One has: `REPLY_MAX_DURATION_MS` from
+ * `shared/types/audio-limits`, the recording cap this app shares with the
+ * public page and the phone line. The alias below is that entry.
+ *
+ * It costs nothing measurable. `types/audio-limits.ts` imports nothing, so
+ * Rollup pulls in the two numbers actually referenced and drops the rest of
+ * the package — which matters on a bundle whose own application code is 4 kB.
  */
 export default defineConfig({
     plugins: [react()],
@@ -37,6 +43,9 @@ export default defineConfig({
          * `createRoot`), so main.tsx needs no change.
          */
         alias: {
+            // Mirrors tsconfig's `paths` entry, for the value imports under
+            // `shared/types/*` — see the note above.
+            'shared/': fileURLToPath(new URL('../../packages/shared/', import.meta.url)),
             react: 'preact/compat',
             'react-dom': 'preact/compat',
             'react-dom/client': 'preact/compat/client',

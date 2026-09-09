@@ -18,6 +18,7 @@ import { OrganizationView, OrganizationViewPublic } from '../../../lib/openapi-c
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import { resolvePromptAuthors, unknownPromptAuthor } from '../../../lib/prompt-author.js';
 import {
     AntiphonyPromptSummarySchema,
     postIdFromUri,
@@ -306,14 +307,18 @@ app.openapi(orgPromptsRoute, async (c) => {
         );
     }
 
-    // Same composition as `GET /api/v1/prompts` — one batched app-state read, no
-    // per-item hydration.
+    // Same composition as `GET /api/v1/prompts` — one batched app-state read and
+    // one batched author read, no per-item hydration.
     const { items, nextCursor } = result.data;
-    const appStates = await getPromptAppStates(items.map((item) => postIdFromUri(item.uri)));
+    const [appStates, authors] = await Promise.all([
+        getPromptAppStates(items.map((item) => postIdFromUri(item.uri))),
+        resolvePromptAuthors(items.map((item) => item.authorId)),
+    ]);
     const composed = items.map((item) => {
         const state = appStates.get(postIdFromUri(item.uri));
         return {
             ...item,
+            author: authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId),
             replyCount: state?.replyCount ?? 0,
             lastReplyAt: state?.lastReplyAt,
             status: state?.status ?? 'live',

@@ -13,6 +13,7 @@ import { uploadAudioViaBff } from '@vox-pop/bff-client/upload-audio';
 import { useReachBeacon } from '@/lib/reach';
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
+import { REPLY_MAX_DURATION_MS } from 'shared/types/audio-limits';
 
 import AuthenticatedProviders from '@/components/layout/AuthenticatedProviders';
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
@@ -541,6 +542,10 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                         dotClassName="size-[clamp(10rem,24dvh,15rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
                                         dotLabel="REPLY"
                                         dotLayoutId="reply-dot"
+                                        // Same ceiling the embed and the phone
+                                        // line enforce — a responder does not
+                                        // know which door they came through.
+                                        maxDurationMs={REPLY_MAX_DURATION_MS}
                                     />
                                 }
                                 between={

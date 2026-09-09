@@ -34,6 +34,10 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     getPromptAppState: vi.fn(),
     getPromptAppStates: vi.fn(),
     setPromptStatus: vi.fn(),
+    // Author hydration reads through here too (`lib/prompt-author.ts`). Mocked
+    // at the same seam as the app-state reads rather than at `prompt-author.ts`,
+    // so these tests still exercise the real PII-stripping projection.
+    loadUserProfiles: vi.fn(),
 }));
 
 // The reply composition (identity + enrichment merge) has its own unit test
@@ -60,7 +64,7 @@ const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
-const { getPromptAppState, getPromptAppStates, setPromptStatus } = await import('../../../lib/ports/bindings.js');
+const { getPromptAppState, getPromptAppStates, setPromptStatus, loadUserProfiles } = await import('../../../lib/ports/bindings.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 const { getLinkedDid } = await import('../../outbound/postgres/user-profile-read.js');
 
@@ -85,6 +89,12 @@ beforeEach(() => {
     vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
     vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, status: 'live' });
     vi.mocked(getPromptAppStates).mockResolvedValue(new Map());
+    // The author row every prompt fixture below belongs to. `loadUserProfiles`
+    // returns the FULL profile (PII included); asserting the composed output
+    // has only the basic fields is what pins the stripping.
+    vi.mocked(loadUserProfiles).mockResolvedValue(
+        new Map([['author-1', { id: 'author-1', handle: 'author1', phoneNumber: '+15550100' }]]) as never,
+    );
     // Passthrough: return the relayed posts as-is so the thread tests can assert
     // relay/paging without exercising the (separately-tested) merge.
     vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
@@ -231,17 +241,32 @@ describe('POST /api/v1/prompts', () => {
  * logic, not either dependency's internals.
  */
 
+/**
+ * An Antiphony post as Antiphony actually sends one: a flat `authorId`, and no
+ * `author` object.
+ *
+ * This fixture used to carry `author: { id, handle }` and no `authorId` at all,
+ * which is not a shape the platform emits — `AudioPostViewSchema` has
+ * `authorId`/`authorDid` and no nested author. The invented field survived by
+ * riding the route's `...item` spread into the response, so the tests asserted a
+ * hydrated author the BFF was not producing while the real clients got none.
+ * That fiction is exactly why the missing hydration went unnoticed until every
+ * share link turned out to be built from a uid.
+ */
 function fakePost(overrides: Record<string, unknown> = {}) {
     return {
         uri: 'at://author-1/dev.antiphony.audio.post/p1',
         cid: 'cid-p1',
         kind: 'prompt',
-        author: { id: 'author-1', handle: 'author1' },
+        authorId: 'author-1',
         record: { text: 'What should we build next?', createdAt: '2026-06-26T00:00:00.000Z' },
         viewer: { isAuthor: true, canReply: true },
         ...overrides,
     };
 }
+
+/** What the BFF composes onto every prompt once `users` is joined. */
+const HYDRATED_AUTHOR = { id: 'author-1', handle: 'author1' };
 
 describe('GET /api/v1/prompts', () => {
     it('401s without auth', async () => {
@@ -263,7 +288,9 @@ describe('GET /api/v1/prompts', () => {
 
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.data.items).toEqual([{ ...post, replyCount: 4, lastReplyAt: undefined, status: 'live' }]);
+        expect(body.data.items).toEqual([
+            { ...post, author: HYDRATED_AUTHOR, replyCount: 4, lastReplyAt: undefined, status: 'live' },
+        ]);
         expect(body.data.nextCursor).toBeNull();
 
         expect(callAntiphonyJson).toHaveBeenCalledWith(
@@ -318,7 +345,7 @@ describe('GET /api/v1/prompts/:postId', () => {
 
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.data).toEqual({ ...post, replyCount: 0, status: 'live' });
+        expect(body.data).toEqual({ ...post, author: HYDRATED_AUTHOR, replyCount: 0, status: 'live' });
         expect(callAntiphonyJson).toHaveBeenCalledWith(
             expect.anything(),
             'GET',
@@ -339,6 +366,7 @@ describe('GET /api/v1/prompts/:postId', () => {
         const body = await res.json();
         expect(body.data).toEqual({
             ...post,
+            author: HYDRATED_AUTHOR,
             replyCount: 7,
             lastReplyAt: lastReplyAt.toISOString(),
             status: 'live',
@@ -397,7 +425,9 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
 
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.data.items).toEqual([{ ...post, replyCount: 4, lastReplyAt: undefined, status: 'live' }]);
+        expect(body.data.items).toEqual([
+            { ...post, author: HYDRATED_AUTHOR, replyCount: 4, lastReplyAt: undefined, status: 'live' },
+        ]);
         expect(body.data.nextCursor).toBeNull();
 
         expect(callAntiphonyJson).toHaveBeenCalledWith(

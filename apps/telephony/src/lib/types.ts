@@ -32,7 +32,23 @@ export type IvrAction =
      * us). Removed from the type, not defaulted to false, so nothing can put it
      * back by omission.
      */
-    | { type: 'record'; actionUrl: string }
+    | {
+          type: 'record';
+          actionUrl: string;
+          /**
+           * Hard stop for the voicemail, in **seconds** (the unit TwiML's
+           * `maxLength` wants).
+           *
+           * Required, not optional. Omitting the attribute is what this field
+           * exists to stop being possible: Twilio's default is 3600 seconds, so
+           * a `<Record>` with no `maxLength` accepted a one-hour voicemail —
+           * billed by the minute, transcribed by the minute upstream, and then
+           * handed to a creator to listen to. The number comes from
+           * `REPLY_MAX_DURATION_SECONDS` in `@vox-pop/shared/types/audio-limits`,
+           * the same cap the browser and embed recorders enforce.
+           */
+          maxLengthSeconds: number;
+      }
     | { type: 'hangup' };
 
 export type IvrResponse = IvrAction[];

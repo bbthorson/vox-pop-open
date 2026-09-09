@@ -1,5 +1,6 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { CreateAudioPostRequestSchema } from 'shared/api-codecs';
+import { resolvePromptAuthors, unknownPromptAuthor } from '../../../lib/prompt-author.js';
 import {
     AntiphonyPromptSummarySchema,
     postIdFromUri,
@@ -238,11 +239,18 @@ app.openapi(listRoute, async (c) => {
     }
 
     const { items, nextCursor } = result.data;
-    const appStates = await getPromptAppStates(items.map((item) => postIdFromUri(item.uri)));
+    // Both joins are batched over the whole page — one app-state read and one
+    // profile read, never one per item. Hydrating in the map below would be the
+    // N+1 the hydration rule in CLAUDE.md names.
+    const [appStates, authors] = await Promise.all([
+        getPromptAppStates(items.map((item) => postIdFromUri(item.uri))),
+        resolvePromptAuthors(items.map((item) => item.authorId)),
+    ]);
     const composed = items.map((item) => {
         const state = appStates.get(postIdFromUri(item.uri));
         return {
             ...item,
+            author: authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId),
             replyCount: state?.replyCount ?? 0,
             lastReplyAt: state?.lastReplyAt,
             status: state?.status ?? 'live',
@@ -326,6 +334,12 @@ app.openapi(getByIdRoute, async (c) => {
             success: true as const,
             data: {
                 ...result.data,
+                // A one-post batch. This read is what the public capture page,
+                // the OG card renderer and the oEmbed route all resolve, so it
+                // is the one that most needs a real handle on the author.
+                author:
+                    (await resolvePromptAuthors([result.data.authorId])).get(result.data.authorId) ??
+                    unknownPromptAuthor(result.data.authorId),
                 replyCount: state.replyCount,
                 lastReplyAt: state.lastReplyAt,
                 status: state.status,
@@ -459,12 +473,16 @@ app.openapi(byAuthorRoute, async (c) => {
     }
 
     const { items, nextCursor } = result.data;
-    const appStates = await getPromptAppStates(items.map((item) => postIdFromUri(item.uri)));
+    const [appStates, authors] = await Promise.all([
+        getPromptAppStates(items.map((item) => postIdFromUri(item.uri))),
+        resolvePromptAuthors(items.map((item) => item.authorId)),
+    ]);
     const composed = items
         .map((item) => {
             const state = appStates.get(postIdFromUri(item.uri));
             return {
                 ...item,
+                author: authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId),
                 replyCount: state?.replyCount ?? 0,
                 lastReplyAt: state?.lastReplyAt,
                 status: state?.status ?? 'live',

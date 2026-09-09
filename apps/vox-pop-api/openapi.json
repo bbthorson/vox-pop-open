@@ -512,6 +512,229 @@
           }
         }
       },
+      "ProfileView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "handle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatarUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "url"
+              ]
+            }
+          },
+          "bluesky": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string"
+              },
+              "did": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "handle",
+              "did"
+            ]
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "followers": {
+                "type": "number",
+                "default": 0
+              },
+              "following": {
+                "type": "number",
+                "default": 0
+              },
+              "prompts": {
+                "type": "number",
+                "default": 0
+              }
+            }
+          },
+          "badges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isVerified": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "anyOf": [
+              {},
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "usageIntent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promptAudioUrl": {
+            "type": "string"
+          },
+          "totalPrompts": {
+            "type": "number"
+          },
+          "totalReplies": {
+            "type": "number"
+          },
+          "favoritePromptId": {
+            "type": "string"
+          },
+          "phoneNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "anyOf": [
+              {},
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "lastActiveAt": {
+            "anyOf": [
+              {},
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "unreadReplyCount": {
+            "type": "number",
+            "default": 0
+          },
+          "newReplierCount": {
+            "type": "number",
+            "default": 0
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "free",
+              "creator_pro"
+            ],
+            "default": "free"
+          },
+          "showBlueskyPublicly": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "notifications": {
+                "type": "boolean"
+              },
+              "theme": {
+                "type": "string"
+              }
+            }
+          },
+          "blockedUsers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "followers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "following": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reportCount": {
+            "type": "number"
+          },
+          "isBanned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
       "AntiphonyPostView": {
         "type": "object",
         "properties": {
@@ -561,6 +784,9 @@
           {
             "type": "object",
             "properties": {
+              "author": {
+                "$ref": "#/components/schemas/ProfileView"
+              },
               "replyCount": {
                 "type": "integer",
                 "minimum": 0,
@@ -596,7 +822,10 @@
                 "type": "integer",
                 "minimum": 0
               }
-            }
+            },
+            "required": [
+              "author"
+            ]
           }
         ]
       },
@@ -961,232 +1190,6 @@
           "outbound"
         ]
       },
-      "ProfileView": {
-        "type": [
-          "object",
-          "null"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "handle": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "displayName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "avatarUrl": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "bio": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "website": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "links": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "label": {
-                  "type": "string"
-                },
-                "url": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "label",
-                "url"
-              ]
-            }
-          },
-          "bluesky": {
-            "type": "object",
-            "properties": {
-              "handle": {
-                "type": "string"
-              },
-              "did": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "handle",
-              "did"
-            ]
-          },
-          "stats": {
-            "type": "object",
-            "properties": {
-              "followers": {
-                "type": "number",
-                "default": 0
-              },
-              "following": {
-                "type": "number",
-                "default": 0
-              },
-              "prompts": {
-                "type": "number",
-                "default": 0
-              }
-            }
-          },
-          "badges": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "isVerified": {
-            "type": "boolean"
-          },
-          "createdAt": {
-            "anyOf": [
-              {},
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          },
-          "usageIntent": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "promptAudioUrl": {
-            "type": "string"
-          },
-          "totalPrompts": {
-            "type": "number"
-          },
-          "totalReplies": {
-            "type": "number"
-          },
-          "favoritePromptId": {
-            "type": "string"
-          },
-          "phoneNumber": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "email": {
-            "type": "string"
-          },
-          "lastSeenAt": {
-            "anyOf": [
-              {},
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          },
-          "lastActiveAt": {
-            "anyOf": [
-              {},
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          },
-          "unreadReplyCount": {
-            "type": "number",
-            "default": 0
-          },
-          "newReplierCount": {
-            "type": "number",
-            "default": 0
-          },
-          "tier": {
-            "type": "string",
-            "enum": [
-              "free",
-              "creator_pro"
-            ],
-            "default": "free"
-          },
-          "showBlueskyPublicly": {
-            "type": "boolean"
-          },
-          "settings": {
-            "type": "object",
-            "properties": {
-              "notifications": {
-                "type": "boolean"
-              },
-              "theme": {
-                "type": "string"
-              }
-            }
-          },
-          "blockedUsers": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "followers": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "following": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reportCount": {
-            "type": "number"
-          },
-          "isBanned": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
       "ProfileViewBasic": {
         "type": "object",
         "properties": {
@@ -1310,14 +1313,7 @@
             "type": "object",
             "properties": {
               "author": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/ProfileView"
-                  },
-                  {
-                    "type": "object"
-                  }
-                ]
+                "$ref": "#/components/schemas/ProfileView"
               },
               "transcription": {
                 "type": "string"
@@ -10269,7 +10265,17 @@
                       ]
                     },
                     "data": {
-                      "$ref": "#/components/schemas/ProfileView"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ProfileView"
+                        },
+                        {
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        }
+                      ]
                     }
                   },
                   "required": [
