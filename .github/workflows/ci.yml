@@ -1,36 +1,43 @@
 name: CI
 
-# Prose changes do not need lint, typecheck, tests, or two production builds.
+# ⚠️ NO `paths-ignore` HERE ANY MORE, AND THAT IS DELIBERATE — READ THIS BEFORE
+# ⚠️ PUTTING IT BACK.
 #
-# Measured on the last 25 first-parent merges to master: 6 of them changed
-# NOTHING but markdown. A run bills ~12 minutes (8.9 for `build` + 3.0 for
-# `cloudflare-web-build` — GitHub bills each job separately and rounds each up
-# to the minute), so this drops roughly a quarter of merge runs to zero, plus
-# the PR runs behind them. It costs nothing to skip: no job below reads a `.md`
-# file except the link checker, which now has its own workflow (docs.yml) that
-# runs without an `npm ci` at all.
+# This workflow skipped entirely on markdown-only changes, which was a real
+# saving: 6 of the last 25 first-parent merges changed nothing but prose, and a
+# run bills ~12 minutes. The saving is KEPT (see the filter step in `build`),
+# but it moved from the trigger into the jobs, because a workflow-level
+# `paths-ignore` is incompatible with a REQUIRED STATUS CHECK.
 #
-# ⚠️ THE FILTER IS MARKDOWN-ONLY, AND DELIBERATELY NOT `docs/**`.
+# A check that never runs never reports, and GitHub blocks a pull request whose
+# required check has not reported. So with `paths-ignore` at the trigger, a
+# prose-only PR produced no run, no `build` check, and could never be merged —
+# permanently stuck, with nothing red to explain why. That is the whole reason
+# the master ruleset had a pull-request requirement but no check requirement.
+#
+# Moving the filter into the jobs means every job always STARTS and always
+# reports, and decides internally whether to do the expensive part. This is
+# exactly the pattern `cloudflare-web-build` below has used since #855, whose
+# own note already anticipated this: "The job still runs and still reports
+# success when it skips: a required check that vanishes is a check nobody
+# notices is gone."
+#
+# The cost of the move is that a prose-only push now bills ~1 minute of
+# checkout-and-filter per job instead of zero. Against ~12 minutes for a full
+# run, and against a merge gate that actually works, that is cheap.
+#
+# ⚠️ THE PROSE SET IS MARKDOWN-ONLY, AND DELIBERATELY NOT `docs/**`.
 # `docs/features.yaml` lives under docs/ and is READ BY A TEST —
 # packages/shared/types/features.test.ts parses it and asserts every path it
-# cites still exists. Ignoring `docs/**` would let a features.yaml edit skip the
-# one check that validates it, which is exactly the rot that guard exists to
-# catch (see #914's commit message, where it caught a path deleted in #912).
-# Ignore prose. Never ignore data.
-#
-# `paths-ignore` skips the run only when EVERY changed file matches, so a commit
-# touching code and docs together still runs the full suite.
+# cites still exists. Treating `docs/**` as prose would let a features.yaml edit
+# skip the one check that validates it, which is exactly the rot that guard
+# exists to catch (see #914's commit message, where it caught a path deleted in
+# #912). Ignore prose. Never ignore data.
 on:
   push:
     branches: [ "master" ]
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/ux-audit-2026-06/**'
   pull_request:
     branches: [ "master" ]
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/ux-audit-2026-06/**'
 
 # The token this workflow's jobs get, stated rather than inherited.
 #
@@ -117,10 +124,45 @@ jobs:
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        # fetch-depth: 2 is what the filter below needs and all it needs.
+        fetch-depth: 2
+
+    # The saving that used to live in `paths-ignore`, moved here so the job
+    # still reports a conclusion — see the header for why that matters.
+    #
+    # Mirrors `paths-ignore` semantics exactly: it skips only when EVERY changed
+    # file is prose, so a commit touching code and docs together still runs the
+    # full suite. If the parent is unreachable we RUN, because a suite that
+    # silently did nothing and reported success is the one outcome worth paying
+    # to avoid.
+    - name: Is this commit anything but prose?
+      id: filter
+      run: |
+        if ! git rev-parse -q --verify "HEAD^" >/dev/null; then
+          echo "No reachable parent — running rather than guessing."
+          echo "code=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        CHANGED=$(git diff --name-only HEAD^ HEAD)
+        echo "Changed files:"
+        echo "$CHANGED"
+
+        # Anything that is NOT prose. `docs/features.yaml` is deliberately not
+        # prose — see the header.
+        CODE=$(echo "$CHANGED" | grep -vE '\.md$|^docs/ux-audit-2026-06/' || true)
+        if [ -z "$CODE" ]; then
+          echo "code=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::Prose-only change — skipping lint, typecheck, tests and the generated-file checks. This job still reports success so it can be a required check."
+        else
+          echo "code=true" >> "$GITHUB_OUTPUT"
+        fi
 
     - uses: ./.github/actions/setup-node
+      if: steps.filter.outputs.code == 'true'
 
     - name: Install dependencies
+      if: steps.filter.outputs.code == 'true'
       run: npm ci
 
     # THESE TWO STEPS MUST STAY FIRST, immediately after `npm ci`.
@@ -149,6 +191,7 @@ jobs:
     # esbuild config were deleted. The bundler changed; the bug it catches did
     # not, so the step is repointed rather than dropped.
     - name: Build BFF Worker bundle (clean workspace)
+      if: steps.filter.outputs.code == 'true'
       run: npm run build:cf -w @vox-pop/api
 
     # The App Hosting build step that used to sit here was DELETED 2026-08-15,
@@ -165,12 +208,14 @@ jobs:
     #     which runs `build:packages:web` then `next build` against the same
     #     package `exports`, and gates the LIVE deploy path.
     - name: Run Lint
+      if: steps.filter.outputs.code == 'true'
       run: npm run lint
 
     # Type safety is non-negotiable per CLAUDE.md, but nothing enforced it on a
     # PR until now — only the Next.js build (which runs at deploy time, after
     # merge) ever typechecked apps/web, and nothing typechecked the BFF at all.
     - name: Typecheck
+      if: steps.filter.outputs.code == 'true'
       run: npm run typecheck
 
     # Runs every workspace suite, not just apps/web. Before this, 8 of the 9
@@ -196,6 +241,7 @@ jobs:
     # The package.json hooks are deliberately left alone: they are what makes a
     # bare `npm test` work from a clean tree locally, which is worth keeping.
     - name: Run Tests
+      if: steps.filter.outputs.code == 'true'
       run: npm run test --ignore-scripts
 
     # The BFF's OpenAPI document is generated from its Zod route definitions and
@@ -207,6 +253,7 @@ jobs:
     # Fix a failure by running `npm run openapi -w @vox-pop/api` and committing
     # the result.
     - name: Check OpenAPI snapshot is current
+      if: steps.filter.outputs.code == 'true'
       run: npm run openapi:check -w @vox-pop/api
 
     # Same idiom as the OpenAPI check above, for a different generated artifact.
@@ -221,6 +268,7 @@ jobs:
     #
     # Fix a failure by running `npm run theme -w @vox-pop/mobile` and committing.
     - name: Check mobile theme tokens are current
+      if: steps.filter.outputs.code == 'true'
       run: npm run theme:check -w @vox-pop/mobile
 
     # expo-doctor validates the app config schema, the Expo SDK's expected
@@ -247,7 +295,7 @@ jobs:
     # Advisory checks belong where someone actually reads them, which is the
     # merge, not the sixth push to a branch.
     - name: Expo doctor (mobile)
-      if: github.event_name == 'push'
+      if: steps.filter.outputs.code == 'true' && github.event_name == 'push'
       run: npx --yes expo-doctor
       working-directory: apps/mobile
       continue-on-error: true
