@@ -241,7 +241,24 @@ export function applyReplyReadToCaches(
     const singleKey: QueryKey = ['reply', replyId];
     const single = queryClient.getQueryData<ReplyView | null>(singleKey);
     if (single && single.isRead !== isRead) {
-        queryClient.setQueryData<ReplyView | null>(singleKey, { ...single, isRead });
+        // The FUNCTIONAL updater, not an object literal, and that is a type
+        // requirement rather than a style preference.
+        //
+        // `setQueryData`'s second parameter is
+        // `Updater<NoInfer<T | undefined>, NoInfer<T | undefined>>`. Passing an
+        // object literal makes TypeScript match it against that union member by
+        // member, and under `NoInfer` it cannot, so it falls through to the
+        // `undefined` member and reports the genuinely baffling
+        // "Type 'boolean' is not assignable to type 'undefined'" against
+        // `isRead`. The callback form is checked on its RETURN type instead,
+        // which resolves cleanly.
+        //
+        // Surfaced by @tanstack/react-query 5.102, which added the `NoInfer`
+        // wrapper; the object-literal form compiled fine before it. The
+        // alternative fix is a cast, which this repo does not allow.
+        queryClient.setQueryData<ReplyView | null>(singleKey, (prev) =>
+            prev ? { ...prev, isRead } : prev,
+        );
     }
 }
 

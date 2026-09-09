@@ -20,7 +20,7 @@
     "@astrojs/tailwind": "^6.0.0",
     "@radix-ui/react-slot": "^1.1.2",
     "@resvg/resvg-wasm": "^2.6.2",
-    "@tanstack/react-query": "^5.90.12",
+    "@tanstack/react-query": "^5.102.8",
     "@vox-pop/bff-client": "*",
     "@vox-pop/brand-ui": "*",
     "@vox-pop/design-tokens": "*",
