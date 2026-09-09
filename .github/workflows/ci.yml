@@ -313,7 +313,15 @@ jobs:
     # PR's own changes in both cases. If the parent is unreachable we BUILD,
     # because a skipped build that reports success is the one outcome worth
     # paying to avoid.
-    - name: Does this commit touch apps/web or packages?
+    #
+    # The root manifests are in the pattern deliberately. A transitive
+    # dependency bump can change nothing but `package-lock.json` and still
+    # alter every byte of the bundle — it is the most shared input there is, so
+    # a filter that omits it skips the one build that would have caught the
+    # change. (`deploy-workers.yml` had the same gap and it was worse there: a
+    # lockfile-only commit deployed nothing while reporting success, leaving the
+    # running Worker diverged from the tree.)
+    - name: Does this commit touch apps/web, packages, or the root manifests?
       id: filter
       run: |
         if ! git rev-parse -q --verify "HEAD^" >/dev/null; then
@@ -324,11 +332,11 @@ jobs:
         CHANGED=$(git diff --name-only HEAD^ HEAD)
         echo "Changed files:"
         echo "$CHANGED"
-        if echo "$CHANGED" | grep -qE '^(apps/web/|packages/|\.github/workflows/ci\.yml$)'; then
+        if echo "$CHANGED" | grep -qE '^(apps/web/|packages/|package(-lock)?\.json$|\.github/workflows/ci\.yml$)'; then
           echo "web=true" >> "$GITHUB_OUTPUT"
         else
           echo "web=false" >> "$GITHUB_OUTPUT"
-          echo "::notice::No apps/web or packages/ changes — skipping the OpenNext build."
+          echo "::notice::Nothing apps/web builds from changed — skipping the OpenNext build."
         fi
 
     - uses: ./.github/actions/setup-node
@@ -366,5 +374,115 @@ jobs:
       if: steps.filter.outputs.web == 'true'
       run: npx wrangler deploy --dry-run
       working-directory: apps/web
+      env:
+        WRANGLER_SEND_METRICS: 'false'
+
+  # ── apps/public and apps/embed, built the way they actually deploy ──────────
+  #
+  # Neither of these was built ANYWHERE before merge. Their first production
+  # build ran in deploy-workers.yml, after the merge button — so an Astro or
+  # Vite break was discoverable only as a failed deploy, or as a red Workers
+  # Builds check in the Cloudflare dashboard that no pull request surfaces.
+  # `vox-pop-embed`'s Workers Build had in fact been failing on master since
+  # #939 when this job was written, which is exactly the point: nothing in this
+  # repository was in a position to say so.
+  #
+  # This is the same shape as `cloudflare-web-build` above and for the same
+  # reasons — read that job's notes, they apply here almost verbatim. The one
+  # difference worth stating is why these two share a matrix while apps/web
+  # keeps its own job: public and embed are genuinely symmetric (scoped install,
+  # `build:cf`, dry-run), whereas apps/web needs the OpenNext build and a
+  # different package subset. A matrix entry carrying a per-app exception on
+  # every step reads worse than one honest job beside one honest matrix.
+  #
+  # `fail-fast: false` because the two builds answer independent questions. With
+  # the default, embed failing would cancel public mid-build and report nothing
+  # about it — turning two signals into one.
+  #
+  # ⚠️ The check NAME here interpolates `matrix.app`, so these appear as
+  # "Build public for Cloudflare (mirrors Workers Builds)" and likewise for
+  # embed. If required status checks are ever added to the master ruleset, they
+  # must be listed under those rendered names, not under `cloudflare-app-build`.
+  cloudflare-app-build:
+    name: Build ${{ matrix.app }} for Cloudflare (mirrors Workers Builds)
+    runs-on: ubuntu-latest
+
+    # A scoped install plus one build plus a dry-run. Both apps build in well
+    # under a minute locally; this is a ceiling on pathology, not a budget.
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: public
+            workspace: '@vox-pop/public'
+          - app: embed
+            workspace: '@vox-pop/embed'
+
+    steps:
+    # fetch-depth: 2 is what the filter needs and all it needs.
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        fetch-depth: 2
+
+    # Same step-level guard as cloudflare-web-build, and note what the pattern
+    # includes that the DEPLOY workflow's filter did not: the root manifests.
+    #
+    # `deploy-workers.yml` filtered on `apps/<app>/**` and `packages/**` only,
+    # so a transitive dependency bump that changed nothing but the root
+    # `package-lock.json` matched no path, deployed nothing, and left the
+    # running Worker quietly diverged from the tree. A lockfile change can
+    # alter every byte of a bundle without touching a single file under
+    # `apps/` — it is the most shared input there is, so it belongs in the
+    # filter of anything that builds.
+    - name: Does this commit touch ${{ matrix.app }}, packages, or the root manifests?
+      id: filter
+      run: |
+        if ! git rev-parse -q --verify "HEAD^" >/dev/null; then
+          echo "No reachable parent — building rather than guessing."
+          echo "build=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        CHANGED=$(git diff --name-only HEAD^ HEAD)
+        echo "Changed files:"
+        echo "$CHANGED"
+        if echo "$CHANGED" | grep -qE "^(apps/${{ matrix.app }}/|packages/|package(-lock)?\.json$|\.github/workflows/ci\.yml$)"; then
+          echo "build=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "build=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::Nothing ${{ matrix.app }} builds from changed — skipping."
+        fi
+
+    - uses: ./.github/actions/setup-node
+      if: steps.filter.outputs.build == 'true'
+
+    # No `--include-workspace-root`, for the reason spelled out at the
+    # equivalent step in cloudflare-web-build: Workers Builds installs the app's
+    # workspace and its workspace dependencies and NOTHING from the root
+    # package.json. A mirror that installs more than the deploy does is not a
+    # mirror, and the failure it hides is the silent kind — a root
+    # devDependency the real build will not have.
+    - name: Install scoped to apps/${{ matrix.app }} (what Workers Builds does)
+      if: steps.filter.outputs.build == 'true'
+      run: npm ci --workspace=apps/${{ matrix.app }}
+
+    # `build:cf` builds only that app's package subset and then the app:
+    #   public -> design-tokens + shared + ui + brand-ui, then `astro build`
+    #   embed  -> design-tokens + brand-ui,               then `tsc --noEmit && vite build`
+    # Note embed's subset does NOT include @vox-pop/shared (see CLAUDE.md), so
+    # this genuinely exercises a narrower tree than the root `build:packages`.
+    - name: Build ${{ matrix.app }} for Cloudflare (build:cf)
+      if: steps.filter.outputs.build == 'true'
+      run: npm run build:cf -w ${{ matrix.workspace }}
+
+    # Bundles the Worker exactly as `wrangler deploy` would and stops before
+    # uploading — catching what `build:cf` alone cannot: a bundle over the size
+    # limit, an unresolvable binding, or a wrangler.jsonc that no longer parses.
+    # Needs no credentials; `--dry-run` never contacts the API.
+    - name: Validate the Worker bundle (wrangler deploy --dry-run)
+      if: steps.filter.outputs.build == 'true'
+      run: npx wrangler deploy --dry-run
+      working-directory: apps/${{ matrix.app }}
       env:
         WRANGLER_SEND_METRICS: 'false'
