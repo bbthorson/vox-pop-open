@@ -160,7 +160,12 @@ updates:
           # Only the MAJOR is ignored: within one Next major the two ranges
           # overlap and resolve to the same version anyway. Bump this with
           # `next` itself, in the same commit, as part of a Next upgrade.
-          - dependency-name: '@next/env'
+          # Widened from `@next/env` to the whole scope: `@next/bundle-analyzer`
+          # was already sitting on ^16.2.1 against next 15 when the first rule
+          # landed, so a rule naming one package would have left the sibling it
+          # was written about. Every `@next/*` package ships from the Next
+          # monorepo with `next`'s own version number.
+          - dependency-name: '@next/*'
             update-types:
                 - version-update:semver-major
 
