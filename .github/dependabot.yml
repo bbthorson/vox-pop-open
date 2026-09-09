@@ -79,18 +79,58 @@ updates:
       groups:
           # Patch and minor across the whole tree, in one PR. These are the
           # ones that are almost always safe and almost never read.
+          #
+          # ⚠️ `update-types: [minor, patch]` HAS NO NOTION OF 0.x, AND THAT
+          # ⚠️ MATTERS ENORMOUSLY FOR THE MOBILE ECOSYSTEM.
+          #
+          # Under 0.x versioning a MINOR is a breaking change, and semver — and
+          # therefore Dependabot — cannot tell the difference. The first
+          # production-minor PR this config produced (#946) demonstrated it at
+          # full scale: it bundled `react-native` 0.83.10 -> 0.87.1, four RN
+          # minors, alongside `react-native-worklets` 0.7.4 -> 0.12.1 and
+          # `react-native-reanimated` 4.2.1 -> 4.6.0, into a 36-package sweep
+          # captioned "minor". A React Native upgrade is a project with a
+          # migration guide; it is not something to review inside a batch of
+          # patch bumps, and it broke apps/mobile's typecheck in four places.
+          #
+          # So the RN and Expo ecosystem is excluded from the sweep and arrives
+          # as individual PRs, where each can be read, migrated and reverted on
+          # its own. The exclusion is by PATTERN rather than by name because
+          # these packages version in lockstep and new ones appear with each SDK.
+          #
+          # Everything else stays grouped: a caret-ranged 1.x-or-above minor
+          # genuinely is routine, and the whole point of the group is that
+          # nobody should have to read thirty of those.
           production-minor:
               applies-to: version-updates
               dependency-type: production
               update-types:
                   - minor
                   - patch
+              exclude-patterns:
+                  - 'react-native'
+                  - 'react-native-*'
+                  - '@react-native*'
+                  - 'expo'
+                  - 'expo-*'
+                  - '@expo/*'
+                  - '@react-navigation/*'
           development:
               applies-to: version-updates
               dependency-type: development
               update-types:
                   - minor
                   - patch
+              # Same reasoning as above. `@expo/*` dev tooling moves with the
+              # SDK, so a "minor" here can require the same migration.
+              exclude-patterns:
+                  - 'react-native'
+                  - 'react-native-*'
+                  - '@react-native*'
+                  - 'expo'
+                  - 'expo-*'
+                  - '@expo/*'
+                  - '@react-navigation/*'
       # Majors stay ungrouped so each arrives with its own changelog.
       open-pull-requests-limit: 5
       commit-message:
