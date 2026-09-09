@@ -68,36 +68,81 @@ that takes every client down at once.
 unaffected by a deploy. `wrangler secret list --name vox-pop-api` shows the
 names. See `wrangler.jsonc` for the list and where each value comes from.
 
-**Bucket contents and schema.** R2 objects and the Neon schema are their own
-lifecycles — `npm run migrate:prod -w @vox-pop/api` for the latter. Which
-lifecycle runs *first* is not a detail; see the next section.
+**Bucket contents.** R2 objects are their own lifecycle.
 
-## Schema changes: migrate before you merge
+**Not the schema, any more.** Migrations now run inside the deploy — see the
+next section.
 
-**The deploy is automatic and the migration is not.** `deploy-bff-worker.yml`
-fires on every push to master touching `apps/vox-pop-api/**` or `packages/**`,
-so code reaches production within minutes of a merge. `migrate:prod` is an
-operator action someone has to remember. Nothing enforces an order between them,
-which means the default order is the wrong one.
+## Schema changes: the deploy applies them
 
-So, for a change where new code reads new schema:
+`deploy-bff-worker.yml` has an `Apply pending schema migrations` step, between
+the bundle assertions and the upload. So the ordinary case needs nothing from
+you: merge, and the migration is applied and then the code that needs it ships,
+in that order, or neither does.
+
+It sits after the bundle build on purpose. Migrating first and then failing the
+size ceiling would leave the schema ahead of the code with nothing deployed —
+the same split in the other direction. Prove the artifact, then migrate, then
+ship. If the migration fails, the deploy stops and production keeps running the
+previous version against the schema it already had.
+
+`apps/vox-pop-api/scripts/migrate.ts` is safe to run unattended: each file applies in its own
+transaction with its `schema_migrations` row written inside that same
+transaction, so a file either applied and is recorded or neither. It also
+refuses to run if an already-applied file's checksum has changed.
+
+### ⚠️ Two cases the deploy still cannot do for you
+
+**A migration that DROPS or RENAMES must not ride with its own code.** The
+deploy applies migrations *before* it uploads, which is the correct order for an
+additive change — a column the running Worker does not select is a column it
+cannot notice — and the *wrong* order for a destructive one. Between the
+migration and the upload, the still-running previous version reads the old
+shape, which is now gone. That window is short but it is a real outage, and the
+step cannot detect the difference because nothing in the SQL says which kind it
+is.
+
+So for a drop or rename, split it across two merges:
+
+1. Merge the code that stops reading the old shape. It deploys; no migration is
+   pending, so nothing changes in the database.
+2. Merge the migration on its own. It applies against code that no longer cares.
+
+**A migration that needs a BACKFILL between files is still applied by hand.**
+`0004` creates the identity tables, a backfill populates them, and `0005` adds
+the foreign keys that depend on that data. An unattended pass would try `0005`
+before the backfill and fail. That failure is *safe* — the deploy stops and
+nothing ships against a schema that did not take — but it is a red deploy
+someone has to interpret, so do it deliberately instead:
 
 ```bash
-npm run migrate:prod -w @vox-pop/api -- --dry-run   # what is pending
-npm run migrate:prod -w @vox-pop/api               # apply it
-# only then merge the PR
+npm run migrate:prod -w @vox-pop/api -- --dry-run    # what is pending
+npm run migrate:prod -w @vox-pop/api -- --until 0004 # stop before the constraint
+# run the backfill, then merge; the deploy picks up 0005
 ```
 
-An **additive** migration is safe to apply ahead of its code: a column the
-running Worker does not select is a column it cannot notice. That asymmetry is
-what makes migrate-first the correct default rather than a trade-off.
+### Where the connection string lives
 
-A migration that **drops or renames** is the mirror image — the running code
-still reads the old shape, so it deploys first and the migration follows. There
-is no single rule that covers both; decide which direction your change is before
-you merge it.
+Two places, and rotating Neon means updating **both**:
+
+- **Secret Manager** (`vox-pop-simple/DATABASE_URL`) — what `migrate:prod`
+  reads, for the hand-run cases above.
+- **The `production` environment secret** on the repo — what the deploy step
+  reads.
+
+The duplication is unavoidable: nothing local can read a GitHub secret, and
+nothing on workerd can read Secret Manager. Provision the second from the first
+without the value passing through a terminal:
+
+```bash
+gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple | gh secret set DATABASE_URL --repo bbthorson/vox-pop --env production
+```
 
 ### The incident this is written from
+
+*(Fixed by the deploy step above — kept because the blast-radius reasoning is
+the part worth remembering, and because the second lesson still applies to the
+hand-run cases.)*
 
 PR #935 (prompt reach, 2026-09-06) added two nullable columns to
 `prompt_app_state` and, in the same change, added them to the `SELECT` in

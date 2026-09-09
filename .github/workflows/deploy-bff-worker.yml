@@ -51,6 +51,13 @@ name: Deploy BFF (Cloudflare Worker)
 #     saw, and the verify would then assert the wrong SHA and fail a deploy
 #     that had worked.
 #
+# ── Migrations run HERE now ───────────────────────────────────────────────────
+# `apply pending schema migrations` runs between the bundle assertions and the
+# upload. That closes the gap the 2026-09-06 incident went through: this Worker
+# auto-deploys on a green master, so code reached production minutes after a
+# merge whose migration nobody had run. See the step for why auto-apply is safe
+# and what deliberately stays manual (the `--until` backfill case).
+#
 # ── Rollback ──────────────────────────────────────────────────────────────────
 # `npx wrangler rollback` (run in apps/vox-pop-api) restores the previously
 # deployed VERSION of the script and is the fastest way out of a bad deploy.
@@ -259,6 +266,104 @@ jobs:
                       echo "::error::Worker bundle is ${GZIP_KIB} KiB gzipped (ceiling 1500). Something large got bundled — check for @electric-sql/pglite."
                       exit 1
                   fi
+
+            # ── Schema migrations, in the deploy path ─────────────────────
+            #
+            # The BFF auto-deploys on a green master, and until now
+            # `migrate:prod` was a step a human remembered. On 2026-09-06 one
+            # was not remembered, which is the incident
+            # docs/manual-bff-deploy.md § "Schema changes: migrate before you
+            # merge" was written about: code reached production within minutes
+            # of the merge and ran against a schema that did not have the
+            # columns it expected. A convention is not a control — the same
+            # sentence this workflow's header already uses about COMMIT_SHA.
+            #
+            # ── WHY THIS SITS HERE, AND NOT BEFORE THE BUILD ──────────────────
+            # Deliberately AFTER the bundle build and its assertions, and
+            # immediately BEFORE the upload. Migrating first and then failing
+            # the size ceiling or the firebase-admin grep would leave the schema
+            # ahead of the code with nothing deployed — the exact split this
+            # step exists to prevent, just in the other direction. Prove the
+            # artifact, then migrate, then ship.
+            #
+            # ── WHY AUTO-APPLY IS SAFE HERE, AND WHAT STAYS MANUAL ────────────
+            # `apps/vox-pop-api/scripts/migrate.ts` runs each file in its own transaction with
+            # its `schema_migrations` row written inside that same transaction,
+            # so there is no half-applied state to clean up: a file either
+            # applied and is recorded, or neither. It also refuses to run at all
+            # if an already-applied file's checksum has changed. Postgres has
+            # transactional DDL; this is the payoff.
+            #
+            # ⚠️ TWO CASES THIS STEP GETS WRONG, BOTH THE OPERATOR'S JOB.
+            #
+            # 1. A migration that DROPS or RENAMES must not ride with its own
+            #    code. This step applies migrations BEFORE the upload, which is
+            #    the right order for an additive change — a column the running
+            #    Worker does not select is one it cannot notice — and the WRONG
+            #    order for a destructive one: between the migration and the
+            #    upload, the still-running previous version reads a shape that
+            #    is now gone. Short, but a real outage, and nothing in the SQL
+            #    says which kind it is, so this cannot detect it. Split a drop
+            #    or rename across two merges — code first, migration second.
+            #    See docs/manual-bff-deploy.md § Schema changes.
+            #
+            # 2. It cannot know about a BACKFILL. The `--until` case is the live
+            #    example: 0004 creates the identity tables, a backfill
+            #    populates them, and 0005 adds the foreign keys that depend on
+            #    that data. An unattended pass would try 0005 before the
+            #    backfill and fail — which fails SAFELY (the deploy stops,
+            #    nothing ships against a schema that did not take), but it is a
+            #    red deploy someone has to understand. Apply it by hand with
+            #    `--until` before the merge; see the script's own header.
+            #
+            # Neither case makes auto-apply the wrong default. The additive
+            # migration is the overwhelmingly common one, and it is the one that
+            # was silently going unrun.
+            #
+            # ── The credential ────────────────────────────────────────────────
+            # An ENVIRONMENT secret on `production`, not a repo secret, so it is
+            # readable by this job and not by ci.yml, deadcode.yml or the docs
+            # link checker. Provision it without the value passing through a
+            # terminal — the reason `migrate:prod` reads Secret Manager itself
+            # rather than taking an argument is that a connection string typed
+            # on a command line ends up in shell history, in scrollback, and in
+            # the `npm error` line that echoes the failed command back, which is
+            # how the Neon password leaked and had to be rotated on 2026-08-16:
+            #
+            #     gcloud secrets versions access latest \
+            #       --secret=DATABASE_URL --project=vox-pop-simple \
+            #     | gh secret set DATABASE_URL \
+            #         --repo bbthorson/vox-pop --env production
+            #
+            # ⚠️ The string now lives in TWO places — Secret Manager (for
+            # hand-run `migrate:prod` and the `--until` case) and this
+            # environment secret. Rotating Neon means updating BOTH. There is no
+            # way around the duplication: nothing local can read a GitHub
+            # secret, and nothing on workerd can read Secret Manager.
+            - name: Apply pending schema migrations
+              env:
+                  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+              run: |
+                  set -euo pipefail
+
+                  # Fail LOUDLY rather than deploying unmigrated. An unset
+                  # secret would otherwise make `migrate` print "DATABASE_URL is
+                  # not set" and exit 1 — correct, but the message would read as
+                  # a script bug rather than as missing configuration.
+                  if [ -z "${DATABASE_URL:-}" ]; then
+                      echo "::error::DATABASE_URL is not set on the 'production' environment, so migrations cannot be applied — and deploying code against a possibly-unmigrated schema is the failure this step exists to prevent."
+                      echo "::error::Provision it with: gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple | gh secret set DATABASE_URL --repo bbthorson/vox-pop --env production"
+                      exit 1
+                  fi
+
+                  # Printed first, so the log says what is about to change
+                  # BEFORE it changes. `--dry-run` lists pending files and
+                  # exits 0 whether or not there are any, so this is a log
+                  # line and not a gate.
+                  echo "Pending migrations:"
+                  npm run migrate -w @vox-pop/api -- --dry-run
+
+                  npm run migrate -w @vox-pop/api
 
             - name: Stamp the build time
               id: stamp
