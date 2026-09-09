@@ -116,7 +116,7 @@ jobs:
             sha: ${{ steps.filter.outputs.sha }}
             telephony: ${{ steps.filter.outputs.telephony }}
         steps:
-            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   ref: ${{ github.event.workflow_run.head_sha || github.sha }}
                   # 0, not 2. The diff base is the LIVE commit (see the
@@ -218,7 +218,7 @@ jobs:
         # is far below the Cloud Run workflows' 30-minute ceiling.
         timeout-minutes: 15
         steps:
-            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   # The commit CI verified, not the branch tip. See the header.
                   ref: ${{ needs.changes.outputs.sha }}
@@ -243,7 +243,7 @@ jobs:
               run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
             - name: Deploy the Worker
-              uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
+              uses: cloudflare/wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0 # v4.0.0
               with:
                   apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
