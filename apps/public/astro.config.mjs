@@ -30,7 +30,9 @@ const mode = process.env.NODE_ENV === 'production' ? 'production' : 'development
  * via `bff-client/session-verifier`, which is likewise tree-shaken out.
  *
  * apps/web is unaffected: it imports `lib/firebase/client` directly and gets
- * these vars from `apphosting.web.yaml` through its own Next build.
+ * these vars through its own Next build. (They came from `apphosting.web.yaml`
+ * when this was written; App Hosting is retired and they now come from
+ * `apps/web/wrangler.jsonc` vars.)
  *
  * If the Firebase client SDK ever comes back to THIS app, re-add the keys here
  * in the same change — Vite rewrites bare `process.env` to `{}`, so without an

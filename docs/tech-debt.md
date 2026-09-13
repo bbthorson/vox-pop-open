@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-31
+last_validated: 2026-09-13
 ---
 
 # Tech Debt and Architecture Drift
@@ -29,33 +29,25 @@ that the moment a batch of closes was left in place.
 
 ## What's open
 
-> ⏸ **GitHub Actions is failing repo-wide on a GitHub billing issue (2026-08-23;
-> confirmed still failing 2026-08-30, expected to clear 2026-09-01).**
-> `build`, `Build apps/web for Cloudflare` and `Docs` fail in 2–3 seconds with
-> **no retrievable logs** — the log endpoint 404s, because nothing executes.
-> This is not caused by any branch: the same workflows fail on `master` and on
-> unrelated branches going back to at least 20 Aug.
+> ✅ **The GitHub Actions outage is over (closed 2026-09-13).** This banner used
+> to say Actions was failing repo-wide on an exhausted monthly allowance, with
+> `build` and the Cloudflare mirror jobs dying in 2–3 seconds and no retrievable
+> logs. The allowance reset as predicted: ci.yml has been running and passing on
+> `master` throughout September — verified against run `34409268865` (2026-09-09,
+> `success`, `master`), and ~30 PRs have merged since 2026-09-01, which the
+> ruleset's four required checks would not have allowed otherwise. **Treat a red
+> Actions check as a real signal again.**
 >
-> **The monthly Actions allowance is exhausted; it resets at the start of
-> September** (Brad, 2026-08-31). Until then no PR in this repo can go green on
-> Actions, so treat a red Actions check as noise and verify locally instead —
-> `npm run build`, `npm run lint`, `npm run typecheck`, `npm run test`. The
-> **Cloudflare Workers Builds** checks are unaffected and do pass, so they remain
-> a real signal.
->
-> ⚠️ **Verify with a synced `node_modules`.** A stale install makes the local
-> fallback lie: on 2026-08-31 the tree had `typescript@5.9.3` while all 13
-> workspaces declare `^6.0.3` (npm marked it `invalid` in every one), and
+> ⚠️ **One paragraph of it is worth keeping, because it is not about billing.**
+> A stale `node_modules` makes a local check lie, and the failure looks nothing
+> like an install problem: on 2026-08-31 the tree had `typescript@5.9.3` while
+> all 13 workspaces declare `^6.0.3` (npm marked it `invalid` in every one), and
 > `npm run typecheck` failed at `packages/shared/tsconfig.json:21` with
 > `TS5103: Invalid value for '--ignoreDeprecations'` — that key is `"6.0"`, which
 > only TS 6 accepts. Every downstream workspace then failed with phantom
 > `TS2307: Cannot find module '@vox-pop/brand-ui'` errors, because the dts build
 > that produces those types had died. **The lockfile was already correct**, so
 > `npm install` fixed it and changed nothing. Run it before trusting a local red.
->
-> Recorded here so the instant-failure-with-no-logs pattern does not get
-> re-investigated from scratch. `[doc-only]` — the trigger is the billing fix,
-> not a code change.
 
 
 > ✅ **Drift #10 — RESOLVED 2026-08-17**, same day it was found. Audio is reachable
@@ -93,6 +85,74 @@ that the moment a batch of closes was left in place.
 >
 > Both were found while writing the 4f retirement runbook. #10 came from doing the
 > authenticated read that #9's write-up flagged as its one unverified link.
+
+> **Audited against the tree 2026-09-13** (33 commits since the last pass,
+> covering `@antiphony/shared` adoption, prompt-reach phase 1, and the CI/CD
+> hardening run of #941–#956). **No row closed** — every open item was
+> re-verified against source and still stands. **What changed is coverage and
+> citations:** one row added (§ The `analytics` rollup, below — a shipped view
+> field that nothing populates, and the registry had no entry for it at all),
+> one added as parked (§ Prompt reach phases 2–4), § Org-scoped prompts lost the
+> premise its "the facet already exists" argument rested on, § Data export was
+> internally contradicting itself about one copy string, and **five citations
+> now point at things that do not exist** — `specs/data-separation.md § 13`
+> (that spec has 8 sections) under Open Design Questions #1/#4/#5, its
+> "§ Where it lives" under #2, and `apphosting.yaml` under § Loading paradigm.
+>
+> **The pattern this time is different from 2026-08-31's, and worth naming.**
+> Last pass, a migration closed rows sideways. This pass, nothing closed —
+> instead the *reasons* rotted while the work stayed real, and a whole class of
+> debt (a schema field promising data no code writes) had never been written
+> down because it shipped as part of a spec that tracked it internally. **A spec
+> that tracks its own leftovers is not a substitute for a row here**; specs get
+> archived when their phase lands, and the leftovers go with them.
+>
+> **Verified unchanged against source, no edit needed:** § Data export (still no
+> bulk-export route or UI anywhere in the repo), § `CallForwardingConfig.tier` →
+> `numberKind` (zero occurrences of `numberKind` in the tree — the rename has
+> not started), § Mobile telephony ports (all four facts re-checked), § Local
+> dev identity vs. seed data (`antiphony-stub.ts` still documents the same id
+> contract and `DEV_USER`, so the contradiction that makes it worth
+> investigating survives #912's move to Postgres), § Mobile audio player vs. the
+> Dot (`AudioPlayer.tsx` is still 140 lines of linear-track player), § People
+> enrichment split (`crm-wire.ts:22` still says there is "**no
+> `crm_enrichment_mirror` pull at all**"), § Per-caller voicemail greetings
+> (`resolveCallerUid` still runs only at `:462`, not in `handleIncomingCall` at
+> `:272`), § Social share video, and the three billing-triggered rows — § Org
+> tier billing reconciliation (code side only — the `free` default is in place
+> at `packages/hosted/services/organizations.ts`; whether pre-flip orgs still
+> carry `business` is not observable from this repo, so that half stays
+> `[backfill-pending]` on the same terms as before), § AI enrichment backfill,
+> and § The upsell links to a plan nobody can buy (`plans.ts` still has
+> `creator_pro` at `price: null`, `comingSoon: true`, `ctaHref: null`).
+
+> **Four directional inputs landed the same day (Brad, 2026-09-13)**, after the
+> audit above. None is an implementation request; all four are recorded where
+> they belong rather than here:
+>
+> 1. **AI features should use Cloudflare's model selector** → new row,
+>    § Gemini → Cloudflare's model selector. **Resolved to Workers AI the same
+>    day**, with the AI-Gateway-composability question explicitly left open
+>    rather than assumed either way, plus an admin-tracking requirement that
+>    turns out to be mostly built already.
+> 2. **Orgs might be AT Protocol "spaces"** → raised and **resolved the same
+>    day**: spaces not adopted now, and **the prompt stays public** — now a
+>    stated invariant in `specs/organizations.md` § 1, not an inherited
+>    assumption. § Org-scoped prompts is unblocked, at the reading that needs no
+>    protocol change.
+> 3. **Bulk export could be API-only** → § Data export step 2. The most useful
+>    of the four: it can *dissolve* that row's hardest question rather than
+>    answer it.
+> 4. **`apphosting.yaml` should be gone** → it is, and has been. But checking
+>    turned up ~19 surviving references to the world it belonged to, three
+>    present-tense wrong, which **widened** § Code and config that assert a
+>    retired architecture from three comments to a real row — and then **closed
+>    it**, 16 corrections across 9 files.
+>
+> **#4 is the one to generalize.** The artifact was deleted; the architecture it
+> encoded was not retired. That gap is invisible to grep-for-the-filename and
+> visible only to someone re-reading the tree — which is the same lesson as
+> 2026-08-31's, arriving from the opposite direction.
 
 > **Audited against the tree 2026-08-31** (the first re-validation since
 > 2026-08-11, across ~40 commits including the whole Firebase→Cloudflare
@@ -148,9 +208,9 @@ if you're looking for one that used to be here.
 
 | # | Item | State | What it actually needs |
 |---|------|-------|------------------------|
-| — | **Bulk data export** doesn't exist (per-reply download does) | Step 1 **shipped 2026-08-06**; the privacy-policy risk is closed | Bulk export (audio-only, decided) — status of the "in progress" work unconfirmed — plus two copy edits; see § Data export |
+| — | **Bulk data export** doesn't exist (per-reply download does) | Step 1 **shipped 2026-08-06**; the privacy-policy risk is closed. **Delivery shape 2026-09-13: API-only (leaning)** | Bulk export (audio-only, decided) — API-only may dissolve the "where does the work run" problem entirely, and promotes Open Design Question #4 to blocking; see § Data export |
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
-| — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; designed in `specs/organizations.md` | Phases 1–2 of that spec: write the org→post index, then read it; see § Org-scoped prompts |
+| — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**, re-confirmed 2026-09-13: spaces not adopted, and **prompts stay public** (stated invariant) | Phases 1–2 of `specs/organizations.md`: write the app-tier org→post index, then read it. Orgs scope the *relationship data*, not the posts. See § Org-scoped prompts |
 | **Drift #8** | `apps/web` reaches Firestore directly in 3 dev/test-only routes | Opened 2026-08-09 — ✅ **closed 2026-08-15** | Done: `dev-login` + `e2e-login` provision through `POST /api/v1/system/dev/users`, `seed` and the admin module are deleted, and the ESLint ban lost all four exemptions. See § Drift #8 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | **Next 15 → 16** — ~~`sharp` reaches deployed `apps/web`~~ | Opened 2026-08-08; **reachability closed 2026-08-31** by the Cloudflare cutover | No longer security-motivated: `sharp` is not in the Worker bundle, so libvips never decodes an avatar. Ordinary version currency, still ~1 day. See § Next 15 → 16 |
@@ -158,6 +218,10 @@ if you're looking for one that used to be here.
 | — | **Signing in as a real AT-Proto identity locally showed seed data** | Observed 2026-08-10; cause **not** established | Reproduce and find which uid the session carried — the stub scopes by acting actor, so this should have shown *nothing*. See § Local dev identity vs. seed data |
 | — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
 | — | ~~**`otp_sessions` collection still exists in deployed Firestore**~~ | ✅ **Closed 2026-08-31** | Nothing to do: the **Firestore database itself was deleted** (#914), and the collection went with it. See § Orphaned `otp_sessions` collection |
+| — | **`PromptView.analytics` declares two fields nothing ever writes** | Opened 2026-09-13; source-verified | Populate the F4 rollup, or stop declaring it. The prompt performance panel renders its empty state for *every* account, paid or free, and the gated copy describes a split nobody has seen. See § The `analytics` rollup |
+| — | **Prompt reach phases 2–4** (listens, the Analytics Engine trend, unfurls) | Phase 1 shipped 2026-09-06 | Parked by design, not blocked. See § Prompt reach phases 2–4 |
+| — | ~~**Code and config still assert App Hosting is live**~~ | Opened, widened and ✅ **closed 2026-09-13** | Done: 16 corrections across 9 files, zero behaviour change. The inventory is kept — it is what a retired architecture leaves behind. See § Code and config that assert a retired architecture |
+| — | **AI features → Workers AI**, plus admin tracking | **DECIDED 2026-09-13** (Workers AI "for now"); unbuilt | Write a second `ReplyScorer`; verify whether AI Gateway composes with Workers AI rather than assuming either way. Admin tracking is mostly built — `AdminPipelineCounts` needs model/cost dimensions, not a new panel. See § Gemini → Cloudflare's model selector |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
 ### Where to start
@@ -767,6 +831,14 @@ triage because it swaps a native binary under three consumers
 a runtime break no green build would catch. If taken, it needs a manual check
 of `/_next/image` against a real remote avatar.
 
+> **Re-verified 2026-09-13.** Still `next@^15.5.24` with
+> `@opennextjs/cloudflare@^1.20.4`, and `sharp` is still absent from the
+> installed tree. One thing got *wider* since this row was written: #961 and
+> #964 established that the `@next/*` siblings move with `next`, so the bump is
+> now four coordinated packages — `next`, `@next/bundle-analyzer`,
+> `@next/eslint-plugin-next`, `eslint-config-next` — plus `eslint-config-next`'s
+> peer range. That is a reason to take it deliberately, not a new blocker.
+
 **Trigger:** take it with the next `apps/web` framework-level change, once
 `@opennextjs/cloudflare` supports the target major. The old "sooner if a libvips
 CVE in this set gets a public exploit" clause is **retired** — libvips no longer
@@ -929,6 +1001,112 @@ marketing site, deployed by Workers Builds from `master` with no test gate, so a
 broken output contract ships silently. Do it behind a preview deploy, and watch
 that dashboard setting.
 
+### Gemini → Cloudflare's model selector — `[doc-only]`
+
+**DECIDED 2026-09-13 (Brad): Workers AI, for now.** *"I think we want to use
+workers AI for these features for now. I don't know how well ai gateway and
+workers ai work together."*
+
+**Take the "for now" and the uncertainty literally — both are part of the
+decision.** The fork below is resolved in favour of the left column; the right
+column is not rejected on the merits, it is deferred because **whether the two
+compose is an open question nobody has checked.** Do not design as though
+stacking a gateway in front of Workers AI later is free, and do not assume it is
+impossible either. **Verify it before either relying on it or ruling it out** —
+and note that whichever way that lands, the caching argument below moves with
+it, because it was the main thing the gateway branch was buying us.
+
+**Second requirement, same conversation:** *"when we implement these, we should
+add some sort of tracking to our admin panel."* Sized below — it is much
+cheaper than it sounds.
+
+**What exists today.** One provider call, behind one port, which is the reason
+this is cheap: `reply-scorer.ts` exports `geminiReplyScorer` implementing the
+`ReplyScorer` interface, and `reply-enrichment.ts:151` takes it as
+`opts.scorer ?? geminiReplyScorer`. It lazily imports `@google/genai`, calls
+`ai.models.generateContent` with `responseMimeType: 'application/json'`, and
+hands the result to `GeminiScoreSchema` — a sanitizing schema that **never
+throws**, degrading each field independently because the transcript is a
+stranger's speech. The model is `gemini-3.1-flash-lite-preview`, overridable via
+`GEMINI_MODEL`; the key is the `GEMINI_API_KEY` secret.
+
+**So the migration is "write a second `ReplyScorer`", not "rewrite enrichment."**
+The port, the prompt, the JSON contract and the sanitizer are all provider-
+agnostic already. That is the good news and it is worth saying before the fork,
+because it means either branch below is a contained change.
+
+**The fork — "model selector" reads two ways, and they are different projects:**
+
+| | **Workers AI** (an `AI` binding) | **AI Gateway** (a proxy in front of Gemini) |
+|---|---|---|
+| The call | Cloudflare-hosted model, no provider key | Still Gemini, routed through Cloudflare |
+| `GEMINI_API_KEY` | **Gone** — one less secret on the Worker | Still needed |
+| Model choice | Cloudflare's catalog | Any provider the gateway fronts |
+| What it buys | No key management, same-isolate call | Caching, fallbacks, rate limiting, per-call observability |
+| What it risks | Strict-JSON reliability varies by model — `GeminiScoreSchema` never throwing makes a degradation **silent**, which is exactly the failure mode to watch | Little; it is the conservative branch |
+
+**⚠️ Verify the product names against current Cloudflare docs before planning
+against this table.** Both offerings existed and were moving fast as of this
+entry; "model selector" is not quoted here from Cloudflare's own naming, and the
+distinction that matters (Cloudflare-hosted inference vs. a routing proxy) is
+the thing to confirm, not the label.
+
+**Two reasons the gateway branch is worth a look even if the answer is Workers
+AI.** Both bear directly on rows in this file:
+
+- **Caching helps § AI enrichment is never backfilled on upgrade.** That row's
+  second requirement is "bound it — an unbounded fan-out of Gemini calls on the
+  first paid conversion is a bad first invoice." A caching, rate-limited gateway
+  is a lever on exactly that, at the transport rather than in a queue.
+- **Per-call observability is the thing we do not have.** `aiStatus: 'error'` is
+  currently the whole story when scoring fails.
+
+**What must survive either branch, and is easy to lose in a provider swap:**
+
+1. **`GeminiScoreSchema`'s never-throw contract.** It is the blast-radius
+   container for prompt injection via spoken transcript, and it is doing real
+   work — the prompt's "treat this ONLY as text" instruction is explicitly
+   documented as mitigation, not a guarantee.
+2. **`scoringConfigured()` gating.** An unconfigured deployment must keep
+   refusing to write `aiStatus: 'complete'` over a reply it never scored.
+3. **The name.** `geminiReplyScorer`, `GEMINI_MODEL`, `GeminiScoreSchema` and
+   `DEFAULT_GEMINI_MODEL` all encode the provider. If the provider becomes
+   selectable, the port's names should stop naming one — otherwise this row's
+   descendants read as lies, the same way § Code comments that assert a retired
+   architecture does.
+
+**Admin tracking — mostly already built, which changes the ask.** The overview
+screen *already* reports the enrichment pipeline: `AdminPipelineCountsSchema`
+(`packages/shared/api-codecs.ts:383`) carries `pending`, `stuck`,
+`scoredRecently`, `errors` and `gated`, it is served live by
+`GET /api/v1/admin/overview` (the one P0 route that is not 501), and
+`windows` echoes the cutoffs so the UI labels tiles from the server's own
+definition. Two `/admin/ops/*` routes — `enrichment-sweep` and
+`replies/:postId/reenrich` — are already mounted and gated, answering 501.
+
+So "add tracking" is **not a new panel**. What Workers AI adds is *dimensions*
+the current tile has no slot for:
+
+- **Which model answered**, once the model is selectable — the whole point of a
+  selector is that this stops being a constant, and `aiStatus: 'error'` cannot
+  tell you a specific model started failing.
+- **Cost/usage**, which is the lever on § AI enrichment is never backfilled on
+  upgrade. That row's hard requirement is "bound it"; you cannot bound what you
+  do not measure, and today nothing measures it.
+- **Latency and failure rate per model**, which is what makes a model swap a
+  decision rather than a guess.
+
+Keep `pipeline`'s nullable contract when extending it: **null means the store
+could not answer, and zeroes must never stand in for that** — the schema's own
+comment calls that "the single most misleading thing this screen could say
+during an outage."
+
+**Boundary check (the usual test from CLAUDE.md):** this stays ours either way.
+Sentiment, energy and engagement are judgements about how an audience behaved,
+not facts about the bytes — so moving *where* inference runs does not move the
+feature to Antiphony. Transcription is the one that is already upstream's, and
+nothing here changes that.
+
 ### People enrichment split — `[doc-only]`
 
 **Spec:** `specs/archive/people-enrichment-split.md`. Design complete; the
@@ -1023,6 +1201,68 @@ container either way; it cannot simply move onto the BFF.
 Catalog row: `enrichment.social-video` (`status: removed`) in
 [`docs/features.yaml`](features.yaml).
 
+### The `analytics` rollup is declared on every prompt and written by nothing — `[issue]`
+
+Opened 2026-09-13 by the registry audit. Found by reading
+`specs/prompt-reach-analytics.md` § 1.2, which states the problem plainly and
+which **no row in this file pointed at** — the spec was tracking its own
+leftovers, so the debt existed only inside a document that gets archived when
+its phase lands.
+
+`PromptViewSchema.analytics` (`packages/shared/types/views.ts:203`) declares
+`avgEngagementScore` and `sentimentBreakdown`. **Nothing populates either, on
+any read path.** `antiphony-view-adapter.ts:170` says so in a comment — they are
+the F4 enrichment cluster, left `undefined` rather than faked — and prompt-reach
+phase 1 deliberately did not change it: the beacon fills `{ views, listens }`
+and leaves the rest alone.
+
+**Why this is a row and not a footnote.** The per-reply scores are real
+(`composed-reply-view.ts:115-118` lifts `sentiment`, `energyLevel` and
+`engagementScore` straight off the enrichment row); only the per-prompt rollup
+is missing. So the
+dashboard's prompt performance panel renders its aggregate section's empty state
+for **every account, paid or free**, and two things follow:
+
+1. `docs/features/dashboard-prompt-analytics.md` documents a free/paid split
+   **no user has ever experienced**, because neither half renders. A feature doc
+   describing behaviour that does not occur is the same class of problem as
+   § The upsell links to a plan nobody can buy — the product claims a capability
+   at the exact moment the user goes looking for it.
+2. That doc is careful that *"No sentiment data yet"* is **"a lie to a free
+   account"**. Right now it is shown to everyone, so the distinction it was
+   careful about is inverted: the paid account gets the free account's message.
+
+**Two honest ways out, and they are not equivalent:**
+
+- **Build the rollup.** Aggregate the per-reply scores that already exist onto
+  `prompt_app_state` the way `replyCount` is, and compose it. This is the
+  intended F4 work and the only one that makes the feature doc true.
+- **Stop declaring it.** Drop the two fields from the schema until something
+  writes them, and let the panel not have the section. Cheap, and it removes a
+  schema promise the code does not keep — but it is a product retreat, so it is
+  Brad's call, not an engineering one.
+
+**Do not close this by changing the copy alone.** The empty state is honest
+about being empty; the problem is that it is permanent and that a paid gate sits
+in front of it.
+
+### Prompt reach phases 2–4 — `[doc-only]`
+
+**Spec:** `specs/prompt-reach-analytics.md`. **Phase 1 shipped 2026-09-06** —
+views counted by a public client beacon (`POST /api/v1/reach`) into nullable
+`prompt_app_state.view_count`, composed onto `PromptView.analytics`, rendered
+with a small-n floor on the reply rate.
+
+Deferred, in the spec's own order: **listens** (phase 2, client-only work), the
+**Analytics Engine trend** (phase 3), and **unfurls** (phase 4). Nothing blocks
+them; they were scoped out to ship the headline number first.
+
+**One constraint that travels with all three, and is easy to lose:** the beacon
+is public and therefore advisory. **Nothing that spends, gates, bills or ranks
+may read these numbers.** If a later feature wants reach as an input to any of
+those, it needs a different, authenticated counter — not a re-reading of this
+one.
+
 ### Data export — promised in the privacy policy, doesn't exist — `[issue]`
 
 Raised 2026-07-28 during the `apps/marketing` copy audit. It had **three**
@@ -1100,11 +1340,12 @@ gated on bulk export:
 
 - **Honest today, restorable after step 2** — both describe bulk export as
   unshipped, which is true:
-  - `apps/public/src/content/landingCopy.ts:107` — *"You can download any
-    reply's audio straight from your inbox … Bulk export of your full listener
-    database is in the works."*
-  - `apps/public/src/content/helpCopy.ts:156` — *"… Bulk export of your whole
-    contact list is in the works."*
+  - ~~`apps/public/src/content/landingCopy.ts:107`~~ — **gone, verified
+    2026-09-13.** There is no "in the works" claim left in `landingCopy.ts` at
+    all. This bullet contradicted the parenthetical three paragraphs down, which
+    said the same thing; the parenthetical was right.
+  - `apps/public/src/content/helpCopy.ts:181` (was `:156`) — *"… Bulk export of
+    your whole contact list is in the works."* **The only surviving one.**
   - `apps/public/src/pages/privacy.astro:46` — *"Creators can download the audio
     for any individual reply from their dashboard, and you can request a copy of
     the data we hold about you by contacting us."* Scoped-down and accurate; step
@@ -1141,8 +1382,41 @@ promise/implementation gap is recorded rather than rediscovered.
    entry read "2026-08-05" until 2026-08-06; corrected to match § Where to start
    and the archive's "one new decision landed 2026-07-28 — bulk-export scope",
    which agree against it. Both spellings entered the doc in the same commit,
-   #805, so one was always a typo.)* The scope
-   question ("audio only, or audio + the listener CRM — contacts, notes, tags,
+   #805, so one was always a typo.)*
+
+   **Delivery shape, 2026-09-13 (Brad): *"can potentially be an API only
+   experience."*** Recorded as a leaning; it narrows this step usefully and
+   changes step 3.
+
+   > **What API-only buys, and it is more than it sounds.** This row's hardest
+   > open question is *where the work runs* — "N transcodes and a zip do not
+   > belong in a request handler." API-only can **dissolve** that rather than
+   > solve it: hand back a paginated manifest of per-reply download URLs (the
+   > `GET /replies/{postId}/download` route already resolves, names and warms
+   > each one) and let the client do the fetching. No zip, no fan-out, no job
+   > runner, no new place for the work to live. That is a genuinely smaller
+   > feature than the one this row has been sizing.
+   >
+   > **What it does not discharge.** `helpCopy.ts:181` promises bulk export to
+   > **creators**, not to developers — and most of them cannot call an API. So
+   > API-only ships the *portability* story (which is the load-bearing
+   > no-lock-in claim, per the positioning note below) while leaving the
+   > *promise in the copy* unkept. That is not a compliance problem — the
+   > privacy-policy risk closed with the copy pass, and the per-reply download
+   > is the honest answer for an individual — but step 3 then has to say
+   > "available via the API" rather than being strengthened, or the sentence has
+   > to go. **Decide which when the route lands.**
+   >
+   > **It also promotes Open Design Question #4 from abstract to blocking.**
+   > "Programmatic POST access: direct on the BFF or build `apps/api-gateway/`?"
+   > is currently parked. An API-only export *is* programmatic access, so it
+   > needs an answer on auth for non-browser callers (the session JWT is a
+   > browser credential) before it can ship. Note the positioning below: the
+   > public API is coming but the internal API was reworked and its docs need a
+   > rewrite — so this may land against an API that is not yet public, which is
+   > fine for an export but means the copy cannot point anywhere yet.
+
+   The scope question ("audio only, or audio + the listener CRM — contacts, notes, tags,
    reply history?") is settled in favor of the workflow story: ship the
    recordings, properly named and transcoded. **Listener-CRM export is a
    deliberate later addition, not a drop** — record it here when it's picked up.
@@ -1157,7 +1431,7 @@ promise/implementation gap is recorded rather than rediscovered.
    transcodes and a zip do not belong in a request handler.
 3. **Update the copy** — down to **one** move, after (2) ships: strengthen the
    surviving *"Bulk export of your whole contact list is in the works"* claim at
-   `helpCopy.ts:156`, scoped to **audio** per the decision in (2). The
+   `helpCopy.ts:181`, scoped to **audio** per the decision in (2). The
    listener-CRM half stays out of the copy until a CRM export exists — note the
    current sentence promises exactly the CRM half that (2) does *not* cover, so
    this is a correction, not just a strengthening.
@@ -1182,6 +1456,72 @@ portability from a nice-to-have into the load-bearing no-lock-in story.
 Raised 2026-07-26 during the BFF audit, while repairing the two org routes that
 had been proxying to Antiphony (see below for why they were broken).
 
+> ✅ **RESOLVED 2026-09-13 (Brad), same day it was raised — the row is NOT
+> blocked.** *"we probably don't need to adopt spaces right now, but we can
+> definitively say that the prompt should stay public."*
+>
+> **Two things settled, and the second is the more useful one.** Spaces are not
+> adopted now — so the 2026-08-06 decision below **stands unchanged** and phases
+> 1–2 are unblocked. And *"the prompt should stay public"* is now a stated
+> product invariant rather than an assumption inherited from how the feature
+> happens to work: **a prompt is a public link, always.** That closes the
+> contradiction the reopening was about, and it settles the design at the first
+> of the two readings considered — **orgs scope the relationship data, not the
+> posts.** The org aggregates who replied, the CRM notes, the screening state;
+> the prompt itself stays a public URL. That needs no protocol change, no
+> upstream primitive, and no visibility model.
+>
+> **Write the invariant down where it binds, not just here.** It rules out a
+> whole family of future designs (org-private prompts, team-internal prompts,
+> unlisted-by-default), and this file is not where someone building one of those
+> would look. `specs/organizations.md` is.
+>
+> *(The reopening below is kept because the reasoning is what makes the
+> resolution legible — and because "orgs as spaces" will be proposed again, and
+> the reason it was set aside is worth having on hand.)*
+
+> ⚠️ **Raised and set aside 2026-09-13 (Brad).** *"I was thinking about Orgs
+> being at protocol 'spaces', though that may not work if we want the prompts to
+> be public."*
+>
+> **Read the two together, because they are in direct opposition.** The
+> 2026-08-06 call is that an org is an app-layer access construct and the
+> platform should have **no** organizations surface. "Orgs are protocol spaces"
+> says the opposite: that an org is a *protocol* concept with a home upstream.
+> Everything in this row below is written under the first assumption. Do not
+> start phases 1–2 until this is settled — the whole point of the phases is
+> *where the index lives*, which is the exact thing back in question.
+>
+> **Brad's own caveat was the crux, and it is what decided it.** A "space" that
+> scopes visibility only makes sense if the things inside it are scoped. A Vox
+> Pop prompt is public — it is a link you hand your audience, rendered by
+> `apps/public`, unfurled on social, embedded. **A public post inside a private
+> space is a contradiction**, so one of the two has to give:
+>
+> - **Orgs scope the *relationship data*, not the posts.** The prompt stays
+>   public; what the org aggregates is who replied, the CRM notes, the
+>   screening state. This is consistent with 2026-08-06 ("particularly for
+>   aggregating relationship info") and needs no protocol change at all.
+> - **Orgs scope the posts, and some prompts stop being public.** A real
+>   product change — internal/team prompts as a distinct kind — not a
+>   re-homing of the same feature.
+>
+> **The first reading costs nothing** and is the one that was taken; the second
+> is a new feature wearing an infrastructure question's clothes.
+>
+> **One fact that flips with this decision, noted so it is not rediscovered:**
+> the `orgId` facet on the upstream record (see below) is *wrong* under
+> 2026-08-06 and *right* under "orgs are spaces." The field Brad is circling has
+> been sitting on the platform record the whole time; it was the app-layer
+> decision, not the schema, that made reaching for it a tier violation. If the
+> decision reverses, so does that correction.
+>
+> ⚠️ **Before pricing any of this: "space" is used loosely here.** Confirm what
+> the AT Protocol actually offers today — a shipped primitive, a proposal, or a
+> community convention — because this row's cost is dominated by that answer,
+> and an upstream primitive that does not exist yet is a blocker outside this
+> repo, which is the category 2026-08-06 was trying to get *out* of.
+
 > **UNBLOCKED 2026-08-06 (product owner) — the upstream dependency was the wrong
 > design.** "Orgs are strictly Vox Pop, not Antiphony, and they're an **access
 > function**, particularly for aggregating relationship info." That settles the
@@ -1192,13 +1532,15 @@ had been proxying to Antiphony (see below for why they were broken).
 > analysis below with that correction in mind: the *facts* about what each tier
 > supports still hold; the conclusion about who has to change does not.
 
-> **Re-checked 2026-08-05 (asked whether this had already been done): it has
-> not — both blockers stand, unchanged.** `CreateAudioPostRequestSchema`
-> (`packages/shared/api-codecs.ts:12`) still has exactly six fields — `text`,
+> **Re-checked 2026-08-05, and again 2026-09-13: it has not been done, and
+> both blockers stand, unchanged.** `CreateAudioPostRequestSchema`
+> (`packages/shared/api-codecs.ts:13`) still has exactly six fields — `text`,
 > `title`, `embed`, `reply`, `langs`, `selfLabels` — and no `orgId`; the BFF's
 > create-prompt route still documents org attribution as out of scope
-> (`prompts.ts:52`); and both org routes still carry their "pending the `orgId`
-> post facet" notes (`organizations.ts:87`, `:105`). **One thing that looks like
+> (`prompts.ts:53`); and both org routes still carry their "pending the `orgId`
+> post facet" notes (`organizations.ts:92` and `:226`, with the response
+> description at `:110` still reading "always empty pending the `orgId` post
+> facet"). **One thing that looks like
 > progress and isn't:** `CreatePromptRequestSchema` *does* carry
 > `orgId: z.string().nullable().optional()` (`api-codecs.ts:107`, "explicit org
 > context override"). That's the **app-layer** prompt-create codec — the field is
@@ -1210,11 +1552,27 @@ authored **by** the individual who recorded it, but may be created **under** an
 org the author belongs to, and is then visible to that org's other members — so
 relationships can be tracked across the org rather than per-person.
 
-The storage facet for exactly this already exists. `AudioPostRecordSchema`
-(`packages/shared/types/audio.ts`) carries `orgId: z.string().nullable().optional()`,
-documented as *"Optional org context (facet)"* — a storage-indexed field that is
-deliberately **not** part of the public lexicon, alongside `originAppId` and
-`authorId`.
+A storage facet for exactly this exists — **but re-read 2026-09-13, it is not
+ours, and that changes what it is evidence for.** `AudioPostRecordSchema` still
+carries `orgId: z.string().nullable().optional()` and reaching it through
+`packages/shared/types/audio.ts` still works, but since #933 that module is a
+thin **re-export of `@antiphony/shared`** (pinned exactly at `0.5.0`). The field
+is declared upstream — `node_modules/@antiphony/shared/dist/esm/types/audio.d.ts:368`,
+under a header calling `authorId`/`orgId` storage-layer facets — so it is
+Antiphony's field on Antiphony's record, not a slot this repo authors.
+
+**Which puts it on the wrong side of this row's own decision.** The 2026-08-06
+call is that orgs are strictly a Vox Pop access construct and the platform
+should have *no* organizations surface. Writing a Vox Pop org id into a platform
+record contradicts that just as much as asking for an `?orgId=` filter did — it
+is the same tier violation, arriving through a schema field instead of a query
+param. So the facet's existence is **no longer an argument for using it**; the
+app-tier index below is the design, and this paragraph survives only to stop the
+next reader rediscovering the field and drawing the old conclusion from it.
+
+*(Two comments still cite the facet as though this repo owned it:
+`organizations.ts:227` and `specs/organizations.md:42`. Neither is load-bearing;
+correct them when the index lands.)*
 
 **What used to be filed as two blockers, re-read:**
 
@@ -1343,6 +1701,15 @@ something that is not JSON rather than failing cleanly.
 script in the root `package.json` — it runs `packages`, `bff`, `web`, `public`).
 So even with the URL corrected there is nothing listening; the route exists and
 is mounted (`apps/telephony/src/app.ts:99`), just unstarted.
+
+> **Re-verified 2026-09-13, all four facts unchanged:** `.env.example:21` still
+> says 8081, `apps/telephony/src/index.ts:24` still defaults to 8080 under the
+> Cloud Run comment, and `dev:stack` still starts exactly `packages`, `bff`,
+> `web`, `public`. Worth stating once more, because the row's table does not:
+> **the 8080 entry point is the local dev server only.** `npm run dev -w
+> @vox-pop/telephony` runs `tsx watch src/index.ts`; the deployed Worker is
+> `src/worker.ts` via `wrangler`, which has no port at all. Nothing about this
+> row touches production.
 
 **What it needs**, smallest first:
 - Give `apps/telephony` a local port that is not 8081. 8080 no longer collides
@@ -1885,7 +2252,12 @@ every save. Three improvements, deferred — bigger than one PR:
 **Trigger fired 2026-08-08** — the `(focus)` pages were reported as very slow.
 The cause turned out **not** to be this paradigm. Two measurements:
 
-1. **Both tiers were scaled to zero.** `apphosting.yaml` had `minInstances: 0`,
+1. **Both tiers were scaled to zero.** *(Historical — re-read 2026-09-13. Both
+   knobs named here are gone: there is no `apphosting.yaml` in the tree, App
+   Hosting is retired, and the BFF is a Worker with no `minScale`. Workers have
+   no equivalent cold-start-to-zero problem, so the measurement stands as the
+   reason this row is not about the read paradigm — not as a thing to re-check.)*
+   `apphosting.yaml` had `minInstances: 0`,
    and the Cloud Run BFF had no `minScale` annotation at all (the deploy
    workflow never passed `--min-instances`, so it inherited the default of 0).
    For a single-creator product the stack is idle almost always, so a resumed
@@ -1895,7 +2267,9 @@ The cause turned out **not** to be this paradigm. Two measurements:
    call count is identical either way — 2 — because `requireProfile` is React
    `cache()`-wrapped and already dedups across layout + page within one request.
    The group boundary costs a client-side layout remount, which is cheap
-   (the Firebase adapter is a module singleton that survives it). Chrome is
+   (the auth adapter is a module singleton that survives it — that was
+   `getFirebaseAuthAdapter()` when this was written and is
+   `getSessionTokenAdapter()` now; the property the argument needs is unchanged). Chrome is
    derived from group membership in `use-layout-variant.ts`, so moving pages
    between groups is a **UX** change, not a perf one.
 
@@ -1919,6 +2293,22 @@ cache-invalidation endpoint.
 Decisions needed before implementation can start. Record the decision here when
 made; don't open an issue.
 
+> ⚠️ **The "Where it lives" column is partly wrong, found 2026-09-13.**
+> `specs/data-separation.md` has **8 sections**, not 13 — so the `§ 13` that #1,
+> #4 and #5 all point at does not exist, and neither does the "§ Where it lives"
+> #2 cites (§ 5 is *Directory Layout*). The questions are real; only the
+> pointers are dead. They most likely refer to an "Open Questions" tail that was
+> trimmed out of that spec at some point. **Fix the citations when you answer
+> one of these, not before** — chasing them now is archaeology, and the question
+> text below is self-contained enough to act on.
+>
+> **#1 also needs restating on its own terms.** *"Two Firestore reads per
+> record"* describes a datastore this repo no longer uses. The shape of the
+> question survived the migration and arguably got sharper: a composed read is
+> now **one HTTP call to Antiphony plus one Postgres read** for the app
+> enrichment, which is a network hop rather than two reads against the same
+> store. Still worth measuring before optimizing; measure the right thing.
+
 | # | Question | Where it lives |
 |---|----------|---------------|
 | 1 | **Read-path latency** — Two Firestore reads per record (canonical + enrichment). Worth measuring before optimizing. | `specs/data-separation.md` § 13 |
@@ -1927,7 +2317,7 @@ made; don't open an issue.
 | 4 | **API gateway** — Programmatic POST access: direct on the BFF or build `apps/api-gateway/`? | `specs/data-separation.md` § 13 |
 | 5 | **Partial enrichment failure** — Serve `partial-with-null` or `500` when a tier-2 enrichment read fails? | `specs/data-separation.md` § 13 |
 | 6 | **Auth adapter swap mid-session** — Can the adapter change while a session is live? | `specs/auth-architecture.md` § Future Work |
-| 7 | **Route consolidation** — Move `/settings` + `/prompts/new` from `(focus)` into `/dashboard/*`? Semantically cleaner, BUT any shift MUST preserve the 2026-06-04 hard auth boundary (heavy Firebase SDK off anonymous routes) — see Recorded decisions. Don't move `/onboard` (pre-auth route). *(2026-07-26: `/prompts/new` now exits into `/?tab=prompts&promptId=…`, so the create flow already terminates inside the dashboard — the seam is only on the way in. Still not a reason to move it; the auth boundary is the whole point of the group.)* | this doc + `docs/README.md` |
+| 7 | **Route consolidation** — Move `/settings` + `/prompts/new` from `(focus)` into `/dashboard/*`? Semantically cleaner, BUT any shift MUST preserve the 2026-06-04 hard auth boundary — **whose stated reason is now void, and which is worth keeping anyway (re-read 2026-09-13).** "Heavy Firebase SDK off anonymous routes" stopped being the argument at identity phase 1: `AuthenticatedProviders` no longer injects a Firebase adapter, and the `firebase/auth` chunk is gone from the path. `firebase/app` + `firebase/messaging` do survive, for FCM — but only behind `NotificationManager`, which is already inside the authenticated group, so moving routes *into* `(dashboard)` cannot drag them onto an anonymous route. The boundary's surviving justification is the ordinary one (an unauthenticated route should not mount authenticated providers at all), which is weaker than the bundle-weight argument it replaces. **Re-derive it before citing it.** Don't move `/onboard` (pre-auth route). *(2026-07-26: `/prompts/new` now exits into `/?tab=prompts&promptId=…`, so the create flow already terminates inside the dashboard — the seam is only on the way in. Still not a reason to move it; the auth boundary is the whole point of the group.)* | this doc + `docs/README.md` |
 | 8 | **Schema distribution + model-ownership enforcement** — How should the canonical data model reach each consumer, and how do we enforce that only the platform authors it? | this doc; `specs/data-separation.md` |
 
 > **#8 detail — shared package vs generated-from-OpenAPI.** The runtime split is
@@ -1951,6 +2341,70 @@ made; don't open an issue.
 > `packages/shared/types/records.ts` + `api-codecs.ts`. Lock + version the model
 > pre-beta. Revisit full generated-client decoupling for `apps/web` only if it
 > leaves the monorepo.
+
+### Code and config that assert a retired architecture — ✅ closed 2026-09-13
+
+Opened 2026-09-13, **widened the same day** after Brad observed *"we shouldn't
+have apphosting.yaml anymore."*
+
+**He is right, and the file is already gone** — no `apphosting*.yaml` anywhere
+in the tree, confirmed. But the *mental model* it belonged to was still embedded
+in **~19 sites**, and three of them stated it in the present tense, which is what
+made this a row rather than a tidy-up.
+
+> ✅ **FIXED the same day — all of it, in this PR.** Sixteen comment and config
+> corrections across nine files, zero behaviour change: `lint`, `typecheck`, and
+> both Cloudflare builds (`build:cf` for `apps/web` and `apps/public`) all exit
+> 0. Kept here rather than archived because the *table* below is the useful
+> part — it is the inventory of what a retired architecture leaves behind, and
+> the next decommission should expect the same shape.
+>
+> **One of the sixteen was not a stale comment but a broken one.** The header of
+> `apps/telephony/wrangler.jsonc` had been half-corrected by an earlier pass and
+> left mid-sentence — *"What that comment used to call the / rollback path,
+> exactly as apps/web kept its App Hosting backend."* A previous fix removed the
+> subject and left the predicate. Worth noting as its own hazard: a partial
+> correction reads as prose and survives review, where a deleted line would not.
+
+Worst first:
+
+| Where | Says | Actually |
+|---|---|---|
+| `apps/web/src/lib/atproto/redirect-error-shim.ts:33` | "On Firebase App Hosting — **still the live host** — nothing is patched and `globalThis.fetch` is the untouched original." | Inverted. `apps/web` runs on workerd, so the shim **always engages** in production — it is the only path, not the dormant one. A reader deciding how much care this wrapper deserves is told the opposite of the truth, and it wraps *every* `fetch` in the isolate. |
+| `apps/web/wrangler.jsonc:12` | "The Firebase App Hosting backend is **deliberately still running** at `A 35.219.200.205` as the rollback path (Phase 5). **Do not stop it before the Phase 6 soak.**" | Phase 6 completed 2026-08-15; App Hosting is fully retired and there is no rollback backend. The comment instructs the reader not to do a thing that is already done, and names an IP that no longer serves. |
+| `apps/web/wrangler.jsonc:118` | justifies `CLIENT_IP_SOURCE` being opt-in rather than auto-detected "while the App Hosting origin is still directly reachable" | That origin is gone, so the **stated** reason for a security-relevant design choice is void. The choice is still correct on the general argument (a fallback rule is a bypass on any directly-reachable ingress) — but a reason that has expired invites someone to "simplify" it. Fix the reason, keep the behaviour. |
+
+Then the merely-stale references, which are honest history and only need a word:
+`apps/web/next.config.mjs:198` and `apps/public/astro.config.mjs:33` source env
+vars "from `apphosting.web.yaml`"; `PublicPrompt.tsx:311` explains a runtime
+behaviour by `apphosting.prompts.yaml`; `apps/telephony/wrangler.jsonc:7` and
+`worker.ts:7` cite "exactly as `apps/web` kept its App Hosting backend" as a
+live precedent for their own rollback path. `client-ip.ts` is **fine** — its App
+Hosting paragraph is explicitly past-tense and explains why
+`TRUSTED_PROXY_HOPS` defaults to 2.
+
+**One dead knob worth a second look while in there:** `TRUSTED_PROXY_HOPS`
+defaults to `2` for a GCLB+GFE chain that no longer fronts anything, and
+`apps/web/wrangler.jsonc` pins it to `"0"` as rollback insurance for an ingress
+that cannot come back. Neither is read under `CLIENT_IP_SOURCE=cf`. Harmless
+today; misleading the day someone changes `CLIENT_IP_SOURCE`.
+
+And three comments naming other retired things, found the same way:
+
+| Where | Says | Actually |
+|---|---|---|
+| `apps/web/src/components/layout/AuthenticatedProviders.tsx:18` | sign-in "hands the browser an opaque `vps_` bearer" | Credential collapse retired the `vps_` token; the browser gets the session JWT pair. Every *other* `vps_` mention in the tree is correctly past-tense — this one is not. |
+| `apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts:54` | cites "the frozen reference `apps/core-api` handler" | `apps/core-api` was deleted in Stream 4 E2. The claim it supports (nothing wired org attribution through) is still true; the evidence is now only in git history. |
+| `apps/telephony/src/index.ts:23` | "Bind to the port Cloud Run / App Hosting injects via `PORT`" | Both are retired. This is the local dev server; the deployed artifact is `src/worker.ts`. Already noted under § Mobile telephony ports — listed again here so the set is in one place. |
+
+**Why a row rather than a drive-by fix:** the pattern matters more than the
+instances. #940–#941 corrected a batch of "deploy-shaped lies" in docs and
+workflows; these are the same class in code comments, and nothing gates them.
+The tell is that the registry found these only because someone re-read the tree:
+`apphosting.yaml` being deleted is greppable and got done, while nineteen
+comments describing what it *meant* survived the deletion. **Deleting the
+artifact is not retiring the architecture.** If more show up, that is the signal
+to consider whether something *can* gate them, not to keep extending this row.
 
 ### Recorded decisions
 

@@ -3,8 +3,9 @@
     // specs/future/cloudflare-migration.md. Entry is src/worker.ts; the Node
     // entry (src/index.ts) remains the LOCAL DEV entry (`npm run dev`), but is no
     // longer a deployable rollback — Cloud Run + Dockerfile.telephony were retired
-    // 2026-08-19. What that comment used to call the
-    // rollback path, exactly as apps/web kept its App Hosting backend.
+    // 2026-08-19, and apps/web's App Hosting backend (the precedent this comment
+    // used to cite) went with Phase 6 on 2026-08-15. There is no rollback target
+    // for either service: this Worker is the only thing Twilio reaches.
     //
     // Phase B is deliberately first among the service ports: this app touches
     // no datastore, so it proves Hono-on-workerd against real Twilio traffic
@@ -107,9 +108,10 @@
         //
         // The `vox-pop--vox-pop-simple.us-east4.hosted.app` entry was dropped
         // 2026-08-15 with the App Hosting retirement — no backend serves that
-        // origin, so no browser can present it. The Cloud Run service still
-        // carries it in its own ALLOWED_ORIGINS (set out-of-band, not from this
-        // repo); trim it there too when telephony's rollback path is retired.
+        // origin, so no browser can present it. (This used to add "the Cloud Run
+        // service still carries it; trim it there too when telephony's rollback
+        // path is retired." That service was deleted 2026-08-19, so there is
+        // nothing left to trim.)
         "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,http://localhost:9002,http://localhost:5173",
 
         // The IVR's `<Play>` audio comes from Antiphony's `?format=mp3`, selected

@@ -9,9 +9,10 @@
   // hostname (`code: 100117`), and deleting that record needs `zone:dns:edit`,
   // which a `wrangler login` token does not carry. See runbook Phase 4.
   //
-  // The Firebase App Hosting backend is deliberately still running at
-  // `A 35.219.200.205` as the rollback path (Phase 5). Do not stop it before
-  // the Phase 6 soak.
+  // There is NO rollback path. The Firebase App Hosting backend that used to
+  // stand behind this Worker (`A 35.219.200.205`) was decommissioned in Phase 6
+  // on 2026-08-15 — this Worker is the only thing serving the dashboard. A bad
+  // deploy here is rolled back with `wrangler rollback`, not by repointing DNS.
   //
   // `name` MUST match the Worker created in the Cloudflare dashboard, or
   // `wrangler deploy` silently creates a second one alongside it.
@@ -113,15 +114,23 @@
     //
     // `"cf"` switches rate-limit.ts to `CF-Connecting-IP`, which the edge sets
     // and overwrites. It is opt-in rather than auto-detected on purpose — see
-    // the CLIENT_IP_SOURCE doc comment in packages/bff-client/rate-limit.ts for why
-    // a "fall back to CF-Connecting-IP when XFF is missing" rule would be a
-    // bypass while the App Hosting origin is still directly reachable.
+    // the CLIENT_IP_SOURCE doc comment in packages/bff-client/rate-limit.ts.
+    //
+    // That comment's original reason (the App Hosting origin was still directly
+    // reachable) expired with Phase 6, but the rule it argues for has NOT: a
+    // "fall back to CF-Connecting-IP when XFF is missing" auto-detect is a
+    // limiter bypass on ANY ingress an attacker can reach directly, and keeping
+    // it opt-in keeps that a reviewable deploy-time fact rather than a runtime
+    // guess. Do not "simplify" this to auto-detection on the grounds that the
+    // old origin is gone.
     "CLIENT_IP_SOURCE": "cf",
 
     // Vestigial under CLIENT_IP_SOURCE=cf — the XFF path is not taken, so this
-    // value is unread. Kept, at "0", so a rollback to the App Hosting-shaped
-    // ingress does not also silently restore the wrong hop count. Applies only
-    // if CLIENT_IP_SOURCE is removed or changed.
+    // value is unread. It was kept as insurance against a rollback to the
+    // App Hosting-shaped ingress; that rollback target no longer exists, so it
+    // now only matters if CLIENT_IP_SOURCE is removed or changed. Left at "0"
+    // because that is the correct hop count for THIS ingress: fail to the
+    // stricter reading rather than to a chain shape nothing serves any more.
     //
     // For reference: rate-limit.ts's XFF path takes the entry this many
     // positions in from the RIGHT, and its default of 2 is tuned to App

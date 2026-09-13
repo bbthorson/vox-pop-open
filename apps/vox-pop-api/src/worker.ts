@@ -2,10 +2,11 @@
  * Vox Pop BFF (`@vox-pop/api`) — Cloudflare Workers entry point.
  *
  * Phase D of `specs/future/cloudflare-migration.md`, and the last service to
- * make the move. The sibling [`index.ts`](./index.ts) is the Node entry and
- * stays exactly as it was: it is the rollback path, and it must keep building
- * and deploying until this Worker has soaked — the same way `apps/telephony`
- * kept its Cloud Run service, and `apps/web` its App Hosting backend.
+ * make the move. The sibling [`index.ts`](./index.ts) is the Node entry, kept
+ * as the rollback path while this Worker soaked. **Every rollback target named
+ * here is now gone** — apps/web's App Hosting backend (2026-08-15) and
+ * telephony's Cloud Run service (2026-08-19) were both decommissioned — so
+ * `index.ts` serves local dev, and rolling this back means `wrangler rollback`.
  *
  * The two entries differ only in how the app gets its socket. Everything below
  * `app()` — routes, middleware, ports, bindings — is shared verbatim and

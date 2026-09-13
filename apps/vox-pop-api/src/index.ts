@@ -51,7 +51,8 @@ if (!isNeonConfigured()) {
 
 const app = createApp();
 
-/** Bind to the port Cloud Run / App Hosting injects via `PORT`. */
+/** Local dev entry: bind to `PORT`. (Cloud Run and App Hosting, which used to
+ *  inject it, are both retired — the deployed artifact is `worker.ts`.) */
 const port = Number(process.env.PORT) || 8080;
 
 serve(

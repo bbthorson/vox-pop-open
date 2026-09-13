@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-08-21
+last_validated: 2026-09-13
 ---
 
 # Organizations — the access tier
@@ -30,19 +30,43 @@ Both halves are load-bearing.
 recorded it. An org never authors anything and never appears in a lexicon
 record. What an org does is widen who may *see* a set of facts.
 
+> **The prompt stays public. Always. (Invariant, Brad, 2026-09-13.)**
+>
+> An org scopes the **relationship data** — who replied, the CRM notes, tags,
+> screening state — and never the prompt itself. A prompt is a public link you
+> hand your audience: rendered by `apps/public`, unfurled on social, embeddable.
+>
+> This is stated as an invariant rather than left implicit because it **rules
+> out a whole family of designs that otherwise look natural here**: org-private
+> prompts, team-internal prompts, unlisted-by-default. Anything that makes a
+> prompt's visibility depend on org membership contradicts it. If that is ever
+> wanted, it is a new product decision and a new feature — not an extension of
+> this spec, and not something to slip in alongside the org→post index.
+>
+> It also settles the shape of § 11: a "space" whose whole point is scoping
+> visibility has nothing to scope here, which is the practical reason adopting
+> one buys us nothing today. See the 2026-09-13 note there.
+
 *Never Antiphony.* Organizations are a commercial-product concept — teams,
 seats, billing, shared CRM. Pushing them into the open protocol would put a Vox
 Pop permission model inside a record format that other apps have to implement.
 This settles a question the tech-debt registry had filed as "blocked upstream"
 since 2026-07-26: **there is no `?orgId=` filter coming on Antiphony's
 `GET /posts`, and we should not ask for one.** The org→post relationship is app
-data and lives in Firebase, like every other app-tier fact.
+data and lives in **Neon Postgres**, like every other app-tier fact. *(This read
+"Firebase" until 2026-09-13; the Cloudflare migration moved app data to Neon and
+deleted the Firestore database outright — the tier boundary the sentence is
+about is unchanged.)*
 
-The `orgId` facet already on `AudioPostRecordSchema`
-(`packages/shared/types/audio.ts`, *"Optional org context (facet)"*,
-deliberately outside the public lexicon) may stay as storage-level
+The `orgId` facet already on `AudioPostRecordSchema` may stay as storage-level
 denormalization. Nothing in this design **depends** on the platform being able
-to read or filter it.
+to read or filter it — and as of 2026-09-13 that independence matters more than
+it did, because **the facet is not ours.** `packages/shared/types/audio.ts` is
+now a thin re-export of `@antiphony/shared` (pinned at `0.5.0`), so the field is
+declared upstream, on the platform's record. Writing a Vox Pop org id into it
+would be the same tier violation as asking for the `?orgId=` filter, arriving
+through a schema field instead of a query param. **Build the index in the app
+tier; leave the facet alone.**
 
 ---
 
@@ -381,6 +405,14 @@ phase 2 closes it entirely.
 ---
 
 ## 11. Prior art: atproto permissioned data ("spaces")
+
+> **Re-confirmed 2026-09-13 (Brad):** *"we probably don't need to adopt spaces
+> right now, but we can definitively say that the prompt should stay public."*
+> The second half is the stronger statement and is recorded as an invariant in
+> § 1. It removes the motive as well as the blocker: a space scopes visibility,
+> and the thing someone would reach for a space to scope — the prompt — is
+> public by rule. What an org scopes is the relationship data, which is app-tier
+> and needs no protocol primitive. **Conclusion below stands.**
 
 > **Researched 2026-08-07; re-validated 2026-08-21** against the spaces alpha
 > (see the alpha update below). Recorded because "shouldn't orgs just be AT

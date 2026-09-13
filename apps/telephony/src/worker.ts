@@ -2,9 +2,11 @@
  * Vox Pop telephony — Cloudflare Workers entry point.
  *
  * Phase B of `specs/future/cloudflare-migration.md`. The sibling
- * [`index.ts`](./index.ts) is the Node/Cloud Run entry and stays exactly as it
- * was: it is the rollback path, and it must keep building and deploying until
- * the Worker has soaked, the same way `apps/web` kept its App Hosting backend.
+ * [`index.ts`](./index.ts) was the Node/Cloud Run entry and was kept as the
+ * rollback path while this Worker soaked. **That soak is over**: the Cloud Run
+ * service was deleted 2026-08-19 (as was apps/web's App Hosting backend, the
+ * precedent this note used to cite), so `index.ts` is now the LOCAL DEV entry
+ * and nothing else. This Worker is the only thing Twilio reaches.
  *
  * The two entries differ only in how the app gets its socket. Everything below
  * `app()` — routes, middleware, Twilio, the BFF client — is shared verbatim and

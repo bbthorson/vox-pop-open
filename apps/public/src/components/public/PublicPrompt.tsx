@@ -308,7 +308,8 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
     // PUBLIC_BASE_URL, not BASE_URL: this page is served by apps/public, and
     // PUBLIC_BASE_URL is the field that means "the public capture origin"
     // regardless of which app reads it. BASE_URL only happened to be right
-    // here because apphosting.prompts.yaml repoints it at this host — and its
+    // here only because the old apphosting.prompts.yaml repointed it at this
+    // host (App Hosting is retired; do not rely on that coincidence) — and its
     // fallback (`localhost:3000`) is the dashboard's dev port, not ours, so an
     // env-less run emitted share links to the wrong port.
     const promptUrl = `${APP_CONFIG.PUBLIC_BASE_URL}/@${user.handle}/${prompt.record.id}`;

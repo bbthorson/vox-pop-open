@@ -187,9 +187,14 @@ app.get('/users/:uid', ...adminRoute(RATE_LIMITS.read), (c) =>
     notImplemented(c, 'P1: user detail'),
 );
 
-// P1 — the only account-level mutation in v1. Flips Firebase Auth's `disabled`
-// flag, requires a typed reason, writes an audit entry. Deletion is deliberately
-// not offered (§ 6.2).
+// P1 — the only account-level mutation in v1. Requires a typed reason, writes an
+// audit entry. Deletion is deliberately not offered (§ 6.2).
+//
+// NOTE for whoever builds this: the design said "flips Firebase Auth's
+// `disabled` flag", and there is no Firebase Auth any more — identity phase 2
+// retired it. The flag has to live on our own user record and be enforced by
+// `sessionVerifier`, which is a different (and larger) piece of work than the
+// one-line SDK call the original note implies.
 app.post('/users/:uid/disable', ...adminRoute(RATE_LIMITS.sensitive), (c) =>
     notImplemented(c, 'P1: disable user'),
 );

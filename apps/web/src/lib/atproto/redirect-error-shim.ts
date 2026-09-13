@@ -30,10 +30,14 @@
  * ## Why it is safe on Node
  *
  * It feature-detects and **no-ops entirely where `redirect: 'error'` already
- * works**. On Firebase App Hosting — still the live host — nothing is patched
- * and `globalThis.fetch` is the untouched original. The patch only engages on a
- * runtime that would otherwise throw, so this can ship well ahead of any
- * hosting change.
+ * works** — a plain Node host leaves `globalThis.fetch` untouched, which is why
+ * this could ship well ahead of the hosting change it was written for.
+ *
+ * ⚠️ **That change has happened: this patch now engages in production.**
+ * `apps/web` is served by the `vox-pop-inbox` Worker (Phase 6 decommission,
+ * 2026-08-15), and workerd is exactly the runtime that would otherwise throw.
+ * The dormant case is now only Node — local dev and the test suite. Treat the
+ * wrapper as live code on the request path, not as insurance.
  *
  * Scope note: when it does engage it wraps *every* `fetch` in the isolate, so
  * keep the wrapper cheap and side-effect-free for the common path. Requests

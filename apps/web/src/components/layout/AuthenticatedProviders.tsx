@@ -14,9 +14,13 @@ import NotificationManager from '../notifications/NotificationManager';
  *
  * This used to inject `getFirebaseAuthAdapter()`, which pulled the Firebase
  * client SDK into every authenticated route. Sign-in is now completed
- * server-side by the AT Protocol callback, which hands the browser an opaque
- * `vps_` bearer; `SessionTokenAuthAdapter` reads it from a cookie and needs no
- * SDK at all. The `firebase/auth` chunk is simply gone from this path.
+ * server-side by the AT Protocol callback; `SessionTokenAuthAdapter` reads the
+ * session credential from a cookie and needs no SDK at all. The
+ * `firebase/auth` chunk is simply gone from this path.
+ *
+ * (That credential was the opaque `vps_` bearer when this was written and is
+ * the session JWT pair since credential collapse phase 3c — see
+ * `specs/auth-credential-collapse.md`. The adapter's shape did not change.)
  *
  * `firebase/app` + `firebase/messaging` remain reachable via
  * `NotificationManager` — FCM's `getToken`/`onMessage` genuinely require them,

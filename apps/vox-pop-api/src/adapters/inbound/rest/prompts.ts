@@ -51,8 +51,11 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
  * unbuilt until actually needed.
  *
  * Org-owned prompts (`orgId`) are out of scope: `CreateAudioPostRequestSchema`
- * has no field for it, and even the frozen reference `apps/core-api` handler
- * never wired org attribution through to `audioPostService.createPost` either.
+ * has no field for it, and the `apps/core-api` handler this route was ported
+ * from never wired org attribution through to `audioPostService.createPost`
+ * either. (That app was deleted in Stream 4 E2, so the second half of this
+ * claim now lives only in git history. Tracked in `docs/tech-debt.md`
+ * § Org-scoped prompts.)
  *
  * **GET / and GET /:postId** compose Antiphony's `AudioPostView` with that
  * same `prompt_app_state` counter into `PromptSummaryView`. **GET
