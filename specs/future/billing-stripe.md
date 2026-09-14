@@ -28,7 +28,7 @@ which is why this spec is mostly about wiring rather than invention.
 | The only writer | `setUserTier()` in `user-identity-write.ts` | ✅ Shipped |
 | Server gates | `requireCreatorPro()` in the BFF + telephony | ✅ Shipped |
 | Client upsell | `FeatureUpsell`, `useViewerTier` | ✅ Shipped |
-| Marketing copy | `apps/public/src/content/plans.ts` | ⚠️ `comingSoon: true`, no price |
+| Marketing copy | `apps/public/src/copy/plans.ts` | ⚠️ `comingSoon: true`, no price |
 | **Purchase** | — | ❌ **This spec** |
 
 `tierSource: 'stripe'` was put in the enum when the schema landed precisely so
@@ -298,7 +298,7 @@ This is also the moment `useViewerTier` earns its `refetchOnWindowFocus`.
 
 ### 8.1 `plans.ts` — flip Creator Pro to purchasable
 
-In [`apps/public/src/content/plans.ts`](../../apps/public/src/content/plans.ts),
+In [`apps/public/src/copy/plans.ts`](../../apps/public/src/copy/plans.ts),
 the `creator_pro` entry currently carries `price: null`, `comingSoon: true`,
 `badge: 'COMING SOON'`, `cta: 'Coming Soon'`, `ctaHref: null`, and a comment
 saying exactly what to restore. Restore `price` / `monthlyPrice` / `annualPrice`

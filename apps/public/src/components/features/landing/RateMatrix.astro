@@ -8,11 +8,11 @@
  * section labels. Availability is carried once, in the column head, so the
  * body rows state facts without hedging (docs/voice.md § 5).
  *
- * Data: `content/pricingMatrix.ts`; plan names/prices: `content/plans.ts`.
+ * Data: `copy/pricingMatrix.ts`; plan names/prices: `copy/plans.ts`.
  */
-import { getPlan } from '@/content/plans';
-import { PRICING_MATRIX } from '@/content/pricingMatrix';
-import type { MatrixValue } from '@/content/pricingMatrix';
+import { getPlan } from '@/copy/plans';
+import { PRICING_MATRIX } from '@/copy/pricingMatrix';
+import type { MatrixValue } from '@/copy/pricingMatrix';
 
 const COLUMNS = [
     { key: 'hobby', plan: getPlan('free') },

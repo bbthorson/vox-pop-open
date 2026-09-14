@@ -160,7 +160,7 @@ Arvo still owns every heading. Rubik still owns body copy. Mono is the meta laye
 
 ### Allowed treatments
 
-The reference set and the argument for each are in the Dial Tone study. In short: the **Directory** (dense ruled listings, dot leaders, rate tables, thumb index) is the architecture; the **Reply Log** is the apex hero (`ReplyLogHero.astro` — it began as the Rundown and was corrected to a log; the `replyLogHeroes` docblock in `content/landingCopy.ts` records why); spec plates, station logs, running orders, channel strips and the polar pickup pattern are section-level devices. The **Cord** was tried on `/growth` and `/mvno` and removed — see the dot-vocabulary note below.
+The reference set and the argument for each are in the Dial Tone study. In short: the **Directory** (dense ruled listings, dot leaders, rate tables, thumb index) is the architecture; the **Reply Log** is the apex hero (`ReplyLogHero.astro` — it began as the Rundown and was corrected to a log; the `replyLogHeroes` docblock in `copy/landingCopy.ts` records why); spec plates, station logs, running orders, channel strips and the polar pickup pattern are section-level devices. The **Cord** was tried on `/growth` and `/mvno` and removed — see the dot-vocabulary note below.
 
 The Directory treatment is for **tabular data**: `/pricing` (rate-card ladder + `RateMatrix.astro`) and the `/help*` contents listing. The homepage does not use it — it runs five beats (hear it · how it works · what comes back · try it and who owns what · free and questions) with one ruled plate, the ownership spec. Icon-in-a-tinted-square card grids are gone everywhere, per § 7.
 

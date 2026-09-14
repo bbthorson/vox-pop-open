@@ -73,7 +73,7 @@ billing state.
 > | `CallForwardingConfig.tier` | `free \| paid` | shared vs. dedicated **number**; says nothing about billing |
 > | `OrganizationRecord.tier` | `free \| pro \| business \| enterprise` | the org's plan |
 >
-> A fourth list, `PlanId` in [`plans.ts`](../apps/public/src/content/plans.ts),
+> A fourth list, `PlanId` in [`plans.ts`](../apps/public/src/copy/plans.ts),
 > matches none of them exactly. Conflating the first two is what produced the bad
 > August 2026 PR. Renaming the call-forwarding field to
 > `numberKind: 'shared' | 'dedicated'` is the fix — deferred, because it needs a

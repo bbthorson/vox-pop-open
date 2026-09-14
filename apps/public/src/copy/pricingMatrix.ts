@@ -12,7 +12,7 @@
  * not-yet-available mark under each unbuyable plan's name), so rows do not
  * hedge themselves — same rule as the value-prop marks on /growth and /mvno.
  *
- * Tier truth mirrors `content/plans.ts`; if a row and a plan disagree, the
+ * Tier truth mirrors `copy/plans.ts`; if a row and a plan disagree, the
  * plan file wins and this one is wrong.
  */
 

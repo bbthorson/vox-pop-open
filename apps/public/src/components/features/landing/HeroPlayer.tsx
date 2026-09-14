@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { AudioDot, MotionProvider } from '@vox-pop/brand-ui';
 import { cn } from '@/lib/utils';
-import { HERO_REPLIES_ARE_PLACEHOLDERS, heroPrompt, heroReplies } from '@/content/heroReplies';
+import { HERO_REPLIES_ARE_PLACEHOLDERS, heroPrompt, heroReplies } from '@/copy/heroReplies';
 
 /**
  * The homepage hero's proof: three real replies, playable, in the brand's own
@@ -29,7 +29,7 @@ import { HERO_REPLIES_ARE_PLACEHOLDERS, heroPrompt, heroReplies } from '@/conten
  * so nothing is hidden from assistive tech or from search.
  *
  * Peaks for a new clip (48 RMS buckets from 16-bit PCM) — see the docblock in
- * `content/heroReplies.ts`; the one-off script lives in git history of the
+ * `copy/heroReplies.ts`; the one-off script lives in git history of the
  * PR that added this file.
  */
 export default function HeroPlayer() {

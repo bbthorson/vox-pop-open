@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-06
+last_validated: 2026-09-14
 ---
 
 # Local Development Runbook
@@ -151,6 +151,62 @@ reaped on the next start by a pid + command check.
 never daemonized, which is how the broken `dev:stack` survived on `master`.
 If you are hunting a stack that dies seconds after "✓ Ready", check whether
 your terminal is inside an agent session before you suspect your machine.
+
+
+### `apps/public` pre-declares two Astro deps to the SSR dep optimizer
+
+`apps/public/astro.config.mjs` lists `astro/app/manifest` and
+`astro/assets/services/noop` in `vite.environments.ssr.optimizeDeps.include`.
+That is not a performance tweak — without it `astro dev` **exits 1 during
+startup**, every time, on a message that names neither Astro nor this app:
+
+```
+The file does not exist at ".../deps_ssr/server-BSi1sIAE.js?v=809299b4"
+which is in the optimize deps directory. The dependency might be incompatible
+with the dep optimizer. Try adding it to `optimizeDeps.exclude`.
+```
+
+Since the Astro 7 / `@astrojs/cloudflare` 14 upgrade, dev SSR runs inside
+workerd, and `@cloudflare/vite-plugin` configures that Vite environment with
+`optimizeDeps.noDiscovery: false` (keep discovering deps at runtime) and
+`ignoreOutdatedRequests: true` (a worker cannot answer "reload the page").
+Together those make a **late-discovered dependency fatal**: re-optimizing
+rewrites the dep cache with fresh content-hashed chunk names and deletes the
+old ones, while the module runner is still mid-import against the previous
+pass. The two deps above are discovered late because Astro emits them as
+imports inside *virtual* modules, which the scanner — it globs files on disk —
+cannot see no matter what `optimizeDeps.entries` says.
+
+Under `npm run dev:stack` that is not just a dead `:3002`: `concurrently -k`
+kills every sibling when any process exits, so apps/public failing to start
+took the BFF and apps/web down with it a few seconds after they came up. Same
+blast radius as the daemonizing trap above, reached a different way — so if the
+stack dies on startup, read the `[public]` lines before suspecting the BFF.
+
+If an Astro upgrade moves those specifiers, Vite fails loudly and names the
+list (`Failed to resolve dependency: <x>, present in 'optimizeDeps.include'`).
+Re-derive it by clearing the cache and watching the optimizer:
+
+```bash
+rm -rf apps/public/node_modules/.vite
+DEBUG=vite:deps npm run dev -w @vox-pop/public
+```
+
+Every `new dependencies found:` line printed *after* `dependencies optimized`
+is a dep that needs to be in `include`.
+
+The same block also subtracts `*.test.{ts,tsx}` from the optimizer's `entries`
+for the `ssr` and `client` environments. Astro's own glob covers every
+`.jsx`/`.tsx`/`.astro` file under `src/`, so the scanner followed the component
+tests and pre-bundled `vitest` and `@testing-library/*` into both the browser
+bundle and the workerd SSR bundle — nothing imports them at runtime.
+
+**What this does *not* fix, because config cannot:** adding an import of a
+package Vite has not pre-bundled yet *while the server is running* still
+re-optimizes and reloads the worker mid-session. That is survivable now — the
+server stays up — but the render in flight can fail once, typically as React's
+`Invalid hook call … more than one copy of React in the same app`. It settles
+on the next request; restart the dev server if it does not.
 
 
 ## PGlite: the default local database

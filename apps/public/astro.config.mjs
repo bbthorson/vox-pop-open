@@ -216,6 +216,74 @@ export default defineConfig({
       // through the pipeline is what lets serverOnlyShim() replace it.
       noExternal: ['server-only'],
     },
+    /**
+     * Dep-optimizer settings, per Vite environment.
+     *
+     * Since the Astro 7 / @astrojs/cloudflare 14 upgrade, `astro dev` runs SSR
+     * inside workerd, and @cloudflare/vite-plugin configures that environment
+     * with `optimizeDeps.noDiscovery: false` + `ignoreOutdatedRequests: true`.
+     * Those two together are why a LATE-DISCOVERED dependency is fatal here
+     * rather than a reload: when the optimizer re-runs it rewrites
+     * `node_modules/.vite/deps_ssr` with fresh content-hashed chunk names and
+     * deletes the old ones, and the module runner inside workerd — already
+     * mid-import against the previous pass — asks for a chunk that no longer
+     * exists. Vite normally answers that with "outdated optimized dep, reload";
+     * `ignoreOutdatedRequests` turns it into
+     *
+     *     The file does not exist at ".../deps_ssr/server-BSi1sIAE.js?v=…"
+     *     which is in the optimize deps directory.
+     *
+     * which `astro dev` exits 1 on. Under `npm run dev:stack` that is worse
+     * than a dead :3002: `concurrently -k` kills every sibling when any process
+     * exits, so apps/public failing to start tore down the BFF and apps/web too
+     * — the same blast radius as the ASTRO_DEV_BACKGROUND trap documented in
+     * package.json, reached a different way.
+     *
+     * ── include ───────────────────────────────────────────────────────────
+     * These two were the only deps still being discovered late, and NEITHER IS
+     * FINDABLE BY THE SCANNER EVEN IN PRINCIPLE: Astro emits both as `import`
+     * statements inside VIRTUAL modules — `astro/app/manifest` from
+     * `astro/dist/manifest/serialized.js` and `astro/dist/vite-plugin-routes/
+     * index.js`, the noop image service from `astro/dist/assets/
+     * vite-plugin-assets.js`. The scanner globs files on disk, so a virtual
+     * module's imports are invisible to it no matter what `entries` says.
+     * `include` is the only lever Vite offers, and pre-declaring them puts both
+     * in the FIRST optimizer pass — so there is no second pass, and no deleted
+     * chunk for the runner to trip over.
+     *
+     * ⚠️ Astro-internal specifiers, so an Astro upgrade can move them. That
+     * fails LOUDLY and names this list ("Failed to resolve dependency: <x>,
+     * present in 'optimizeDeps.include'"), it does not regress silently.
+     * Re-derive with `rm -rf apps/public/node_modules/.vite` and
+     * `DEBUG=vite:deps npm run dev -w @vox-pop/public`: every
+     * `new dependencies found:` line printed AFTER `dependencies optimized`
+     * belongs here.
+     *
+     * ── entries ───────────────────────────────────────────────────────────
+     * Astro's own `entries` glob for these two environments covers every
+     * `.jsx`/`.tsx`/`.astro` file under `src/` — which matches `*.test.tsx`
+     * too, so the scanner followed the component tests and pre-bundled
+     * `vitest`, `@testing-library/react` and `@testing-library/user-event`
+     * into both the browser bundle AND the workerd SSR bundle. Nothing imports
+     * them at runtime; it is ~1s of cold-start work per environment plus a
+     * standing hazard, since a test importing something workerd cannot bundle
+     * would break `astro dev` for a reason that has nothing to do with the app.
+     * `entries` arrays concatenate rather than replace, so a negative pattern
+     * is how the tests come back out.
+     */
+    environments: {
+      ssr: {
+        optimizeDeps: {
+          include: ['astro/app/manifest', 'astro/assets/services/noop'],
+          entries: ['!**/*.test.{ts,tsx}'],
+        },
+      },
+      client: {
+        optimizeDeps: {
+          entries: ['!**/*.test.{ts,tsx}'],
+        },
+      },
+    },
     resolve: {
       alias: {
         // ── pino → its browser build, for workerd ────────────────────────────

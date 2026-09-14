@@ -1173,7 +1173,7 @@ implementation if it is ever wanted back.
 Two loose ends this left — **both closed as of 2026-08-31:**
 
 - ~~**The pricing page still sells it.**~~ **Closed by the marketing copy pass**
-  (#919/#920). `apps/public/src/content/plans.ts` no longer mentions
+  (#919/#920). `apps/public/src/copy/plans.ts` no longer mentions
   `socialVideoShare` on any plan. The product call this row asked for was made by
   dropping the claim.
 - ~~**`ReplyView` still carries the `socialVideo*` field cluster.**~~ **Removed
@@ -1331,7 +1331,7 @@ and it comes out once the deploy step lands.
 > not honor, headed by a privacy-policy claim called "the one that matters".
 > **All four were already rewritten** in the copy pass this entry anticipated,
 > and the files moved in the Astro migration (`apps/marketing/src/app/privacy/page.tsx`
-> → `apps/public/src/pages/privacy.astro`; the copy modules → `apps/public/src/content/`).
+> → `apps/public/src/pages/privacy.astro`; the copy modules → `apps/public/src/copy/`).
 > **There is no live false claim about data access.** Do not go looking for the
 > old strings — they are gone.
 
@@ -1340,11 +1340,11 @@ gated on bulk export:
 
 - **Honest today, restorable after step 2** — both describe bulk export as
   unshipped, which is true:
-  - ~~`apps/public/src/content/landingCopy.ts:107`~~ — **gone, verified
+  - ~~`apps/public/src/copy/landingCopy.ts:107`~~ — **gone, verified
     2026-09-13.** There is no "in the works" claim left in `landingCopy.ts` at
     all. This bullet contradicted the parenthetical three paragraphs down, which
     said the same thing; the parenthetical was right.
-  - `apps/public/src/content/helpCopy.ts:181` (was `:156`) — *"… Bulk export of
+  - `apps/public/src/copy/helpCopy.ts:181` (was `:156`) — *"… Bulk export of
     your whole contact list is in the works."* **The only surviving one.**
   - `apps/public/src/pages/privacy.astro:46` — *"Creators can download the audio
     for any individual reply from their dashboard, and you can request a copy of
@@ -2200,7 +2200,7 @@ inbound calls to a user. Getting it wrong drops live calls.
 
 `FeatureUpsell` ends every gate refusal with **"See plans →"** to `/pricing`.
 Creator Pro on that page is `comingSoon: true` with `price: null` and
-`ctaHref: null` (`apps/public/src/content/plans.ts`), so the journey is:
+`ctaHref: null` (`apps/public/src/copy/plans.ts`), so the journey is:
 
 > hit a gate → read a good upsell → click through → **"Coming Soon"**, no price,
 > no button, no way to proceed.

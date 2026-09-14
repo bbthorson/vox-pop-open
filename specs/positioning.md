@@ -123,7 +123,7 @@ framing that pairs them is forcing a symmetry the structure does not have.
 
 The packaging follows the levels, which is why it is explicable and why it
 should not drift. All four rungs already exist in
-[`apps/public/src/content/plans.ts`](../apps/public/src/content/plans.ts).
+[`apps/public/src/copy/plans.ts`](../apps/public/src/copy/plans.ts).
 
 **Nothing above the free rung is purchasable, and no prices are set.** The
 `$49` that Business & Networks used to show was removed for that reason.

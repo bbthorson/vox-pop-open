@@ -29,7 +29,7 @@ produce one. That split is the entire cost argument here, so conflating the two
 would undo the rationale.
 
 **Key quote extraction does not exist.** It appears in pricing copy
-([`plans.ts`](../../apps/public/src/content/plans.ts)) but has no implementation.
+([`plans.ts`](../../apps/public/src/copy/plans.ts)) but has no implementation.
 Do not gate what does not exist.
 
 ## The gate — ingest-side (resolved 2026-08-13)

@@ -186,7 +186,7 @@ export const marketingCopy = {
 
     /**
      * /pricing header + rate-card framing. The plans themselves live in
-     * `content/plans.ts`; the per-feature matrix in `content/pricingMatrix.ts`.
+     * `copy/plans.ts`; the per-feature matrix in `copy/pricingMatrix.ts`.
      * Everything here is subject to the same rule as the FAQ: nothing above
      * the free tier is purchasable, so nothing here may read as a checkout.
      */

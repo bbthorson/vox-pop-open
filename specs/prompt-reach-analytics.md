@@ -397,7 +397,7 @@ Every claim about the current tree, reproducible:
 # The two fields exist and nothing writes them
 grep -rn "listens" --include=*.ts apps packages | grep -v node_modules
 #   → two hits, neither a write: packages/shared/types/views.ts (the schema
-#     itself) and one unrelated prose string in apps/public/src/content/landingCopy.ts
+#     itself) and one unrelated prose string in apps/public/src/copy/landingCopy.ts
 
 # The whole analytics block is left undefined on composed reads
 grep -n "analytics" packages/bff-client/antiphony-view-adapter.ts

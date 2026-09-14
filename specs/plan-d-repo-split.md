@@ -87,7 +87,7 @@ no repo changes, and are safe pre-launch. They do **not** trip the gate.
   the `(marketing)` pages wholesale (page + growth/help/open/pricing/privacy/
   terms; the no-op group `layout.tsx` was dropped) keeping identical `src/`
   layout so all `@/…` aliases resolve unchanged; **copied** the small shared set
-  (`Section`, `Container`, `ui/button`, `ui/card`, `config/app`, `content/*`,
+  (`Section`, `Container`, `ui/button`, `ui/card`, `config/app`, `copy/*`,
   `features/landing/{PricingPreview,BetaBadge}`) per the copy-not-package
   decision; a **trimmed `lib/utils.ts`** (just `cn` — dropped the date-fns
   helpers); design parity via the **shared `@vox-pop/design-tokens` preset**
@@ -116,7 +116,7 @@ no repo changes, and are safe pre-launch. They do **not** trip the gate.
   apps/public split — see `specs/apps-public-split.md`), the apex serves
   `apps/marketing`. Removed
   the `(marketing)` route group wholesale (page + growth/help/open/pricing/
-  privacy/terms) plus the now-orphaned marketing-only modules (`content/*`,
+  privacy/terms) plus the now-orphaned marketing-only modules (`copy/*`,
   `features/landing/{PricingPreview,BetaBadge}`); root `/` → `/dashboard`
   redirect (`next.config.mjs`), so signed-out visitors land on `/login` via
   middleware. In-app shell cross-links (`AppFooter`, `PublicHeaderActions`

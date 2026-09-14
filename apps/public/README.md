@@ -34,9 +34,39 @@ src/pages/
   api/csp-report.ts                    CSP violation sink
   api/client-error.ts                  browser errors → GCP Error Reporting
 src/layouts/                           RootLayout → Marketing / PublicShell
+src/copy/                              marketing + help copy, as typed modules
 src/middleware.ts                      frame-ancestors 'none' + SSR error reporting
 public/_headers                        the same headers for PRERENDERED pages
 ```
+
+### `src/copy/`, not `src/content/`
+
+The five copy modules (`landingCopy`, `helpCopy`, `plans`, `pricingMatrix`,
+`heroReplies`) are plain TypeScript, **deliberately not Astro content
+collections**, and the directory is named to say so. It was `src/content/`
+until 2026-09-14, which invited the question on sight and carried a real trap:
+Astro still auto-generates a legacy collection (with a deprecation warning) for
+any *folder* under `src/content/`, so the first subdirectory anyone added would
+have produced a collection nobody declared.
+
+Collections do not fit these five:
+
+- `heroReplies` is imported by `HeroPlayer.tsx`, a `client:load` React island.
+  `getCollection` is async and build/server-only — a hydrated component cannot
+  call it.
+- `plans` is code, not data: four exported types, a private `f()` feature
+  builder, and `getPlan` / `getIndividualPlans` / `getOrgPlans`. `PlanId` is a
+  type other modules import.
+- `helpCopy`, `landingCopy` and `plans` all import `APP_CONFIG` and interpolate
+  the public host into copy at module scope. A collection entry is data loaded
+  by a loader; it cannot read config.
+- Collections model *N entries of one shape*. `marketingCopy` is one nested
+  object and `PRICING_MATRIX` is sections-of-rows — neither is a collection.
+
+`helpCopy` is the only real candidate, and only if the articles are rewritten
+from nested `sections[].body[]` arrays into actual markdown. That is worth doing
+the day someone who does not edit TypeScript needs to write a help article, and
+not before.
 
 ## Configuration
 
@@ -136,7 +166,7 @@ apex since the consolidation, so `${BASE_URL}/login` is exactly as dead as
 `/login`. apps/marketing pinned BASE_URL at the inbox host to keep its CTAs
 working; that stopped being true when the two apps merged, and every marketing
 CTA silently started 404ing. `SiteHeader.test.tsx` guards the header; the same
-rule applies to `content/landingCopy.ts` and `content/plans.ts`.
+rule applies to `copy/landingCopy.ts` and `copy/plans.ts`.
 
 ## Astro gotchas
 

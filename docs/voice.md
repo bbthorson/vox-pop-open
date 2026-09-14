@@ -15,8 +15,8 @@ last_validated: 2026-08-23
 How Vox Pop's marketing copy sounds, and the rules that keep it sounding that
 way. Scope: everything under `apps/public` marketing (`/`, `/pricing`,
 `/growth`, `/mvno`, `/help*`) — the copy in
-[`content/landingCopy.ts`](../apps/public/src/content/landingCopy.ts) and
-[`content/helpCopy.ts`](../apps/public/src/content/helpCopy.ts). Product UI
+[`copy/landingCopy.ts`](../apps/public/src/copy/landingCopy.ts) and
+[`copy/helpCopy.ts`](../apps/public/src/copy/helpCopy.ts). Product UI
 microcopy in `apps/web` is a different job and is not governed here.
 
 Pairs with [`design-system-public.md`](../specs/design-system-public.md), which
