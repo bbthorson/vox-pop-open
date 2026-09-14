@@ -177,3 +177,26 @@ updates:
           # specs/antiphony-contract-adoption.md), not a dependency bump, so it
           # should not arrive as one.
           - dependency-name: '@antiphony/shared'
+
+          # ⚠️ satori IS 0.x, SO ITS "MINOR" IS THE BREAKING KIND — the exact
+          # hazard the production-minor group's own header describes, hit by a
+          # package outside the react-native/expo patterns excluded there.
+          #
+          # 0.29 -> 0.33 (#965) added `harfbuzzjs` and awaits it unconditionally
+          # on the render path. harfbuzzjs instantiates `hb.wasm` from BYTES at
+          # runtime, which workerd refuses outright ("Wasm code generation
+          # disallowed by embedder") — and unlike yoga it offers no
+          # pre-imported-module escape hatch, so the `satori/standalone` trick
+          # that `apps/public/src/lib/og/render-card.ts` documents at length
+          # cannot rescue it. Every OG card would fail to render in production.
+          #
+          # CI CATCHES THIS, BUT ONLY JUST: `src/lib/og/cards.test.ts` fails at
+          # import, while all three Cloudflare builds go green — the WASM loads
+          # lazily at request time, so a build proves nothing here.
+          #
+          # Only MINOR and MAJOR are ignored; 0.29.x patches are still welcome.
+          # Revisit if satori makes harfbuzz optional or takes it as a module.
+          - dependency-name: 'satori'
+            update-types:
+                - version-update:semver-minor
+                - version-update:semver-major
