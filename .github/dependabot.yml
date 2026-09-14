@@ -200,3 +200,34 @@ updates:
             update-types:
                 - version-update:semver-minor
                 - version-update:semver-major
+
+          # ⚠️ wrangler IS CAPPED BY A TRANSITIVE EXACT PIN, NOT BY PREFERENCE.
+          #
+          # `@astrojs/cloudflare` (apps/public) pulls `@cloudflare/vite-plugin`,
+          # which depends on wrangler at an EXACT `4.127.1` — not a range. That
+          # exact pin owns the hoisted `node_modules/wrangler`, so the moment a
+          # workspace asks for anything newer npm cannot dedupe: it leaves
+          # 4.127.1 at the root and nests the newer copy under each app.
+          #
+          # That split is fatal to the DEPLOY, and only the deploy. #971 bumped
+          # wrangler to 4.131 and `@opennextjs/cloudflare` to 1.20.6, which
+          # hoisted the adapter to the root — where the only wrangler it can
+          # reach is the 4.127.1 belonging to apps/public's subtree. A full
+          # `npm install` has both, so tests, typecheck, lint and a local build
+          # all pass. `npm ci --workspace=apps/web` — what ci.yml and Workers
+          # Builds actually run — installs neither apps/public nor that root
+          # copy, and the build dies with:
+          #
+          #     ERR_MODULE_NOT_FOUND: Cannot find package 'wrangler'
+          #     imported from node_modules/@opennextjs/cloudflare/dist/cli/...
+          #
+          # Pinning all five workspaces to 4.127.1 collapses it back to one
+          # shared root copy that resolves from anywhere in the tree.
+          #
+          # Lift this when @astrojs/cloudflare ships a @cloudflare/vite-plugin
+          # whose wrangler pin has moved — then raise all five together, in one
+          # commit, and verify with `npm ci --workspace=apps/web` rather than a
+          # plain install, which cannot see this class of break.
+          - dependency-name: 'wrangler'
+            versions:
+                - '>4.127.1'
