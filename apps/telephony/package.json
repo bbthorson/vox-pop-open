@@ -18,7 +18,7 @@
   },
   "//@vox-pop/shared": "This app imports `shared/*` in six files (features, errors, records) through a tsconfig + esbuild path alias to source, and until now did not declare the package those files live in. That was survivable only while `@vox-pop/shared` had no runtime dependency of its own beyond `zod`, which this app already had. It has one now — `@antiphony/shared`, the protocol contract `types/blob.ts` re-exports — and `types/records.ts` imports `./blob`, so the alias drags the contract into this Worker's bundle. Workers Builds installs SCOPED (`npm ci --workspace=apps/telephony`, no workspace root), which installs a declared workspace dependency AND its dependencies; an undeclared one it never sees, and the build fails with `Could not resolve \"@antiphony/shared/types/blob\"`. Declaring what is already imported is the fix.",
   "dependencies": {
-    "@hono/node-server": "^1.14.0",
+    "@hono/node-server": "^2.1.1",
     "@vox-pop/shared": "*",
     "hono": "^4.12.34",
     "pino": "^9.5.0",
