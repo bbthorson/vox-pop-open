@@ -220,6 +220,7 @@ if you're looking for one that used to be here.
 | — | ~~**`otp_sessions` collection still exists in deployed Firestore**~~ | ✅ **Closed 2026-08-31** | Nothing to do: the **Firestore database itself was deleted** (#914), and the collection went with it. See § Orphaned `otp_sessions` collection |
 | — | **`PromptView.analytics` declares two fields nothing ever writes** | Opened 2026-09-13; source-verified | Populate the F4 rollup, or stop declaring it. The prompt performance panel renders its empty state for *every* account, paid or free, and the gated copy describes a split nobody has seen. See § The `analytics` rollup |
 | — | **Prompt reach phases 2–4** (listens, the Analytics Engine trend, unfurls) | Phase 1 shipped 2026-09-06 | Parked by design, not blocked. See § Prompt reach phases 2–4 |
+| — | **Workers Builds: every branch push builds all five projects** | Opened 2026-09-13 | Configuration, not code: mirror `deploy-workers.yml`'s per-app patterns into each Worker's build watch paths, and decide per project whether preview URLs earn a build. Also: `modified_on` is **not** a deploy signal — the version endpoints are. See § Workers Builds |
 | — | ~~**Code and config still assert App Hosting is live**~~ | Opened, widened and ✅ **closed 2026-09-13** | Done: 16 corrections across 9 files, zero behaviour change. The inventory is kept — it is what a retired architecture leaves behind. See § Code and config that assert a retired architecture |
 | — | **AI features → Workers AI**, plus admin tracking | **DECIDED 2026-09-13** (Workers AI "for now"); unbuilt | Write a second `ReplyScorer`; verify whether AI Gateway composes with Workers AI rather than assuming either way. Admin tracking is mostly built — `AdminPipelineCounts` needs model/cost dimensions, not a new panel. See § Gemini → Cloudflare's model selector |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
@@ -2341,6 +2342,95 @@ made; don't open an issue.
 > `packages/shared/types/records.ts` + `api-codecs.ts`. Lock + version the model
 > pre-beta. Revisit full generated-client decoupling for `apps/web` only if it
 > leaves the monorepo.
+
+### Workers Builds: `modified_on` is not a deploy, and every branch push builds five projects — `[issue]`
+
+Opened 2026-09-13, from "why isn't Cloudflare serving traffic from our latest
+build?" **The premise was false in an instructive way**, and the diagnostic is
+written down here because it will otherwise be re-derived from scratch.
+
+#### `modified_on` moving is NOT evidence of a deploy
+
+All five Vox Pop Workers reported `modified_on` within 90 seconds of each other
+on 2026-09-13, hours after the last Actions deploy:
+
+| Worker | `modified_on` (UTC) | Worker tag (`external_script_id`) |
+|---|---|---|
+| `vox-pop-embed` | 14:49:53 | `10342a04532e41d59b9457f58e25a3ca` |
+| `vox-pop-api` | 15:16:07 | `d8f670b4f23d4f4dacccfcc23d249499` |
+| `vox-pop-public` | 15:16:13 | `1c3c0fc4bc384b1d8b0ae3dad0c38ed2` |
+| `vox-pop-telephony` | 15:16:48 | `ee5696a7d6f94b3b9dfb1e3d8dbb3d1a` |
+| `vox-pop-inbox` | 15:17:33 | `dbec64704d0c4e13b55ed3f0d818cd67` |
+
+Nothing deployed. Those are **`wrangler versions upload`** runs triggered by
+pushes to a working branch — Cloudflare's documented default non-production
+branch deploy command, which "uploads a new Worker version only" and does not
+promote it. `modified_on` bumps for a version upload exactly as it does for a
+deploy, so **the dashboard can show fresh activity on every Worker while the
+active deployment is weeks old, and that is the intended steady state** since
+the 2026-08-18 change described in `.github/workflows/deploy-workers.yml`.
+
+> **The one authoritative answer to "what is live" is the version endpoint**,
+> not a timestamp and not a dashboard build list: `/api/version` on inbox and
+> public, `/version.json` on embed, `/health` on the BFF and telephony. They all
+> report `{ sha, deployedAt }` from a deploy-time `--var`, which is why
+> `.github/actions/assert-deployed-version` can check all five with one
+> assertion. **A `sha` of `dev` there is a red flag**: it means the running
+> version was built without the deploy-time stamp, i.e. a `versions upload` got
+> promoted, which would also mean branch code can reach production.
+
+**Corollary for the build failures.** A red Workers Builds run on a branch
+costs the preview URL and the early signal — **nothing else.** It cannot affect
+production, because that path stopped deploying four weeks ago. Diagnose a
+production problem from the Actions deploy run and the version endpoints.
+
+#### The spend: one push, five builds
+
+Non-production branch builds are **enabled on all five projects**, and none of
+them has watch paths scoped to what it is built from — so a push touching only
+`docs/` rebuilds `apps/web` (the slowest), `apps/public`, `apps/embed`, the BFF
+and telephony. Three pushes on 2026-09-13 produced builds across all five.
+
+That is the same class of spend that **exhausted the Actions quota in August**
+and blocked this repo's own deploys for four days — just on a different budget.
+
+**The fix is configuration, not code, and the correct values already exist in
+this repo.** `deploy-workers.yml`'s `decide()` function encodes exactly the
+right per-app patterns; they need mirroring into each Worker's **Settings →
+Build → Build watch paths**:
+
+| Worker | Include |
+|---|---|
+| `vox-pop-inbox` | `apps/web/**`, `packages/**`, `package.json`, `package-lock.json` |
+| `vox-pop-public` | `apps/public/**`, + the same shared set |
+| `vox-pop-embed` | `apps/embed/**`, + the same shared set |
+| `vox-pop-api` | `apps/vox-pop-api/**`, + the same shared set |
+| `vox-pop-telephony` | `apps/telephony/**`, + the same shared set |
+
+*(`.github/**` is in the workflow's `SHARED` pattern but must NOT be in the
+watch paths: it is a build input for Actions, not for Workers Builds.)*
+
+Then decide per project whether preview URLs are worth a build at all —
+**Settings → Build → Branch control → "Builds for non-production branches."**
+They earn their keep on the visual surfaces (`inbox`, `public`, `embed`) and
+much less on `telephony`, whose behaviour is driven by inbound Twilio calls that
+a preview URL cannot exercise.
+
+> **This config has an API, which is the part worth acting on.**
+> `deploy-workers.yml`'s standing complaint is that Workers Builds settings live
+> "only in the Cloudflare dashboard: invisible to code review, unversioned, and
+> impossible to gate on CI." That is **no longer strictly true** — there is a
+> Workers Builds API, and each Worker has up to two triggers (production and
+> preview), each carrying its build command, deploy command, env vars and branch
+> configuration, addressed by the Worker **tag** rather than its name. The tags
+> are in the table above.
+>
+> So the unversioned-config problem is solvable: a checked-in script that reads
+> or asserts each trigger would put the settings under review, and would have
+> caught both the deploy-command drift this row is about *and* the watch-path
+> gap. **Worth doing before the next "why did that deploy?" investigation, not
+> after.** Scope it as an assertion first — reading and diffing is safe;
+> writing config from CI is a bigger decision.
 
 ### Code and config that assert a retired architecture — ✅ closed 2026-09-13
 

@@ -13,9 +13,33 @@ name: Deploy Workers (inbox, public, embed)
 # These three deployed from **Cloudflare Workers Builds**, whose configuration
 # lives only in the Cloudflare dashboard: invisible to code review, unversioned,
 # and impossible to gate on CI. A master push that failed lint, typecheck and
-# tests still deployed all three. ci.yml's own `cloudflare-web-build` job says
-# as much — "A green check here still does NOT guarantee a deploy: it cannot see
-# the Workers Builds project settings."
+# tests still deployed all three.
+#
+# ⚠️ Two corrections to that paragraph, 2026-09-13 — it is still the right
+# reason for this workflow to exist, but two of its clauses have aged:
+#
+#   - "Impossible to gate on CI" / "unversioned" is now too strong. There IS a
+#     Workers Builds API: each Worker has up to two triggers (production and
+#     preview), each carrying its build command, deploy command, env vars and
+#     branch config, addressed by the Worker TAG rather than its name. A
+#     checked-in script could at least ASSERT those settings, which would catch
+#     deploy-command drift — the one thing this workflow cannot see and is most
+#     harmed by. See docs/tech-debt.md § Workers Builds.
+#   - Non-production branch builds are enabled on all five Workers with no watch
+#     paths, so a docs-only push to ANY branch rebuilds all five — including
+#     apps/web, the slowest. The `decide()` filter below already encodes the
+#     correct per-app patterns; they want mirroring into each Worker's
+#     Settings > Build > Build watch paths. That is dashboard/API config, not
+#     something this file can fix, which is exactly why it is worth writing down
+#     here rather than rediscovering it.
+#
+# And the diagnostic that cost an afternoon: a Worker's `modified_on` bumps for
+# a `versions upload` just as it does for a deploy, so it is NOT a deploy
+# signal. The version endpoints this workflow asserts against are.
+#
+# ci.yml's own `cloudflare-web-build` job says as much — "A green check here
+# still does NOT guarantee a deploy: it cannot see the Workers Builds project
+# settings."
 #
 # That job already builds apps/web and runs `wrangler deploy --dry-run` on every
 # PR — it does the entire work of a deploy and then throws it away. This makes
