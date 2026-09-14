@@ -6,10 +6,15 @@ import type { ChannelsResponse, ChannelView, ChannelState } from 'shared/types/c
 import { Loader2, ArrowRight, Lock } from 'lucide-react';
 
 /**
- * Channels overview — the "Call routing" status strip of the settings page
- * (Phase 1 of specs/channels.md). Read-only presentation over the
- * `GET /users/me/channels` read-model: status pills + a Configure affordance
- * that anchors to the existing per-channel control further down the page.
+ * Channels overview — the inbound status strip (Phase 1 of specs/channels.md).
+ * Read-only presentation over the `GET /users/me/channels` read-model: status
+ * pills plus a Configure affordance linking to the per-channel control.
+ *
+ * **Lives on the settings hub**, not inside Call routing. It answers "where can
+ * replies reach me right now?" across *every* inbound channel — web capture and
+ * Bluesky replies as much as the phone — which is a question about the account,
+ * not about telephony. Sitting inside one section's page made two of its three
+ * rows read as strays.
  *
  * Only the INBOUND section renders (2026-07-21). Outbound distribution is a
  * per-prompt share button rather than a configured channel, so its section is
@@ -21,11 +26,15 @@ import { Loader2, ArrowRight, Lock } from 'lucide-react';
 // Configure links to that control until Phase 2 inlines the config here.
 //
 // These are full paths, not bare fragments: settings is a hub with a route per
-// section now, so the Bluesky control lives on a *different page* than the strip
-// that links to it. A bare `#channel-bluesky` would silently no-op there.
+// section now, and this strip renders on the hub itself, so every target is on
+// another page. A bare `#channel-phone` would silently no-op.
+//
+// `bluesky-publishing` used to have an entry here and never used it: it is
+// `direction: 'outbound'`, and only `data.inbound` is rendered (see the note at
+// the bottom of this file). Restore it alongside the outbound section, not
+// before.
 const CONFIGURE_HREFS: Partial<Record<ChannelView['type'], string>> = {
     phone: '/settings/calls#channel-phone',
-    'bluesky-publishing': '/settings/account#channel-bluesky',
 };
 
 // Generic state → pill colour + label. `error`/`active` may carry a
@@ -148,16 +157,11 @@ export default function ChannelsOverview() {
     // Outbound is deliberately NOT rendered (2026-07-21): distribution is a
     // per-prompt share button, not a configured channel, and no non-telephony
     // outbound channel needs setup yet. The full inbound/outbound model stays the
-    // documented target — see specs/channels.md § Settings IA. Today the only
-    // inbound channel with config is telephony, so this reads as "Call routing".
-    //
-    // The heading is "Status" rather than "Call routing" since the redesign:
-    // this strip now sits *inside* the Call routing page, so repeating the page
-    // title as the first heading on it just wasted a line.
+    // documented target — see specs/channels.md § Settings IA.
     return (
         <div className="space-y-6">
             <ChannelSection
-                title="Status"
+                title="Inbound status"
                 description="Where replies can reach your inbox right now."
                 channels={data.inbound}
             />

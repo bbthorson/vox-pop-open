@@ -18,14 +18,34 @@ interface PeopleListPanelProps {
     enrichedRepliers: EnrichedReplier[];
     selectedPersonId?: string;
     onSelectPerson: (replier: EnrichedReplier) => void;
+    /**
+     * View state, owned by `PeopleClient` so it can mirror to the URL — the
+     * same lift the Prompts list got, for the same reason: a sort held in this
+     * component's own `useState` did not survive a refresh and could not be
+     * linked to, while the Inbox two tabs over had persisted its filters all
+     * along.
+     */
+    sortBy: PeopleSortKey;
+    onSortByChange: (sortBy: PeopleSortKey) => void;
+    query: string;
+    onQueryChange: (query: string) => void;
 }
 
-export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId, onSelectPerson }: PeopleListPanelProps) {
-    const [sortBy, setSortBy] = useState<PeopleSortKey>('recent');
-    const [query, setQuery] = useState('');
+export function PeopleListPanel({
+    scrollRef,
+    enrichedRepliers,
+    selectedPersonId,
+    onSelectPerson,
+    sortBy,
+    onSortByChange,
+    query,
+    onQueryChange,
+}: PeopleListPanelProps) {
     // Owned here, not inside PanelSearch, so the title and the sort picker can
     // be genuinely unmounted while search is open — see PanelSearch's note.
-    const [searchOpen, setSearchOpen] = useState(false);
+    // Seeded open when the tab was deep-linked with a query already applied,
+    // matching the other two list panels.
+    const [searchOpen, setSearchOpen] = useState(() => query.length > 0);
 
     const sorted = useMemo(() => {
         // Client-side filter against the in-memory list. Mirrors Prompts'
@@ -79,7 +99,7 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
                         open={searchOpen}
                         onOpenChange={setSearchOpen}
                         value={query}
-                        onChange={setQuery}
+                        onChange={onQueryChange}
                         label="Search Relationships"
                     />
                 }
@@ -90,7 +110,7 @@ export function PeopleListPanel({ scrollRef, enrichedRepliers, selectedPersonId,
                                 id: 'people-sort-select',
                                 label: 'Sort',
                                 value: sortBy,
-                                onChange: (v) => setSortBy(v as PeopleSortKey),
+                                onChange: (v) => onSortByChange(v as PeopleSortKey),
                                 options: PEOPLE_SORT_OPTIONS,
                             }}
                         />

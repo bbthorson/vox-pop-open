@@ -165,7 +165,7 @@ export function useNotifications() {
                     try {
                         await authenticatedApi.post('/notifications/register-token', { token: currentToken });
                         setIsTokenStored(true);
-                        toast.success('Notifications Enabled!');
+                        toast.success('Notifications turned on.');
                         return true;
                     } catch {
                         toast.error('Failed to register notification token.');
@@ -178,7 +178,7 @@ export function useNotifications() {
                     return false;
                 }
             } else {
-                toast('Notifications Denied');
+                toast('Notifications stayed off.');
                 setIsTokenStored(false);
                 return false;
             }
@@ -206,11 +206,11 @@ export function useNotifications() {
 
                 setIsTokenStored(false);
                 setPermission('default'); // Reflect that permission logic changes
-                toast('Notifications Disabled');
+                toast('Notifications turned off.');
             }
         } catch (error) {
             console.error("Error disabling notifications:", error);
-            toast.error('Error Disabling', { description: (error as Error).message });
+            toast.error('Could not turn notifications off.', { description: (error as Error).message });
         }
     };
 

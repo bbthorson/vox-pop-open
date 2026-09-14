@@ -7,6 +7,7 @@ import { AlertCircle } from 'lucide-react';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { useAuthedQuery } from '@/hooks/use-authed-query';
+import type { PeopleSortKey } from 'shared/types/people';
 import type { EnrichedReplier } from 'shared/types/views';
 
 interface PeopleListData {
@@ -26,11 +27,16 @@ interface PeoplePageClientProps {
    * results after staleTime.
    */
   currentOrgId?: string | null;
+  /** List arrangement from the URL — passed straight through to PeopleClient. */
+  initialSort?: PeopleSortKey;
+  initialQuery?: string;
 }
 
 export function PeoplePageClient({
   initialPersonId,
   currentOrgId = null,
+  initialSort,
+  initialQuery,
 }: PeoplePageClientProps) {
   const authenticatedApi = useAuthenticatedApi();
 
@@ -90,6 +96,8 @@ export function PeoplePageClient({
     <PeopleClient
       enrichedRepliers={data.enrichedRepliers || []}
       initialPersonId={initialPersonId}
+      initialSort={initialSort}
+      initialQuery={initialQuery}
     />
   );
 }

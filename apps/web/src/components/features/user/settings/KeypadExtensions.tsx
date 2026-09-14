@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { Button } from '@vox-pop/ui/components/ui/button';
@@ -29,45 +29,35 @@ import { HelpText } from './primitives';
  * Saving is explicit rather than on-blur. Web could get away with blur — the
  * mobile port cannot, since scrolling and dismissing the keypad both blur the
  * field — and the two screens are kept as mirrors on purpose.
+ *
+ * The map is passed in rather than fetched: it is one half of the
+ * `/users/me/voicemail` document whose other half the greeting picker needs, so
+ * `CallRoutingSettings` reads it once for both. Writes still belong here, and
+ * report the new map upward through `onChanged`.
  */
 export default function KeypadExtensions({
   prompts,
+  extensions,
+  loading,
+  onChanged,
 }: {
   prompts: readonly VoicemailPromptCandidate[];
+  /** promptId → code, as the server holds it. Read by the parent. */
+  extensions: ExtensionMap;
+  loading: boolean;
+  onChanged: (extensions: ExtensionMap) => void;
 }) {
-  const authenticatedApi = useAuthenticatedApi();
-  const [extensions, setExtensions] = useState<ExtensionMap>({});
-  const [loading, setLoading] = useState(true);
-
-  // `authenticatedApi` is referentially stable — see CallForwardingSetup's note.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await authenticatedApi.getData<{ extensions?: ExtensionMap }>(
-          '/users/me/voicemail',
-        );
-        if (!cancelled) setExtensions(data.extensions ?? {});
-      } catch {
-        // Leave the map empty; every row then reads as "no code", which is the
-        // same thing the editor shows a brand-new account.
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [authenticatedApi]);
-
   /**
    * Rebuild with `applyExtensionChange` — the shared mirror of the server's
    * transaction — rather than merging. A merge would keep the prompt's OLD key
    * after a reassignment, showing one prompt answering to two codes.
    */
-  const onSaved = useCallback((promptId: string, extension: string | null) => {
-    setExtensions((current) => applyExtensionChange(current, promptId, extension));
-  }, []);
+  const onSaved = useCallback(
+    (promptId: string, extension: string | null) => {
+      onChanged(applyExtensionChange(extensions, promptId, extension));
+    },
+    [extensions, onChanged],
+  );
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>;
 

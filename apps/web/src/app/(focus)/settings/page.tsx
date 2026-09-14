@@ -27,7 +27,10 @@ export default async function SettingsPage() {
   ]);
 
   return (
-    <FocusCard title="Settings" description="Manage your profile and preferences." size="compact">
+    // No `title`/`description` here: the heading is `SettingsPageHeading`,
+    // inside the hub, so it matches the section pages instead of FocusCard's
+    // centered display treatment.
+    <FocusCard size="compact">
       <SettingsHub handle={profile.handle || null} organizationCount={userOrgs.length} />
     </FocusCard>
   );

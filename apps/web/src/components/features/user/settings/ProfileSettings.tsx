@@ -16,9 +16,11 @@ import { Textarea } from '@vox-pop/ui/components/ui/textarea';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import type { ProfileView } from 'shared/types/views';
 import {
+  AVATAR_MIME_TYPES,
   HANDLE_CHECK_DEBOUNCE_MS,
   PROFILE_LIMITS,
   ProfileFormSchema,
+  getSettingsItem,
   isAllowedAvatarType,
   normalizeHandle,
   shouldCheckHandle,
@@ -38,7 +40,11 @@ import { Field, HelpText, SettingsGroup } from './primitives';
  * sitting above controls that don't affect it.
  *
  * Schema, limits, and handle normalization come from `shared/types/settings`
- * so `apps/mobile` validates identically without re-deriving the rules.
+ * so `apps/mobile` validates identically without re-deriving the rules — and so
+ * do the two group headings, via `getSettingsItem`. Both items here share one
+ * react-hook-form instance, so unlike the account screen this cannot be a
+ * `.map()` over the item list; the lookup is what keeps the headings honest
+ * anyway.
  */
 export default function ProfileSettings({ initialData }: { initialData: ProfileView }) {
   const authState = useAuthState();
@@ -78,6 +84,9 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
   // Watch every field so the preview re-renders per-keystroke.
   const watched = watch();
   const handle = watched.handle;
+
+  const identityItem = getSettingsItem('profile', 'identity');
+  const linksItem = getSettingsItem('profile', 'links');
 
   // Debounced handle-availability check.
   const [handleStatus, setHandleStatus] = useState<HandleAvailability>('idle');
@@ -198,44 +207,62 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
       />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        <SettingsGroup title="Name & handle" description="How you appear at the top of your public page.">
+        <SettingsGroup title={identityItem.label} description={identityItem.blurb}>
           <Field label="Photo">
             <div className="flex items-center gap-4">
-              <div
-                className="group relative flex-shrink-0 cursor-pointer"
+              {/* A real <button>, not a `cursor-pointer` div. The div form was
+                  unreachable by keyboard and had no accessible name — carried
+                  as D4 in June's audit and M1 in July's. The hidden input stays
+                  a sibling rather than a child, so a click on the button is not
+                  re-dispatched into it. */}
+              <button
+                type="button"
                 onClick={() => fileInputRef.current?.click()}
+                aria-label={displayAvatar ? 'Change profile photo' : 'Upload a profile photo'}
+                data-testid="settings-avatar-button"
+                className="group relative flex-shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 {displayAvatar ? (
                   <Image
                     src={displayAvatar}
-                    alt="Avatar"
+                    alt=""
                     width={64}
                     height={64}
                     className="h-16 w-16 rounded-full border-2 border-border object-cover"
                   />
                 ) : (
                   <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-border bg-secondary">
-                    <User className="h-7 w-7 text-muted-foreground" />
+                    <User className="h-7 w-7 text-muted-foreground" aria-hidden />
                   </div>
                 )}
-                <div className="absolute inset-0 flex items-center justify-center rounded-full bg-overlay/40 opacity-0 transition-opacity group-hover:opacity-100">
-                  <Camera className="h-4 w-4 text-overlay-foreground" />
+                <div className="absolute inset-0 flex items-center justify-center rounded-full bg-overlay/40 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                  <Camera className="h-4 w-4 text-overlay-foreground" aria-hidden />
                 </div>
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  className="hidden"
-                  accept="image/*"
-                  onChange={handleAvatarChange}
-                />
-              </div>
+              </button>
+              {/* The picker offers exactly what the endpoint stores. A bare
+                  `image/*` let a phone hand back HEIC, which `isAllowedAvatarType`
+                  then rejected — a file chosen and refused, for no reason the
+                  user could see beforehand. */}
+              <input
+                type="file"
+                ref={fileInputRef}
+                className="hidden"
+                accept={AVATAR_MIME_TYPES.join(',')}
+                onChange={handleAvatarChange}
+              />
               <HelpText>Click the avatar to upload. Up to 5MB. Visible to everyone.</HelpText>
             </div>
           </Field>
 
           <Field
             label="Display name"
-            help="Shown at the top of your public page. Falls back to your @handle when empty."
+            help={
+              <CharacterCount
+                value={watched.displayName}
+                max={PROFILE_LIMITS.displayNameMaxLength}
+                help="Shown at the top of your public page. Falls back to your @handle when empty."
+              />
+            }
             error={errors.displayName?.message}
           >
             <Input
@@ -287,10 +314,16 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
           </div>
         </SettingsGroup>
 
-        <SettingsGroup title="Bio & links" description="A short blurb plus up to five labelled links.">
+        <SettingsGroup title={linksItem.label} description={linksItem.blurb}>
           <Field
             label="Bio"
-            help={`Up to ${PROFILE_LIMITS.bioMaxLength} characters. Sits under your name on your public page.`}
+            help={
+              <CharacterCount
+                value={watched.bio}
+                max={PROFILE_LIMITS.bioMaxLength}
+                help="Sits under your name on your public page."
+              />
+            }
             error={errors.bio?.message}
           >
             <Textarea
@@ -392,5 +425,34 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
         </Button>
       </form>
     </div>
+  );
+}
+
+/**
+ * Help text with a live `n/max` counter.
+ *
+ * `PROFILE_LIMITS` is exported with the note "so UI can render counters without
+ * re-deriving them", and nothing rendered one — so the only feedback on an
+ * over-long bio was a validation error at submit, after the user had already
+ * written it. Turns destructive at the limit rather than past it, since the
+ * schema rejects at `max + 1`.
+ */
+function CharacterCount({
+  value,
+  max,
+  help,
+}: {
+  value: string | undefined;
+  max: number;
+  help: string;
+}) {
+  const used = value?.length ?? 0;
+  return (
+    <span className="flex items-baseline justify-between gap-3">
+      <span>{help}</span>
+      <span className={used >= max ? 'flex-shrink-0 text-destructive' : 'flex-shrink-0 tabular-nums'}>
+        {used}/{max}
+      </span>
+    </span>
   );
 }

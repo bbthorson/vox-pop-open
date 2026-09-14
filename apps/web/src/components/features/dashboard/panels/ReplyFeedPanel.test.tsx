@@ -30,6 +30,11 @@ const baseProps = {
     filters: { promptId: null, status: 'live', readStatus: 'all' },
     onChangeFilters: vi.fn(),
     onSelectReply: vi.fn(),
+    // Required by the component (it seeds the search field's open state from
+    // the query's length), and the `as unknown as` cast below is what let it be
+    // omitted — every test that did not set it was relying on a prop the real
+    // caller always passes.
+    searchQuery: '',
     onSearchQueryChange: vi.fn(),
 } as unknown as React.ComponentProps<typeof ReplyFeedPanel>;
 
@@ -99,5 +104,99 @@ describe('ReplyFeedPanel search scope', () => {
 
         expect(screen.queryByTestId('reply-search-scope')).toBeNull();
         expect(screen.getByLabelText('View')).toBeDefined();
+    });
+});
+
+/**
+ * The prompt filter is applied by clicking the pill on a reply row — and that
+ * pill used to be the only way to remove it too. Scope the feed to a prompt,
+ * then switch the View to one with no replies for it, and every row vanishes
+ * along with every pill: the filter stayed on, the URL kept carrying it, and the
+ * only control on screen was a View picker that could not touch it. These cover
+ * the chip that is now both the readout and the off switch.
+ */
+describe('ReplyFeedPanel prompt filter', () => {
+    const promptsById = new Map([
+        ['p-1', { record: { id: 'p-1', title: 'Sourdough starter' } }],
+    ]) as unknown as React.ComponentProps<typeof ReplyFeedPanel>['promptsById'];
+
+    it('renders no chip when no prompt filter is applied', () => {
+        render(<ReplyFeedPanel {...baseProps} replies={[makeReply('r-1')]} />);
+
+        expect(screen.queryByTestId('reply-prompt-filter-chip')).toBeNull();
+    });
+
+    it('names the prompt the feed is scoped to', () => {
+        render(
+            <ReplyFeedPanel
+                {...baseProps}
+                promptsById={promptsById}
+                filters={{ promptId: 'p-1', status: 'live', readStatus: 'all' }}
+                replies={[makeReply('r-1')]}
+            />,
+        );
+
+        expect(screen.getByTestId('reply-prompt-filter-chip').textContent).toContain(
+            'Sourdough starter',
+        );
+    });
+
+    it('stays visible — and clearable — when the filter matches nothing', () => {
+        const onChangeFilters = vi.fn();
+        render(
+            <ReplyFeedPanel
+                {...baseProps}
+                promptsById={promptsById}
+                filters={{ promptId: 'p-1', status: 'archived', readStatus: 'all' }}
+                replies={[]}
+                onChangeFilters={onChangeFilters}
+            />,
+        );
+
+        // This is the exact state that used to be a dead end: zero rows, so zero
+        // pills, so nothing left to click.
+        const chip = screen.getByTestId('reply-prompt-filter-chip');
+        chip.click();
+
+        expect(onChangeFilters).toHaveBeenCalledWith(
+            expect.objectContaining({ promptId: null, status: 'archived' }),
+        );
+    });
+
+    it('clears a filter for a prompt that is not in the viewer\'s list', () => {
+        const onChangeFilters = vi.fn();
+        render(
+            <ReplyFeedPanel
+                {...baseProps}
+                filters={{ promptId: 'p-gone', status: 'live', readStatus: 'all' }}
+                replies={[]}
+                onChangeFilters={onChangeFilters}
+            />,
+        );
+
+        // Arrives on a deep link for a prompt the map cannot resolve. Being
+        // stuck is worst precisely here, so the chip renders anyway.
+        const chip = screen.getByTestId('reply-prompt-filter-chip');
+        expect(chip.textContent).toContain('One prompt');
+        chip.click();
+
+        expect(onChangeFilters).toHaveBeenCalledWith(
+            expect.objectContaining({ promptId: null }),
+        );
+    });
+
+    it('tells the user which control will help when a prompt filter empties the list', () => {
+        render(
+            <ReplyFeedPanel
+                {...baseProps}
+                promptsById={promptsById}
+                filters={{ promptId: 'p-1', status: 'archived', readStatus: 'all' }}
+                replies={[]}
+            />,
+        );
+
+        // The old copy said "Adjust the filters above", and the only filter
+        // above could not clear this one.
+        expect(screen.getByText(/Clear the prompt filter above/)).toBeDefined();
     });
 });

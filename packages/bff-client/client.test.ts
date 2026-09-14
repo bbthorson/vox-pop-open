@@ -133,11 +133,19 @@ describe('isSameOriginPath', () => {
         // this origin and the callback URL is registered per-PDS. A call that
         // leaked to the cross-origin base would 404. Regression guard for the
         // whole cluster.
-        expect(isSameOriginPath('/atproto/authorize')).toBe(true);
         expect(isSameOriginPath('/atproto/authorize-login')).toBe(true);
         expect(isSameOriginPath('/atproto/callback')).toBe(true);
         expect(isSameOriginPath('/atproto/client-metadata.json')).toBe(true);
         expect(isSameOriginPath('/atproto/consume-token')).toBe(true);
+    });
+
+    it('no longer carves out /atproto/authorize — the connect ceremony is gone', () => {
+        // `authorize` started the *connect* flow (an already-signed-in user
+        // attaching a Bluesky identity). Bluesky is the login now, the route had
+        // no caller, and it was removed along with the callback branch it fed.
+        // Falling through to the cross-origin base is correct: there is nothing
+        // on either origin to reach.
+        expect(isSameOriginPath('/atproto/authorize')).toBe(false);
     });
 
     it('still sends /atproto/disconnect cross-origin — it is the one route in the cluster with no handshake', () => {
@@ -154,15 +162,14 @@ describe('isSameOriginPath', () => {
         expect(isSameOriginPath('')).toBe(false);
     });
 
-    // The atproto OAuth-flow endpoints (authorize, callback,
-    // client-metadata.json) stay same-origin because the callback URL is
-    // PDS-registered to apps/web. `disconnect` ported to core-api in
-    // PR-F3b stage 2 and is no longer in the carve-out. (IVR /
-    // call-forwarding / phone-lookup paths were also same-origin
-    // pre-PR-E4, but PR-E4 moved them to apps/telephony — callers now
-    // use `telephonyApi` directly, not the same-origin carve-out.)
+    // The atproto OAuth-flow endpoints (callback, client-metadata.json) stay
+    // same-origin because the callback URL is PDS-registered to apps/web.
+    // `disconnect` ported to core-api in PR-F3b stage 2 and is no longer in the
+    // carve-out. (IVR / call-forwarding / phone-lookup paths were also
+    // same-origin pre-PR-E4, but PR-E4 moved them to apps/telephony — callers
+    // now use `telephonyApi` directly, not the same-origin carve-out.)
     it('returns true for the atproto OAuth-flow endpoints that stay on apps/web', () => {
-        expect(isSameOriginPath('/atproto/authorize')).toBe(true);
+        expect(isSameOriginPath('/atproto/authorize-login')).toBe(true);
         expect(isSameOriginPath('/atproto/callback')).toBe(true);
         expect(isSameOriginPath('/atproto/client-metadata.json')).toBe(true);
     });

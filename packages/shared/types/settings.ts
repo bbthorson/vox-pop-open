@@ -284,6 +284,28 @@ export function getSettingsSection(id: SettingsSectionId): SettingsSectionDescri
 }
 
 /**
+ * Lookup one item inside a section, by both ids.
+ *
+ * For screens that render a fixed layout over the registry rather than mapping
+ * the item list in order — `apps/web`'s profile screen is one, because both of
+ * its items share a single react-hook-form instance and cannot be rendered by a
+ * generic `.map()`. Those screens still need their headings to come from the
+ * descriptors rather than being re-typed, which is what this is for.
+ *
+ * Throws on an unregistered id, like `getSettingsSection`: the argument is a
+ * literal written by a developer, not input, so a miss is a bug at the call site
+ * and silently rendering an empty heading would hide it.
+ */
+export function getSettingsItem(
+    sectionId: SettingsSectionId,
+    itemId: string,
+): SettingsItemDescriptor {
+    const item = getSettingsSection(sectionId).items.find((i) => i.id === itemId);
+    if (!item) throw new Error(`No settings item descriptor for ${sectionId}/${itemId}`);
+    return item;
+}
+
+/**
  * Lookup a section by its **route segment**, for platforms that route settings
  * dynamically.
  *
@@ -361,6 +383,28 @@ export function isAllowedAvatarType(mimeType: string | null | undefined): boolea
     // in case; compare on the bare, lowercased essence.
     const essence = mimeType.split(';')[0]!.trim().toLowerCase();
     return (AVATAR_MIME_TYPES as readonly string[]).includes(essence);
+}
+
+/**
+ * Whether a string is shaped like a contact email, for the account screen's
+ * on-blur save.
+ *
+ * **Mirrors `z.string().email()` on the BFF's `PATCH /users/me`**, loosely and
+ * on purpose: this exists to stop a plainly malformed address from costing a
+ * round-trip and coming back as a generic 400 toast, not to be the authority on
+ * what an address is. The server stays the authority; disagreement costs one
+ * request and a specific server message, which is the failure mode we want.
+ *
+ * An empty string is NOT valid here — clearing the field is a separate
+ * intention the caller handles before asking this, since `''` normalizes to
+ * null server-side rather than being validated as an address.
+ */
+export function isValidContactEmail(value: string): boolean {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > 254) return false;
+    // One @, something either side, and a dot-bearing domain. Deliberately not
+    // RFC 5322 — that regex is famously unreadable and still wrong at the edges.
+    return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(trimmed);
 }
 
 /** Handles are lowercase alphanumerics plus underscore — no dots, no dashes. */

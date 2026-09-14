@@ -6,6 +6,15 @@ import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
+import { useUrlSyncedViewState } from '@/hooks/use-url-synced-view-state';
+import {
+    DEFAULT_PROMPT_SORT,
+    DEFAULT_PROMPT_STATUS,
+    promptSortFromParam,
+    promptStatusFromParam,
+    type PromptSortKey,
+    type PromptStatusFilter,
+} from 'shared/types/prompts';
 import { PromptListPanel } from './panels/PromptListPanel';
 import { PromptDetailPanel } from './panels/PromptDetailPanel';
 
@@ -17,6 +26,19 @@ interface PromptsTabProps {
      * `?share=1`). Leads that prompt's detail pane with the share callout.
      */
     justPublished?: boolean;
+    /**
+     * List arrangement from the URL (`?promptSort=`, `?promptStatus=`,
+     * `?promptQ=`), validated server-side in `page.tsx`.
+     *
+     * Tab-scoped param names rather than the bare `sort`/`q` the Inbox uses for
+     * its own: all three tabs are mounted at once (hidden with CSS, so each
+     * keeps its state across switches), so a shared `q` would mean typing in
+     * this tab's search box also drove the Inbox's — which is a live network
+     * call to `/replies/search`, not just a hidden re-render.
+     */
+    initialSort?: PromptSortKey;
+    initialStatus?: PromptStatusFilter;
+    initialQuery?: string;
 }
 
 /**
@@ -37,9 +59,32 @@ export function PromptsTab({
     initialPrompts,
     activePromptId: initialPromptId,
     justPublished = false,
+    initialSort,
+    initialStatus,
+    initialQuery,
 }: PromptsTabProps) {
     const [selectedPromptId, setSelectedPromptId, resetPromptSelection] =
         useUrlSyncedSelection('promptId', initialPromptId ?? null);
+
+    // Sort / status / search, mirrored to the URL so an arrangement survives a
+    // refresh and can be linked to. Safe to derive from the URL without an
+    // SSR-hydration hazard, unlike the Inbox's filters: all three act
+    // client-side over the already-hydrated `['prompts', '']` cache entry, so
+    // none of them is part of a query key.
+    const [view, setView] = useUrlSyncedViewState({
+        params: { sort: 'promptSort', status: 'promptStatus', query: 'promptQ' },
+        initial: {
+            sort: initialSort ?? DEFAULT_PROMPT_SORT,
+            status: initialStatus ?? DEFAULT_PROMPT_STATUS,
+            query: initialQuery ?? '',
+        },
+        defaults: { sort: DEFAULT_PROMPT_SORT, status: DEFAULT_PROMPT_STATUS, query: '' },
+        parse: (sp) => ({
+            sort: promptSortFromParam(sp.get('promptSort')),
+            status: promptStatusFromParam(sp.get('promptStatus')),
+            query: sp.get('promptQ') ?? '',
+        }),
+    });
 
     // Reset-to-list on bottom-nav tab tap, mirroring RepliesTab. `switchTab`
     // strips `?promptId=` from the URL, so without this the selection state and
@@ -119,6 +164,12 @@ export function PromptsTab({
                     onSelectPrompt={handleSelectPrompt}
                     isError={isErrorPrompts}
                     onRetry={() => refetchPrompts()}
+                    query={view.query}
+                    onQueryChange={(query) => setView({ query })}
+                    sortKey={view.sort}
+                    onSortKeyChange={(sort) => setView({ sort })}
+                    statusFilter={view.status}
+                    onStatusFilterChange={(status) => setView({ status })}
                 />
             }
             detailPane={

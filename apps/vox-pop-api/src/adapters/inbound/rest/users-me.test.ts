@@ -33,6 +33,20 @@ vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     removeBlueskyIdentity: vi.fn(),
 }));
 
+// `user-auth.js` carries more than the two phone helpers the unlink route uses,
+// and `app.js` pulls the whole module in through bindings — so the factory has
+// to name every export the import graph touches, not just the ones under test.
+vi.mock('../../outbound/postgres/user-auth.js', () => ({
+    unbindPhoneFromAuthUser: vi.fn(),
+    authUserHasBlueskyIdentity: vi.fn(),
+    createAuthUser: vi.fn(),
+    ensureAuthUser: vi.fn(),
+    findOrCreateAuthUserByPhone: vi.fn(),
+    bindPhoneToAuthUser: vi.fn(),
+    revokeUserSessions: vi.fn(),
+    deleteAuthUser: vi.fn(),
+}));
+
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
@@ -44,6 +58,9 @@ const { app } = await import('../../../app.js');
 const { loadUserProfile } = await import('../../outbound/postgres/user-profile-read.js');
 const { updateUserProfile, claimHandle, resolveHandleOwner, deactivateUser } = await import(
     '../../outbound/postgres/user-identity-write.js'
+);
+const { unbindPhoneFromAuthUser, authUserHasBlueskyIdentity } = await import(
+    '../../outbound/postgres/user-auth.js'
 );
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { ConflictError } = await import('shared/errors');
@@ -282,5 +299,58 @@ describe('POST /api/v1/users/me/delete', () => {
         });
         expect(res.status).toBe(401);
         expect(deactivateUser).not.toHaveBeenCalled();
+    });
+});
+
+describe('DELETE /api/v1/users/me/phone', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
+        vi.mocked(unbindPhoneFromAuthUser).mockResolvedValue({ cleared: true });
+    });
+
+    it('unlinks the token uid when a Bluesky identity remains', async () => {
+        vi.mocked(authUserHasBlueskyIdentity).mockResolvedValue(true);
+
+        const res = await app().request('/api/v1/users/me/phone', authed('DELETE'));
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.success).toBe(true);
+        expect(body.data).toEqual({ phoneNumber: null });
+        // Viewer-scoped like every other write on this surface.
+        expect(unbindPhoneFromAuthUser).toHaveBeenCalledWith('u-brad');
+    });
+
+    it('is idempotent — a second unlink with nothing on file still succeeds', async () => {
+        vi.mocked(authUserHasBlueskyIdentity).mockResolvedValue(true);
+        vi.mocked(unbindPhoneFromAuthUser).mockResolvedValue({ cleared: false });
+
+        const res = await app().request('/api/v1/users/me/phone', authed('DELETE'));
+
+        // "Nothing to unlink" and "unlinked" leave the caller in the same state,
+        // so they answer the same way.
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({ phoneNumber: null });
+    });
+
+    it('409s rather than stranding an account whose only credential is the phone', async () => {
+        vi.mocked(authUserHasBlueskyIdentity).mockResolvedValue(false);
+
+        const res = await app().request('/api/v1/users/me/phone', authed('DELETE'));
+
+        expect(res.status).toBe(409);
+        const body = await res.json();
+        expect(body.success).toBe(false);
+        expect(body.error.code).toBe('PHONE_IS_ONLY_CREDENTIAL');
+        // The guard has to run BEFORE the write, not alongside it.
+        expect(unbindPhoneFromAuthUser).not.toHaveBeenCalled();
+    });
+
+    it('401s without auth', async () => {
+        const res = await app().request('/api/v1/users/me/phone', { method: 'DELETE' });
+
+        expect(res.status).toBe(401);
+        expect(unbindPhoneFromAuthUser).not.toHaveBeenCalled();
     });
 });

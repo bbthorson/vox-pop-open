@@ -8,7 +8,13 @@ import { BarChart3, AlertCircle } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelFilter } from '@/components/layout/PanelFilter';
 import { PanelSearch } from '@/components/layout/PanelSearch';
-import { PROMPT_SORT_OPTIONS, type PromptSortKey } from '@/config/dashboard-controls';
+import {
+    PROMPT_SORT_OPTIONS,
+    PROMPT_STATUS_OPTIONS,
+    type PromptSortKey,
+    type PromptStatusFilter,
+} from '@/config/dashboard-controls';
+import { comparePromptsBy, matchesPromptQuery, matchesPromptStatus } from 'shared/types/prompts';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { tsMs, formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { PromptActionMenu } from '../PromptActionMenu';
@@ -21,40 +27,75 @@ interface PromptListPanelProps {
     isError?: boolean;
     /** Retry handler for the error state. */
     onRetry?: () => void;
+    /**
+     * View state, owned by `PromptsTab` so it can mirror to the URL.
+     *
+     * It used to live in this component's own `useState`, which made the sort a
+     * per-mount accident: choosing one and refreshing silently put the list back
+     * to "Recent activity", and the view could not be shared or bookmarked. The
+     * Inbox had mirrored its filters all along; lifting these is what lets the
+     * three tabs behave the same way.
+     */
+    query: string;
+    onQueryChange: (query: string) => void;
+    sortKey: PromptSortKey;
+    onSortKeyChange: (sortKey: PromptSortKey) => void;
+    statusFilter: PromptStatusFilter;
+    onStatusFilterChange: (status: PromptStatusFilter) => void;
 }
 
 /**
- * Compact prompt rows for the Prompts tab list pane. All data comes
- * from already-fetched `PromptView`s — sorting + searching is client-side
- * against `prompts`.
+ * Compact prompt rows for the Prompts tab list pane. All data comes from
+ * already-fetched `PromptView`s — sorting, searching and the status filter are
+ * client-side against `prompts`, over a bounded set that is already in memory.
+ *
+ * The rules themselves are in `@vox-pop/shared/types/prompts` rather than
+ * inline here, beside the option lists that name them.
  */
-export function PromptListPanel({ prompts, selectedPromptId, onSelectPrompt, isError, onRetry }: PromptListPanelProps) {
-    const [query, setQuery] = useState('');
-    const [sortKey, setSortKey] = useState<PromptSortKey>('lastReply');
-    // Owned here, not inside PanelSearch, so the title and the sort picker can
+export function PromptListPanel({
+    prompts,
+    selectedPromptId,
+    onSelectPrompt,
+    isError,
+    onRetry,
+    query,
+    onQueryChange,
+    sortKey,
+    onSortKeyChange,
+    statusFilter,
+    onStatusFilterChange,
+}: PromptListPanelProps) {
+    // Owned here, not inside PanelSearch, so the title and the pickers can
     // be genuinely unmounted while search is open — see PanelSearch's note.
-    const [searchOpen, setSearchOpen] = useState(false);
+    // Seeded open when the tab was deep-linked with a query already applied,
+    // matching ReplyFeedPanel: the field has to show what is filtering the list.
+    const [searchOpen, setSearchOpen] = useState(() => query.length > 0);
 
     const sortedFiltered = useMemo(() => {
-        const q = query.trim().toLowerCase();
-        const filtered = q
-            ? prompts.filter(p => p.record.title?.toLowerCase().includes(q))
-            : prompts;
-        const sorted = [...filtered].sort((a, b) => {
-            switch (sortKey) {
-                case 'replies':
-                    return (b.replyCount ?? 0) - (a.replyCount ?? 0);
-                case 'engagement':
-                    return (b.analytics?.avgEngagementScore ?? -1) - (a.analytics?.avgEngagementScore ?? -1);
-                case 'lastReply':
-                    return tsMs(b.lastReplyAt) - tsMs(a.lastReplyAt);
-                case 'created':
-                default:
-                    return tsMs(b.record.createdAt) - tsMs(a.record.createdAt);
-            }
-        });
-        return sorted;
-    }, [prompts, query, sortKey]);
+        const filtered = prompts.filter(
+            (p) =>
+                matchesPromptStatus(statusFilter, p.record.status) &&
+                matchesPromptQuery(query, {
+                    title: p.record.title,
+                    description: p.record.description,
+                }),
+        );
+        return [...filtered].sort((a, b) =>
+            comparePromptsBy(
+                sortKey,
+                {
+                    lastReplyAtMs: tsMs(a.lastReplyAt),
+                    createdAtMs: tsMs(a.record.createdAt),
+                    replyCount: a.replyCount ?? 0,
+                },
+                {
+                    lastReplyAtMs: tsMs(b.lastReplyAt),
+                    createdAtMs: tsMs(b.record.createdAt),
+                    replyCount: b.replyCount ?? 0,
+                },
+            ),
+        );
+    }, [prompts, query, sortKey, statusFilter]);
 
     // No prompts at all → a clean empty state with no search/sort affordances
     // (nothing to search or order). Mirrors PeopleListPanel's no-data branch.
@@ -93,21 +134,35 @@ export function PromptListPanel({ prompts, selectedPromptId, onSelectPrompt, isE
                         open={searchOpen}
                         onOpenChange={setSearchOpen}
                         value={query}
-                        onChange={setQuery}
+                        onChange={onQueryChange}
                         label="Search Prompts"
                     />
                 }
                 right={
                     searchOpen ? undefined : (
-                        <PanelFilter
-                            control={{
-                                id: 'prompt-sort-select',
-                                label: 'Sort',
-                                value: sortKey,
-                                onChange: (v) => setSortKey(v as PromptSortKey),
-                                options: PROMPT_SORT_OPTIONS,
-                            }}
-                        />
+                        <>
+                            {/* Status leads, then sort — "what is shown" before
+                                "how it is ordered", the slot order the Inbox's
+                                header already reads in. */}
+                            <PanelFilter
+                                control={{
+                                    id: 'prompt-status-select',
+                                    label: 'View',
+                                    value: statusFilter,
+                                    onChange: (v) => onStatusFilterChange(v as PromptStatusFilter),
+                                    options: PROMPT_STATUS_OPTIONS,
+                                }}
+                            />
+                            <PanelFilter
+                                control={{
+                                    id: 'prompt-sort-select',
+                                    label: 'Sort',
+                                    value: sortKey,
+                                    onChange: (v) => onSortKeyChange(v as PromptSortKey),
+                                    options: PROMPT_SORT_OPTIONS,
+                                }}
+                            />
+                        </>
                     )
                 }
             />
@@ -115,10 +170,22 @@ export function PromptListPanel({ prompts, selectedPromptId, onSelectPrompt, isE
             <div className="flex-1 overflow-y-auto">
                 {sortedFiltered.length === 0 ? (
                     <div className="h-full flex items-center justify-center p-6">
+                        {/* Three distinct reasons the list can be empty while
+                            prompts exist, and each has a different way out. The
+                            old copy only knew about the search box, so hiding
+                            every prompt behind a status filter read as "No
+                            prompts yet" — which is not true and does not say
+                            which control to touch. */}
                         <EmptyState
                             icon={BarChart3}
-                            title={query ? 'No matches' : 'No prompts yet'}
-                            description={query ? 'Try a different search.' : 'Create your first prompt to see performance data.'}
+                            title={query ? 'No matches' : 'Nothing in this view'}
+                            description={
+                                query
+                                    ? 'Try a different search.'
+                                    : statusFilter === 'archived'
+                                        ? 'You have not archived any prompts.'
+                                        : 'No live prompts — switch the view to Archived or All to see the rest.'
+                            }
                         />
                     </div>
                 ) : (

@@ -5,9 +5,11 @@ import {
     PROFILE_LIMITS,
     ProfileFormSchema,
     SETTINGS_SECTIONS,
+    getSettingsItem,
     getSettingsSection,
     getSettingsSectionBySegment,
     isAllowedAvatarType,
+    isValidContactEmail,
     normalizeHandle,
     settingsItemsFor,
     settingsSectionsFor,
@@ -180,5 +182,49 @@ describe('isAllowedAvatarType', () => {
         expect(isAllowedAvatarType(null)).toBe(false);
         expect(isAllowedAvatarType(undefined)).toBe(false);
         expect(isAllowedAvatarType('')).toBe(false);
+    });
+});
+
+describe('isValidContactEmail', () => {
+    it.each([
+        'brad@example.com',
+        'a.b+tag@sub.example.co.uk',
+        '  padded@example.com  ',
+    ])('accepts %s', (value) => {
+        expect(isValidContactEmail(value)).toBe(true);
+    });
+
+    it.each([
+        ['empty', ''],
+        ['whitespace only', '   '],
+        ['no @', 'not-an-email'],
+        ['no domain dot', 'brad@localhost'],
+        ['no local part', '@example.com'],
+        ['two @', 'a@b@example.com'],
+        ['spaces inside', 'brad smith@example.com'],
+    ])('rejects %s', (_label, value) => {
+        expect(isValidContactEmail(value)).toBe(false);
+    });
+
+    it('rejects an address past the RFC length ceiling', () => {
+        expect(isValidContactEmail(`${'a'.repeat(250)}@example.com`)).toBe(false);
+    });
+
+    it('treats an empty string as invalid rather than as "clear the field"', () => {
+        // Clearing is a separate intention the caller resolves before asking —
+        // `''` normalizes to null server-side instead of being validated.
+        expect(isValidContactEmail('')).toBe(false);
+    });
+});
+
+describe('getSettingsItem', () => {
+    it('returns the descriptor for a registered item', () => {
+        expect(getSettingsItem('account', 'two-factor').label).toBe('Two-factor authentication');
+    });
+
+    it('throws on an unregistered id rather than rendering an empty heading', () => {
+        // The argument is a literal written by a developer, not input, so a miss
+        // is a bug at the call site.
+        expect(() => getSettingsItem('account', 'nope')).toThrow(/No settings item descriptor/);
     });
 });

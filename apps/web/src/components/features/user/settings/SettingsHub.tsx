@@ -8,7 +8,8 @@ import { toast } from 'sonner';
 import { useAuthAdapter } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { settingsSectionsFor, type SettingsSectionId } from 'shared/types/settings';
-import { SETTINGS_ICONS } from './primitives';
+import ChannelsOverview from '../ChannelsOverview';
+import { SETTINGS_ICONS, SettingsPageHeading } from './primitives';
 
 /**
  * The settings hub — a list of section rows, one tap from anywhere, plus
@@ -20,6 +21,12 @@ import { SETTINGS_ICONS } from './primitives';
  * rather than two that happen to cover the same features. Rows, order, labels,
  * and blurbs all come from `SETTINGS_SECTIONS`, so adding a section is a
  * one-line change in `packages/shared` that both apps pick up.
+ *
+ * The inbound-channels strip leads. It used to sit inside `/settings/calls`,
+ * where two of its three rows (web capture, Bluesky replies) had nothing to do
+ * with call routing; "where can replies reach me right now?" is an account-level
+ * question and belongs on the account-level screen. Its Configure links are
+ * full paths, so they still land on the right section page from up here.
  */
 
 /**
@@ -62,6 +69,10 @@ export default function SettingsHub({
 
   return (
     <div className="space-y-6 animate-fade-in">
+      <SettingsPageHeading title="Settings" description="Manage your profile and preferences." />
+
+      <ChannelsOverview />
+
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card/50">
         {sections.map((section) => {
           const Icon = SETTINGS_ICONS[section.icon];

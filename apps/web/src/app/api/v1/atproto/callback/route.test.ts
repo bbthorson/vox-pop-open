@@ -10,13 +10,6 @@ vi.mock('@vox-pop/bff-client/logger', () => ({
     correlationId: () => 'test-req-id',
 }));
 
-// The connect flow now checks the *live session* against the account named in
-// the state, so this is part of the route's auth surface rather than incidental.
-const mockGetAuthenticatedUid = vi.fn<() => Promise<string | null>>();
-vi.mock('@vox-pop/bff-client/auth-helper', () => ({
-    getAuthenticatedUid: () => mockGetAuthenticatedUid(),
-}));
-
 const mockCallback = vi.fn();
 vi.mock('@/lib/atproto/client', () => ({
     getAtprotoOAuthClient: (baseUrl?: string) => {
@@ -45,7 +38,6 @@ beforeEach(() => {
     vi.clearAllMocks();
     fetchMock = vi.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
-    mockGetAuthenticatedUid.mockResolvedValue('user-1');
 });
 afterEach(() => {
     global.fetch = originalFetch;
@@ -62,10 +54,16 @@ import { GET } from './route';
  */
 const NONCE = 'nonce-value-that-is-thirty-two-ch';
 
-function makeState(payload: { uid: string; handle: string; nonce?: string | null }): string {
+/**
+ * A `mode: 'login'` state. This used to build the *connect* flow's state — that
+ * mode was removed with the ceremony (Bluesky is the login now), so the nonce
+ * tests below, which are about the binding rather than about any one mode, were
+ * repointed at login rather than deleted with it.
+ */
+function makeState(payload: { handle: string; nonce?: string | null }): string {
     const { nonce, ...rest } = payload;
     return Buffer.from(
-        JSON.stringify(nonce === null ? rest : { ...rest, nonce: nonce ?? NONCE }),
+        JSON.stringify(nonce === null ? { mode: 'login', ...rest } : { mode: 'login', ...rest, nonce: nonce ?? NONCE }),
     ).toString('base64url');
 }
 
@@ -104,106 +102,26 @@ function handoffOk(): Response {
 }
 
 describe('GET /api/v1/atproto/callback', () => {
-    it('redirects to error when state is missing', async () => {
+    it('redirects to the login page when state is missing', async () => {
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state: null });
         const req = new NextRequest('http://localhost/api/v1/atproto/callback?code=abc');
         const res = await GET(req);
         expect(res.status).toBe(307);
-        expect(res.headers.get('location')).toContain('atproto=error');
+        // Not `/settings`: every flow that reaches here is a sign-in, so the
+        // caller is not signed in and `/settings` is behind the middleware's
+        // protected prefixes — it bounced to `/login` with the reason stripped.
+        expect(res.headers.get('location')).toContain('/login?error=atproto_missing_state');
     });
 
-    it('writes bluesky identity via the BFF system endpoint and redirects on success', async () => {
-        const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
-        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-        fetchMock.mockResolvedValueOnce(
-            new Response(JSON.stringify({ success: true, data: null }), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' },
-            }),
-        );
-
-        const res = await GET(callbackRequest(state));
-
-        expect(res.status).toBe(307);
-        expect(res.headers.get('location')).toContain('atproto=connected');
-
-        // The write goes via HTTP to the BFF, not firebase-admin.
-        // Verify the request shape.
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://bff.test/api/v1/system/users/user-1/bluesky-identity');
-        expect((init as RequestInit).method).toBe('PUT');
-        const headers = new Headers((init as RequestInit).headers);
-        expect(headers.get('Authorization')).toBe('Bearer test-system-token');
-        const body = JSON.parse((init as RequestInit).body as string);
-        expect(body).toEqual({ handle: 'brad.bsky.social', did: 'did:plc:abc' });
-    });
-
-    it('is a misconfig (no fetch) when VOXPOP_API_BASE_URL is unset — the core-api fallback is gone (E2)', async () => {
-        delete process.env.VOXPOP_API_BASE_URL;
-
-        const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
-        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-
-        const res = await GET(callbackRequest(state));
-
-        // With no base there is nothing to call — the route surfaces the
-        // misconfig rather than silently reaching for a deleted backend.
-        expect(fetchMock).not.toHaveBeenCalled();
-        expect(res.status).toBe(307);
-        expect(res.headers.get('location')).toContain('reason=misconfig');
-    });
-
-    it('redirects to error?reason=account_missing when the BFF returns 404', async () => {
-        // The session has to match the state's uid to get as far as the write.
-        mockGetAuthenticatedUid.mockResolvedValue('missing-uid');
-        const state = makeState({ uid: 'missing-uid', handle: 'brad.bsky.social' });
-        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-        fetchMock.mockResolvedValueOnce(
-            new Response(JSON.stringify({ success: false, error: { message: 'User not found' } }), {
-                status: 404,
-                headers: { 'Content-Type': 'application/json' },
-            }),
-        );
-
-        const res = await GET(callbackRequest(state));
-
-        expect(res.status).toBe(307);
-        expect(res.headers.get('location')).toContain('atproto=error');
-        expect(res.headers.get('location')).toContain('reason=account_missing');
-    });
-
-    it('redirects to error?reason=transport on fetch failure', async () => {
-        const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
-        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-        fetchMock.mockRejectedValueOnce(new Error('connection refused'));
-
-        const res = await GET(callbackRequest(state));
-
-        expect(res.status).toBe(307);
-        expect(res.headers.get('location')).toContain('reason=transport');
-    });
-
-    it('redirects to error?reason=misconfig when env is missing', async () => {
-        delete process.env.VOXPOP_API_BASE_URL;
-        delete process.env.CORE_API_BASE_URL;
-
-        const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
-        mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-
-        const res = await GET(callbackRequest(state));
-
-        expect(res.status).toBe(307);
-        expect(res.headers.get('location')).toContain('reason=misconfig');
-        expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('redirects to error on OAuth failure', async () => {
+    it('redirects to the login page on OAuth failure, without forwarding upstream text', async () => {
         mockCallback.mockRejectedValue(new Error('OAuth flow failed'));
         const req = new NextRequest('http://localhost/api/v1/atproto/callback?code=bad');
         const res = await GET(req);
         expect(res.status).toBe(307);
-        expect(res.headers.get('location')).toContain('atproto=error');
+        const location = res.headers.get('location')!;
+        expect(location).toContain('/login?error=atproto_callback_failed');
+        // The thrown message is PDS/client text and stays in the log line.
+        expect(location).not.toContain('OAuth flow failed');
     });
 
     /**
@@ -245,94 +163,63 @@ describe('GET /api/v1/atproto/callback', () => {
             expect(fetchMock).not.toHaveBeenCalled();
         });
 
-        it('refuses a connect callback with no nonce cookie, writing no identity', async () => {
-            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
-            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-
-            const res = await GET(callbackRequest(state, null));
-
-            expect(res.headers.get('location')).toContain('reason=state_mismatch');
-            expect(fetchMock).not.toHaveBeenCalled();
-        });
-
         it('refuses a ceremony started before the nonce shipped, rather than grandfathering it', async () => {
             // The state store's TTL is ten minutes, so the whole population of
             // these is gone ten minutes after deploy and the cost is one extra
             // click. Accepting a nonce-less state would leave the hole open for
             // anyone who could craft one.
-            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social', nonce: null });
+            const state = makeState({ handle: 'brad.bsky.social', nonce: null });
             mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
 
             const res = await GET(callbackRequest(state));
 
-            expect(res.headers.get('location')).toContain('reason=state_mismatch');
+            expect(res.headers.get('location')).toContain('atproto_state_mismatch');
             expect(fetchMock).not.toHaveBeenCalled();
         });
 
         it('clears the nonce cookie once the ceremony ends', async () => {
-            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
+            const state = makeState({ handle: 'brad.bsky.social', nonce: null });
             mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-            fetchMock.mockResolvedValueOnce(
-                new Response(JSON.stringify({ success: true, data: null }), {
-                    status: 200,
-                    headers: { 'Content-Type': 'application/json' },
-                }),
-            );
 
             const res = await GET(callbackRequest(state));
 
-            expect(res.headers.get('location')).toContain('atproto=connected');
+            // Refused for the missing nonce — but the cookie is cleared on the
+            // way out either way, which is what this pins.
             expect(res.cookies.get('vp_atproto_nonce')?.value).toBe('');
         });
     });
 
     /**
-     * The second, independent check on the connect flow: the state says which
-     * account the ceremony was started for, and the session says who is
-     * finishing it.
+     * The connect ceremony is gone (Bluesky is the login). What used to be the
+     * fall-through branch — an absent or unrecognized mode — wrote an identity;
+     * it refuses now. A state minted before the removal decodes to
+     * `mode: undefined` and lands here.
      */
-    describe('connect flow session binding', () => {
-        it('refuses to write an identity onto an account the caller is not signed in as', async () => {
-            mockGetAuthenticatedUid.mockResolvedValue('someone-else');
-            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
+    describe('retired connect flow', () => {
+        it('refuses a callback with no mode rather than writing an identity', async () => {
+            const state = Buffer.from(
+                JSON.stringify({ uid: 'user-1', handle: 'brad.bsky.social', nonce: NONCE }),
+            ).toString('base64url');
             mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
 
             const res = await GET(callbackRequest(state));
 
-            expect(res.headers.get('location')).toContain('reason=session_mismatch');
+            expect(res.status).toBe(307);
+            expect(res.headers.get('location')).toContain('/login?error=atproto_unknown_mode');
+            // The whole point: no system call is made.
             expect(fetchMock).not.toHaveBeenCalled();
         });
 
-        it('refuses a connect callback from a signed-out browser', async () => {
-            mockGetAuthenticatedUid.mockResolvedValue(null);
-            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
+        it('refuses an explicit mode: connect the same way', async () => {
+            const state = Buffer.from(
+                JSON.stringify({ mode: 'connect', uid: 'user-1', handle: 'brad.bsky.social', nonce: NONCE }),
+            ).toString('base64url');
             mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
 
             const res = await GET(callbackRequest(state));
 
-            expect(res.headers.get('location')).toContain('reason=session_mismatch');
+            expect(res.headers.get('location')).toContain('/login?error=atproto_unknown_mode');
             expect(fetchMock).not.toHaveBeenCalled();
-        });
-
-        it('maps a 409 from the BFF to a named reason rather than upstream_500', async () => {
-            // The DID already belongs to another account — `users_bluesky_did_key`
-            // raising SQLSTATE 23505. An ordinary state (one person, two Vox Pop
-            // accounts) that used to surface as a 500.
-            const state = makeState({ uid: 'user-1', handle: 'brad.bsky.social' });
-            mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
-            fetchMock.mockResolvedValueOnce(
-                new Response(
-                    JSON.stringify({
-                        success: false,
-                        error: { message: 'already linked', code: 'DID_ALREADY_LINKED' },
-                    }),
-                    { status: 409, headers: { 'Content-Type': 'application/json' } },
-                ),
-            );
-
-            const res = await GET(callbackRequest(state));
-
-            expect(res.headers.get('location')).toContain('reason=did_already_linked');
         });
     });
 

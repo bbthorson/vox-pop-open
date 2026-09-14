@@ -79,14 +79,16 @@ export function HelpText({ children }: { children: React.ReactNode }) {
   return <p className="text-xs text-muted-foreground mt-1">{children}</p>;
 }
 
-/** Roadmap marker for a descriptor with `comingSoon: true`. */
-export function ComingSoon() {
-  return (
-    <span className="inline-flex flex-shrink-0 items-center rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
-      Coming soon
-    </span>
-  );
-}
+/*
+ * There is no `ComingSoon` badge here, unlike mobile's `primitives.tsx`.
+ *
+ * Nothing on web can render one: the only `comingSoon: true` descriptor is
+ * `screening`, and its `platforms` is `['mobile']`, so `settingsItemsFor(…,
+ * 'web')` never returns an item this could mark. The badge and the roadmap
+ * group that used it were dead markup copied across from the mobile screen.
+ * Bring both back together if a web-facing capability is ever registered
+ * unbuilt.
+ */
 
 /**
  * A labelled field wrapper. Pulls the label/help/error trio out of every single
@@ -115,8 +117,8 @@ export function Field({
 
 /**
  * One line of a settings screen: icon, label, blurb, and a right-hand
- * affordance. The same shape the hub rows use, so a "coming soon" roadmap entry
- * and a live control read as members of one list.
+ * affordance. The same shape the hub rows use, so every row on the surface —
+ * hub or section page — reads as a member of one list.
  */
 export function SettingsRow({
   icon: Icon,
@@ -147,6 +149,49 @@ export function SettingsRow({
 }
 
 /**
+ * The one heading treatment for this surface — hub and section pages alike.
+ *
+ * It exists because they had two. The hub passed `title`/`description` to
+ * `FocusCard`, which renders a centered `text-3xl md:text-4xl`, while the
+ * section pages rendered their own left-aligned `text-2xl` here. One click
+ * apart, the title changed size, weight of presence, and alignment, which made
+ * a drill-down read as a jump to a different kind of page.
+ *
+ * Left-aligned won: these screens are lists and forms, and a centered display
+ * heading over a left-aligned list of rows was the odder of the two.
+ */
+export function SettingsPageHeading({
+  title,
+  description,
+  /** Rendered above the title when the page has somewhere to go "up" to. */
+  backHref,
+}: {
+  title: string;
+  description?: string;
+  backHref?: string;
+}) {
+  return (
+    <>
+      {backHref && (
+        <Link
+          href={backHref}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          data-testid="settings-back-link"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          Settings
+        </Link>
+      )}
+
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
+        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+      </div>
+    </>
+  );
+}
+
+/**
  * Header for a settings sub-page: a back link to the hub plus the section's
  * title and blurb, both read from the descriptor by the caller.
  *
@@ -165,20 +210,7 @@ export function SettingsSectionShell({
 }) {
   return (
     <div className="space-y-6 animate-fade-in">
-      <Link
-        href="/settings"
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        data-testid="settings-back-link"
-      >
-        <ChevronLeft className="h-4 w-4" />
-        Settings
-      </Link>
-
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
-      </div>
-
+      <SettingsPageHeading title={title} description={description} backHref="/settings" />
       {children}
     </div>
   );

@@ -40,6 +40,7 @@ const entry = [
   'types/features.ts',
   'types/people.ts',
   'types/prompt-share.ts',
+  'types/prompts.ts',
   'types/records.ts',
   'types/replies.ts',
   'types/settings.ts',

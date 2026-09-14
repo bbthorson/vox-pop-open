@@ -86,6 +86,20 @@ export const PEOPLE_SORT_OPTIONS: readonly { value: PeopleSortKey; label: string
     { value: 'name', label: 'Name' },
 ];
 
+export const DEFAULT_PEOPLE_SORT: PeopleSortKey = 'recent';
+
+/**
+ * Parse a sort value off a URL, falling back to the default for anything
+ * unrecognized — the argument is a query parameter, which is to say untrusted
+ * input from a link, and an unknown one is a list to render, not a crash.
+ * Mirrors `promptSortFromParam` in `./prompts`.
+ */
+export function peopleSortFromParam(raw: string | null | undefined): PeopleSortKey {
+    return PEOPLE_SORT_OPTIONS.some((o) => o.value === raw)
+        ? (raw as PeopleSortKey)
+        : DEFAULT_PEOPLE_SORT;
+}
+
 /**
  * What ordering a person needs, projected by the caller.
  *

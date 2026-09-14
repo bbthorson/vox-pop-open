@@ -137,10 +137,16 @@ const TELEPHONY_BASE = resolveTelephonyBase();
  *     would be scoped to the BFF's origin, where this app's RSC could never read
  *     it. So the cookie mint stays same-origin, and the Next.js route behind it
  *     calls the BFF server-to-server (`ensureSessionCookie`, F7 G1).
- *   - the `/atproto/*` OAuth cluster (`authorize`, `authorize-login`, `callback`,
+ *   - the `/atproto/*` OAuth cluster (`authorize-login`, `callback`,
  *     `client-metadata.json`, `consume-token`): a DPoP-bound handshake held by
  *     the `@atproto/oauth-client-node` agent on THIS origin, with a callback URL
  *     registered per-PDS. There is no version of these that can live elsewhere.
+ *
+ *     `authorize` used to be a fifth member — the entry point of the *connect*
+ *     ceremony, where an already-signed-in user attached a Bluesky identity.
+ *     Bluesky became the login (PR #642), which left it with no caller in any
+ *     app; it and the callback branch it fed were removed rather than kept as a
+ *     live identity-write endpoint nothing pointed at.
  *
  *     `/atproto/disconnect` is deliberately NOT here: it's the one member of the
  *     cluster with no handshake in it — a plain write against the viewer's own
@@ -156,7 +162,6 @@ const TELEPHONY_BASE = resolveTelephonyBase();
  */
 const SAME_ORIGIN_PATHS = [
     '/auth/session',
-    '/atproto/authorize',
     '/atproto/authorize-login',
     '/atproto/callback',
     '/atproto/client-metadata.json',

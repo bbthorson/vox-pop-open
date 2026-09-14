@@ -1,5 +1,3 @@
-import type { ListControlOption } from '@/components/layout/PanelFilter';
-
 /**
  * Per-tab descriptors for the `PanelFilter` pickers in each panel's header —
  * the sort options (People, Prompts) and filter/view options (Replies) each
@@ -17,13 +15,21 @@ export type { PeopleSortKey } from 'shared/types/people';
 export { PEOPLE_SORT_OPTIONS } from 'shared/types/people';
 
 // ── Prompts ──────────────────────────────────────────────────────────────
-export type PromptSortKey = 'lastReply' | 'created' | 'replies' | 'engagement';
-export const PROMPT_SORT_OPTIONS: readonly (ListControlOption & { value: PromptSortKey })[] = [
-    { value: 'lastReply', label: 'Recent activity' },
-    { value: 'created', label: 'Newest' },
-    { value: 'replies', label: 'Most replies' },
-    { value: 'engagement', label: 'Highest engagement' },
-];
+// Re-exported rather than declared, closing the last gap in the pattern the
+// People and Replies blocks already follow: the option lists, the comparator,
+// the status rule and the match rule all live in
+// `@vox-pop/shared/types/prompts` now. Every existing import site keeps working.
+//
+// Note what is NOT here any more: `engagement`. It sorted on
+// `analytics.avgEngagementScore`, which no composed read populates, so every
+// prompt compared equal and the option did nothing. See that module's note.
+export type { PromptSortKey, PromptStatusFilter } from 'shared/types/prompts';
+export {
+    DEFAULT_PROMPT_SORT,
+    DEFAULT_PROMPT_STATUS,
+    PROMPT_SORT_OPTIONS,
+    PROMPT_STATUS_OPTIONS,
+} from 'shared/types/prompts';
 
 // ── Replies (view filter) ────────────────────────────────────────────────────
 // Re-exported rather than declared: the option list and the view ↔ (status,

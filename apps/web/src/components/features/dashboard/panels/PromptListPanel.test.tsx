@@ -1,7 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import type { PromptView, ProfileView } from 'shared/types/views';
+import {
+    DEFAULT_PROMPT_SORT,
+    DEFAULT_PROMPT_STATUS,
+    type PromptSortKey,
+    type PromptStatusFilter,
+} from 'shared/types/prompts';
 import { PromptListPanel } from './PromptListPanel';
 
 function makePrompt(opts: {
@@ -39,13 +45,50 @@ function makePrompt(opts: {
     } as unknown as PromptView;
 }
 
+/**
+ * The panel's sort / status / search are controlled by `PromptsTab` now (it
+ * mirrors them to the URL), so the tests drive them through a tiny stateful
+ * host rather than reaching inside the component. Defaults match the tab's.
+ */
+function renderPanel(
+    prompts: PromptView[],
+    opts: {
+        onSelectPrompt?: (id: string) => void;
+        sortKey?: PromptSortKey;
+        statusFilter?: PromptStatusFilter;
+        query?: string;
+    } = {},
+) {
+    function Host() {
+        const [query, setQuery] = useState(opts.query ?? '');
+        const [sortKey, setSortKey] = useState<PromptSortKey>(opts.sortKey ?? DEFAULT_PROMPT_SORT);
+        const [statusFilter, setStatusFilter] = useState<PromptStatusFilter>(
+            opts.statusFilter ?? DEFAULT_PROMPT_STATUS,
+        );
+        return (
+            <PromptListPanel
+                prompts={prompts}
+                selectedPromptId={null}
+                onSelectPrompt={opts.onSelectPrompt ?? vi.fn()}
+                query={query}
+                onQueryChange={setQuery}
+                sortKey={sortKey}
+                onSortKeyChange={setSortKey}
+                statusFilter={statusFilter}
+                onStatusFilterChange={setStatusFilter}
+            />
+        );
+    }
+    return render(<Host />);
+}
+
 describe('PromptListPanel', () => {
     it('renders rows for each prompt with reply count and aggregate score', () => {
         const prompts = [
             makePrompt({ id: 'a', title: 'Alpha', replyCount: 3, avgEngagementScore: 7.4 }),
             makePrompt({ id: 'b', title: 'Beta', replyCount: 12, avgEngagementScore: 9.0 }),
         ];
-        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        renderPanel(prompts);
 
         expect(screen.getByText('Alpha')).toBeDefined();
         expect(screen.getByText('Beta')).toBeDefined();
@@ -56,7 +99,7 @@ describe('PromptListPanel', () => {
 
     it('omits the engagement segment when avgEngagementScore is null (no enriched replies yet)', () => {
         const prompts = [makePrompt({ id: 'a', title: 'No Data', avgEngagementScore: null })];
-        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        renderPanel(prompts);
 
         // The invariant: missing data must never render as "0/10", which would
         // imply a real bottom-of-range score. It's now expressed by dropping
@@ -72,7 +115,7 @@ describe('PromptListPanel', () => {
         const prompts = [
             makePrompt({ id: 'a', title: 'Contradiction', replyCount: 3, lastReplyAt: null }),
         ];
-        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        renderPanel(prompts);
 
         expect(screen.getByText('3 replies')).toBeDefined();
         expect(screen.queryByText('No replies yet')).toBeNull();
@@ -81,7 +124,7 @@ describe('PromptListPanel', () => {
 
     it('collapses the zero-reply case to a single phrase', () => {
         const prompts = [makePrompt({ id: 'a', title: 'Fresh', replyCount: 0 })];
-        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        renderPanel(prompts);
 
         // "0 replies · No replies yet" says the same thing twice.
         expect(screen.getByText('No replies yet')).toBeDefined();
@@ -90,7 +133,7 @@ describe('PromptListPanel', () => {
 
     it('singularizes a one-reply count', () => {
         const prompts = [makePrompt({ id: 'a', title: 'Single', replyCount: 1 })];
-        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        renderPanel(prompts);
 
         expect(screen.getByText('1 reply')).toBeDefined();
     });
@@ -102,7 +145,7 @@ describe('PromptListPanel', () => {
             avgEngagementScore: 6.5,
             breakdown: { positive: 3, neutral: 1, negative: 2 },
         })];
-        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        renderPanel(prompts);
 
         // Aria label is the accessible description — the visual bar is purely
         // decorative for sighted users so we assert against the label text.
@@ -115,7 +158,7 @@ describe('PromptListPanel', () => {
             title: 'Empty',
             breakdown: { positive: 0, neutral: 0, negative: 0 },
         })];
-        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        renderPanel(prompts);
 
         // Bar should not render — no visual or accessible label.
         expect(screen.queryByLabelText(/Sentiment:/)).toBeNull();
@@ -123,7 +166,9 @@ describe('PromptListPanel', () => {
 
     it('shows an Archived badge for archived prompts', () => {
         const prompts = [makePrompt({ id: 'a', title: 'Old', status: 'archived' })];
-        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        // Explicit `all`: the default view is `live`, so an archived prompt is
+        // filtered out entirely now rather than rendered dimmed among the rest.
+        renderPanel(prompts, { statusFilter: 'all' });
 
         expect(screen.getByText('Archived')).toBeDefined();
     });
@@ -133,7 +178,7 @@ describe('PromptListPanel', () => {
             makePrompt({ id: 'a', title: 'Apple pie recipe' }),
             makePrompt({ id: 'b', title: 'Banana bread' }),
         ];
-        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        renderPanel(prompts);
 
         // Search collapses to a magnifier in the header's leading slot; the
         // field only exists once it is opened.
@@ -147,15 +192,98 @@ describe('PromptListPanel', () => {
     it('calls onSelectPrompt when a row is clicked', () => {
         const onSelect = vi.fn();
         const prompts = [makePrompt({ id: 'a', title: 'Clickable' })];
-        render(<PromptListPanel prompts={prompts} selectedPromptId={null} onSelectPrompt={onSelect} />);
+        renderPanel(prompts, { onSelectPrompt: onSelect });
 
         fireEvent.click(screen.getByTestId('performance-row'));
         expect(onSelect).toHaveBeenCalledWith('a');
     });
 
     it('renders an empty state when there are no prompts', () => {
-        render(<PromptListPanel prompts={[]} selectedPromptId={null} onSelectPrompt={vi.fn()} />);
+        renderPanel([]);
 
         expect(screen.getByText('No prompts yet')).toBeDefined();
+    });
+
+    describe('status filter', () => {
+        const prompts = [
+            makePrompt({ id: 'a', title: 'Still going', status: 'live' }),
+            makePrompt({ id: 'b', title: 'Wrapped up', status: 'archived' }),
+        ];
+
+        it('shows only live prompts by default', () => {
+            renderPanel(prompts);
+
+            expect(screen.getByText('Still going')).toBeDefined();
+            // Archived prompts used to render inline with no way to hide them.
+            expect(screen.queryByText('Wrapped up')).toBeNull();
+        });
+
+        it('shows only archived prompts under the Archived view', () => {
+            renderPanel(prompts, { statusFilter: 'archived' });
+
+            expect(screen.getByText('Wrapped up')).toBeDefined();
+            expect(screen.queryByText('Still going')).toBeNull();
+        });
+
+        it('shows both under All', () => {
+            renderPanel(prompts, { statusFilter: 'all' });
+
+            expect(screen.getByText('Still going')).toBeDefined();
+            expect(screen.getByText('Wrapped up')).toBeDefined();
+        });
+
+        it('never shows a soft-deleted prompt, in any view', () => {
+            const withDeleted = [
+                makePrompt({ id: 'a', title: 'Visible' }),
+                { ...makePrompt({ id: 'z', title: 'Tombstone' }), record: { ...makePrompt({ id: 'z', title: 'Tombstone' }).record, status: 'deleted' } } as PromptView,
+            ];
+            renderPanel(withDeleted, { statusFilter: 'all' });
+
+            expect(screen.getByText('Visible')).toBeDefined();
+            expect(screen.queryByText('Tombstone')).toBeNull();
+        });
+
+        it('explains an empty view rather than claiming there are no prompts', () => {
+            renderPanel([makePrompt({ id: 'b', title: 'Wrapped up', status: 'archived' })]);
+
+            // There IS a prompt — it is just not in this view, and the copy has
+            // to name the control that will show it.
+            expect(screen.queryByText('No prompts yet')).toBeNull();
+            expect(screen.getByText('Nothing in this view')).toBeDefined();
+        });
+    });
+
+    describe('search', () => {
+        function search(term: string) {
+            fireEvent.click(screen.getByTestId('panel-search-open'));
+            fireEvent.change(screen.getByLabelText('Search Prompts'), { target: { value: term } });
+        }
+
+        it('matches the description, not just the title', () => {
+            const prompts = [
+                { ...makePrompt({ id: 'a', title: 'Untitled thoughts' }), record: { ...makePrompt({ id: 'a', title: 'Untitled thoughts' }).record, description: 'A question about sourdough' } } as PromptView,
+                makePrompt({ id: 'b', title: 'Banana bread' }),
+            ];
+            renderPanel(prompts);
+            search('sourdough');
+
+            // Title-only search made the box quietly weaker than the one two
+            // tabs over: the description is where the findable context lives.
+            expect(screen.getByText('Untitled thoughts')).toBeDefined();
+            expect(screen.queryByText('Banana bread')).toBeNull();
+        });
+    });
+
+    describe('sort options', () => {
+        it('does not offer a sort the data cannot back', async () => {
+            renderPanel([makePrompt({ id: 'a', title: 'Anything' })]);
+
+            // "Highest engagement" sorted on `analytics.avgEngagementScore`,
+            // which no composed read populates — every prompt compared equal, so
+            // the option silently did nothing. It comes back with the F4 rollup.
+            fireEvent.click(screen.getByLabelText('Sort'));
+            expect(screen.queryByText('Highest engagement')).toBeNull();
+            expect(screen.getAllByText('Recent activity').length).toBeGreaterThan(0);
+        });
     });
 });

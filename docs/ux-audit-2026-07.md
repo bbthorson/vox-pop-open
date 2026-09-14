@@ -542,19 +542,37 @@ while the two secondary tabs are covered.
 
 ## Settings, modals, org context
 
-- **M1 — The Settings avatar upload is still keyboard-inaccessible.**
-  `SettingsForm.tsx:364` is a bare `<div className="… cursor-pointer"
-  onClick={…}>` with no `role`, `tabIndex`, or accessible name. June's **D4**,
-  unchanged. Make it a `<button>` wrapping the hidden file input's label.
+- **M1 — The Settings avatar upload is still keyboard-inaccessible.** — ✅
+  **Fixed (settings cleanup, 2026-09-13).** Was a bare `<div className="…
+  cursor-pointer" onClick={…}>` with no `role`, `tabIndex`, or accessible name —
+  June's **D4**, carried unchanged through two audits. It is now a real
+  `<button type="button">` in
+  `ProfileSettings.tsx` with an `aria-label` that names the action ("Upload a
+  profile photo" / "Change profile photo"), a visible focus ring, and the hover
+  overlay also revealed on `:focus-visible`. The hidden `<input type="file">`
+  moved out to be a sibling rather than a child, so a click on the button is not
+  re-dispatched into it; its `accept` is now the shared `AVATAR_MIME_TYPES` list
+  instead of `image/*`, which had let a phone offer a HEIC the endpoint then
+  refused.
 
-- **M2 — The notification permission modal still doesn't persist dismissal.**
-  `PermissionCheckModal.tsx:20` tracks `hasPrompted` in `useState` only, so
-  every full page load re-prompts, 2 seconds after mount and before the user has
-  received any value. June's **A4** asked for localStorage + a server pref and a
-  meaningful trigger (first reply received); neither landed. The handler also
-  ships an unresolved design question as a comment (`:40-43`) and a dead
-  `if (granted)` branch immediately followed by an unconditional close
-  (`:37-43`).
+- **M2 — The notification permission modal still doesn't persist dismissal.** —
+  ✅ **Fixed (tabs cleanup, 2026-09-14).** `hasPrompted` was `useState` only, so
+  every full page load re-prompted 2 seconds after mount, before the user had
+  received any value. Confirmed live while auditing the tabs: the modal's overlay
+  intercepted the first click on the dashboard, in automation exactly as it would
+  for a user.
+
+  June's **A4** asked for persistence plus a meaningful trigger (first reply
+  received). Both landed, the second without a new fetch — `useBadgeCounts` is
+  already polled by this layout, so the modal now waits for `unreadCount > 0` and
+  a brand-new account with no replies is never asked. "Not now" writes to
+  `localStorage` and is honoured for good, with every access guarded so a private
+  window degrades to session-scoped suppression rather than throwing. The dead
+  `if (granted)` branch and the unresolved design question in the comment are
+  both gone.
+
+  Not done: the **server-side** preference half of A4. Dismissal is still
+  per-browser, so the same user on a second device is asked again — once.
 
 - **M3 — Switching orgs may not actually switch context, and fails silently.**
   `OrgContextSwitcher.tsx:42-47` comments "Force a hard reload to pick up new

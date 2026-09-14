@@ -4,8 +4,14 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
+import { useUrlSyncedViewState } from '@/hooks/use-url-synced-view-state';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { PeopleListPanel } from './panels/PeopleListPanel';
+import {
+    DEFAULT_PEOPLE_SORT,
+    peopleSortFromParam,
+    type PeopleSortKey,
+} from 'shared/types/people';
 import type { EnrichedReplier } from 'shared/types/views';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 
@@ -33,10 +39,36 @@ function PanelSkeleton() {
 interface PeopleClientProps {
     enrichedRepliers: EnrichedReplier[];
     initialPersonId?: string;
+    /**
+     * List arrangement from the URL (`?peopleSort=`, `?peopleQ=`), validated
+     * server-side. Tab-scoped param names for the same reason the Prompts tab
+     * uses its own: all three tabs are mounted at once, so a shared `q` would
+     * drive the Inbox's search too.
+     */
+    initialSort?: PeopleSortKey;
+    initialQuery?: string;
 }
 
-export function PeopleClient({ enrichedRepliers, initialPersonId }: PeopleClientProps) {
+export function PeopleClient({
+    enrichedRepliers,
+    initialPersonId,
+    initialSort,
+    initialQuery,
+}: PeopleClientProps) {
     const [selectedPersonId, setSelectedPersonId, resetPersonSelection] = useUrlSyncedSelection('person', initialPersonId ?? null);
+
+    // Sort + search, mirrored to the URL. Both act client-side over the
+    // already-hydrated `['people-list', orgId]` entry, so neither is part of a
+    // query key and there is no SSR-hydration hazard in deriving them from it.
+    const [view, setView] = useUrlSyncedViewState({
+        params: { sort: 'peopleSort', query: 'peopleQ' },
+        initial: { sort: initialSort ?? DEFAULT_PEOPLE_SORT, query: initialQuery ?? '' },
+        defaults: { sort: DEFAULT_PEOPLE_SORT, query: '' },
+        parse: (sp) => ({
+            sort: peopleSortFromParam(sp.get('peopleSort')),
+            query: sp.get('peopleQ') ?? '',
+        }),
+    });
 
     const listScrollRef = useRef<HTMLDivElement>(null);
 
@@ -71,6 +103,10 @@ export function PeopleClient({ enrichedRepliers, initialPersonId }: PeopleClient
                     enrichedRepliers={enrichedRepliers}
                     selectedPersonId={selectedPersonId || undefined}
                     onSelectPerson={handleSelectPerson}
+                    sortBy={view.sort}
+                    onSortByChange={(sort) => setView({ sort })}
+                    query={view.query}
+                    onQueryChange={(query) => setView({ query })}
                 />
             }
             detailPane={

@@ -356,6 +356,26 @@
   paid: false
   ties_into: []
 
+- id: identity.two-factor-phone
+  name: Two-factor phone number
+  description: >-
+    Attach a verified phone number to your account as a second factor at
+    sign-in, and remove it again.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/users-me.ts
+    - apps/web/src/components/features/user/settings/AccountSettings.tsx
+  status: shipped
+  paid: false
+  ties_into: [identity.atproto]
+  note: >-
+    Verification runs through Twilio Verify, not Firebase credential linking.
+    Unlinking (`DELETE /users/me/phone`) is refused when the account has no
+    Bluesky DID, since the number would then be the only way back in — in
+    practice never, because the inbox signs in with Bluesky, but
+    `findOrCreateAuthUserByPhone` can mint a phone-only account.
+
 - id: identity.public-profile
   name: Public profile page
   description: Your public page listing live prompts and letting anyone reply.

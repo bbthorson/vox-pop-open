@@ -5,6 +5,8 @@ import { toReplyViewPublic } from 'shared/types/views';
 import { HydrationBoundary, dehydrate, QueryClient } from '@tanstack/react-query';
 import { UnifiedDashboardClient } from '@/components/features/dashboard/UnifiedDashboardClient';
 import { replyFeedFilterKey } from '@/hooks/reply-feed-key';
+import { peopleSortFromParam } from 'shared/types/people';
+import { promptSortFromParam, promptStatusFromParam } from 'shared/types/prompts';
 
 interface PageProps {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -45,6 +47,19 @@ export default async function DashboardPage(props: PageProps) {
     typeof searchParams?.readStatus === 'string' ? searchParams.readStatus : undefined;
   const feedReadStatus: 'all' | 'read' | 'unread' =
     rawReadStatus === 'read' || rawReadStatus === 'unread' ? rawReadStatus : 'all';
+
+  // The other two tabs' list arrangements. Unlike the Inbox filters above,
+  // none of these touches a query key — Prompts and Relationships sort, search
+  // and filter client-side over lists this page has already hydrated — so they
+  // are read purely to seed first render rather than to keep a cache lookup
+  // honest. Parsed with the shared helpers, which fall back to the default for
+  // anything unrecognized: these come off a link and are not to be trusted.
+  const str = (v: string | string[] | undefined) => (typeof v === 'string' ? v : undefined);
+  const promptSort = promptSortFromParam(str(searchParams?.promptSort));
+  const promptStatus = promptStatusFromParam(str(searchParams?.promptStatus));
+  const promptQuery = str(searchParams?.promptQ);
+  const peopleSort = peopleSortFromParam(str(searchParams?.peopleSort));
+  const peopleQuery = str(searchParams?.peopleQ);
 
   // The (dashboard)/layout.tsx auth gate ran before this page and already
   // verified the cookie — `requireSession` re-checks so a missing/invalid
@@ -196,6 +211,11 @@ export default async function DashboardPage(props: PageProps) {
         initialFeedStatus={feedStatus}
         initialFeedReadStatus={feedReadStatus}
         initialSearchQuery={searchQuery}
+        initialPromptSort={promptSort}
+        initialPromptStatus={promptStatus}
+        initialPromptQuery={promptQuery}
+        initialPeopleSort={peopleSort}
+        initialPeopleQuery={peopleQuery}
         currentOrgId={currentOrg}
         orgOptions={orgOptions}
       />

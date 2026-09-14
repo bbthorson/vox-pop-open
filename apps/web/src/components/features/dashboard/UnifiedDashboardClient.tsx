@@ -5,6 +5,8 @@ import React from 'react';
 import { PeoplePageClient } from './PeoplePageClient';
 import { RepliesTab } from './RepliesTab';
 import { PromptsTab } from './PromptsTab';
+import type { PeopleSortKey } from 'shared/types/people';
+import type { PromptSortKey, PromptStatusFilter } from 'shared/types/prompts';
 import type { PromptView } from 'shared/types/views';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 
@@ -47,6 +49,19 @@ interface UnifiedDashboardClientProps {
     initialFeedReadStatus?: 'all' | 'read' | 'unread';
     /** URL-passed search query (`?q=`) for the Inbox tab. */
     initialSearchQuery?: string;
+    /**
+     * List arrangements for the other two tabs (`?promptSort=`, `?promptStatus=`,
+     * `?promptQ=`, `?peopleSort=`, `?peopleQ=`), validated in `page.tsx`.
+     *
+     * Tab-scoped names, not a shared `sort`/`q`: every tab below is mounted at
+     * once and hidden with CSS, so one shared search param would have the Inbox
+     * firing `/replies/search` for whatever was typed into another tab's box.
+     */
+    initialPromptSort?: PromptSortKey;
+    initialPromptStatus?: PromptStatusFilter;
+    initialPromptQuery?: string;
+    initialPeopleSort?: PeopleSortKey;
+    initialPeopleQuery?: string;
     currentOrgId?: string | null;
     orgOptions?: OrgOption[];
 }
@@ -61,6 +76,11 @@ export function UnifiedDashboardClient({
     initialFeedStatus,
     initialFeedReadStatus,
     initialSearchQuery,
+    initialPromptSort,
+    initialPromptStatus,
+    initialPromptQuery,
+    initialPeopleSort,
+    initialPeopleQuery,
     currentOrgId = null,
     orgOptions = [],
 }: UnifiedDashboardClientProps) {
@@ -102,12 +122,17 @@ export function UnifiedDashboardClient({
                     initialPrompts={initialPrompts}
                     activePromptId={activePromptId ?? null}
                     justPublished={justPublished}
+                    initialSort={initialPromptSort}
+                    initialStatus={initialPromptStatus}
+                    initialQuery={initialPromptQuery}
                 />
             </div>
             <div className={activeTab === 'relationships' ? 'h-full' : 'hidden'}>
                 <PeoplePageClient
                     initialPersonId={initialPersonId}
                     currentOrgId={currentOrgId}
+                    initialSort={initialPeopleSort}
+                    initialQuery={initialPeopleQuery}
                 />
             </div>
         </div>

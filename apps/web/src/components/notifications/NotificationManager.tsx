@@ -63,14 +63,29 @@ const NotificationManager: React.FC = () => {
   // a signed-out user (the nit Gemini surfaced in PR #540).
   if (!isSignedIn) return null;
 
-  // This component doesn't render anything itself in the main DOM,
-  // but it provides the button in the settings page.
-  // For a real app, you might have a dedicated settings UI for this.
-  // We will add a button to `src/app/settings/page.tsx` to call `requestPermissionAndGetToken`.
+  // Renders nothing itself — the effects above are the whole job. The visible
+  // control is `EnableNotificationsButton` below, mounted by the Notifications
+  // row of `/settings/account`.
   return null;
 };
 
-// Export a button that can be used in the settings page
+/**
+ * The right-hand control of the "Notifications" row in
+ * `/settings/account`. Always renders something — the row that hosts it has a
+ * label and a blurb, so returning `null` left a settings line with an empty
+ * right side that read as broken rather than as unavailable.
+ *
+ * The two unavailable cases are distinct and neither is a button:
+ *
+ *  - **Unsupported** (`!fcmSupported`): no service worker / Push API — iOS
+ *    Safari outside an installed PWA is the common one. Nothing to click.
+ *  - **Denied**: the user, or their browser's defaults, refused the permission
+ *    and the refusal is sticky. This used to render an "Enable" button that
+ *    called `requestPermission()`; `Notification.requestPermission()` resolves
+ *    `denied` immediately without prompting, so the button could only ever
+ *    produce a "Notifications denied" toast. The fix is the address of the real
+ *    control, which is in browser settings and not on this page.
+ */
 export const EnableNotificationsButton: React.FC = () => {
   const {
     permission,
@@ -80,14 +95,18 @@ export const EnableNotificationsButton: React.FC = () => {
     disableNotifications
   } = useNotifications();
 
-  if (!fcmSupported) return null;
+  if (!fcmSupported) {
+    return (
+      <span className="text-xs text-muted-foreground">Not supported on this browser</span>
+    );
+  }
 
   if (permission === 'denied') {
     return (
-      <Button onClick={requestPermission} variant="outline" size="sm">
-        <BellOff className="mr-2 h-4 w-4" />
-        Enable Notifications
-      </Button>
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <BellOff className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />
+        Blocked in your browser settings
+      </span>
     );
   }
 
@@ -95,7 +114,7 @@ export const EnableNotificationsButton: React.FC = () => {
     return (
       <Button onClick={disableNotifications} variant="outline" size="sm">
         <BellOff className="mr-2 h-4 w-4" />
-        Disable Notifications
+        Turn off
       </Button>
     );
   }
@@ -103,7 +122,7 @@ export const EnableNotificationsButton: React.FC = () => {
   return (
     <Button onClick={requestPermission} variant="default" size="sm">
       <Bell className="mr-2 h-4 w-4" />
-      Enable Notifications
+      Turn on
     </Button>
   );
 };

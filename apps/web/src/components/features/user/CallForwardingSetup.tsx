@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Input } from '@vox-pop/ui/components/ui/input';
-import { Phone, CheckCircle, AlertCircle, Loader2, Copy, PhoneForwarded, Trash2 } from 'lucide-react';
+import { Phone, CheckCircle, AlertCircle, Loader2, Copy, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { ApiError } from '@vox-pop/bff-client/client';
@@ -293,15 +293,12 @@ export default function CallForwardingSetup() {
     const showUpsell = gatedFeature || (!tierLoading && !isCreatorPro);
 
     return (
+        // No self-titling header. This renders inside a `SettingsGroup` already
+        // headed "Call forwarding" with the same sentence under it, so the
+        // component's own copy of both was the heading twice in a row — and the
+        // two had already drifted ("VoxPop" vs "Vox Pop"). The group owns the
+        // title; this owns the wizard.
         <div className="space-y-4">
-            <div className="flex items-start gap-3">
-                <PhoneForwarded className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                <div>
-                    <p className="text-sm font-medium text-foreground">Call Forwarding</p>
-                    <p className="text-xs text-muted-foreground">Forward missed calls to your VoxPop inbox</p>
-                </div>
-            </div>
-
             {step !== 'idle' && step !== 'verified' && (
                 <div className="relative">
                     <StepProgressBar value={STEP_PROGRESS[step]} aria-label="Setup progress" className="relative h-1 rounded-full" />

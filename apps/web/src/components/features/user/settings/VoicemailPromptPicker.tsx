@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { AlertCircle, CheckCircle } from 'lucide-react';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import {
@@ -24,19 +24,25 @@ import { Field, HelpText } from './primitives';
  * was true only while nothing could be pinned. `voicemail-pick-prompt` coming
  * off `comingSoon` makes that sentence a claim the UI can no longer back — a
  * pin set from the phone would leave web confidently describing the wrong
- * greeting — so the readout is now derived from the routing the server actually
+ * greeting — so the readout is derived from the routing the server actually
  * holds, via the same `resolveVoicemailTarget` apps/mobile renders.
  *
  * Data comes from two directions on purpose. The prompt list is fetched
  * server-side and passed in: the page is already an RSC doing a `requireProfile`
  * round-trip, and a prompt list is exactly the sort of thing that should not
- * cost a second client-side waterfall. The routing is fetched here because it
- * is also *written* here, and a server-fetched value would need a router
- * refresh to reflect a change the component already knows about.
+ * cost a second client-side waterfall. The **routing** is passed in too, from
+ * `CallRoutingSettings` — it used to be fetched here, but the keypad editor on
+ * the same screen needs the other half of the same document, so two components
+ * were GETting `/users/me/voicemail` for one render.
+ *
+ * The *write* stays here, and reports upward through `onChanged` rather than
+ * asking the parent to refetch: this component already knows the new value, and
+ * a server-fetched one would need a router refresh to catch up with a change it
+ * just made.
  *
  * Transport follows `CallForwardingSetup` — `useAuthenticatedApi` plus local
  * state — rather than React Query. Same folder, same pattern, and this is one
- * read and one write with no polling or cross-component cache to keep honest.
+ * write with no polling or cross-component cache to keep honest.
  */
 
 interface Routing {
@@ -48,36 +54,19 @@ const FOLLOW_LATEST = 'follow-latest';
 
 export default function VoicemailPromptPicker({
   prompts,
+  defaultPromptId,
+  loading,
+  onChanged,
 }: {
   prompts: readonly VoicemailPromptCandidate[];
+  /** The pinned prompt, or null to follow the latest. Read by the parent. */
+  defaultPromptId: string | null;
+  loading: boolean;
+  onChanged: (defaultPromptId: string | null) => void;
 }) {
   const authenticatedApi = useAuthenticatedApi();
-  const [routing, setRouting] = useState<Routing | null>(null);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // `authenticatedApi` is referentially stable — see the note in
-  // CallForwardingSetup on why it is listed as a dep anyway.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await authenticatedApi.getData<Routing>('/users/me/voicemail');
-        if (!cancelled) setRouting({ defaultPromptId: data.defaultPromptId ?? null });
-      } catch {
-        // A failed read means "we can't confirm a pin", and the fallback the
-        // readout then describes is what telephony does anyway — so this is
-        // not an error state, just an unpinned-looking one.
-        if (!cancelled) setRouting(null);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [authenticatedApi]);
 
   const onChange = useCallback(
     async (value: string) => {
@@ -88,7 +77,7 @@ export default function VoicemailPromptPicker({
         const data = await authenticatedApi.putData<Routing>('/users/me/voicemail/default', {
           promptId,
         });
-        setRouting({ defaultPromptId: data.defaultPromptId ?? null });
+        onChanged(data.defaultPromptId ?? null);
       } catch (err) {
         // Prefer the server's message — a 403/404 says something specific.
         setError(err instanceof Error && err.message ? err.message : 'Could not change your greeting.');
@@ -96,15 +85,14 @@ export default function VoicemailPromptPicker({
         setSaving(false);
       }
     },
-    [authenticatedApi],
+    [authenticatedApi, onChanged],
   );
 
   if (loading) {
     return <p className="text-sm text-muted-foreground">Loading…</p>;
   }
 
-  const defaultPromptId = routing?.defaultPromptId ?? null;
-  const target = resolveVoicemailTarget(routing, prompts);
+  const target = resolveVoicemailTarget({ defaultPromptId }, prompts);
   const choices = voicemailPromptChoices(prompts, defaultPromptId);
 
   return (

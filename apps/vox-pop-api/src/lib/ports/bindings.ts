@@ -690,6 +690,14 @@ export const bindPhoneToAuthUser = (
 ): ReturnType<typeof postgresUserAuth.bindPhoneToAuthUser> =>
     postgresUserAuth.bindPhoneToAuthUser(uid, phoneNumber);
 
+export const unbindPhoneFromAuthUser = (
+    uid: string,
+): ReturnType<typeof postgresUserAuth.unbindPhoneFromAuthUser> =>
+    postgresUserAuth.unbindPhoneFromAuthUser(uid);
+
+export const authUserHasBlueskyIdentity = (uid: string): Promise<boolean> =>
+    postgresUserAuth.authUserHasBlueskyIdentity(uid);
+
 export const revokeUserSessions = (uid: string): Promise<void> =>
     postgresUserAuth.revokeUserSessions(uid);
 

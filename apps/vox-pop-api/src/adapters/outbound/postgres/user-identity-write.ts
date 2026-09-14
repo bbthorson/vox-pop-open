@@ -85,7 +85,7 @@ export interface ProfileWriteDto {
     usageIntent?: string | null;
     links?: { label: string; url: string }[];
     showBlueskyPublicly?: boolean;
-    email?: string;
+    email?: string | null;
     /**
      * Linked AT Proto identity. Written in the same transaction as the handle
      * claim (see the signin flow) so a handle is never claimed without its

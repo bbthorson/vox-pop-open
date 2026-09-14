@@ -246,6 +246,44 @@ export async function bindPhoneToAuthUser(
 }
 
 /**
+ * Unbind whatever phone number `uid` currently holds.
+ *
+ * The inverse of `bindPhoneToAuthUser`, and deliberately NOT the inverse of
+ * `findOrCreateAuthUserByPhone`: this clears a column, it never deletes an
+ * account. An account whose only credential was the number would be stranded by
+ * that, which is why the route above this refuses to unbind unless the caller
+ * still has a Bluesky DID to sign in with.
+ *
+ * Returns whether a number was actually cleared, so the route can answer a
+ * second click idempotently rather than reporting a change it did not make.
+ * `WHERE phone_number IS NOT NULL` is what makes that distinction real —
+ * without it the UPDATE matches the row either way and always claims success.
+ */
+export async function unbindPhoneFromAuthUser(uid: string): Promise<{ cleared: boolean }> {
+    const cleared = (await getSql()`
+        UPDATE users SET phone_number = NULL, updated_at = now()
+        WHERE uid = ${uid} AND phone_number IS NOT NULL
+        RETURNING uid
+    `) as { uid: string }[];
+    return { cleared: cleared.length > 0 };
+}
+
+/**
+ * Whether `uid` still has a Bluesky DID on file — the credential the inbox
+ * actually signs in with (login is Bluesky-only, PR #642).
+ *
+ * Read by the phone-unbind route as its "will this strand them?" check. It is a
+ * separate read rather than a join inside the UPDATE so the route can answer
+ * 409 with a reason instead of silently doing nothing.
+ */
+export async function authUserHasBlueskyIdentity(uid: string): Promise<boolean> {
+    const rows = (await getSql()`
+        SELECT 1 FROM users WHERE uid = ${uid} AND bluesky_did IS NOT NULL
+    `) as unknown[];
+    return rows.length > 0;
+}
+
+/**
  * Invalidate every live session for a uid.
  *
  * ## This one is not a port. It is a fix.

@@ -9,10 +9,12 @@ import { HandleValueSchema } from '../../../lib/handle-validation.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import {
+    authUserHasBlueskyIdentity,
     claimHandle,
     deactivateUser,
     loadUserProfile,
     resolveHandleOwner,
+    unbindPhoneFromAuthUser,
     updateUserProfile,
 } from '../../../lib/ports/bindings.js';
 
@@ -23,6 +25,7 @@ import {
  *   PATCH /me                    — update it (transactional handle swap)
  *   GET   /me/handle/available   — is this handle free?
  *   POST  /me/handle             — claim it (onboarding step 1)
+ *   DELETE /me/phone             — unlink the second-factor phone number
  *   POST  /me/delete             — deactivate the account
  *
  * `GET /me` landed in Stream 4 F5; the four writes in **F7 H**, which is what
@@ -44,8 +47,16 @@ import {
 
 // The canonical shared schema, plus `email` (accepted by the handler, not yet
 // lifted into the shared schema — same carve-out core-api carried).
+//
+// The union mirrors `website`'s, and for the same reason: settings saves the
+// field on blur, so "the user emptied the box" has to be expressible. A bare
+// `.email()` rejected `''`, which made a linked address permanent — you could
+// change it but never remove it.
 const UpdateUserSchema = UpdateProfileRequestSchema.extend({
-    email: z.string().email().optional(),
+    email: z
+        .union([z.string().email(), z.literal(''), z.null()])
+        .optional()
+        .transform((v) => (v === '' ? null : v)),
 }).partial();
 
 // Shared with the atproto sign-in derive path — see `lib/handle-validation.ts`
@@ -237,6 +248,61 @@ app.openapi(claimHandleRoute, async (c) => {
     }
 
     return c.json({ success: true as const, data: { handle } }, 200);
+});
+
+// ---------------------------------------------------------------------------
+// DELETE /me/phone — unlink the second-factor phone number
+// ---------------------------------------------------------------------------
+
+/**
+ * The missing half of `POST /auth/link-phone`. Linking a number was possible
+ * from day one; unlinking it was not, so a mistyped-but-verified number was
+ * permanent and could only be cleared by support.
+ *
+ * Guarded on the viewer still having a Bluesky DID. The inbox signs in with
+ * Bluesky (PR #642) and the phone is a *second* factor, so in practice the DID
+ * is always there — but `findOrCreateAuthUserByPhone` can mint an account from a
+ * number alone, and clearing the only credential on one of those would strand it
+ * with no way back in. Cheaper to check than to recover from.
+ */
+const unlinkPhoneRoute = createAppRoute({
+    method: 'delete',
+    path: '/me/phone',
+    tags: ['Users'],
+    operationId: 'unlinkCurrentUserPhone',
+    summary: "Unlink the viewer's phone number",
+    description:
+        'Clears the second-factor phone number on the viewer. Idempotent: unlinking when no number is ' +
+        'on file is a 200. Refused with 409 when the viewer has no Bluesky identity, since the number ' +
+        'would then be their only way to sign in.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive)] as const,
+    responses: {
+        200: jsonResponse(z.object({ phoneNumber: z.null() }), 'Phone number unlinked'),
+        401: errorResponse('Not authenticated'),
+        409: errorResponse('Phone number is the only sign-in credential'),
+    },
+});
+
+app.openapi(unlinkPhoneRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+
+    if (!(await authUserHasBlueskyIdentity(uid))) {
+        return c.json(
+            errorEnvelope(
+                c,
+                'Your phone number is the only way to sign in to this account. Connect a Bluesky identity first.',
+                { code: 'PHONE_IS_ONLY_CREDENTIAL' },
+            ),
+            409,
+        );
+    }
+
+    // The `cleared` flag is deliberately not surfaced: "there was nothing to
+    // unlink" and "there was, and now there isn't" leave the caller in the same
+    // state, which is the whole point of an idempotent delete.
+    await unbindPhoneFromAuthUser(uid);
+
+    return c.json({ success: true as const, data: { phoneNumber: null } }, 200);
 });
 
 // ---------------------------------------------------------------------------

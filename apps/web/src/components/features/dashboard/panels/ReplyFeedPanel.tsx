@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useState } from 'react';
-import { Inbox, Search, AlertCircle } from 'lucide-react';
+import { Inbox, Search, AlertCircle, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
@@ -128,6 +128,20 @@ export function ReplyFeedPanel({
         REPLY_VIEW_OPTIONS.find((o) => o.value === currentView)?.label ?? currentView;
     const hasActiveFilters =
         Boolean(filters.promptId) || filters.status !== 'live' || filters.readStatus !== 'all';
+
+    // The prompt scope, if one is applied. It is set by clicking the pill on a
+    // reply row, and until now that pill was also the ONLY way to clear it —
+    // which worked right up until the filter stopped matching anything. Scope
+    // the feed to a prompt, switch the View to one with no replies for it, and
+    // every row disappears, taking every pill with it: the filter stayed on, the
+    // URL kept carrying it, and the empty state said "adjust the filters above"
+    // while the only control above was a View picker that could not touch it.
+    // The chip below is the missing readout and the missing off switch.
+    const activePrompt = filters.promptId ? promptsById.get(filters.promptId) ?? null : null;
+    const clearPromptFilter = useCallback(
+        () => onChangeFilters({ ...filters, promptId: null }),
+        [filters, onChangeFilters],
+    );
     // Multi-prompt accounts get an inline prompt pill on each reply row;
     // single-prompt users get a cleaner row (no redundant scope chip). Mirrors
     // the "show affordances only when the context is meaningful" principle.
@@ -172,23 +186,58 @@ export function ReplyFeedPanel({
             />
 
             {/*
+              * The scope strip: everything narrowing this list that is not
+              * already visible as a header control.
+              *
               * Opening search hides the View picker, but search is still scoped
               * by it — `RepliesTab` passes `status`/`readStatus` straight into
               * `useReplySearch`. Hiding the control while it keeps narrowing the
-              * results would be a lie, so the scope comes back as text here for
-              * exactly as long as the picker is gone.
+              * results would be a lie, so the scope comes back as text for
+              * exactly as long as the picker is gone. The prompt chip is here
+              * for a stronger version of the same reason: that filter has no
+              * header control at all, in any state.
               */}
-            {isSearchMode && (
+            {(isSearchMode || activePrompt || filters.promptId) && (
                 <div
-                    className="px-4 py-1.5 border-b border-border/50 text-xs text-muted-foreground"
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border/50 px-4 py-1.5 text-xs text-muted-foreground"
                     aria-live="polite"
                     data-testid="reply-search-scope"
                 >
-                    {isSearching
-                        ? 'Searching…'
-                        : `${replies.length} ${replies.length === 1 ? 'result' : 'results'}`}
-                    {' · '}
-                    {currentViewLabel}
+                    {isSearchMode && (
+                        <span>
+                            {isSearching
+                                ? 'Searching…'
+                                : `${replies.length} ${replies.length === 1 ? 'result' : 'results'}`}
+                            {' · '}
+                            {currentViewLabel}
+                        </span>
+                    )}
+
+                    {filters.promptId && (
+                        <button
+                            type="button"
+                            onClick={clearPromptFilter}
+                            data-testid="reply-prompt-filter-chip"
+                            className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-muted/50 py-0.5 pl-2 pr-1.5 text-xs text-foreground transition-colors hover:bg-accent/20"
+                            // The whole chip is the clear control, so the label
+                            // says what pressing it does rather than naming the
+                            // prompt a second time.
+                            aria-label={
+                                activePrompt
+                                    ? `Clear prompt filter: ${activePrompt.record.title || '(untitled)'}`
+                                    : 'Clear prompt filter'
+                            }
+                        >
+                            <span className="truncate">
+                                {/* The prompt can be missing from the map when the
+                                    filter arrived on a deep link for a prompt that
+                                    is not in this viewer's list. Still clearable —
+                                    that case is exactly when being stuck hurts. */}
+                                {activePrompt?.record.title || 'One prompt'}
+                            </span>
+                            <X className="h-3 w-3 flex-shrink-0" aria-hidden />
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -224,9 +273,11 @@ export function ReplyFeedPanel({
                             description={
                                 isSearchMode
                                     ? 'Try a different search term.'
-                                    : hasActiveFilters
-                                        ? 'Adjust the filters above to see more.'
-                                        : 'Share a prompt to start receiving voice replies.'
+                                    : filters.promptId
+                                        ? 'This view has no replies for the prompt you filtered to. Clear the prompt filter above, or change the view.'
+                                        : hasActiveFilters
+                                            ? 'Adjust the view above to see more.'
+                                            : 'Share a prompt to start receiving voice replies.'
                             }
                         />
                     </div>
