@@ -231,3 +231,34 @@ updates:
           - dependency-name: 'wrangler'
             versions:
                 - '>4.127.1'
+
+          # ⚠️ THE EXPO / REACT-NATIVE ECOSYSTEM IS PAUSED UNTIL THE MOBILE
+          # ⚠️ BUILD IS FINALISED. This is a HOLD, not a permanent ignore —
+          # ⚠️ see § Expo SDK 55 drift in docs/tech-debt.md for the release
+          # ⚠️ criteria and the list of what has to be raised together.
+          #
+          # `apps/mobile` is on Expo SDK 55 and its build is not finished (see
+          # apps/mobile/README.md § What is built vs. TODO). Expo versions the
+          # whole ecosystem in lockstep with the SDK, so a single-package bump
+          # is not "currency", it is a partial SDK migration — and the way to
+          # move is `expo install --fix` against a chosen SDK, in one commit,
+          # not a trickle of individual PRs against an unfinished app.
+          #
+          # The exclude-patterns on the two groups above already keep these out
+          # of the grouped sweeps, for the 0.x reason documented there. That is
+          # NOT sufficient: excluded-from-group still means one PR per package,
+          # which is how #948 merged `expo-web-browser` 55 -> 57 on its own and
+          # left it two SDK majors ahead of every sibling. #973/#974/#975 were
+          # each about to do the same.
+          #
+          # `npx expo install --check` in apps/mobile is the authority on what
+          # this app should be running. Nothing in CI asserts it today — the
+          # mobile tests and typecheck both pass while the versions are wrong —
+          # so the check is manual until that changes.
+          - dependency-name: 'expo'
+          - dependency-name: 'expo-*'
+          - dependency-name: '@expo/*'
+          - dependency-name: 'react-native'
+          - dependency-name: 'react-native-*'
+          - dependency-name: '@react-native*'
+          - dependency-name: '@react-navigation/*'

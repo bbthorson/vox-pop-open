@@ -223,6 +223,7 @@ if you're looking for one that used to be here.
 | — | **Workers Builds: every branch push builds all five projects** | Opened 2026-09-13 | Configuration, not code: mirror `deploy-workers.yml`'s per-app patterns into each Worker's build watch paths, and decide per project whether preview URLs earn a build. Also: `modified_on` is **not** a deploy signal — the version endpoints are. See § Workers Builds |
 | — | ~~**Code and config still assert App Hosting is live**~~ | Opened, widened and ✅ **closed 2026-09-13** | Done: 16 corrections across 9 files, zero behaviour change. The inventory is kept — it is what a retired architecture leaves behind. See § Code and config that assert a retired architecture |
 | — | **AI features → Workers AI**, plus admin tracking | **DECIDED 2026-09-13** (Workers AI "for now"); unbuilt | Write a second `ReplyScorer`; verify whether AI Gateway composes with Workers AI rather than assuming either way. Admin tracking is mostly built — `AdminPipelineCounts` needs model/cost dimensions, not a new panel. See § Gemini → Cloudflare's model selector |
+| — | **Expo SDK 55 drift — dependabot PAUSED for the whole RN/Expo ecosystem** | Opened 2026-09-15; hold is deliberate, **with a release trigger** | ⏰ **When the mobile build is finalised**: pick an SDK, run `npx expo install --fix`, raise everything in one commit, then DELETE the hold in `.github/dependabot.yml`. Two packages are already off-SDK and need reverting or carrying forward. See § Expo SDK 55 drift |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
 ### Where to start
@@ -2431,6 +2432,69 @@ a preview URL cannot exercise.
 > gap. **Worth doing before the next "why did that deploy?" investigation, not
 > after.** Scope it as an assertion first — reading and diffing is safe;
 > writing config from CI is a bigger decision.
+
+### Expo SDK 55 drift, and the dependabot hold that is waiting on you — `[issue]`
+
+Opened 2026-09-15. **This row exists to be closed**, and it will not close
+itself: `.github/dependabot.yml` now ignores the entire Expo / React Native
+ecosystem, and nothing will remind you except this entry.
+
+#### ⏰ The trigger
+
+**When the `apps/mobile` build is finalised** (see `apps/mobile/README.md`
+§ What is built vs. TODO — `expo-contacts` import, the screening allowlist, and
+the sync engine's `screening` flush branch were the open items when this was
+written):
+
+1. Decide the target SDK — staying on 55 is a legitimate answer.
+2. `cd apps/mobile && npx expo install --fix`, which raises the whole ecosystem
+   to that SDK's expected versions **together**. That is the supported move; a
+   package at a time is not.
+3. Resolve the two off-SDK packages below.
+4. **Delete the expo/react-native block from `.github/dependabot.yml`.** Leaving
+   it is how a hold becomes a permanent freeze nobody remembers choosing.
+
+#### Why the hold, when the groups already excluded these
+
+The `exclude-patterns` on `production-minor` and `development` keep the RN/Expo
+ecosystem out of the grouped sweeps, for the 0.x-minor-is-breaking reason
+documented there. **That was never sufficient.** Excluded-from-group still means
+one PR per package, and Expo versions its ecosystem in lockstep with the SDK —
+so a single-package bump is not version currency, it is a partial SDK migration
+applied to an app whose build is not finished.
+
+It had already happened twice by the time this was written, both through PRs
+reviewed for something else entirely.
+
+#### The two packages already off-SDK
+
+`npx expo install --check` in `apps/mobile` is the authority here. As of
+2026-09-15 it reports:
+
+| package | installed | SDK 55 expects | how |
+|---|---|---|---|
+| `expo-web-browser` | `57.0.2` | `~55.0.20` | #948, merged alone — two SDK majors ahead of every sibling |
+| `react` / `@types/react` | `19.3.0` | `19.2.0` / `~19.2.10` | #965, the production-minor sweep — the bump was read for its web packages |
+
+The `react` one needs a decision rather than a revert: it is **hoisted**, so
+apps/web is on `^19.3.0` too, and pinning mobile back means deliberately
+splitting react across the monorepo. Note `react-native@0.83.10`'s own peer is
+`^19.2.0`, which `19.3.0` satisfies — so this is Expo's doctor saying *"may not
+work correctly"*, not a demonstrated break. Do not let that make it invisible:
+it is exactly the kind of thing that is fine until the day it is not.
+
+The dozen `expo-*` packages a few patches behind their SDK 55 line are **not**
+listed here on purpose. They are routine, and `expo install --fix` sweeps them
+up in one go at step 2.
+
+#### Nothing in CI asserts any of this
+
+`apps/mobile`'s tests (457, green) and `tsc --noEmit` both pass with the versions
+wrong, because neither knows what an SDK is. `npx expo install --check` is the
+only thing that does, and it is not wired in — so this check is manual until
+someone makes it otherwise. That is the same shape as the two guards added in
+#978/#979: the failure was real, ordinary checks were green, and the fix was a
+test that asserts the invariant directly.
 
 ### Code and config that assert a retired architecture — ✅ closed 2026-09-13
 
