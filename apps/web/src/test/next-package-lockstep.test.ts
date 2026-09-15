@@ -1,0 +1,233 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { describe, it, expect } from 'vitest';
+
+// @vitest-environment node
+
+/**
+ * Teeth for the `//@next-packages` note in `apps/web/package.json`.
+ *
+ * That note says every `@next/*` dependency is part of `next` and must carry
+ * the same range, and explains what breaks when they drift: `@next/env` is here
+ * rather than dotenv precisely so `src/scripts/generate-sw.js` can call
+ * `loadEnvConfig()` and build the service worker from THE SAME env values
+ * `next build` will use. The moment the two disagree about .env precedence they
+ * stop being the same values, `generate-sw.js` warns and writes an empty string
+ * rather than failing, and the symptom is push notifications quietly not
+ * working in production.
+ *
+ * Until this file existed that note was a convention, and conventions rot. It
+ * had already been violated twice by the time this was written — #965 moved
+ * `@next/env` to ^15.5.25 and #971 moved `@next/eslint-plugin-next`, both while
+ * `next` stayed on ^15.5.24, and both inside dependency GROUPS where nobody was
+ * reading the individual lines. #977 repaired it. This stops the third time.
+ *
+ * ## Why the `@next/*` ignore in dependabot.yml is not enough
+ *
+ * That ignore covers `version-update:semver-major` only, on the reasoning that
+ * within one Next major the ranges overlap and resolve to the same version
+ * anyway. Both skews above were PATCHES, so they sailed through it. Widening
+ * the ignore to all update-types would freeze `@next/*` even during a genuine
+ * Next upgrade, which is the opposite of what the note asks for — they are
+ * supposed to move, together, in one commit. A test is the right shape for
+ * "these must agree", because it permits the move and forbids the drift.
+ *
+ * ## Why the third assertion exists
+ *
+ * Dependabot rewrites a declared range without necessarily re-resolving the
+ * lockfile, so `package.json` can claim `^15.5.25` while the lockfile still
+ * installs `15.5.24`. `npm ci` does NOT object to that — verified against a
+ * clean clone of master — because it installs what the lock says, even where
+ * the lock's own resolved entry cannot satisfy the range recorded beside it.
+ * That is how the skew stayed invisible: the ranges had drifted, but the
+ * installed versions still matched, so nothing misbehaved and nothing failed.
+ * A latent skew, waiting for the next thing that re-resolves the tree.
+ */
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// `apps/web/src/test/` -> repo root. Resolved from this file rather than
+// `process.cwd()` for the reason docs-coverage.test.ts documents: vitest is
+// invoked both from the repo root and from `apps/web/`, and cwd differs.
+const REPO_ROOT = path.resolve(__dirname, '../../../..');
+const LOCKFILE = path.resolve(REPO_ROOT, 'package-lock.json');
+
+type Manifest = {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
+};
+
+type LockPackages = Record<string, Manifest & { version?: string }>;
+
+const lock: { packages: LockPackages } = JSON.parse(fs.readFileSync(LOCKFILE, 'utf8'));
+
+/**
+ * Workspace manifests: located via the lockfile, but READ FROM DISK.
+ *
+ * The lockfile's top-level `packages` keys are the workspaces themselves (""
+ * for the root, "apps/web", "packages/shared", …) alongside every installed
+ * dependency under a `node_modules/` path. Filtering out the latter is a
+ * reliable way to enumerate the workspaces — better than a directory walk,
+ * which would also find stray package.json files npm does not consider part of
+ * the tree.
+ *
+ * ⚠️ The RANGES, though, are read from the real package.json, not from the
+ * lockfile's copy of them. That copy is a mirror npm refreshes on install, so
+ * trusting it would make this test blind to exactly the state CI most needs to
+ * catch: a package.json edited without a matching `npm install`. The first
+ * draft of this file read the mirror, and a deliberately introduced skew went
+ * undetected — the test passed while apps/web/package.json was visibly wrong.
+ */
+const WORKSPACE_KEYS = Object.keys(lock.packages).filter((key) => !key.includes('node_modules'));
+
+const WORKSPACES: Array<[string, Manifest]> = WORKSPACE_KEYS.map((key) => {
+    const manifestPath = path.resolve(REPO_ROOT, key, 'package.json');
+    return [key, JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as Manifest];
+});
+
+/** The manifest for a workspace key, as it exists on disk. */
+function manifestFor(key: string): Manifest | undefined {
+    return WORKSPACES.find(([k]) => k === key)?.[1];
+}
+
+/** Every `next` / `@next/*` declaration across all workspaces. */
+function declarations(): Array<{ workspace: string; field: string; name: string; range: string }> {
+    const out: Array<{ workspace: string; field: string; name: string; range: string }> = [];
+    for (const [key, manifest] of WORKSPACES) {
+        for (const field of ['dependencies', 'devDependencies', 'peerDependencies'] as const) {
+            for (const [name, range] of Object.entries(manifest[field] ?? {})) {
+                if (name === 'next' || name.startsWith('@next/')) {
+                    out.push({ workspace: key || '<root>', field, name, range });
+                }
+            }
+        }
+    }
+    return out;
+}
+
+/**
+ * What the lockfile actually installs for `name` as seen from `workspace`.
+ *
+ * Mirrors Node resolution: the workspace's own `node_modules` first, then the
+ * hoisted root. Returns undefined when the package is not installed, which is
+ * a real state for a peer dependency and not a failure.
+ */
+function resolvedVersion(workspace: string, name: string): string | undefined {
+    const candidates = [
+        workspace === '<root>' ? null : `${workspace}/node_modules/${name}`,
+        `node_modules/${name}`,
+    ].filter((c): c is string => c !== null);
+    for (const c of candidates) {
+        const hit = lock.packages[c];
+        if (hit?.version) return hit.version;
+    }
+    return undefined;
+}
+
+/**
+ * Does `version` satisfy `range`?
+ *
+ * Deliberately NOT semver: it is only available here as an undeclared
+ * transitive, and reaching for one inside a dependency-hygiene test to check
+ * dependency hygiene is the wrong trade. This handles the forms that actually
+ * appear on `next` / `@next/*` — an exact pin and a caret — and returns null
+ * for anything else so the caller can skip rather than guess. A wildcard or a
+ * `||` alternation on these packages would be a deliberate act worth reading,
+ * and assertion 1 already forbids the interesting half of it.
+ */
+function satisfiesCaretOrExact(version: string, range: string): boolean | null {
+    if (/^\d+\.\d+\.\d+$/.test(range)) return version === range;
+
+    const caret = range.match(/^\^(\d+)\.(\d+)\.(\d+)$/);
+    if (!caret) return null;
+
+    const [, cMajor, cMinor, cPatch] = caret.map(Number);
+    const v = version.match(/^(\d+)\.(\d+)\.(\d+)$/);
+    if (!v) return null; // prerelease etc. — not our business to adjudicate
+    const [, vMajor, vMinor, vPatch] = v.map(Number);
+
+    if (vMajor !== cMajor) return false;
+    // ^a.b.c admits anything >= a.b.c within the same major.
+    if (vMinor !== cMinor) return vMinor > cMinor;
+    return vPatch >= cPatch;
+}
+
+describe('next and @next/* move in lockstep', () => {
+    /**
+     * apps/web owns `next`, so its range is the one everything else matches.
+     * Asserted rather than assumed: if the Next app is ever renamed or moved,
+     * this fails loudly here instead of silently checking nothing.
+     */
+    const webNext = manifestFor('apps/web')?.dependencies?.next;
+
+    it('apps/web declares next (the range everything else is measured against)', () => {
+        expect(webNext, 'apps/web/package.json must declare `next`').toBeTruthy();
+    });
+
+    it('every @next/* range equals next\'s range', () => {
+        const offenders = declarations()
+            .filter((d) => d.name.startsWith('@next/'))
+            .filter((d) => d.range !== webNext)
+            .map((d) => `${d.workspace} ${d.field}.${d.name} is "${d.range}", next is "${webNext}"`);
+
+        expect(
+            offenders,
+            'Every `@next/*` package ships from the Next monorepo with `next`\'s own version ' +
+                'number and must carry `next`\'s range. Bump them together, in one commit, as ' +
+                'part of a Next upgrade — see the `//@next-packages` note in apps/web/package.json.',
+        ).toEqual([]);
+    });
+
+    /**
+     * The invariant `generate-sw.js` actually depends on. Ranges agreeing is
+     * the means; these two resolving to the same bytes is the end, and it is
+     * what breaks push notifications when it stops being true.
+     */
+    it('next and @next/env resolve to the same version in every workspace that has both', () => {
+        const mismatches: string[] = [];
+        for (const [key] of WORKSPACES) {
+            const workspace = key || '<root>';
+            const nextVersion = resolvedVersion(workspace, 'next');
+            const envVersion = resolvedVersion(workspace, '@next/env');
+            if (!nextVersion || !envVersion) continue;
+            if (nextVersion !== envVersion) {
+                mismatches.push(`${workspace}: next ${nextVersion} vs @next/env ${envVersion}`);
+            }
+        }
+
+        expect(
+            mismatches,
+            '`@next/env` exists here so generate-sw.js reads the same .env precedence ' +
+                '`next build` does. Different versions mean different values, and the failure ' +
+                'is silent — an empty string in the generated worker, not a build error.',
+        ).toEqual([]);
+    });
+
+    /**
+     * Catches the lockfile half of the problem: a range that was bumped while
+     * the lockfile kept the old resolution, so package.json describes something
+     * that is not installed. `npm ci` will not catch this — it installs what
+     * the lock says and does not re-check the range beside it.
+     */
+    it('every declared next/@next/* range is satisfied by what the lockfile installs', () => {
+        const drifted: string[] = [];
+        for (const d of declarations()) {
+            const version = resolvedVersion(d.workspace, d.name);
+            if (!version) continue; // not installed (peer dep) — nothing to check
+            const ok = satisfiesCaretOrExact(version, d.range);
+            if (ok === null) continue; // range form we deliberately do not adjudicate
+            if (!ok) {
+                drifted.push(
+                    `${d.workspace} ${d.field}.${d.name} declares "${d.range}" but the lockfile installs ${version}`,
+                );
+            }
+        }
+
+        expect(
+            drifted,
+            'package.json and package-lock.json disagree about this package. Run `npm install` ' +
+                'and commit the regenerated lockfile alongside the range change.',
+        ).toEqual([]);
+    });
+});
