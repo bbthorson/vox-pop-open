@@ -302,10 +302,12 @@
         "type": "object",
         "properties": {
           "text": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 3000
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 3000
           },
           "reply": {
             "type": "object",
@@ -315,10 +317,12 @@
                 "properties": {
                   "uri": {
                     "type": "string",
+                    "maxLength": 512,
                     "pattern": "^at:\\/\\/.+"
                   },
                   "cid": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 128
                   }
                 },
                 "required": [
@@ -331,10 +335,12 @@
                 "properties": {
                   "uri": {
                     "type": "string",
+                    "maxLength": 512,
                     "pattern": "^at:\\/\\/.+"
                   },
                   "cid": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 128
                   }
                 },
                 "required": [
@@ -352,7 +358,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 3
           },
           "selfLabels": {
             "type": "array",
@@ -14964,10 +14971,12 @@
                         "properties": {
                           "uri": {
                             "type": "string",
+                            "maxLength": 512,
                             "pattern": "^at:\\/\\/.+"
                           },
                           "cid": {
-                            "type": "string"
+                            "type": "string",
+                            "maxLength": 128
                           }
                         },
                         "required": [
@@ -14980,10 +14989,12 @@
                         "properties": {
                           "uri": {
                             "type": "string",
+                            "maxLength": 512,
                             "pattern": "^at:\\/\\/.+"
                           },
                           "cid": {
-                            "type": "string"
+                            "type": "string",
+                            "maxLength": 128
                           }
                         },
                         "required": [

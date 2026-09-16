@@ -89,14 +89,23 @@ export {
  * `dev.antiphony.embed.audio#view` — upstream's hydrated embed, with `url`
  * narrowed to `httpsUrl()`.
  *
- * **The one Vox Pop-specific thing in this file, and it is a tightening, not a
- * divergence.** Upstream types the field as `z.string().url()`, which is
- * `new URL()` under the hood and therefore accepts `javascript:`, `data:` and
- * `file:` — audit finding M7, the reason this repo has an ESLint rule
- * (`vox-pop/prefer-https-url`) banning bare `.url()` in the first place. This
- * value is not decorative: it reaches `<audio src>` in three clients and
- * `PromptView.record.audioUrl` in the dashboard. Parsing it with the scheme
- * check is defence in depth at the boundary where a relayed URL enters.
+ * **Kept as belt and braces — upstream now does this too.** It used to be the
+ * one Vox Pop-specific thing in this file: upstream typed the field as
+ * `z.string().url()`, which is `new URL()` underneath and therefore accepts
+ * `javascript:`, `data:` and `file:` — audit finding M7, the reason this repo
+ * has an ESLint rule (`vox-pop/prefer-https-url`) banning bare `.url()` at all.
+ * As of `@antiphony/shared@0.6.0` the contract applies the same restriction at
+ * the source, with a helper whose rule is character-for-character ours
+ * (`.string().trim().url()` anchored on `^https?://`), so this `.extend()` no
+ * longer changes what parses.
+ *
+ * It stays anyway, for one reason: this value is not decorative. It reaches
+ * `<audio src>` in three clients and `PromptView.record.audioUrl` in the
+ * dashboard, and the scheme check belongs at the boundary where a relayed URL
+ * ENTERS this repo regardless of what the sender promises. If the pin ever
+ * moves backward, or upstream loosens the field, nothing downstream notices.
+ * Delete it only as a deliberate decision to trust the contract, not as
+ * tidying — and note that doing so would make this schema a plain re-export.
  *
  * Narrowing only ever rejects inputs upstream would have accepted, so every
  * URL Antiphony actually serves (a signed https R2 URL) still parses, and any
