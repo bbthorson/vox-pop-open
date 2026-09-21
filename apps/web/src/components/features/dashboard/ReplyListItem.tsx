@@ -364,11 +364,25 @@ export const ReplyListItem = memo(function ReplyListItem({
 
     return (
         <div
-            className="animate-in fade-in slide-in-from-left-2 duration-300 fill-mode-both"
-            style={{
-                animationDelay: `${delay}ms`,
-                animationFillMode: 'both'
-            }}
+            // The entrance animation is plain CSS (`animate-in`), not
+            // framer-motion, so `useReducedMotion()` does not suppress it the
+            // way it does `HairlineRipple` below — the class has to be dropped
+            // by hand. Both halves matter: without the class the row appears at
+            // full opacity, and without clearing `animationDelay` a row that no
+            // longer animates would still be held invisible by `fill-mode:both`
+            // for up to STAGGER_MAX ms.
+            className={cn(
+                !reducedMotion &&
+                    'animate-in fade-in slide-in-from-left-2 duration-300 fill-mode-both',
+            )}
+            style={
+                reducedMotion
+                    ? undefined
+                    : {
+                          animationDelay: `${delay}ms`,
+                          animationFillMode: 'both',
+                      }
+            }
             onMouseEnter={preloadAudio}
             onPointerDown={handlePreloadPointerDown}
             onPointerMove={cancelPreload}

@@ -1,7 +1,8 @@
 'use client';
 
 import { PeopleClient } from '@/components/features/dashboard/PeopleClient';
-import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
+import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
+import { ListPaneSkeleton, DetailPaneSkeleton } from '@/components/layout/PaneSkeleton';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { AlertCircle } from 'lucide-react';
 import { TIMING } from '@/config/timing';
@@ -102,23 +103,21 @@ export function PeoplePageClient({
   );
 }
 
+/**
+ * July audit C11. This drew its own `flex h-full` with a fixed `w-[300px]`
+ * column, so the list jumped 100–200px wider the moment `PeopleClient` replaced
+ * it with a real `WorkspaceLayout` (`400/460/500`). It also drew an avatar per
+ * row that `PersonListItem` does not render, and left the detail side as a bare
+ * "Loading people..." string where every other surface shows the skeleton
+ * pattern. Now it renders the same shell and the same panes as the real page,
+ * so there is one width and one idiom, neither of them written down twice.
+ */
 function PeoplePageSkeleton() {
   return (
-    <div className="flex h-full">
-      <div className="w-[300px] border-r border-border p-4 space-y-3">
-        {[1, 2, 3, 4, 5].map(i => (
-          <div key={i} className="flex items-center gap-3">
-            <Skeleton className="h-9 w-9 rounded-full" />
-            <div className="flex-1 space-y-1">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-3 w-16" />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="flex-1 flex items-center justify-center text-muted-foreground">
-        Loading people...
-      </div>
-    </div>
+    <WorkspaceLayout
+      activeMobilePane="list"
+      listPane={<ListPaneSkeleton title="People" />}
+      detailPane={<DetailPaneSkeleton />}
+    />
   );
 }

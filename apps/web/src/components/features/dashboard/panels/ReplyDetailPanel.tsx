@@ -291,8 +291,19 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         </div>
                     )}
 
-                    {/* AI Insights (if available) */}
-                    {(reply.sentiment || reply.energyLevel || reply.engagementScore) && (
+                    {/*
+                      * AI Insights (if available).
+                      *
+                      * `engagementScore` is compared against null, not tested
+                      * for truthiness: a legitimate score of 0 is falsy, and
+                      * bare `||` hid both this pill and — when it was the only
+                      * insight present — the whole section (July audit R14).
+                      * `ReplyListItem` has always got this right; this panel
+                      * now matches it. The two string fields keep truthiness
+                      * deliberately, so an empty string doesn't render a blank
+                      * pill.
+                      */}
+                    {(reply.sentiment || reply.energyLevel || reply.engagementScore != null) && (
                         <div>
                             <h4 className="font-semibold mb-2 text-xs uppercase tracking-wider text-muted-foreground">Insights</h4>
                             <div className="flex flex-wrap gap-2">
@@ -306,7 +317,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                                         {reply.energyLevel} Energy
                                     </span>
                                 )}
-                                {reply.engagementScore && (
+                                {reply.engagementScore != null && (
                                     <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">
                                         Engagement: {reply.engagementScore}/10
                                     </span>

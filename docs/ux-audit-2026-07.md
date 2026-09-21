@@ -1,9 +1,27 @@
 ---
 status: active
-last_validated: 2026-07-25
+last_validated: 2026-09-21
 ---
 
 # UX/UI Audit — July 2026 (apps/web, "the inbox")
+
+> **Re-validated 2026-09-21.** Every open finding below was re-checked against
+> the tree. **R12, C10, C1, C11 and R14 were fixed in that pass;** C4, C9 and M1
+> turned out to have been fixed earlier without this document being updated, and
+> C12's subject no longer exists. Three paths had moved and are corrected
+> inline.
+>
+> **What is still open:** R13 and R15 (reply detail copy and state), C12's
+> successor (`PromptsTab` statically imports its detail panel), and D8 (no
+> inline sentiment legend in list rows). Nothing high-severity remains; the
+> write-path cluster that motivated this audit is entirely closed, as is the
+> a11y + polish batch.
+>
+> **Note on paths:** the reply components moved from
+> `apps/web/src/components/features/reply/` to
+> `apps/web/src/components/features/dashboard/` after this audit was written.
+> Line numbers in findings closed before 2026-09-21 are as-of-July and were not
+> re-resolved.
 
 Code-level UX audit of `apps/web` — the creator-facing inbox: the three-tab
 dashboard (Replies · Prompts · Relationships), the shell that wraps it, and the
@@ -294,21 +312,33 @@ while the two secondary tabs are covered.
 
 ### Low
 
-- **R12 — Row entrance animation ignores `prefers-reduced-motion`.**
-  `ReplyListItem.tsx:343-348` applies `animate-in fade-in slide-in-from-left-2`
-  with a per-row `animationDelay`. That's CSS, not framer-motion, and there is
-  **no `prefers-reduced-motion` block anywhere** in `globals.css` or
-  `packages/design-tokens/src/tokens.css`. `specs/design-system.md` §3 states
-  reduced motion is honored per-component via `useReducedMotion()` — this
-  component calls that hook for `HairlineRipple` but not for its own entrance.
-  With `STAGGER_MAX: 600`, the last visible row also arrives up to 0.6s after
-  the first.
+- **R12 — Row entrance animation ignores `prefers-reduced-motion`.** — ✅
+  **Fixed 2026-09-21.** The wrapper in
+  `apps/web/src/components/features/dashboard/ReplyListItem.tsx` now drops the
+  `animate-in` classes *and* the inline `animationDelay` when `reducedMotion` is
+  set. Both halves were needed: `fill-mode: both` holds a pre-animation row
+  invisible, so clearing the classes while keeping the delay would have blanked
+  the row for up to `STAGGER_MAX` ms — worse than the original bug. Three tests
+  in `ReplyListItem.test.tsx` pin it, including that an unresolved
+  `useReducedMotion()` (which returns `null`) animates rather than blanking the
+  list on first paint.
+  Was: `animate-in fade-in slide-in-from-left-2` with a per-row
+  `animationDelay` — CSS, not framer-motion, so the `useReducedMotion()` the
+  component already called for `HairlineRipple` did not suppress it, and there
+  is still **no `prefers-reduced-motion` block** in `globals.css` or
+  `packages/design-tokens/src/tokens.css` to catch it globally.
 - **R13 — "Verified User" / "Phone User"** (`ReplyDetailPanel.tsx:135`) is
   derived purely from the presence of a handle. Nothing has been verified;
   the copy asserts a trust signal the system doesn't compute.
-- **R14 — `{reply.engagementScore && …}`** (`ReplyDetailPanel.tsx:213`) hides a
-  legitimate score of `0`. The list row gets this right with `!= null`
-  (`ReplyListItem.tsx:259`).
+- **R14 — `{reply.engagementScore && …}`** hides a legitimate score of `0`. — ✅
+  **Fixed 2026-09-21.** Both the pill and the section's own guard now compare
+  against null, matching what `ReplyListItem` always did. The section guard
+  mattered as much as the pill: a reply whose only insight was a zero score lost
+  the entire Insights block, not just the number. The two string fields keep
+  truthiness deliberately, so an empty string still renders no pill. Four tests
+  in `ReplyDetailPanel.test.tsx`, including that an *absent* score stays absent
+  — a `>= 0` or `?? 0` "fix" would pass the zero case while inventing a score
+  for every un-enriched reply.
 - **R15 — Search highlighting uses the raw query while results use the debounced
   one**, so for ~300ms after each keystroke the marks correspond to a query the
   results weren't fetched for.
@@ -438,13 +468,24 @@ while the two secondary tabs are covered.
 
 ### Medium
 
-- **C1 — The dashboard loading skeleton doesn't match what replaces it.**
-  `(dashboard)/loading.tsx` renders a `h-16` panel header (real `PanelHeader` is
-  `h-12`), `px-3` rows (real rows are `px-4`), a `h-9 w-9` circular avatar per
-  row (reply rows have **no** left slot — `ReplyListItem.tsx:154` reserves it
-  for multi-select only), and no `ListControls` row at all (~44px). So the whole
-  list shifts down and left the moment data arrives. June's **D1** identified
-  layout shift on load; the two-pane geometry was fixed, the internals weren't.
+- **C1 — The dashboard loading skeleton doesn't match what replaces it.** — ✅
+  **Fixed 2026-09-21**, together with C11 — they were the same bug in two
+  places. Both panes now come from a shared
+  `apps/web/src/components/layout/PaneSkeleton.tsx`, whose header *is*
+  `PanelHeader` and whose width comes from being rendered inside
+  `WorkspaceLayout`. The geometry is derived rather than copied, so the next
+  change to a panel carries the skeleton with it instead of silently desyncing
+  it. The rows are the `p-4 space-y-3` + `h-16` blocks `ReplyFeedPanel` already
+  draws for its own in-flight state — matching the skeleton's actual successor,
+  which is usually that panel-level skeleton rather than the loaded rows.
+  Was: a `h-16` panel header (real `PanelHeader` is `h-12`), `px-3` rows (real
+  rows are `px-4`), and a `h-9 w-9` circular avatar per row that no list row has
+  ever rendered — neither `ReplyListItem` nor `PersonListItem` passes a
+  `leftSlot`. So the list shifted down and left the moment data arrived. June's
+  **D1**, whose two-pane geometry was fixed and whose internals were not.
+  *The original finding also called for a missing `ListControls` row; that is
+  obsolete — `ListControls` was folded into `PanelHeader`'s slots, so the real
+  panel has no second row either and the skeleton correctly has none.*
 
 - **C2 — The reply detail Back button uses the wrong breakpoint.** — ✅ **Fixed
   (this branch).** `lg:hidden` → `md:hidden`; all three panels normalized to one
@@ -520,23 +561,45 @@ while the two secondary tabs are covered.
 
 ### Low
 
-- **C9 — People search still misses `displayName`.**
-  `PeopleListPanel.tsx:32-35` matches handle and phone only, and the row title
-  is `profile.handle || 'Anonymous'` (`:133`) — `displayName` is never searched
-  *or* shown, so a contact with a display name and no handle is an
-  unsearchable "Anonymous". June's low finding, unchanged.
-- **C10 — Selected rows still expose no selection state to assistive tech.**
-  `DashboardListRow` renders `role="button"` with no `aria-pressed` or
-  `aria-current` (`:105-124`); selection is conveyed by background and a left
-  rail only. June's **D9**, unchanged.
-- **C11 — The People skeleton doesn't match the People panel.**
-  `PeoplePageClient.PeoplePageSkeleton` (`:97-116`) draws a **300px** list
-  column with avatars; `WorkspaceLayout` renders 400/460/500px and
-  `PersonListItem` has no avatar. Its detail side is a raw "Loading people..."
-  string rather than the skeleton pattern used everywhere else.
+- **C9 — People search still misses `displayName`.** — ✅ **Fixed before
+  2026-09-21** (found already closed during re-validation; not recorded at the
+  time). The match rule and the comparator moved to
+  `packages/shared/types/people.ts` alongside `personLabel`, which resolves
+  `viewerDisplayName → profile.displayName → profile.handle → "Anonymous"`.
+  `matchesPersonQuery` searches the *rendered label*, so sort, search and
+  display agree by construction — and apps/mobile, which renders the same
+  roster from the same endpoint, inherits it. `personLabelOrEmpty` keeps the
+  "Anonymous" placeholder out of both sorting and matching, since it is not
+  something the user typed.
+- **C10 — Selected rows still expose no selection state to assistive tech.** —
+  ✅ **Fixed 2026-09-21.** `DashboardListRow` now sets `aria-current={true}` on
+  the selected row. `aria-current` rather than `aria-pressed` because these rows
+  are not toggles — they mark the one item whose detail pane is open, which is
+  what `aria-current` is defined for, and it stays absent on the other rows
+  where `aria-pressed` would make every row in a long list announce a state. A
+  row with no `onSelect` is left alone entirely: it already drops `role` and
+  `tabIndex`, so claiming currency would describe a widget that isn't there.
+  Three tests in `DashboardListRow.test.tsx` cover all three cases.
+  Was: `role="button"` with neither attribute, selection conveyed by background
+  and left rail only. June's **D9**.
+- **C11 — The People skeleton doesn't match the People panel.** — ✅ **Fixed
+  2026-09-21** with C1. `PeoplePageSkeleton` now renders the same
+  `WorkspaceLayout` + `PaneSkeleton` pair the real page does, so the width is
+  the layout's rather than a number copied beside it, the phantom avatars are
+  gone, and the detail side shows the skeleton pattern instead of a bare
+  string.
+  Was: a **300px** list column with avatars against `WorkspaceLayout`'s
+  400/460/500 and a `PersonListItem` that has none, plus a raw "Loading
+  people..." on the detail side.
 - **C12 — `PerformanceDetailPanel` is statically imported** while
   `ReplyDetailPanel` and `PersonDetailPanel` are `next/dynamic` with loading
-  skeletons — so one of three detail panes is in the initial bundle.
+  skeletons — so one of three detail panes is in the initial bundle. —
+  ⚠️ **Subject gone, finding reincarnated (2026-09-21).**
+  `PerformanceDetailPanel` no longer exists; the Performance tab became Prompts.
+  But the same asymmetry survived the rename: `RepliesTab.tsx` and
+  `PeopleClient.tsx` both use `next/dynamic`, while `PromptsTab.tsx:19`
+  statically imports `PromptDetailPanel`. Still one of three detail panes in the
+  initial bundle — re-file against the new name rather than closing.
 
 ---
 
@@ -746,10 +809,18 @@ pass.
 
 ## Test coverage
 
-All 38 web test files pass (129 tests). But coverage is inverted relative to
-importance — **the default landing tab is the only one with no tests at all**:
+> **Closed 2026-09-21.** The inversion described below is gone: the web suite is
+> now **71 files / 549 tests** (from 38 / 129), and the Replies path — the gap
+> this section was written about — carries its own tests, including
+> `ReplyListItem.test.tsx`, `ReplyListItemMenu.test.tsx`,
+> `ReplyDetailPanel.test.tsx` and `ReplyFeedPanel.test.tsx`. The argument below
+> is kept because it is the reason step 8 of the fix order existed.
 
-| Path | Tests |
+As of July: all 38 web test files passed (129 tests), but coverage was inverted
+relative to importance — **the default landing tab was the only one with no
+tests at all**:
+
+| Path | Tests (July 2026) |
 |---|---|
 | `RepliesTab`, `ReplyFeedPanel`, `ReplyListItem`, `ReplyDetailPanel`, `ReplyListItemMenu` | none |
 | `use-reply-feed`, `use-reply-search`, `use-reply-status` | none |
@@ -773,17 +844,17 @@ nothing appears broken.
 | ID | Finding | Status |
 |---|---|---|
 | D1 | Layout shift on load | **Partial** — two-pane geometry fixed; skeleton internals still mismatch (**C1**) |
-| D2 | "3 replies · No replies yet · —" | **Open** (**C7**) |
+| D2 | "3 replies · No replies yet · —" | **Fixed** (**C7**) — `metaLine` is a segment list |
 | D3 | Performance/People panels lack loading skeletons | **Fixed** — `PeoplePageClient` has one; Performance is SSR-seeded |
-| D4 | Avatar upload keyboard-inaccessible | **Open** (**M1**) |
-| D5 | Sentiment bars hardcode palette colors | **Open** (**C6**) — tokens now exist, so it's a one-liner |
-| D6 | Prompt detail is a dead end | **Fixed** — `PerformanceDetailPanel` now lists the prompt's replies |
-| D7 | Selection contrast | **Open — now measured.** Selected row is `bg-accent` = `rgb(255,149,0)`; `text-muted-foreground` on it scores **2.16:1** (WCAG AA needs 4.5:1). See § Confirmed in-browser |
+| D4 | Avatar upload keyboard-inaccessible | **Fixed** 2026-09-13 (**M1**) |
+| D5 | Sentiment bars hardcode palette colors | **Fixed** (**C6**) — now `bg-success`/`bg-warning`/`bg-destructive` |
+| D6 | Prompt detail is a dead end | **Fixed** — the prompt detail panel lists the prompt's replies (the panel is `PromptDetailPanel` since the Performance→Prompts rename) |
+| D7 | Selection contrast | **Fixed** — selection is `bg-accent/15`, not the raw token; `text-muted-foreground` goes 2.16:1 → 4.22:1, and the 2px `border-l-primary` rail carries the signal. The measurements are preserved in `DashboardListRow.tsx`'s header comment and pinned by two tests |
 | D8 | Sentiment bar is 4px and color-only | **Partial** — `role="img"` + `aria-label` added; still no inline legend in list rows |
-| D9 | A11y duplications/gaps | **Open** — `NotesField` double heading (**C4**), no `aria-pressed` (**C10**) |
-| — | People search misses `displayName` | **Open** (**C9**) |
-| — | Back-button breakpoint drift | **Open** (**C2**) |
-| A4 | Notification modal nags | **Open** (**M2**) |
+| D9 | A11y duplications/gaps | **Fixed** — `NotesField` heading removed (**C4**); selected rows carry `aria-current` (**C10**, 2026-09-21) |
+| — | People search misses `displayName` | **Fixed** (**C9**) — searches the rendered label |
+| — | Back-button breakpoint drift | **Fixed** (**C2**) |
+| A4 | Notification modal nags | **Fixed** 2026-09-14 (**M2**) — dismissal persists |
 
 ---
 
@@ -834,10 +905,23 @@ Worth protecting during any of the above:
    same underlying decision about whether tabs are real navigation.~~ —
    **done.** Tabs are real navigation: they push, they're anchors, and the
    search query rides the URL.
-6. **A11y + polish batch:** M1, C10, R12, C1, C11.
+6. ~~**A11y + polish batch:** M1, C10, R12, C1, C11.~~ — **done.** M1
+   (2026-09-13); C10, R12, C1 and C11 (2026-09-21). C1 and C11 were one fix:
+   they were the same skeleton-vs-panel drift in two places, and both now
+   derive their geometry from `PanelHeader` and `WorkspaceLayout` instead of
+   restating it.
 7. **Housekeeping:** ~~delete `BulkActionBar` + `DashboardControls` or wire them
-   up~~ — **deleted;** ~~refresh `specs/design-system.md` §4~~ — **done;** §7
-   (the `PanelControls` → `PanelHeader` + `ListControls` drift) and the
-   `apps/mobile` note in `CLAUDE.md` remain.
-8. **Backfill tests on the Replies path** — ideally alongside step 2, so R1/R2
-   land with regression cover.
+   up~~ — **deleted;** ~~refresh `specs/design-system.md` §4~~ — **done;**
+   ~~the `apps/mobile` note in `CLAUDE.md`~~ — **done** (CLAUDE.md rewritten
+   2026-09-21). §7 (the `PanelControls` → `PanelHeader` + `ListControls` drift)
+   remains.
+8. ~~**Backfill tests on the Replies path** — ideally alongside step 2, so R1/R2
+   land with regression cover.~~ — **done.** The suite went 38 files/129 tests
+   → 71/549, and every Replies component named in § Test coverage now has a
+   test file.
+
+**Remaining, in the order I would take them:** R13 ("Verified User" asserts a
+trust signal nothing computes — the only one here with a correctness argument
+rather than a polish one), R15 (highlight uses the raw query while results use
+the debounced one), C12's successor (`PromptDetailPanel` static import), and D8
+(no inline sentiment legend in list rows).

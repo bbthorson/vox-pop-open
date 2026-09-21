@@ -168,3 +168,36 @@ describe('DashboardListRow', () => {
         expect(document.activeElement).toBe(row);
     });
 });
+
+describe('DashboardListRow selection semantics (C10)', () => {
+    // July audit C10, itself June's D9: selection was conveyed by the left rail
+    // and the accent tint only, so a screen-reader user could not tell which
+    // row the detail pane was showing.
+    it('marks the selected row with aria-current', () => {
+        const { container } = render(
+            <DashboardListRow isSelected onSelect={() => {}} title="Selected row" />,
+        );
+        expect((container.firstChild as HTMLElement).getAttribute('aria-current')).toBe('true');
+    });
+
+    // `aria-current` and not `aria-pressed` precisely so unselected rows stay
+    // silent — asserting the absence is what keeps a future change from
+    // "fixing" this back into a list where every row announces a state.
+    it('leaves unselected rows with no aria-current', () => {
+        const { container } = render(
+            <DashboardListRow isSelected={false} onSelect={() => {}} title="Row" />,
+        );
+        const row = container.firstChild as HTMLElement;
+        expect(row.hasAttribute('aria-current')).toBe(false);
+        expect(row.hasAttribute('aria-pressed')).toBe(false);
+    });
+
+    // A row with no `onSelect` is not interactive at all — it drops `role` and
+    // `tabIndex`, so claiming currency would be a lie about a non-widget.
+    it('does not mark a non-interactive row, even when isSelected is passed', () => {
+        const { container } = render(<DashboardListRow isSelected title="Static row" />);
+        const row = container.firstChild as HTMLElement;
+        expect(row.hasAttribute('role')).toBe(false);
+        expect(row.hasAttribute('aria-current')).toBe(false);
+    });
+});

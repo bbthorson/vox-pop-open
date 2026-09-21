@@ -1,11 +1,19 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { ReplyView } from 'shared/types/views';
 import { ReplyListItem } from './ReplyListItem';
 
 vi.mock('@vox-pop/brand-ui', () => ({
     HairlineRipple: () => <div data-testid="ripple" />,
+}));
+
+// `useReducedMotion` reads a media query jsdom does not implement, so it is
+// stubbed through a hoisted holder the R12 tests below flip per case. Defaults
+// to false — the motion-allowed path every other test in this file assumes.
+const motion = vi.hoisted(() => ({ reduced: false as boolean | null }));
+vi.mock('framer-motion', () => ({
+    useReducedMotion: () => motion.reduced,
 }));
 
 function makeReply(transcription: string): ReplyView {
@@ -92,5 +100,77 @@ describe('ReplyListItem search highlighting', () => {
     it('renders no marks when the term is absent', () => {
         const { container } = renderRow('nothing matches here', 'zzz');
         expect(marks(container)).toEqual([]);
+    });
+});
+
+describe('ReplyListItem entrance animation (R12)', () => {
+    afterEach(() => {
+        motion.reduced = false;
+    });
+
+    /** The animation wrapper: the outer <div> the row is nested inside. */
+    function wrapper(container: HTMLElement) {
+        return container.firstChild as HTMLElement;
+    }
+
+    it('staggers the entrance when motion is allowed', () => {
+        motion.reduced = false;
+        const { container } = render(
+            <ReplyListItem
+                reply={makeReply('hello')}
+                index={3}
+                isSelected={false}
+                isPlaying={false}
+                onSelect={vi.fn()}
+                onTogglePlay={vi.fn()}
+            />,
+        );
+        const el = wrapper(container);
+        expect(el.className).toContain('animate-in');
+        expect(el.style.animationDelay).not.toBe('');
+    });
+
+    // July audit R12. The entrance is plain CSS (`animate-in`), not
+    // framer-motion, so `useReducedMotion()` did not suppress it the way it
+    // does HairlineRipple — the row animated regardless of the OS setting.
+    it('drops the entrance animation entirely under reduced motion', () => {
+        motion.reduced = true;
+        const { container } = render(
+            <ReplyListItem
+                reply={makeReply('hello')}
+                index={3}
+                isSelected={false}
+                isPlaying={false}
+                onSelect={vi.fn()}
+                onTogglePlay={vi.fn()}
+            />,
+        );
+        const el = wrapper(container);
+        expect(el.className).not.toContain('animate-in');
+        expect(el.className).not.toContain('slide-in-from-left-2');
+        // The delay must go too: `fill-mode: both` holds a pre-animation row
+        // invisible, so keeping the delay on a row that no longer animates
+        // would blank it for up to STAGGER_MAX ms — a worse bug than the one
+        // being fixed.
+        expect(el.style.animationDelay).toBe('');
+        expect(el.style.animationFillMode).toBe('');
+    });
+
+    // `useReducedMotion()` returns null before it has resolved; the component
+    // coerces with `?? false`, so an unresolved hook must animate rather than
+    // blank the list on first paint.
+    it('treats an unresolved preference as motion-allowed', () => {
+        motion.reduced = null;
+        const { container } = render(
+            <ReplyListItem
+                reply={makeReply('hello')}
+                index={1}
+                isSelected={false}
+                isPlaying={false}
+                onSelect={vi.fn()}
+                onTogglePlay={vi.fn()}
+            />,
+        );
+        expect(wrapper(container).className).toContain('animate-in');
     });
 });

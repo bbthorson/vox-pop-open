@@ -105,6 +105,17 @@ export function DashboardListRow({
         <div
             role={onSelect ? 'button' : undefined}
             tabIndex={onSelect ? 0 : undefined}
+            // Selection is conveyed visually by the `border-l-primary` rail and
+            // the accent tint below; without this it reached assistive tech not
+            // at all, so a screen-reader user could not tell which row the
+            // detail pane was showing.
+            //
+            // `aria-current` rather than `aria-pressed`: these rows are not
+            // toggles, they mark the one item in the list whose detail is open,
+            // which is what `aria-current` is defined for. It also only appears
+            // on the selected row, where `aria-pressed` would make every other
+            // row in a long list announce "not pressed".
+            aria-current={onSelect && isSelected ? true : undefined}
             onClick={onSelect}
             onKeyDown={onSelect ? handleKeyDown : undefined}
             data-testid={testId}

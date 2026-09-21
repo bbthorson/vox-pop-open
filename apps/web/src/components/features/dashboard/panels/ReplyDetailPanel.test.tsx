@@ -112,3 +112,52 @@ describe('ReplyDetailPanel download', () => {
         expect(screen.getByRole('button', { name: /download/i })).toHaveProperty('disabled', false);
     });
 });
+
+// R14 — `{reply.engagementScore && …}` hid a legitimate score of 0, and since
+// the section's own guard used the same falsy test, a reply whose only insight
+// was a zero score lost the whole Insights block. `ReplyListItem` has always
+// used `!= null`.
+describe('ReplyDetailPanel engagement score (R14)', () => {
+    function withInsights(insights: Partial<ReplyView>) {
+        return { ...makeReply(), ...insights } as ReplyView;
+    }
+
+    it('renders a zero engagement score', () => {
+        render(
+            <ReplyDetailPanel
+                reply={withInsights({ engagementScore: 0 } as Partial<ReplyView>)}
+                onBack={vi.fn()}
+            />,
+        );
+        expect(screen.getByText('Engagement: 0/10')).toBeDefined();
+    });
+
+    it('shows the Insights section when a zero score is the only insight', () => {
+        render(
+            <ReplyDetailPanel
+                reply={withInsights({ engagementScore: 0 } as Partial<ReplyView>)}
+                onBack={vi.fn()}
+            />,
+        );
+        expect(screen.getByText('Insights')).toBeDefined();
+    });
+
+    it('still renders a normal score', () => {
+        render(
+            <ReplyDetailPanel
+                reply={withInsights({ engagementScore: 7 } as Partial<ReplyView>)}
+                onBack={vi.fn()}
+            />,
+        );
+        expect(screen.getByText('Engagement: 7/10')).toBeDefined();
+    });
+
+    // The inverse: absent is still absent. A guard of `>= 0` or a stray
+    // `?? 0` would pass the tests above while inventing a score for every
+    // un-enriched reply.
+    it('renders no engagement pill when the score is absent', () => {
+        render(<ReplyDetailPanel reply={makeReply()} onBack={vi.fn()} />);
+        expect(screen.queryByText(/Engagement:/)).toBeNull();
+        expect(screen.queryByText('Insights')).toBeNull();
+    });
+});
