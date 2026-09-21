@@ -115,6 +115,34 @@ updates:
                   - 'expo-*'
                   - '@expo/*'
                   - '@react-navigation/*'
+                  # The Next family, for the same reason the RN/Expo one is
+                  # here: these version in lockstep, so a bump that moves one
+                  # of them alone is wrong by construction.
+                  #
+                  # The failure has always been the GROUP, not the bump.
+                  # #965 (@next/env) and #971 (@next/eslint-plugin-next) both
+                  # skewed against `next` from inside a grouped sweep, and
+                  # #988/#989 did it again after #977 repaired it — every time
+                  # as one line nobody read inside a multi-package PR. The
+                  # lockstep test added in #978 now fails those, which is
+                  # correct but arrives as red CI on a PR that should never
+                  # have been proposed in this shape.
+                  #
+                  # NOT an `ignore:` entry, deliberately. The test's header
+                  # argues that case and rejects it: ignoring all update-types
+                  # would freeze `@next/*` even during a genuine Next upgrade,
+                  # when they are supposed to move together in one commit.
+                  # Excluding from the group keeps them proposed and visible,
+                  # just never buried — an individual `next` PR is a legible
+                  # prompt to bump the whole family by hand.
+                  #
+                  # `eslint-config-next` is named here because it ships from
+                  # the Next monorepo on `next`'s version too, and the
+                  # `@next/*` glob does not cover it — the same blind spot the
+                  # lockstep test has.
+                  - 'next'
+                  - '@next/*'
+                  - 'eslint-config-next'
           development:
               applies-to: version-updates
               dependency-type: development
@@ -131,6 +159,12 @@ updates:
                   - 'expo-*'
                   - '@expo/*'
                   - '@react-navigation/*'
+                  # Same as the production group above. `@next/eslint-plugin-next`
+                  # and `eslint-config-next` are devDependencies, so this is the
+                  # group #971 and #988 actually came through.
+                  - 'next'
+                  - '@next/*'
+                  - 'eslint-config-next'
       # Majors stay ungrouped so each arrives with its own changelog.
       open-pull-requests-limit: 5
       commit-message:
