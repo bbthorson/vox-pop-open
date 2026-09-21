@@ -23,6 +23,21 @@ import { describe, it, expect } from 'vitest';
  * `next` stayed on ^15.5.24, and both inside dependency GROUPS where nobody was
  * reading the individual lines. #977 repaired it. This stops the third time.
  *
+ * It did not stop the third time. #988 and #989 re-split the family four
+ * commits later, from the same groups — this file caught both, which is the
+ * system working, but the PRs should never have been proposed in that shape.
+ * #992 bumped the family to 15.5.25 and excluded it from the groups, so these
+ * now arrive as individual PRs instead of an unread line in a sweep.
+ *
+ * ## What this file missed, and why the membership is a list now
+ *
+ * The family is NOT the `@next/` scope. #992 found `eslint-config-next` sitting
+ * on ^15.5.24 — a Next-monorepo package on `next`'s version, with no `@next/`
+ * prefix, so the `startsWith('@next/')` filter this file originally used had
+ * been excusing it the whole time, through the repair it was written to protect.
+ * Membership is now `isNextFamily`, an explicit list plus the scope, and it has
+ * its own tests at the bottom of this file so narrowing it back fails loudly.
+ *
  * ## Why the `@next/*` ignore in dependabot.yml is not enough
  *
  * That ignore covers `version-update:semver-major` only, on the reasoning that
@@ -91,13 +106,39 @@ function manifestFor(key: string): Manifest | undefined {
     return WORKSPACES.find(([k]) => k === key)?.[1];
 }
 
-/** Every `next` / `@next/*` declaration across all workspaces. */
+/**
+ * Is `name` published from the Next monorepo on `next`'s own version number?
+ *
+ * ⚠️ THE SCOPE IS NOT THE FAMILY. `eslint-config-next` and `create-next-app`
+ * ship from the same monorepo with the same version as `next` and the `@next/*`
+ * packages, but they carry no `@next/` prefix — so a check written as
+ * `startsWith('@next/')` silently excuses them.
+ *
+ * That was not hypothetical. The first version of this file used the prefix,
+ * and `eslint-config-next` sat on ^15.5.24 through the #977 repair and the
+ * #978 test that was supposed to make the repair stick; #992 found it while
+ * bumping the family to 15.5.25 and moved it with the rest. The dependabot
+ * `@next/*` ignore has the same hole, which is why #992 names
+ * `eslint-config-next` explicitly in the group exclusions rather than relying
+ * on the glob.
+ *
+ * `create-next-app` is listed although nothing here depends on it: it is a
+ * scaffolder someone could plausibly add as a devDependency, and the cost of
+ * naming it now is one array entry versus rediscovering this hole a third time.
+ */
+const NEXT_MONOREPO_EXACT = ['next', 'eslint-config-next', 'create-next-app'];
+
+function isNextFamily(name: string): boolean {
+    return NEXT_MONOREPO_EXACT.includes(name) || name.startsWith('@next/');
+}
+
+/** Every Next-family declaration across all workspaces. */
 function declarations(): Array<{ workspace: string; field: string; name: string; range: string }> {
     const out: Array<{ workspace: string; field: string; name: string; range: string }> = [];
     for (const [key, manifest] of WORKSPACES) {
         for (const field of ['dependencies', 'devDependencies', 'peerDependencies'] as const) {
             for (const [name, range] of Object.entries(manifest[field] ?? {})) {
-                if (name === 'next' || name.startsWith('@next/')) {
+                if (isNextFamily(name)) {
                     out.push({ workspace: key || '<root>', field, name, range });
                 }
             }
@@ -165,17 +206,23 @@ describe('next and @next/* move in lockstep', () => {
         expect(webNext, 'apps/web/package.json must declare `next`').toBeTruthy();
     });
 
-    it('every @next/* range equals next\'s range', () => {
+    it('every Next-family range equals next\'s range', () => {
         const offenders = declarations()
-            .filter((d) => d.name.startsWith('@next/'))
+            // `next` itself is the reference, not a candidate. Excluding it also
+            // spares `packages/bff-client`'s peerDependency, which is `^15` on
+            // purpose — a peer range is a compatibility window, not a lockstep
+            // declaration, and narrowing it to `next`'s exact range would be
+            // wrong.
+            .filter((d) => d.name !== 'next')
             .filter((d) => d.range !== webNext)
             .map((d) => `${d.workspace} ${d.field}.${d.name} is "${d.range}", next is "${webNext}"`);
 
         expect(
             offenders,
-            'Every `@next/*` package ships from the Next monorepo with `next`\'s own version ' +
-                'number and must carry `next`\'s range. Bump them together, in one commit, as ' +
-                'part of a Next upgrade — see the `//@next-packages` note in apps/web/package.json.',
+            'Every package published from the Next monorepo carries `next`\'s own version ' +
+                'number and must carry `next`\'s range — that includes `eslint-config-next`, ' +
+                'which has no `@next/` prefix. Bump them together, in one commit, as part of ' +
+                'a Next upgrade — see the `//@next-packages` note in apps/web/package.json.',
         ).toEqual([]);
     });
 
@@ -229,5 +276,63 @@ describe('next and @next/* move in lockstep', () => {
             'package.json and package-lock.json disagree about this package. Run `npm install` ' +
                 'and commit the regenerated lockfile alongside the range change.',
         ).toEqual([]);
+    });
+});
+
+/**
+ * Guards the guard.
+ *
+ * The assertions above are only as wide as `isNextFamily`, and the whole reason
+ * this file was extended is that its first version was narrower than the family
+ * it claimed to cover. A prefix check reads as though it covers everything Next
+ * publishes, and `eslint-config-next` quietly proved otherwise for two repairs
+ * running. These pin the membership itself, so narrowing it back is a failing
+ * test rather than a silent hole.
+ */
+describe('isNextFamily membership', () => {
+    it('covers the packages that carry no @next/ prefix', () => {
+        expect(isNextFamily('eslint-config-next')).toBe(true);
+        expect(isNextFamily('create-next-app')).toBe(true);
+    });
+
+    it('covers next itself and the @next scope', () => {
+        for (const name of [
+            'next',
+            '@next/env',
+            '@next/bundle-analyzer',
+            '@next/eslint-plugin-next',
+            '@next/mdx',
+            '@next/third-parties',
+        ]) {
+            expect(isNextFamily(name), `${name} should be in the family`).toBe(true);
+        }
+    });
+
+    // The inverse matters as much: a false positive here would demand that an
+    // unrelated package carry `next`'s version, which is a failure nobody could
+    // satisfy. `next-themes`, `next-auth` and `next-mdx-remote` are the obvious
+    // traps — community packages whose names begin with "next" and which
+    // version entirely independently.
+    it('does not capture unrelated packages whose names merely contain "next"', () => {
+        for (const name of [
+            'next-themes',
+            'next-auth',
+            'next-mdx-remote',
+            'eslint-config-next-foo',
+            '@nextui-org/react',
+            'nextra',
+        ]) {
+            expect(isNextFamily(name), `${name} should NOT be in the family`).toBe(false);
+        }
+    });
+
+    /**
+     * The blind spot in concrete terms: whatever `isNextFamily` covers, the
+     * `@next/*` glob alone does not, and that difference is exactly what the
+     * dependabot config has to name explicitly.
+     */
+    it('is strictly wider than the @next/* glob the dependabot ignore uses', () => {
+        const notCoveredByGlob = NEXT_MONOREPO_EXACT.filter((n) => !n.startsWith('@next/'));
+        expect(notCoveredByGlob).toContain('eslint-config-next');
     });
 });
