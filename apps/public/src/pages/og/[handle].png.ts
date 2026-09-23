@@ -6,6 +6,7 @@ import { reportError } from 'shared/observability/report-error';
 import { profileCard, fallbackCard } from '@/lib/og/cards';
 import { assetFetcherFor, renderOrFallback } from '@/lib/og/render-card';
 import { normalizeHandle } from '@/lib/og/handle';
+import { inlineAvatar } from '@/lib/og/avatar';
 
 export const prerender = false;
 
@@ -68,33 +69,4 @@ async function buildCard(handle: string) {
         promptCount:
             data?.allPromptsWithReplies?.filter((p) => p.record.status === 'live').length ?? 0,
     });
-}
-
-/**
- * Inline an avatar as a data URI rather than handing satori a remote URL.
- *
- * Satori fetches remote images itself, and a fetch it can't resolve (expired
- * signed URL, storage hiccup) throws out of the whole render — costing the
- * entire card for one decorative element. Fetching it here means a failure
- * degrades to initials, which is what the card shows anyway when there's no
- * avatar.
- *
- * The content-type guard matters as much as the fetch: satori can only decode
- * raster formats here, and an HTML error page inlined as an image renders as
- * garbage rather than failing loudly.
- */
-async function inlineAvatar(avatarUrl: string | null): Promise<string | null> {
-    if (!avatarUrl) return null;
-    try {
-        const res = await fetch(avatarUrl);
-        const contentType = res.headers.get('content-type') || '';
-        if (!res.ok || !/^image\/(png|jpe?g|webp)$/.test(contentType)) return null;
-
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        let binary = '';
-        for (const byte of bytes) binary += String.fromCharCode(byte);
-        return `data:${contentType};base64,${btoa(binary)}`;
-    } catch {
-        return null;
-    }
 }

@@ -52,6 +52,8 @@ if (resolution && prompt) {
 }
 
 let title: string;
+/** Bare prompt title for og:/twitter:title — `<title>` keeps the suffix. */
+let ogTitle: string | undefined;
 let description: string;
 /**
  * Absolute `og:image`, built from the request origin so preview deploys point
@@ -78,12 +80,13 @@ if (notFound || !prompt || !resolution) {
     : resolution.org.record.slug;
 
   title = `${prompt.record.title} | Vox Pop`;
+  ogTitle = prompt.record.title;
   description = prompt.record.description || `Record a voice reply to ${displayName}'s prompt.`;
   ogImage = new URL(`/og/${canonicalHandle}/${promptId}.png`, Astro.url).href;
 }
 ---
 
-<PublicShellLayout title={title} description={description} ogImage={ogImage}>
+<PublicShellLayout title={title} ogTitle={ogTitle} description={description} ogImage={ogImage}>
   {notFound || !prompt || !targetUser ? (
     <NotFoundNotice client:load />
   ) : (

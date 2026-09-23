@@ -222,6 +222,13 @@ export const PromptViewSchema = z.object({
     aiStatus: z.enum(['pending', 'complete', 'error']).optional(),
     aiError: z.string().optional(),
     transcription: z.string().optional(),
+    /**
+     * Length of the prompt's audio, from Antiphony's `embed.durationMs` — a
+     * fact about the bytes, resolved upstream against the processed variant.
+     * Optional: a prompt whose processing hasn't reported a duration yet has
+     * none, and a guess would be worse than nothing (the OG card prints it).
+     */
+    durationMs: z.number().min(0).optional(),
 });
 export type PromptView = z.infer<typeof PromptViewSchema>;
 

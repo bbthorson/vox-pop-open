@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { renderCard, CARD_SIZE, type AssetFetcher } from './render-card';
-import { promptCard, profileCard, fallbackCard } from './cards';
+import { promptCard, profileCard, fallbackCard, formatDuration, promptMetaLine } from './cards';
 
 /**
  * End-to-end card rendering: satori lays out the JSX, resvg rasterizes it, and
@@ -58,17 +58,37 @@ describe('OG cards', () => {
             'prompt',
             promptCard({
                 title: 'What was the moment you knew you had to leave?',
-                description: 'Thirty seconds is plenty. No app, no login.',
                 handle: 'bradthorson',
                 initials: 'BT',
+                durationMs: 12_000,
+                replyCount: 3,
             }),
         );
     }, 30_000);
 
-    it('renders a prompt card with no description', async () => {
+    it('renders a prompt card with the creator avatar', async () => {
+        // A real PNG (the app icon) through the same data-URI path the route
+        // uses, so the <img> inside the brand dot is decoded, not skipped.
+        const icon = await readFile(path.resolve(__dirname, '../../../public/icons/icon-192x192.png'));
         await expectCard(
-            'prompt-no-description',
-            promptCard({ title: 'One question', description: null, handle: 'vox', initials: 'V' }),
+            'prompt-avatar',
+            promptCard({
+                title: 'What was the moment you knew you had to leave?',
+                handle: 'bradthorson',
+                initials: 'BT',
+                avatarDataUri: `data:image/png;base64,${icon.toString('base64')}`,
+                durationMs: 12_000,
+                replyCount: 1,
+            }),
+        );
+    }, 30_000);
+
+    it('renders a prompt card with no avatar and no meta line', async () => {
+        // Initials in the dot, and no duration or replies to report — the
+        // shape of a just-published prompt whose audio is still processing.
+        await expectCard(
+            'prompt-minimal',
+            promptCard({ title: 'One question', handle: 'vox', initials: 'V', avatarDataUri: null }),
         );
     }, 30_000);
 
@@ -80,10 +100,15 @@ describe('OG cards', () => {
             'prompt-overflow',
             promptCard({
                 title: 'A '.repeat(200).trim(),
-                description: 'B '.repeat(300).trim(),
                 handle: 'c'.repeat(60),
                 initials: 'CC',
+                durationMs: 90_000,
+                replyCount: 1_000,
             }),
+        );
+        await expectCard(
+            'prompt-overflow-word',
+            promptCard({ title: 'A'.repeat(300), handle: 'x', initials: 'X' }),
         );
     }, 30_000);
 
@@ -121,10 +146,39 @@ describe('OG cards', () => {
             'prompt-cyrillic',
             promptCard({
                 title: 'Что вы услышали первым?',
-                description: 'Ответьте голосом.',
                 handle: 'radio',
                 initials: 'Р',
             }),
         );
     }, 30_000);
+});
+
+describe('prompt card meta line', () => {
+    it('formats a duration as m:ss', () => {
+        expect(formatDuration(12_000)).toBe('0:12');
+        expect(formatDuration(83_400)).toBe('1:23');
+        expect(formatDuration(59_600)).toBe('1:00');
+        expect(formatDuration(600_000)).toBe('10:00');
+    });
+
+    it('has no duration for a missing or sub-second length', () => {
+        expect(formatDuration(undefined)).toBeNull();
+        expect(formatDuration(null)).toBeNull();
+        expect(formatDuration(0)).toBeNull();
+        expect(formatDuration(400)).toBeNull();
+        expect(formatDuration(Number.NaN)).toBeNull();
+    });
+
+    it('shows whichever of duration and reply count it has', () => {
+        expect(promptMetaLine({ durationMs: 12_000, replyCount: 3 })).toBe('0:12 voice prompt · 3 replies');
+        expect(promptMetaLine({ durationMs: 12_000, replyCount: 1 })).toBe('0:12 voice prompt · 1 reply');
+        expect(promptMetaLine({ durationMs: 12_000, replyCount: 0 })).toBe('0:12 voice prompt');
+        expect(promptMetaLine({ durationMs: null, replyCount: 2 })).toBe('2 replies');
+    });
+
+    it('is omitted entirely when there is nothing to say', () => {
+        // "0 replies" on a share card reads as a flop; say nothing instead.
+        expect(promptMetaLine({ durationMs: null, replyCount: 0 })).toBeNull();
+        expect(promptMetaLine({})).toBeNull();
+    });
 });

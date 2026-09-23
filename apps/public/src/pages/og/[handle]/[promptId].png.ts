@@ -6,6 +6,7 @@ import { reportError } from 'shared/observability/report-error';
 import { promptCard, fallbackCard } from '@/lib/og/cards';
 import { assetFetcherFor, renderOrFallback } from '@/lib/og/render-card';
 import { normalizeHandle } from '@/lib/og/handle';
+import { inlineAvatar } from '@/lib/og/avatar';
 
 export const prerender = false;
 
@@ -67,10 +68,23 @@ async function buildCard(handle: string, promptId: string) {
             ? resolution.profile.handle || handle
             : resolution.org.record.slug;
 
+    // The avatar comes from the handle resolution already in hand — the same
+    // profile the page renders — so the only extra request is the image
+    // itself. `inlineAvatar` never throws: any failure (none set, non-https,
+    // slow, oversized, a format the rasterizer can't draw) is `null`, and the
+    // card draws the initials instead.
+    const avatarUrl =
+        resolution.type === 'user'
+            ? resolution.profile.avatarUrl
+            : resolution.org.record.avatarUrl;
+
     return promptCard({
         title: prompt.record.title,
-        description: prompt.record.description || null,
         handle: canonicalHandle,
         initials: getInitials(displayName),
+        avatarDataUri: await inlineAvatar(avatarUrl ?? null),
+        // Both ride on the prompt read above; neither costs a request.
+        durationMs: prompt.durationMs ?? null,
+        replyCount: prompt.replyCount,
     });
 }

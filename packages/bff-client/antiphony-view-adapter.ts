@@ -152,6 +152,9 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
         visibility: 'public',
         // Transcript is the one enrichment Antiphony lifts into the embed view.
         transcription: v.embed?.transcript?.text,
+        // Carried for the prompt OG card's "0:12 voice prompt" line — already
+        // on this response, so it costs nothing to keep.
+        durationMs: v.embed?.durationMs,
         record: {
             id: postId,
             authorId: v.authorId,

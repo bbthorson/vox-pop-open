@@ -85,6 +85,7 @@ describe('promptSummaryToPromptView', () => {
         expect(view.record.waveformPeaks).toEqual([0, 0.5, 1]);
         expect(view.replyCount).toBe(3);
         expect(view.transcription).toBe('spoken prompt transcript');
+        expect(view.durationMs).toBe(12000);
     });
 
     it('leaves the F4 enrichment cluster empty', () => {
@@ -103,6 +104,7 @@ describe('promptSummaryToPromptView', () => {
         expect(view.record.title).toBe('What did you think of the show?');
         expect(view.record.audioUrl).toBe('');
         expect(view.transcription).toBeUndefined();
+        expect(view.durationMs).toBeUndefined();
         expect(view.record.waveformPeaks).toBeUndefined();
     });
 });
