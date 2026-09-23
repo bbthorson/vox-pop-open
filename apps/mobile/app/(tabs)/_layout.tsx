@@ -1,3 +1,4 @@
+import { RELATIONSHIPS_TAB_LABEL } from '@vox-pop/shared/types/people';
 import { Link, Redirect, Tabs } from 'expo-router';
 import { MessageSquareQuote, Settings, Users, Voicemail } from 'lucide-react-native';
 import { useAuth } from '@/auth/AuthContext';
@@ -100,7 +101,7 @@ export default function TabsLayout() {
             <Tabs.Screen
                 name="relationships"
                 options={{
-                    title: 'Relationships',
+                    title: RELATIONSHIPS_TAB_LABEL,
                     tabBarIcon: ({ color, size }) => <Users color={color} size={size} />,
                 }}
             />

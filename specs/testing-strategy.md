@@ -92,7 +92,7 @@ To test the dashboard with real data:
 
 **Key routes:**
 - Prompts (inbox): `/dashboard/prompts`
-- People / Relationships (CRM): `/dashboard/people`
+- Relationships (CRM): `/?tab=relationships` (`/people` and `/relationships` redirect there)
 - `/dashboard` redirects to `/dashboard/prompts`
 
 **Notes:**

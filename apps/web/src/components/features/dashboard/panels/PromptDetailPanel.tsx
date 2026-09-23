@@ -131,7 +131,7 @@ export function PromptDetailPanel({
                     <button
                         type="button"
                         onClick={onBack}
-                        className="md:hidden -ml-2 p-2 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                        className="md:hidden -ml-2 p-2 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors"
                         aria-label="Back to prompts"
                     >
                         <ArrowLeft className="h-5 w-5" />
@@ -143,7 +143,7 @@ export function PromptDetailPanel({
                             type="button"
                             onClick={handleToggleStatus}
                             disabled={isUpdatingStatus}
-                            className="p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="p-1.5 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             aria-label={isActive ? 'Archive prompt' : 'Activate prompt'}
                             title={isActive ? 'Archive' : 'Activate'}
                         >
@@ -156,7 +156,7 @@ export function PromptDetailPanel({
                         <button
                             type="button"
                             onClick={() => setShareOpen(true)}
-                            className="p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                            className="p-1.5 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors"
                             aria-label="Share prompt"
                             title="Share"
                         >
@@ -181,7 +181,7 @@ export function PromptDetailPanel({
                         <button
                             type="button"
                             onClick={onDismissJustPublished}
-                            className="absolute top-2 right-2 p-1.5 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                            className="absolute top-2 right-2 p-1.5 rounded text-muted-foreground hover:text-foreground hover:bg-primary/10 transition-colors"
                             aria-label="Dismiss share suggestion"
                         >
                             <X className="h-4 w-4" />

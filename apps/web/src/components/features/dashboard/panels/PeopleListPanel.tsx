@@ -9,7 +9,7 @@ import { PanelSearch } from '@/components/layout/PanelSearch';
 import { PEOPLE_SORT_OPTIONS, type PeopleSortKey } from '@/config/dashboard-controls';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { personLabel, personLabelOrEmpty } from '@/lib/person-label';
-import { comparePeopleBy, matchesPersonQuery } from 'shared/types/people';
+import { comparePeopleBy, matchesPersonQuery, RELATIONSHIPS_TAB_LABEL } from 'shared/types/people';
 import type { EnrichedReplier } from 'shared/types/views';
 
 interface PeopleListPanelProps {
@@ -75,7 +75,7 @@ export function PeopleListPanel({
     if (enrichedRepliers.length === 0) {
         return (
             <div className="flex flex-col h-full">
-                <PanelHeader title="Relationships" />
+                <PanelHeader title={RELATIONSHIPS_TAB_LABEL} />
                 <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
                     <EmptyState
                         icon={UserCircle}
@@ -93,14 +93,14 @@ export function PeopleListPanel({
     return (
         <div className="flex flex-col h-full">
             <PanelHeader
-                title={searchOpen ? undefined : 'Relationships'}
+                title={searchOpen ? undefined : RELATIONSHIPS_TAB_LABEL}
                 left={
                     <PanelSearch
                         open={searchOpen}
                         onOpenChange={setSearchOpen}
                         value={query}
                         onChange={onQueryChange}
-                        label="Search Relationships"
+                        label={`Search ${RELATIONSHIPS_TAB_LABEL.toLowerCase()}`}
                     />
                 }
                 right={
@@ -124,7 +124,7 @@ export function PeopleListPanel({
                         <EmptyState
                             icon={Search}
                             title={query ? 'No matches' : 'No contacts yet'}
-                            description={query ? 'Try a different search term.' : 'People who interact with you will appear here.'}
+                            description={query ? 'Try a different search term.' : 'Everyone who replies to a prompt appears here as a contact.'}
                         />
                     </div>
                 ) : (

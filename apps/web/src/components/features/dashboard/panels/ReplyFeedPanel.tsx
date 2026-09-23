@@ -318,7 +318,7 @@ export function ReplyFeedPanel({
                                     type="button"
                                     onClick={onLoadMore}
                                     disabled={isFetchingNextPage}
-                                    className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                                    className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-primary/10 hover:text-foreground transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                                 >
                                     {isFetchingNextPage ? 'Loading…' : 'Load more'}
                                 </button>

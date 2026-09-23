@@ -17,6 +17,25 @@ import type { EnrichedReplier } from './views';
 
 // ── Naming ───────────────────────────────────────────────────────────────────
 
+/**
+ * The surface's name in navigation and panel titles, on web and mobile.
+ *
+ * Decided 2026-09-23 (surface audit C1) after the tab had drifted between
+ * "People" and "Relationships". Code identifiers (`people.ts`, `GET /people`,
+ * the `people-list` query key) keep their names; this is the word users see.
+ * `/people` and `?tab=people` stay as redirects to it.
+ */
+export const RELATIONSHIPS_TAB_LABEL = 'Relationships';
+
+/**
+ * What one row on that surface is called in apps/web copy ("No contacts yet",
+ * "Add notes about this contact"). apps/mobile already uses "contact" for the
+ * device address book (`app/contacts/`), so it does not use this noun for a
+ * relationship.
+ */
+export const RELATIONSHIP_RECORD_NOUN = 'contact';
+
+
 /** Shown when a person has no label of any kind — see {@link personLabel}. */
 export const ANONYMOUS_PERSON_LABEL = 'Anonymous';
 

@@ -1,4 +1,5 @@
 import { Users, Inbox, Mic } from 'lucide-react';
+import { RELATIONSHIPS_TAB_LABEL } from 'shared/types/people';
 import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashboardClient';
 
 interface NavItem {
@@ -40,7 +41,7 @@ export const NAV_ITEMS: NavItem[] = [
         href: '/?tab=inbox',
     },
     {
-        label: 'Relationships',
+        label: RELATIONSHIPS_TAB_LABEL,
         icon: Users,
         tab: 'relationships',
         href: '/?tab=relationships',

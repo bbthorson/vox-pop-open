@@ -416,7 +416,7 @@ vox-pop-api --update-secrets=…`.
 
 - `devtester` (uid `dev-test-user-001`) — the inbox owner, **tier `free`**; `dev-login` signs in as this user by default.
 - `devpro` (uid `dev-pro-user-001`) — the same, at **tier `creator_pro`**.
-- `janereplies` (uid `seed-user-jane`) — a second person, so the People tab has a non-self replier.
+- `janereplies` (uid `seed-user-jane`) — a second person, so the Relationships tab has a non-self replier.
 - 3 prompts; 3 replies on the "embarrassing" prompt (2 from devtester, 1 from Jane).
 - **Reply transcriptions live in the enrichment namespace** (`enrichments/replies/items/{id}`).
 

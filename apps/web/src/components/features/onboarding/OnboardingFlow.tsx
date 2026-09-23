@@ -33,7 +33,7 @@ export default function OnboardingFlow() {
             case 'identity':
                 return { title: "Claim your handle", description: "This will be your unique URL." };
             case 'profile':
-                return { title: "Complete your profile", description: "Tell us a bit about yourself." };
+                return { title: "Complete your profile", description: "A name and a line about you, shown on your public page." };
             default:
                 return {};
         }
@@ -54,7 +54,7 @@ export default function OnboardingFlow() {
             title={title}
             description={description}
         >
-            <Card className="shadow-xl bg-background/80 backdrop-blur-xl border-border/50 overflow-hidden relative">
+            <Card className="border-border/60 shadow-sm overflow-hidden relative">
                 <StepProgressBar value={progressValue} aria-label="Onboarding progress" />
 
                 <CardContent className="pt-8 min-h-[300px] flex flex-col justify-center">
@@ -119,7 +119,7 @@ export default function OnboardingFlow() {
                                         <Label htmlFor="bio">Bio (Optional)</Label>
                                         <Input
                                             id="bio"
-                                            placeholder="Podcaster, Creator, Human..."
+                                            placeholder="Host of a weekly show about…"
                                             value={bio}
                                             onChange={(e) => setBio(e.target.value)}
                                         />

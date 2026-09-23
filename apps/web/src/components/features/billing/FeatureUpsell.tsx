@@ -62,7 +62,7 @@ const COPY: Record<FeatureId, UpsellCopy> = {
         body: 'Sentiment, energy, engagement scoring, and a summary on every reply — so you can find the good ones without listening to all of them.',
     },
     'audio.voice-isolation': {
-        title: 'Studio-quality audio',
+        title: 'Noise removal',
         body: 'Strip background noise and room echo from every reply.',
     },
     'organizations.create': {

@@ -300,7 +300,7 @@ variable out of the react-native-css store.
 
 ## 7. Dashboard Panel Composition
 
-The two-pane dashboard layout (Replies / Performance / People tabs) uses a fixed three-tier composition for every list panel. All three primitives live in `apps/web/src/components/layout/`.
+The two-pane dashboard layout (Prompts / Inbox / Relationships tabs) uses a fixed three-tier composition for every list panel. All three primitives live in `apps/web/src/components/layout/`.
 
 ```
 ┌──────────────────────────────────────────┐
@@ -318,7 +318,7 @@ The two-pane dashboard layout (Replies / Performance / People tabs) uses a fixed
 ### PanelHeader
 
 - Fixed `h-12`, sticky, Arvo small-caps title (`font-heading font-bold uppercase tracking-[0.08em] text-[0.8125rem]`). The custom `text-[0.8125rem]` and `tracking-[0.08em]` here are the one sanctioned exception to the "no arbitrary text sizes" rule in §6 — they're tokenized in the component, not duplicated by callers.
-- Title is a **noun**: `"Inbox"`, `"Performance"`, `"People"` for list panels; `"Reply Detail"`, `"Contact"`, `"Prompt"` for detail panels. The actual record title (handle / prompt title) sits in the body, never in the chrome.
+- List panels are titled with the tab noun: `"Prompts"`, `"Inbox"`, `"Relationships"` (`RELATIONSHIPS_TAB_LABEL` in `packages/shared/types/people.ts`; one row there is a "contact"). Detail panels are titled with the instance (the handle or prompt title) via `titleAs="instance"`, not a type noun like "Reply Detail".
 - The `right` slot should NOT carry the panel's primary filter/sort affordance. Those go in `PanelControls`. Keeping `PanelHeader.right` empty (or for rare cases like a single icon action) preserves the "one row of chrome under the title" rhythm across all three tabs.
 
 ### PanelControls
@@ -326,8 +326,8 @@ The two-pane dashboard layout (Replies / Performance / People tabs) uses a fixed
 - Single source of truth for the controls row: `px-4 py-2 border-b border-border/50 flex items-center gap-2`.
 - Search input always on the left with `flex-1`; per-panel affordance on the right. The right affordance is:
   - **Replies:** `<Select>` "View" dropdown (`h-8 w-32`) composing the (status × readStatus) matrix into Unread / Live / Archived / All
-  - **Performance / People:** `<Select>` dropdown for sort (`h-8 w-40`)
-- The per-panel search + filter/sort inputs are fully wired (Replies → server-side reply search + View filter; Performance / People → client-side search + sort). `PanelControls.tsx` is just the shared container; each panel supplies its own inputs as children.
+  - **Prompts / Relationships:** `<Select>` dropdown for sort (`h-8 w-40`)
+- The per-panel search + filter/sort inputs are fully wired (Replies → server-side reply search + View filter; Prompts / Relationships → client-side search + sort). `PanelControls.tsx` is just the shared container; each panel supplies its own inputs as children.
 
 ### DashboardListRow
 

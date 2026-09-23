@@ -12,6 +12,7 @@ import { formatDuration } from '@vox-pop/ui/lib/utils';
 import { AudioDot, DOT_SIZE } from '@vox-pop/brand-ui';
 import { NotesField } from '../NotesField';
 import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
+import { RELATIONSHIPS_TAB_LABEL } from 'shared/types/people';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 
 interface ReplyDetailPanelProps {
@@ -135,7 +136,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         // at md (768px), so a `lg:` hide left a Back arrow on
                         // screen between 768–1023px next to an already-visible
                         // list, where it only cleared the selection.
-                        className="md:hidden -ml-2 p-2 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                        className="md:hidden -ml-2 p-2 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors"
                         aria-label="Back to replies"
                     >
                         <ArrowLeft className="h-5 w-5" />
@@ -147,7 +148,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                             <button
                                 type="button"
                                 onClick={() => onStatusChange(reply.record.id, 'live')}
-                                className="p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                className="p-1.5 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                                 aria-label="Restore reply"
                                 title="Restore"
                             >
@@ -157,7 +158,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                             <button
                                 type="button"
                                 onClick={() => onStatusChange(reply.record.id, 'archived')}
-                                className="p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                className="p-1.5 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                                 aria-label="Archive reply"
                                 title="Archive"
                             >
@@ -209,7 +210,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         <div className="flex-1 min-w-0">
                             <h3 className="font-semibold text-base">{handle}</h3>
                             <p className="text-xs text-muted-foreground">
-                                {reply.author.handle ? 'Verified User' : 'Phone User'}
+                                {reply.author.handle ? 'Vox Pop account' : 'Phone number'}
                                 {joinDate && ` · Joined ${joinDate}`}
                             </p>
                         </div>
@@ -219,7 +220,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                             href={`/?tab=relationships&person=${encodeURIComponent(reply.author.handle)}`}
                             className="inline-flex items-center gap-1 mt-2 text-xs text-primary hover:underline"
                         >
-                            View in People
+                            View in {RELATIONSHIPS_TAB_LABEL}
                             <ArrowRight className="h-3 w-3" />
                         </Link>
                     )}

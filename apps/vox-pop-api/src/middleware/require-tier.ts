@@ -70,7 +70,7 @@ const UPSELL_COPY: Record<FeatureId, string> = {
     'enrichment.ai-metadata':
         'AI summaries and insights are a Creator Pro feature. Upgrade to get sentiment, energy, and tags on every reply.',
     'audio.voice-isolation':
-        'Studio-quality audio cleanup is a Creator Pro feature.',
+        'Noise removal is a Creator Pro feature.',
     'organizations.create':
         'Organizations are a Creator Pro feature. Upgrade to share an inbox with your team.',
     'mobile.capture-all-calling':

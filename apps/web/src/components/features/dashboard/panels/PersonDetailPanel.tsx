@@ -263,7 +263,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                     <button
                         type="button"
                         onClick={onBack}
-                        className="md:hidden -ml-2 p-2 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                        className="md:hidden -ml-2 p-2 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors"
                         aria-label="Back to relationships"
                     >
                         <ArrowLeft className="h-5 w-5" />
@@ -370,7 +370,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                             type="button"
                             onClick={handleAddTag}
                             disabled={!newTag.trim()}
-                            className="p-1 rounded hover:bg-accent text-muted-foreground disabled:opacity-50"
+                            className="p-1 rounded hover:bg-primary/10 text-muted-foreground disabled:opacity-50"
                             aria-label="Add tag"
                         >
                             <Plus className="h-3.5 w-3.5" />
@@ -462,7 +462,7 @@ function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; prompt
     return (
         <Link
             href={`/?tab=inbox&promptId=${reply.record.promptId}&replyId=${reply.record.id}`}
-            className="block px-5 py-3 border-b border-border/50 hover:bg-accent/50 transition-colors group"
+            className="block px-5 py-3 border-b border-border/50 hover:bg-accent/10 transition-colors group"
         >
             <div className="flex items-start justify-between gap-2 mb-1">
                 <div className="min-w-0 flex-1">

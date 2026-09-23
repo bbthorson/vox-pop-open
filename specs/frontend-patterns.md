@@ -91,7 +91,7 @@ All navigation state lives in URL search params on `/dashboard`:
 | `promptId` | Selected prompt (shows reply list) | `?promptId=abc123` |
 | `replyId` | Selected reply (shows detail panel) | `?promptId=abc123&replyId=xyz` |
 | `tab` | Active tab (omitted = replies) | `?tab=people` |
-| `person` | Selected person on People tab | `?tab=people&person=handle` |
+| `person` | Selected contact on the Relationships tab | `?tab=relationships&person=handle` |
 
 ### Navigation Rules
 
@@ -170,7 +170,7 @@ getInitials(handle, 1)   // "A" (1 char)
 
 ## Dashboard Panel Composition
 
-The dashboard list panels (Replies / Performance / People) follow a fixed three-tier composition. The visual tokens and "what NOT to do" rules live in [`specs/design-system.md` §7](./design-system.md#7-dashboard-panel-composition); this section covers the usage patterns.
+The dashboard list panels (Prompts / Inbox / Relationships) follow a fixed three-tier composition. The visual tokens and "what NOT to do" rules live in [`specs/design-system.md` §7](./design-system.md#7-dashboard-panel-composition); this section covers the usage patterns.
 
 ### PanelHeader
 
@@ -181,7 +181,7 @@ import { PanelHeader } from '@/components/layout/PanelHeader';
 <PanelHeader title="Reply Detail" left={<BackButton />} right={<ActionButtons />} />
 ```
 
-Title is a noun describing the panel kind (`"Inbox"`, `"Performance"`, `"People"`, `"Reply Detail"`, `"Contact"`, `"Prompt"`). The actual record title (the prompt's title, the contact's handle) lives in the body, never in the chrome.
+List panels are titled with the tab noun (`"Prompts"`, `"Inbox"`, `"Relationships"`). Detail panels are titled with the instance (the prompt's title, the contact's handle) via `titleAs="instance"`.
 
 For list panels, keep `PanelHeader.right` empty — the panel's filter/sort affordance belongs in the `PanelControls` row below. Mixing the two creates the chrome asymmetry that PR #424 fixed.
 

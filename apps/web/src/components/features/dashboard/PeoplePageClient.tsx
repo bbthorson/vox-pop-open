@@ -8,7 +8,7 @@ import { AlertCircle } from 'lucide-react';
 import { TIMING } from '@/config/timing';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { useAuthedQuery } from '@/hooks/use-authed-query';
-import type { PeopleSortKey } from 'shared/types/people';
+import { RELATIONSHIPS_TAB_LABEL, type PeopleSortKey } from 'shared/types/people';
 import type { EnrichedReplier } from 'shared/types/views';
 
 interface PeopleListData {
@@ -81,7 +81,7 @@ export function PeoplePageClient({
       <div className="flex h-full items-center justify-center p-6">
         <EmptyState
           icon={AlertCircle}
-          title="Couldn't load people"
+          title="Couldn't load relationships"
           description="Something went wrong loading your relationships."
           action={{ label: 'Try again', onClick: () => refetch() }}
         />
@@ -116,7 +116,7 @@ function PeoplePageSkeleton() {
   return (
     <WorkspaceLayout
       activeMobilePane="list"
-      listPane={<ListPaneSkeleton title="People" />}
+      listPane={<ListPaneSkeleton title={RELATIONSHIPS_TAB_LABEL} />}
       detailPane={<DetailPaneSkeleton />}
     />
   );

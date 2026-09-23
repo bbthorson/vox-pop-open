@@ -54,7 +54,7 @@ export function PanelFilter({ control }: { control: PanelFilterControl }) {
             <SelectTrigger
                 id={control.id}
                 aria-label={control.label}
-                className="h-8 w-auto gap-1 border-none bg-transparent px-2 text-xs shadow-none hover:bg-accent focus:ring-1"
+                className="h-8 w-auto gap-1 border-none bg-transparent px-2 text-xs shadow-none hover:bg-primary/10 focus:ring-1"
             >
                 <SelectValue />
             </SelectTrigger>

@@ -329,7 +329,9 @@ while the two secondary tabs are covered.
   `packages/design-tokens/src/tokens.css` to catch it globally.
 - **R13 — "Verified User" / "Phone User"** (`ReplyDetailPanel.tsx:135`) is
   derived purely from the presence of a handle. Nothing has been verified;
-  the copy asserts a trust signal the system doesn't compute.
+  the copy asserts a trust signal the system doesn't compute. — ✅ **Fixed
+  2026-09-23.** The line now says what identifies the person ("Vox Pop account"
+  or "Phone number") and claims no verification either way.
 - **R14 — `{reply.engagementScore && …}`** hides a legitimate score of `0`. — ✅
   **Fixed 2026-09-21.** Both the pill and the section's own guard now compare
   against null, matching what `ReplyListItem` always did. The section guard
@@ -920,8 +922,6 @@ Worth protecting during any of the above:
    → 71/549, and every Replies component named in § Test coverage now has a
    test file.
 
-**Remaining, in the order I would take them:** R13 ("Verified User" asserts a
-trust signal nothing computes — the only one here with a correctness argument
-rather than a polish one), R15 (highlight uses the raw query while results use
+**Remaining, in the order I would take them:** ~~R13~~ (fixed 2026-09-23), R15 (highlight uses the raw query while results use
 the debounced one), C12's successor (`PromptDetailPanel` static import), and D8
 (no inline sentiment legend in list rows).

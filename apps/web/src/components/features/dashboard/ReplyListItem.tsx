@@ -306,7 +306,7 @@ export const ReplyListItem = memo(function ReplyListItem({
                 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors cursor-pointer max-w-full',
                 isPromptFilterActive
                     ? 'bg-primary/15 text-primary hover:bg-primary/20'
-                    : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground',
+                    : 'bg-muted text-muted-foreground hover:bg-primary/10 hover:text-foreground',
             )}
             aria-label={`Filter to prompt: ${promptTitle}`}
             title={promptTitle}
@@ -341,7 +341,7 @@ export const ReplyListItem = memo(function ReplyListItem({
                         'relative z-10 p-1.5 rounded-full cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none transition-colors',
                         isPlaying
                             ? 'bg-primary text-primary-foreground'
-                            : 'hover:bg-accent text-muted-foreground hover:text-foreground',
+                            : 'hover:bg-primary/10 text-muted-foreground hover:text-foreground',
                     )}
                     aria-label={isPlaying ? `Pause reply from ${handle}` : `Play reply from ${handle}`}
                     title={isPlaying ? 'Pause' : 'Play'}

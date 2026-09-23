@@ -102,7 +102,7 @@ export const marketingCopy = {
     whatComesBack: {
         title: 'Every reply is an audio file and a person.',
         body:
-            'Replies are transcribed the moment they arrive, so a hundred of them can be skimmed instead of played. Tag them, rate them, download the MP3 and drop it into the edit. Everyone who replies verified a phone number to do it — so your regulars stop being download counts and start being people with a history.',
+            'Replies are transcribed the moment they arrive, so a hundred of them can be skimmed instead of played. Tag them, rate them, download the MP3 and drop it into the edit. Everyone who replies verified a phone number to do it — so each regular is a person with a history, not a download count.',
         points: [
             { title: 'Transcribed on arrival', description: 'Read before you listen. Search what was said, not just who said it.' },
             { title: 'Tag, rate, file', description: 'Mark the keepers, note the follow-ups, and find both again in a month.' },
