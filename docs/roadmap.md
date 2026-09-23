@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-11
+last_validated: 2026-09-23
 ---
 
 # Vox Pop Roadmap
@@ -12,18 +12,23 @@ This document outlines the long-term plans and future features for Vox Pop.
 - **Phase 4a — Core API extraction:** ✅ Complete (April 2026). All `/api/v1/*` endpoints ported from `apps/web` to the standalone Hono service. Bearer-token auth bridge, transport flip via `CORE_API_BASE_URL`. See [`specs/archive/decoupling-migration.md`](../specs/archive/decoupling-migration.md) for the migration history.
 - **Phase 4b — Open-source carve-out:** ✅ Complete (June 2026). The open core graduated to its own standalone repository: [github.com/bbthorson/antiphony](https://github.com/bbthorson/antiphony) (deployed at `api.antiphony.dev` / `docs.antiphony.dev`). The legacy subtree-split mirror is retired.
 - **Phase 4c — AT Protocol prompt publishing:** ✅ MVP complete (PR #509). AT URI round-trip lookup is functional.
-- **Stream 4 — Antiphony posts & BFF Integration:** ✅ Complete (July 2026). Unified prompts and replies under Antiphony posts (`dev.antiphony.audio.post`). Deployed Hono BFF (`apps/vox-pop-api`) on Cloud Run at `api.voxpop.audio`; legacy in-repo `apps/core-api` was retired and deleted in Stream 4 E2 (2026-07-14).
+- **Stream 4 — Antiphony posts & BFF Integration:** ✅ Complete (July 2026). Unified prompts and replies under Antiphony posts (`dev.antiphony.audio.post`). Deployed the Hono BFF (`apps/vox-pop-api`) at `api.voxpop.audio`; legacy in-repo `apps/core-api` was retired and deleted in Stream 4 E2 (2026-07-14).
+- **Firebase → Cloudflare:** ✅ Complete (August 2026). Every deployable is now a Cloudflare Worker — the BFF, `apps/web`, `apps/public`, `apps/embed` and `apps/telephony` — with app data in Neon Postgres and blobs in R2. `functions/` and the Firestore database are deleted, and nothing runs on Cloud Run or App Hosting. See [`specs/future/cloudflare-migration.md`](../specs/future/cloudflare-migration.md).
 - **Phase 5 — AT Protocol federation:** Deferred indefinitely. Reading other PDS records into our AppView is a separate design pass.
 
 ## Future Features
 
-### Gemini AI Integration
-> **Status (2026-08):** Scoring shipped in the BFF; transcription belongs to Antiphony.
+### AI Enrichment
+> **Status (2026-09):** Scoring shipped in the BFF; transcription belongs to Antiphony.
 > Sentiment, energy level, engagement score, tags, and summaries are produced by
 > `apps/vox-pop-api/src/lib/reply-scorer.ts` using `gemini-3.1-flash-lite-preview`
 > (configurable via `GEMINI_MODEL`). The scorer takes the **transcript text** as input —
 > Gemini is never handed audio. Transcription itself runs on the Antiphony platform and is
 > read off the post at `embed.transcript`. See [`specs/audio-pipeline.md`](../specs/audio-pipeline.md).
+>
+> **Next (decided 2026-09-13):** move scoring from Gemini to Cloudflare Workers AI, as a second
+> `ReplyScorer` behind the existing port, and add model and cost dimensions to the admin pipeline
+> tile. Unbuilt; see [`docs/tech-debt.md`](./tech-debt.md) § Gemini → Cloudflare's model selector.
 
 Explore further AI enhancements for both creators and listeners.
 
@@ -38,11 +43,17 @@ extraction (which appears in pricing copy but has no implementation).
 
 **Implementation & Cost Management:**
 - **Model Configuration:** `gemini-3.1-flash-lite-preview` by default, overridable via `GEMINI_MODEL`. With `GEMINI_API_KEY` unset, enrichment is skipped rather than failed.
-- **Account Gating:** *Planned, not built.* Every reply is scored the same way today regardless of tier. The intended split — transcription free, premium metadata on `creator_pro` — is recorded in [`docs/feature-gates.md`](./feature-gates.md) and lands in the consolidation pass.
+- **Account Gating:** Built (2026-08-13). Transcription is free on every tier; the AI metadata (`enrichment.ai-metadata`) is `creator_pro`, enforced ingest-side in `apps/vox-pop-api/src/lib/reply-enrichment.ts` so the model call never happens for a free account. See [`docs/feature-gates.md`](./feature-gates.md) and [`docs/features/enrichment-ai-metadata.md`](./features/enrichment-ai-metadata.md).
 
 
 ### Mobile App — "phone + contacts replacement"
-> **Status (2026-06):** Strategy + design locked; greenfield rewrite planned. The mobile app becomes
+> **Status (2026-09):** The greenfield rebuild is **largely built** in `apps/mobile` — the op-sqlite
+> core, the sync engine (flush and pull), all three tabs, recording, playback, push, settings and
+> prompt sharing. Still open: `expo-contacts` import, the screening allowlist UI and its sync
+> branch, and the CRM bulk pull. The authoritative list is `apps/mobile/README.md`
+> § What is built vs. TODO. Not yet shipped to a store.
+>
+> **Strategy (2026-06):** The mobile app becomes
 > a **consumer call-killer + self-grooming contacts app** (Android-first, separate brand, shared
 > backend); the web app stays the business/podcaster surface. **Unified spec (single source of
 > truth):** [`specs/future/mobile-app.md`](../specs/future/mobile-app.md) — it absorbed the former
@@ -67,7 +78,7 @@ CRM that grooms itself instead of rotting into a junk drawer.
   directory** (`phone→uid`, enrolled at phone verification — separate consent).
 - **Design only now:** **Capture-all** (unconditional forwarding / give-out-a-number / native Android
   screening — iOS is labeling-only); **scheduled callbacks** (the A↔B↔Vox Pop bridge, first
-  time-based execution in the stack, Cloud Tasks + telephony).
+  time-based execution in the stack; the spec's Cloud Tasks assumption predates the move to Cloudflare, so the scheduler is open).
 - **Research only:** An open (possibly AT-Proto) spam-number directory — risk-first; not committed.
 
 **North star (years out):** infrastructure a telecom could adopt to sunset legacy voice. Framing

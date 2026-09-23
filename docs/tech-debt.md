@@ -841,6 +841,13 @@ of `/_next/image` against a real remote avatar.
 > `@next/eslint-plugin-next`, `eslint-config-next` — plus `eslint-config-next`'s
 > peer range. That is a reason to take it deliberately, not a new blocker.
 
+> **The OpenNext gate cleared (checked 2026-09-23).** `@opennextjs/cloudflare@1.20.6`
+> — the version already installed — declares `next: >=15.5.24 <16 || >=16.3.3`, so
+> Next 16.3.3+ is supported. Dependabot's single-package #993 (`next` 16.3.5) and
+> #994 (`eslint-config-next` 16.3.5) were closed rather than merged: each moved one
+> member of the family alone and failed `build` on the lockstep guard. The upgrade
+> is now unblocked and should land as one hand-made change.
+
 **Trigger:** take it with the next `apps/web` framework-level change, once
 `@opennextjs/cloudflare` supports the target major. The old "sooner if a libvips
 CVE in this set gets a public exploit" clause is **retired** — libvips no longer

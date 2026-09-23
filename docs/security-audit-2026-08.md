@@ -1,13 +1,15 @@
 ---
 status: active
-last_validated: 2026-08-08
+last_validated: 2026-09-23
 ---
 
-# Dependency Audit — August 2026
+# Dependency Audit — August 2026, re-triaged September 2026
 
 Triage of the 51 findings `npm audit` reported at the repo root on 2026-08-08
-(2 critical, 26 high, 21 moderate, 2 low). Scope is **supply chain only** — this
-is not an application security review. For the last code-level review see
+(2 critical, 26 high, 21 moderate, 2 low), **re-triaged against the tree on
+2026-09-23** (36 findings — see the next section). Scope is **supply chain
+only** — this is not an application security review. For the last code-level
+review see
 [`docs/archive/security-audit-2026-06.md`](archive/security-audit-2026-06.md).
 
 **Note:** `docs/` is not part of the public-mirror sync set, so this report stays
@@ -15,7 +17,83 @@ private.
 
 ---
 
-## Executive summary
+## Re-triage — 2026-09-23 (read this first)
+
+**The August body below is a historical record of a different deployment.** It
+was written when the BFF and telephony ran as Cloud Run containers, `apps/web`
+ran on Firebase App Hosting as a Next standalone server, and `functions/` and
+`firebase-admin` were in the tree. All of that is gone: every deployable is now
+a Cloudflare Worker (`vox-pop-inbox` = `apps/web` via OpenNext, `vox-pop-public`,
+`vox-pop-embed`, `vox-pop-api`, `vox-pop-telephony`), `firebase-admin`,
+`firebase-tools` and `@google-cloud/*` have no node in `package-lock.json`, and
+there is no `Dockerfile`. Read the August verdicts for their reasoning, not as
+a description of what ships.
+
+**`npm audit` on 2026-09-23 (lockfile at `09b98a0`): 36 findings — 0 critical,
+14 high, 20 moderate, 2 low.** **None reaches a deployed Worker through a path
+untrusted input can drive.** Every finding falls in one of four buckets:
+
+| Bucket | Findings | Verdict |
+|---|---|---|
+| **`apps/mobile` build tooling** — `expo`, `@expo/*`, `metro*`, `image-size`, `xcode`, `@xmldom/xmldom` (via `plist`), `uuid` (under `xcode`), `expo-router` / `@react-navigation/core` / `query-string` / `decode-uri-component` | 19 | Not deployed. `apps/mobile` has no store build; these run on a developer machine. Deliberately **not** bumped: `.github/dependabot.yml` holds the RN/Expo ecosystem until the mobile build is finalised (see `docs/tech-debt.md` § Expo SDK 55 drift). `npm audit fix --force` proposes `expo@46`, a nine-SDK *downgrade*. |
+| **Dev and build tooling** — `wrangler`, `miniflare`, `sharp` (under `miniflare`), `@cloudflare/vite-plugin`, `vitest`, `@vitest/mocker`, `@humanfs/node` (eslint), `esbuild` (under `tsup`), `postcss-selector-parser` (Tailwind 3 in `packages/design-tokens`), `svgo` (Astro build-time SVG optimisation of our own assets), `fast-uri` (`@astrojs/check`'s YAML language server), `js-yaml` | 12 | Not in any Worker bundle. `wrangler` is pinned exactly at `4.127.1` in five workspaces and kept to one hoisted copy by the #979 guard; the fix (`4.136.3`) is in-range and should move all five together, not one at a time. |
+| **`next` + its pinned `postcss` 8.4.31** (`apps/web`) | 2 | Unchanged from August: build-time only, on CSS we author. Clears with Next 16 — `docs/tech-debt.md` § Next 15 → 16. |
+| **Deployed, but the vulnerable call is never made** | 3 | See below. |
+
+The three that sit in a deployed dependency graph, and why none is reachable:
+
+- **`qs` 6.15.2** (array-limit bypass, `isBuffer` DoS — both in `parse`).
+  Pulled by `twilio` (BFF `auth-otp.ts`, telephony `lib/`) and by `express`
+  under `@opennextjs/aws`. The Twilio SDK uses `qs` to **stringify** outbound
+  request bodies; nothing hands it an inbound query string to parse. The OpenNext
+  `express` is its Node-server path, which the Cloudflare adapter does not use.
+  *Inferred from the dependency paths and source, not from a bundle grep.*
+- **`devalue` 5.9.0** (DoS via malformed input to `parse`) in `apps/public`.
+  Astro runs `devalue.parse` server-side for Actions and server islands;
+  `apps/public/src` uses neither (no `astro:actions`, no `server:defer`), and
+  the React islands (`client:load`) deserialize in the browser. In-range fix
+  (5.9.1) exists — take it with the next Astro patch.
+- **`gaxios` 6.7.1 → `uuid`** (missing bounds check only when a caller passes
+  `buf`) in the BFF. Same v4-without-`buf` reasoning as August. More useful
+  finding: it arrives through **`google-auth-library@^9.15.1`, which is declared
+  in `apps/vox-pop-api/package.json` and imported by nothing** — FCM access
+  tokens are minted with `jose` in `apps/vox-pop-api/src/lib/google-access-token.ts`.
+  Removing the dead dependency drops this row entirely. `@google/genai` carries
+  its own `google-auth-library@10` / `gaxios@7`, which audit does not flag.
+
+**What changed on the August "deferred — deployed" rows:**
+
+| August row | Now |
+|---|---|
+| `sharp` 0.34.5 in `apps/web` — "reachable, the one to watch" | **Closed.** Not in the Worker bundle (libvips cannot run on workerd; `/_next/image` is served by OpenNext's Cloudflare image path), and the installed `sharp` under `next` is 0.35.4, outside the advisory range anyway. The only flagged copy is `miniflare`'s 0.35.2 — dev tooling. |
+| `postcss` 8.4.31 under `next` | Unchanged — build-time only. |
+| `next` as a carrier | Unchanged — carrier for `postcss`. |
+| `@google-cloud/storage`, `@google-cloud/firestore`, `google-gax`, `retry-request`, `teeny-request` | **Gone** — no node in the lockfile. |
+| `@hono/node-server` 1.19.14 | **Fixed** — 2.1.1, and it is the local dev server only; the deployed entry is `src/worker.ts`. |
+| `astro` 5.18.2 / `@astrojs/cloudflare` | **Fixed** — Astro 7.3.2 / adapter 14.3.1 (2026-08-31). |
+
+**Next actions, smallest first:**
+
+1. Remove `google-auth-library` from `apps/vox-pop-api/package.json` (and
+   regenerate the lockfile with `npm install`).
+2. Let the in-range fixes land through Dependabot: `devalue`, `qs`, `vitest`,
+   `svgo`, `js-yaml`, `fast-uri`, `@humanfs/node`. None is urgent.
+3. Move `wrangler` to `4.136.3` in all five workspaces in one change.
+4. The `postcss` pair closes with Next 16; the mobile bucket closes when the
+   Expo SDK hold is lifted. Neither is security-motivated.
+
+**Do not treat a non-zero `npm audit` as a regression signal.** Re-triage
+against this section instead, starting with the "deployed" bucket.
+
+---
+
+## August 2026 record
+
+*Everything below is the 2026-08-08 triage, kept as written. Paths such as
+`.next/standalone`, `Dockerfile`, Cloud Run and `functions/` describe the
+retired deployment.*
+
+### Executive summary
 
 **13 findings fixed** by in-range bumps (both criticals, 8 highs, 2 moderates,
 1 low). **38 remain**, every one of them either dev-only tooling, `apps/mobile`
@@ -55,7 +133,7 @@ here — see their rows.
 Optimization API runs it at request time against remote images. It needs
 Next 16, and is filed in [`docs/tech-debt.md`](tech-debt.md) accordingly.
 
-### What "production dependency" does not mean
+#### What "production dependency" does not mean
 
 `npm audit --omit=dev` reports 42 rather than 51. That number is noise: npm
 counts `expo`, `react-native`, `metro`, `@expo/*` and `xcode` as production
@@ -71,7 +149,7 @@ stack builds and locally emulates that bundle but is not part of it.
 
 ---
 
-## Method
+### Method
 
 Each finding was taken through three questions, stopping at the first "no":
 
@@ -95,7 +173,7 @@ semver-major bumps across `astro`, `expo`, `react-native` and `wrangler`.
 
 ---
 
-## Fixed in this change (13)
+### Fixed in this change (13)
 
 All in-range. No `overrides` were added; every bump is a resolution move within
 existing declared ranges, plus three declared floors raised so the fixes cannot
@@ -126,7 +204,7 @@ All four are pulled in by the `re2` rebuild.
 
 ---
 
-## Deferred — deployed, but no in-range fix (5)
+### Deferred — deployed, but no in-range fix (5)
 
 These are the only deferred findings that touch something we actually ship.
 Both `apps/web` items are resolved by the same upgrade.
@@ -139,14 +217,14 @@ Both `apps/web` items are resolved by the same upgrade.
 | `@google-cloud/storage`, `retry-request`, `teeny-request`, `uuid` | moderate | **BFF, functions** | Not reachable. `uuid`'s `GHSA-w5hq-g745-h8pq` is a missing bounds check in v3/v5/v6 **only when a caller passes `buf`**; the Google libraries call `v4()` with no buffer. `retry-request`/`teeny-request` are flagged only as carriers of that same `uuid`. | Fix is `firebase-admin@14` / `@google-cloud/storage@5.18.3` (a *downgrade* npm proposes), both semver-major across the whole Firebase Admin surface in the BFF and `functions/`. Not worth it for an unreachable bounds check. |
 | `@google-cloud/firestore`, `google-gax` | moderate | **BFF, functions** | Not reachable — carriers for the `uuid` and `retry-request` rows above. | Same: `firebase-admin@14`. |
 
-## Deferred — deployed artifact, unreachable feature (2)
+### Deferred — deployed artifact, unreachable feature (2)
 
 | Package | Sev | Artifact | Verdict | Why deferred |
 |---|---|---|---|---|
 | `@hono/node-server` 1.19.14 | moderate | **BFF, telephony** | Not reachable, twice over. `GHSA-frvp-7c67-39w9` is path traversal in `serveStatic` **on Windows** via encoded backslash. Neither service imports `serveStatic` — confirmed absent from the built bundle (`grep -c serveStatic apps/vox-pop-api/dist/index.js` → 0) — and both run `node:22-slim` Linux containers on Cloud Run. | Fix is `@hono/node-server@2.1.0`, semver-major. No reason to take the risk for a Windows-only flaw in an unused export. |
 | `astro` 5.18.2, `@astrojs/cloudflare` | high | **apps/public, apps/embed** (Astro SSR runtime ships in the workerd bundle) | Mostly not reachable — checked feature by feature against `apps/public/src`, which is the one attacker-reachable surface in the set. No `define:vars` (GHSA-j687), no spread props in any `.astro` file (GHSA-jrpj, GHSA-f48w), no `transition:*` directives or `ClientRouter` (GHSA-4g3v, GHSA-7pw4), and the only named slot is a static `<slot name="head" />` in `RootLayout.astro:72` (GHSA-8hv8). **The exception:** `GHSA-2pvr-wf23-7pc7`, Host-header SSRF in the prerendered error-page fetch — `src/pages/404.astro` sets `prerender = true` under an SSR adapter, so the shape matches. Not demonstrated against our deployment. | Fix is `astro@7`, two majors up from 5.18.2, plus `@astrojs/cloudflare@14`. **→ `docs/tech-debt.md`.** |
 
-## Deferred — dev-only / CI tooling (10)
+### Deferred — dev-only / CI tooling (10)
 
 Not an attack surface for our users. None of these run in a deployed artifact.
 
@@ -162,7 +240,7 @@ Not an attack surface for our users. None of these run in a deployed artifact.
 | `@modelcontextprotocol/sdk` | moderate | under `firebase-tools` (dev) | Carrier for `@hono/node-server`. In-range fix exists but requires the semver-major `@hono/node-server@2.x` beneath it; not worth an `override` for a Windows-only static-file flaw in a CLI. Note `@google/genai` declares this package as an **optional peer**, so it is never installed on the production side despite `@google/genai` being a BFF and `functions/` dependency. |
 | `firebase-admin` (as a direct root devDependency) | moderate | root devDependency, `apps/web` devDependency | Used by seed/test scripts. The deployed copies are covered in the "deployed" table above. |
 
-## Deferred — `apps/mobile`, not deployed (21)
+### Deferred — `apps/mobile`, not deployed (21)
 
 `apps/mobile` is the Phase-0 greenfield scaffold (PR #748). There is no build
 of it in anyone's hands. All 21 are Expo/React Native **build tooling** —
@@ -195,7 +273,7 @@ with the root).
 
 ---
 
-## What was deliberately not done
+### What was deliberately not done
 
 - **`npm audit fix --force`.** Would have bumped `astro` 5 → 7, `expo`,
   `react-native` 0.83 → 0.72 (a *downgrade*), and `wrangler` in one commit.
@@ -209,7 +287,7 @@ with the root).
 
 ---
 
-## Verification
+### Verification
 
 Run against the final state of the branch. These are the four CI runs, plus the
 web build, plus a live stack check because the `hono` bump sits in the BFF's
@@ -226,7 +304,7 @@ request path.
 
 Nothing was backed out. Every bump attempted is in the final diff.
 
-### Live stack
+#### Live stack
 
 The `hono` bump changes the CORS middleware the BFF mounts on every route, and
 the `undici` bump sits under `apps/web`'s atproto OAuth client, so tests alone
@@ -251,7 +329,7 @@ clean: Node 22.22.3, Java 25, ports free):
 
 ---
 
-## Residual
+### Residual
 
 `npm audit` reports **38** after this change (0 critical, 19 high, 18 moderate,
 1 low). That number will not reach zero without the two migrations filed in
