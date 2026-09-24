@@ -194,7 +194,7 @@
     // `sha: "dev"`, which is precisely the "green deploy shipped the wrong
     // code" failure the Cloud Run workflow's assertion exists to catch.
     //
-    // As of 2026-08-17 CI does this: `.github/workflows/deploy-telephony-worker.yml`
+    // As of 2026-08-17 CI does this: `.github/workflows/deploy.yml`
     // deploys on every push to master touching apps/telephony/** or packages/**,
     // passes both vars, and then ASSERTS /health reports the triggering commit.
     // The comment above had said to use `deploy:cf` for weeks and the live Worker

@@ -401,7 +401,8 @@ jobs:
         CHANGED=$(git diff --name-only HEAD^ HEAD)
         echo "Changed files:"
         echo "$CHANGED"
-        if echo "$CHANGED" | grep -qE '^(apps/web/|packages/|package(-lock)?\.json$|\.github/workflows/ci\.yml$)'; then
+        CODE_CHANGED=$(echo "$CHANGED" | grep -vE '(\.test\.[jt]sx?$|\.spec\.[jt]sx?$|\.md$)' || true)
+        if echo "$CODE_CHANGED" | grep -qE '^(apps/web/|packages/|package(-lock)?\.json$|\.github/workflows/ci\.yml$)'; then
           echo "web=true" >> "$GITHUB_OUTPUT"
         else
           echo "web=false" >> "$GITHUB_OUTPUT"
@@ -516,7 +517,8 @@ jobs:
         CHANGED=$(git diff --name-only HEAD^ HEAD)
         echo "Changed files:"
         echo "$CHANGED"
-        if echo "$CHANGED" | grep -qE "^(apps/${{ matrix.app }}/|packages/|package(-lock)?\.json$|\.github/workflows/ci\.yml$)"; then
+        CODE_CHANGED=$(echo "$CHANGED" | grep -vE '(\.test\.[jt]sx?$|\.spec\.[jt]sx?$|\.md$)' || true)
+        if echo "$CODE_CHANGED" | grep -qE "^(apps/${{ matrix.app }}/|packages/|package(-lock)?\.json$|\.github/workflows/ci\.yml$)"; then
           echo "build=true" >> "$GITHUB_OUTPUT"
         else
           echo "build=false" >> "$GITHUB_OUTPUT"

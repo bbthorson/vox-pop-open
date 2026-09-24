@@ -7,7 +7,7 @@ last_validated: 2026-09-09
 
 The fallback for when GitHub Actions cannot run and `merged` has stopped meaning
 `shipped`. Everything here is a faithful translation of
-[`.github/workflows/deploy-bff-worker.yml`](../.github/workflows/deploy-bff-worker.yml)
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)
 — if the two ever disagree, the workflow is authoritative and this file is stale.
 
 > **Rewritten 2026-08-20.** This document described a `gcloud run deploy --source`
@@ -75,7 +75,7 @@ next section.
 
 ## Schema changes: the deploy applies them
 
-`deploy-bff-worker.yml` has an `Apply pending schema migrations` step, between
+`deploy.yml` has an `Apply pending schema migrations` step, between
 the bundle assertions and the upload. So the ordinary case needs nothing from
 you: merge, and the migration is applied and then the code that needs it ships,
 in that order, or neither does.

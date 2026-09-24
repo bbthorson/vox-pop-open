@@ -1,0 +1,363 @@
+name: Deploy (Cloudflare Workers)
+
+# Unified Cloudflare Workers deployment pipeline for Vox Pop.
+# Consolidates deploy-workers.yml, deploy-bff-worker.yml, and deploy-telephony-worker.yml
+# into a single workflow.
+#
+# ## Why unified rather than three separate workflows
+#
+#   1. CI/CD Budget: On every master push, three separate workflows were starting,
+#      each spinning up a separate runner VM (billing at least 1 full minute each)
+#      just to clone git history and check live service SHAs. Consolidating into one
+#      workflow replaces three changes-filter jobs with ONE job.
+#   2. Broad SHARED pattern: When package-lock.json or packages/ was modified,
+#      all three workflows ran in parallel across 8+ runner instances.
+#      Filtering out markdown and test files from package changes prevents
+#      unnecessary deployments of all 5 workers for test-only/doc-only changes.
+#   3. Single control plane and serialization: A single concurrency group
+#      (`deploy-production`) ensures deployments never race or interleave out of order.
+#
+# Triggered by CI FINISHING on master, not by the push itself.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.filter.outputs.sha }}
+      api: ${{ steps.filter.outputs.api }}
+      telephony: ${{ steps.filter.outputs.telephony }}
+      web: ${{ steps.filter.outputs.web }}
+      public: ${{ steps.filter.outputs.public }}
+      embed: ${{ steps.filter.outputs.embed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - id: filter
+        run: |
+          SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+          # Shared manifests affecting all workers:
+          ROOT_MANIFESTS='^package(-lock)?\.json$|^\.github/(workflows/deploy\.yml$|actions/)'
+
+          decide () {
+              local name="$1" pattern="$2" version_url="$3"
+
+              local live
+              live=$(curl -fsS --max-time 10 "$version_url" 2>/dev/null \
+                     | grep -o '"sha":"[0-9a-f]\{40\}"' | head -1 | cut -d'"' -f4 || true)
+
+              local base=""
+              if [ -n "$live" ] \
+                 && git cat-file -e "${live}^{commit}" 2>/dev/null \
+                 && git merge-base --is-ancestor "$live" "$SHA" 2>/dev/null; then
+                  base="$live"
+                  echo "[$name] live is ${live}; diffing everything since."
+              elif git rev-parse -q --verify "$SHA^" >/dev/null; then
+                  base="$SHA^"
+                  echo "::notice::[$name] could not use the live commit as a diff base (reported '${live:-nothing}') — falling back to the first parent."
+              fi
+
+              if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ -z "$base" ]; then
+                  echo "[$name] no usable diff base — deploying."
+                  echo "${name}=true" >> "$GITHUB_OUTPUT"
+                  return
+              fi
+
+              local raw_changed
+              raw_changed=$(git diff --name-only "$base" "$SHA")
+
+              # Filter out changes that do not alter production runtime bundles
+              local code_changed
+              code_changed=$(echo "$raw_changed" | grep -vE '(\.test\.[jt]sx?$|\.spec\.[jt]sx?$|\.md$|^specs/|^docs/)' || true)
+
+              if echo "$code_changed" | grep -qE "$pattern"; then
+                  echo "[$name] changed since ${base}:"
+                  echo "$code_changed" | grep -E "$pattern" | sed 's/^/    /'
+                  echo "${name}=true" >> "$GITHUB_OUTPUT"
+              else
+                  echo "${name}=false" >> "$GITHUB_OUTPUT"
+                  echo "::notice::[$name] nothing it is built from changed since ${base} — skipping."
+              fi
+          }
+
+          # Each Worker checks only the packages it actually consumes:
+          decide api       "^(apps/vox-pop-api/|packages/(shared|hosted)/)|$ROOT_MANIFESTS"                                   https://api.voxpop.audio/health
+          decide telephony "^(apps/telephony/|packages/shared/)|$ROOT_MANIFESTS"                                              https://telephony.voxpop.audio/health
+          decide web       "^(apps/web/|packages/)|$ROOT_MANIFESTS"                                                           https://inbox.voxpop.audio/api/version
+          decide public    "^(apps/public/|packages/(shared|ui|brand-ui|design-tokens|bff-client|web-auth)/)|$ROOT_MANIFESTS" https://voxpop.audio/api/version
+          decide embed     "^(apps/embed/|packages/(brand-ui|design-tokens|shared)/)|$ROOT_MANIFESTS"                         https://embed.voxpop.audio/version.json
+
+  # ── BFF Worker (apps/vox-pop-api) ──────────────────────────────────────────
+  deploy_bff:
+    name: Deploy BFF (api.voxpop.audio)
+    needs: [changes]
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://api.voxpop.audio
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+
+      - uses: ./.github/actions/setup-node
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the Worker bundle
+        working-directory: apps/vox-pop-api
+        run: npm run build:cf
+
+      - name: Assert nothing that cannot run on workerd got bundled
+        working-directory: apps/vox-pop-api
+        run: |
+          if grep -q 'firebase-admin' .wrangler-dist/worker.js; then
+              echo "::error::firebase-admin is in the Worker bundle — it does not run on workerd."
+              exit 1
+          fi
+
+          GZIP_KIB=$(gzip -c .wrangler-dist/worker.js | wc -c | awk '{printf "%d", $1/1024}')
+          echo "Worker bundle: ${GZIP_KIB} KiB gzipped"
+          if [ "$GZIP_KIB" -gt 1500 ]; then
+              echo "::error::Worker bundle is ${GZIP_KIB} KiB gzipped (ceiling 1500). Something large got bundled — check for @electric-sql/pglite."
+              exit 1
+          fi
+
+      - name: Apply pending schema migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+              echo "::error::DATABASE_URL is not set on the 'production' environment, so migrations cannot be applied."
+              exit 1
+          fi
+
+          echo "Pending migrations:"
+          npm run migrate -w @vox-pop/api -- --dry-run
+          npm run migrate -w @vox-pop/api
+
+      - name: Stamp the build time
+        id: stamp
+        run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy the Worker
+        uses: cloudflare/wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0 # v4.0.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/vox-pop-api
+          command: >-
+            deploy
+            --var COMMIT_SHA:${{ needs.changes.outputs.sha }}
+            --var BUILD_TIME:${{ steps.stamp.outputs.time }}
+
+      - name: Verify the deployed Worker is this commit
+        uses: ./.github/actions/assert-deployed-version
+        with:
+          url: https://api.voxpop.audio/health
+          sha: ${{ needs.changes.outputs.sha }}
+          build-time: ${{ steps.stamp.outputs.time }}
+          label: bff
+
+  # ── Telephony Worker (apps/telephony) ──────────────────────────────────────
+  deploy_telephony:
+    name: Deploy Telephony (telephony.voxpop.audio)
+    needs: [changes]
+    if: needs.changes.outputs.telephony == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://telephony.voxpop.audio
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+
+      - uses: ./.github/actions/setup-node
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Stamp the build time
+        id: stamp
+        run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy the Worker
+        uses: cloudflare/wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0 # v4.0.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/telephony
+          command: >-
+            deploy
+            --var COMMIT_SHA:${{ needs.changes.outputs.sha }}
+            --var BUILD_TIME:${{ steps.stamp.outputs.time }}
+
+      - name: Verify the deployed Worker is this commit
+        uses: ./.github/actions/assert-deployed-version
+        with:
+          url: https://telephony.voxpop.audio/health
+          sha: ${{ needs.changes.outputs.sha }}
+          build-time: ${{ steps.stamp.outputs.time }}
+          label: telephony
+
+  # ── Inbox Worker (apps/web) ────────────────────────────────────────────────
+  deploy_inbox:
+    name: Deploy Inbox (inbox.voxpop.audio)
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://inbox.voxpop.audio
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+
+      - uses: ./.github/actions/setup-node
+
+      - name: Install scoped to apps/web (what Workers Builds does)
+        run: npm ci --workspace=apps/web
+
+      - name: Build for Cloudflare
+        run: npm run build:cf -w @vox-pop/web
+
+      - name: Stamp the build time
+        id: stamp
+        run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - uses: cloudflare/wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0 # v4.0.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/web
+          command: >-
+            deploy
+            --var COMMIT_SHA:${{ needs.changes.outputs.sha }}
+            --var BUILD_TIME:${{ steps.stamp.outputs.time }}
+
+      - name: Verify the deployed Worker is this commit
+        uses: ./.github/actions/assert-deployed-version
+        with:
+          url: https://inbox.voxpop.audio/api/version
+          sha: ${{ needs.changes.outputs.sha }}
+          build-time: ${{ steps.stamp.outputs.time }}
+          label: inbox
+
+  # ── Public Worker (apps/public) ───────────────────────────────────────────
+  deploy_public:
+    name: Deploy Public (voxpop.audio)
+    needs: [changes]
+    if: needs.changes.outputs.public == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://voxpop.audio
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+
+      - uses: ./.github/actions/setup-node
+
+      - name: Install scoped to apps/public (what Workers Builds does)
+        run: npm ci --workspace=apps/public
+
+      - name: Build for Cloudflare
+        run: npm run build:cf -w @vox-pop/public
+
+      - name: Stamp the build time
+        id: stamp
+        run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - uses: cloudflare/wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0 # v4.0.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/public
+          command: >-
+            deploy
+            --var COMMIT_SHA:${{ needs.changes.outputs.sha }}
+            --var BUILD_TIME:${{ steps.stamp.outputs.time }}
+
+      - name: Verify the deployed Worker is this commit
+        uses: ./.github/actions/assert-deployed-version
+        with:
+          url: https://voxpop.audio/api/version
+          sha: ${{ needs.changes.outputs.sha }}
+          build-time: ${{ steps.stamp.outputs.time }}
+          label: public
+
+  # ── Embed Worker (apps/embed) ─────────────────────────────────────────────
+  deploy_embed:
+    name: Deploy Embed (embed.voxpop.audio)
+    needs: [changes]
+    if: needs.changes.outputs.embed == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://embed.voxpop.audio
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
+
+      - uses: ./.github/actions/setup-node
+
+      - name: Install scoped to apps/embed (what Workers Builds does)
+        run: npm ci --workspace=apps/embed
+
+      - name: Stamp the build time
+        id: stamp
+        run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Build for Cloudflare
+        env:
+          COMMIT_SHA: ${{ needs.changes.outputs.sha }}
+          BUILD_TIME: ${{ steps.stamp.outputs.time }}
+        run: npm run build:cf -w @vox-pop/embed
+
+      - uses: cloudflare/wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0 # v4.0.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/embed
+          command: deploy
+
+      - name: Verify the deployed assets are this commit
+        uses: ./.github/actions/assert-deployed-version
+        with:
+          url: https://embed.voxpop.audio/version.json
+          sha: ${{ needs.changes.outputs.sha }}
+          build-time: ${{ steps.stamp.outputs.time }}
+          label: embed

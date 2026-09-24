@@ -2376,7 +2376,7 @@ branch deploy command, which "uploads a new Worker version only" and does not
 promote it. `modified_on` bumps for a version upload exactly as it does for a
 deploy, so **the dashboard can show fresh activity on every Worker while the
 active deployment is weeks old, and that is the intended steady state** since
-the 2026-08-18 change described in `.github/workflows/deploy-workers.yml`.
+the 2026-08-18 change described in `.github/workflows/deploy.yml`.
 
 > **The one authoritative answer to "what is live" is the version endpoint**,
 > not a timestamp and not a dashboard build list: `/api/version` on inbox and
@@ -2403,7 +2403,7 @@ That is the same class of spend that **exhausted the Actions quota in August**
 and blocked this repo's own deploys for four days — just on a different budget.
 
 **The fix is configuration, not code, and the correct values already exist in
-this repo.** `deploy-workers.yml`'s `decide()` function encodes exactly the
+this repo.** `deploy.yml`'s `decide()` function encodes exactly the
 right per-app patterns; they need mirroring into each Worker's **Settings →
 Build → Build watch paths**:
 
@@ -2425,7 +2425,7 @@ much less on `telephony`, whose behaviour is driven by inbound Twilio calls that
 a preview URL cannot exercise.
 
 > **This config has an API, which is the part worth acting on.**
-> `deploy-workers.yml`'s standing complaint is that Workers Builds settings live
+> `deploy.yml`'s standing complaint is that Workers Builds settings live
 > "only in the Cloudflare dashboard: invisible to code review, unversioned, and
 > impossible to gate on CI." That is **no longer strictly true** — there is a
 > Workers Builds API, and each Worker has up to two triggers (production and

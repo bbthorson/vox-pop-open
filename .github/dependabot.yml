@@ -42,9 +42,7 @@ updates:
           - /
           - /.github/actions/setup-node
       schedule:
-          interval: weekly
-          # Monday, to land beside deadcode.yml's weekly cron rather than
-          # scattering CI-adjacent noise through the week.
+          interval: monthly
           day: monday
       # One PR for all of them. Seven workflow files reference the same four
       # actions, so per-action PRs would mean four PRs that each touch most of
@@ -71,7 +69,7 @@ updates:
     - package-ecosystem: npm
       directory: /
       schedule:
-          interval: weekly
+          interval: monthly
           day: monday
       # A solo repo cannot read 30 dependency PRs a week. Grouping by intent
       # keeps the volume at roughly three: the routine patch sweep, the dev
@@ -166,7 +164,7 @@ updates:
                   - '@next/*'
                   - 'eslint-config-next'
       # Majors stay ungrouped so each arrives with its own changelog.
-      open-pull-requests-limit: 5
+      open-pull-requests-limit: 2
       commit-message:
           prefix: 'deps'
           prefix-development: 'deps(dev)'
