@@ -245,9 +245,9 @@
         "TRUSTED_PROXY_HOPS": "0"
     }
 
-    // SECRETS ARE NOT HERE. Twelve: the nine mirroring the Cloud Run service's
-    // Secret Manager bindings, the two halves of the R2 API token, and the app
-    // DID signing key.
+    // SECRETS ARE NOT HERE. Thirteen: the nine mirroring the Cloud Run service's
+    // Secret Manager bindings, the two halves of the R2 API token, the app DID
+    // signing key, and the admin console allowlist.
     //
     //   npx wrangler secret put SYSTEM_AUTH_TOKEN        --name vox-pop-api
     //   npx wrangler secret put ANTIPHONY_SERVICE_TOKEN  --name vox-pop-api
@@ -261,12 +261,13 @@
     //   npx wrangler secret put R2_ACCESS_KEY_ID         --name vox-pop-api
     //   npx wrangler secret put R2_SECRET_ACCESS_KEY     --name vox-pop-api
     //   npx wrangler secret put APP_DID_SIGNING_KEY      --name vox-pop-api
+    //   npx wrangler secret put ADMIN_DIDS               --name vox-pop-api
     //
     // Copy each out of Secret Manager without printing it:
     //   gcloud secrets versions access latest --secret=SESSION_JWT_PRIVATE_KEY \
     //     --project=vox-pop-simple | npx wrangler secret put SESSION_JWT_PRIVATE_KEY --name vox-pop-api
     //
-    // Three notes on specific ones:
+    // Notes on specific ones:
     //
     //  - SESSION_JWT_PRIVATE_KEY signs every apps/web session. On Cloud Run its
     //    absence fails the startup probe (`assertProductionKeyConfigured`).
@@ -283,6 +284,10 @@
     //    null and upstream calls authenticate with ANTIPHONY_SERVICE_TOKEN as
     //    they do today, which is what makes the rollout additive rather than a
     //    flag day. A *malformed* value still throws, deliberately.
+    //  - ADMIN_DIDS is the comma-separated DID allowlist for `/admin`
+    //    (`middleware/admin-auth.ts`). Unset is fail-closed: every admin route
+    //    404s, which looks exactly like the console not existing. Put an
+    //    operator's own Bluesky DID here, not a uid.
     //  - The two R2_* values are one API token (Account → R2 → Manage API
     //    tokens), scoped to **Object** Read & Write and to these two buckets
     //    only. Nothing here creates, configures or lists a bucket — every
