@@ -88,6 +88,12 @@ describe('promptSummaryToPromptView', () => {
         expect(view.durationMs).toBe(12000);
     });
 
+    it('carries the app-layer status, defaulting to live', () => {
+        expect(promptSummaryToPromptView(promptWireFixture()).record.status).toBe('live');
+        const archived = PromptSummaryWireSchema.parse({ ...promptWireFixture(), status: 'archived' });
+        expect(promptSummaryToPromptView(archived).record.status).toBe('archived');
+    });
+
     it('leaves the F4 enrichment cluster empty', () => {
         const view = promptSummaryToPromptView(promptWireFixture());
         expect(view.analytics).toBeUndefined();

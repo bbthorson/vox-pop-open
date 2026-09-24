@@ -62,6 +62,14 @@ export const PromptSummaryWireSchema = AudioPostViewSchema.extend({
     author: ProfileViewSchema.optional(),
     replyCount: z.number().int().min(0).default(0),
     lastReplyAt: TimestampSchema.optional(),
+    /**
+     * App-layer lifecycle (`PATCH /prompts/:id/status`). Defaulted so an older
+     * BFF still parses. Before this was carried, the adapter pinned every
+     * prompt to `live`, so archiving succeeded on the server but the dashboard
+     * never saw it: the prompt stayed in the list and the button stayed on
+     * "Archive".
+     */
+    status: z.enum(['live', 'archived']).default('live'),
     // Reach — `specs/prompt-reach-analytics.md` phase 1. Optional, not
     // defaulted: absent means "never observed", not "seen zero times".
     views: z.number().int().min(0).optional(),
@@ -166,7 +174,7 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
             // Antiphony post uri doubles as the atproto uri (it IS an at:// ref).
             atprotoUri: v.uri.startsWith('at://') ? v.uri : undefined,
             createdAt: v.record.createdAt,
-            status: 'live',
+            status: v.status,
             waveformPeaks: normalizeWaveform(v.embed?.waveform),
         },
         // Reach is composed (phase 1 of `specs/prompt-reach-analytics.md`);
