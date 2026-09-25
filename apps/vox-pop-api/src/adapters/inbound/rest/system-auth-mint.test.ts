@@ -343,6 +343,8 @@ describe('POST /api/v1/system/auth/session', () => {
 describe('POST /api/v1/system/auth/session/refresh', () => {
     beforeEach(() => {
         vi.mocked(rotateRefreshToken).mockReset();
+        vi.mocked(getLinkedDid).mockReset();
+        vi.mocked(getLinkedDid).mockResolvedValue(null);
     });
 
     const call = (body: unknown, headers: Record<string, string> = withSystemAuth()) =>
@@ -413,6 +415,59 @@ describe('POST /api/v1/system/auth/session/refresh', () => {
         await expect(verifySessionJwt(data.accessToken)).resolves.toMatchObject({
             uid: 'u-9',
             audience: 'responder',
+        });
+    });
+
+    describe('the `did` claim', () => {
+        const rotatesAs = (audience: 'creator' | 'responder') =>
+            vi.mocked(rotateRefreshToken).mockResolvedValueOnce({
+                ok: true,
+                uid: 'u-9',
+                audience,
+                next: {
+                    token: 'vpr_next',
+                    expiresAt: new Date('2026-08-13T00:00:00.000Z'),
+                    familyId: 'fam-1',
+                    audience,
+                },
+            });
+
+        it('survives renewal for a creator with a linked DID', async () => {
+            // The admin gate reads `did` off the access token. Renewal used to
+            // issue with no claims, so an admin was locked out of /admin by the
+            // first refresh, 15 minutes after signing in.
+            rotatesAs('creator');
+            vi.mocked(getLinkedDid).mockResolvedValue('did:plc:admin');
+
+            const { data } = await (await call({ refreshToken: 'vpr_old' })).json();
+
+            expect(getLinkedDid).toHaveBeenCalledWith('u-9');
+            await expect(verifySessionJwt(data.accessToken)).resolves.toMatchObject({
+                uid: 'u-9',
+                did: 'did:plc:admin',
+            });
+        });
+
+        it('is never put on a renewed responder token', async () => {
+            rotatesAs('responder');
+            vi.mocked(getLinkedDid).mockResolvedValue('did:plc:linked');
+
+            const { data } = await (await call({ refreshToken: 'vpr_old' })).json();
+
+            const claims = await verifySessionJwt(data.accessToken);
+            expect(claims.did).toBeUndefined();
+            expect(getLinkedDid).not.toHaveBeenCalled();
+        });
+
+        it('renews without it, rather than failing, when the lookup throws', async () => {
+            rotatesAs('creator');
+            vi.mocked(getLinkedDid).mockRejectedValue(new Error('db down'));
+
+            const res = await call({ refreshToken: 'vpr_old' });
+
+            expect(res.status).toBe(200);
+            const claims = await verifySessionJwt((await res.json()).data.accessToken);
+            expect(claims.did).toBeUndefined();
         });
     });
 

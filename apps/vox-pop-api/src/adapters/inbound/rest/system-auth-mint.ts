@@ -2,8 +2,13 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { SessionMintResponseSchema, type SessionMintResponse } from 'shared/api-codecs';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { getLinkedDid, revokeRefreshTokenFamily } from '../../../lib/ports/bindings.js';
-import { issueSession, renewSession, type IssuedSession } from '../../../lib/identity/issue-session.js';
+import { revokeRefreshTokenFamily } from '../../../lib/ports/bindings.js';
+import {
+    issueSession,
+    renewSession,
+    resolveLinkedDidClaim,
+    type IssuedSession,
+} from '../../../lib/identity/issue-session.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 
@@ -193,24 +198,6 @@ const SessionMintRequestSchema = z.object({
  * the same answer the console gives anyone not on the allowlist. Throwing would
  * turn a Neon blip into a total login outage for a claim almost nobody uses.
  */
-async function resolveDidClaim(
-    uid: string,
-    audience: 'creator' | 'responder',
-    requestId: string | undefined,
-): Promise<string | undefined> {
-    if (audience !== 'creator') return undefined;
-
-    try {
-        return (await getLinkedDid(uid)) ?? undefined;
-    } catch (err) {
-        logger.error(
-            { err, requestId, uid },
-            '[auth] linked-DID lookup failed; minting without the did claim',
-        );
-        return undefined;
-    }
-}
-
 /**
  * `POST /api/v1/system/auth/session` — mint a session JWT + refresh token for
  * a uid that has just authenticated.
@@ -237,7 +224,7 @@ app.post('/session', requireSystemAuth({ callers: ['web'] }), async (c) => {
 
     const { uid, currentOrg, audience, client } = validation.data;
 
-    const did = await resolveDidClaim(uid, audience, c.get('requestId'));
+    const did = await resolveLinkedDidClaim(uid, audience, c.get('requestId'));
 
     const session = await issueSession(uid, audience, {
         // Each claim is included only when we actually have one, so an absent

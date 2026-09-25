@@ -1,5 +1,7 @@
 import { SESSION_POLICY, type SessionAudience, type SessionClient } from '@vox-pop/shared';
 import { accessTokenIssuer, refreshTokenStore } from './adapters.js';
+import { getLinkedDid } from '../ports/bindings.js';
+import { logger } from '../logger.js';
 import type { AccessTokenClaims } from './ports.js';
 
 /**
@@ -134,7 +136,12 @@ export async function renewSession(refreshToken: string): Promise<RenewSessionRe
     const rotated = await refreshTokenStore.rotate(refreshToken);
     if (!rotated.ok) return { ok: false, reason: rotated.reason };
 
-    const access = await accessTokenIssuer.issue(rotated.uid, rotated.audience);
+    const did = await resolveLinkedDidClaim(rotated.uid, rotated.audience);
+    const access = await accessTokenIssuer.issue(
+        rotated.uid,
+        rotated.audience,
+        did === undefined ? {} : { did },
+    );
 
     return {
         ok: true,
@@ -147,4 +154,38 @@ export async function renewSession(refreshToken: string): Promise<RenewSessionRe
             audience: rotated.audience,
         },
     };
+}
+
+/**
+ * The `did` claim for a session, read from the account's stored Bluesky link.
+ *
+ * Shared by the mint and by {@link renewSession}. The renewal used to issue its
+ * access token with no claims at all, so an admin session lost `did` at the
+ * first refresh, 15 minutes in, and `requireAdmin()` began answering 404.
+ * Re-reading it (rather than copying it off the old token) keeps the claim a
+ * fact about the uid: unlinking Bluesky, or losing admin, takes effect at the
+ * next renewal.
+ *
+ * Creators only. A responder session never carries it, even when the account
+ * has a DID, because the phone door must never reach the admin gate. A failed
+ * lookup degrades the session instead of failing it: without the claim the
+ * holder is a signed-in user who cannot reach `/admin`, and a database blip
+ * should not become a sign-in outage.
+ */
+export async function resolveLinkedDidClaim(
+    uid: string,
+    audience: SessionAudience,
+    requestId?: string,
+): Promise<string | undefined> {
+    if (audience !== 'creator') return undefined;
+
+    try {
+        return (await getLinkedDid(uid)) ?? undefined;
+    } catch (err) {
+        logger.error(
+            { err, requestId, uid },
+            '[auth] linked-DID lookup failed; issuing without the did claim',
+        );
+        return undefined;
+    }
 }
