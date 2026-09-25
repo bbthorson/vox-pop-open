@@ -74,7 +74,7 @@ export function buildAudioDownloadFilename(parts: {
     show?: string | null;
     /** The prompt's title. */
     prompt?: string | null;
-    /** Whoever left the reply — handle, display name, or phone number. */
+    /** Whoever left the reply — handle, display name, or a masked phone label. Never a full number. */
     replier?: string | null;
     /** Container extension, without the dot. Defaults to `mp3`. */
     extension?: string;

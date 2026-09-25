@@ -14,6 +14,7 @@ import { NotesField } from '../NotesField';
 import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
 import { RELATIONSHIPS_TAB_LABEL } from 'shared/types/people';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { phoneCallerLabel } from 'shared/utils/phone-mask';
 
 interface ReplyDetailPanelProps {
     reply: ReplyView | null;
@@ -110,7 +111,9 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
         );
     }
 
-    const handle = reply.author.handle || reply.author.phoneNumber || 'Anonymous';
+    // A phone replier goes by `Caller ···4821`, never the full number — the
+    // owner can reveal it from the person's detail panel.
+    const handle = reply.author.handle || phoneCallerLabel(reply.author.phoneNumber) || 'Anonymous';
     const initials = getInitials(handle, 1);
     const joinDate = reply.author.createdAt ? new Date(reply.author.createdAt).toLocaleDateString() : null;
     const isArchived = reply.record.status === 'archived';

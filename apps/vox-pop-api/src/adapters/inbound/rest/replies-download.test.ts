@@ -207,7 +207,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
         expect(body.data.filename).toBe('my-show-what-did-you-think-alice-bsky-social.mp3');
     });
 
-    it('names a phone replier by their number when they have no handle', async () => {
+    it('names a phone replier by the last four digits of their number, never the full number', async () => {
         vi.mocked(loadOwnedThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(),
@@ -216,12 +216,14 @@ describe('GET /api/v1/replies/{postId}/download', () => {
         vi.mocked(resolveReplierIdentities).mockResolvedValue(
             profiles({
                 'owner-uid': { id: 'owner-uid', handle: 'my.show' },
-                'replier-uid': { id: 'replier-uid', phoneNumber: '+15551234567' },
+                // Caller-ID identities are minted with `handle: ''`, not a missing one.
+                'replier-uid': { id: 'replier-uid', handle: '', phoneNumber: '+15551234567' },
             }),
         );
 
         const body = await (await get('r1')).json();
-        expect(body.data.filename).toBe('my-show-voicemail-15551234567.mp3');
+        expect(body.data.filename).toBe('my-show-voicemail-caller-4567.mp3');
+        expect(body.data.filename).not.toContain('555123');
     });
 
     it('404s a reply that carries no audio', async () => {

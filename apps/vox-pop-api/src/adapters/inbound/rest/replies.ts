@@ -12,7 +12,7 @@ import { assertViewerOwnsThreadRoot, loadOwnedThreadContext, type OwnershipResul
 import { resolveReplierIdentities } from '../../../lib/reply-identity.js';
 import { buildRenditionDownloadUrl, isRenditionReady } from '../../../lib/audio-rendition.js';
 import { mintMediaToken, mediaDownloadUrl } from '../../../lib/media-token.js';
-import { buildAudioDownloadFilename } from 'shared/utils';
+import { buildAudioDownloadFilename, phoneLastFour } from 'shared/utils';
 import { replyAppEnrichmentService } from '../../../lib/ports/bindings.js';
 import type { ReplyAppEnrichmentUpdate } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
 import type { Context } from 'hono';
@@ -810,13 +810,16 @@ app.openapi(downloadRoute, async (c) => {
     const identities = await resolveReplierIdentities([ctx.root.authorId, ctx.target.authorId]);
     const owner = identities.get(ctx.root.authorId);
     const replier = identities.get(ctx.target.authorId);
+    const replierLastFour = phoneLastFour(replier?.phoneNumber);
     const filename = buildAudioDownloadFilename({
         show: owner?.handle ?? owner?.displayName,
         prompt: ctx.root.record.title ?? ctx.root.record.text,
-        // Phone repliers have no handle; their number is the only thing that
-        // distinguishes two voicemails on one prompt, and the slug strips the
-        // `+` and spaces down to digits.
-        replier: replier?.handle ?? replier?.displayName ?? replier?.phoneNumber,
+        // Phone repliers have no handle, so they go by the last four digits of
+        // their number — enough to tell two voicemails on one prompt apart.
+        // Never the full number: downloaded files get handed to editors and
+        // co-hosts, and the name travels with them. `||`, not `??`: a caller-ID
+        // identity is minted with `handle: ''`, which `??` would stop at.
+        replier: replier?.handle || replier?.displayName || (replierLastFour ? `caller ${replierLastFour}` : undefined),
     });
 
     const renditionUrl = buildRenditionDownloadUrl(sourceUrl);

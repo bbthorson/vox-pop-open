@@ -111,6 +111,26 @@ describe('PersonDetailPanel', () => {
         expect(screen.getByTestId('notes-field')).toHaveTextContent('first impression: great voice');
     });
 
+    it("masks a caller's number until the creator reveals it", async () => {
+        mockGet.mockImplementation(async (path: string) => {
+            if (path.includes('/feed')) return { items: [], nextCursor: null };
+            if (path.includes('/prompts')) return { items: [], nextCursor: null };
+            if (path.includes('/notes')) return { notes: '', tags: [] };
+            return {};
+        });
+        render(<PersonDetailPanel person={makeUnnamedCaller()} />, { wrapper: Wrapper });
+
+        // Header and contact row both show only the last four digits.
+        expect(await screen.findAllByText('···4567')).toHaveLength(2);
+        expect(screen.queryByText(/555.*123/)).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Show phone number' }));
+        expect(screen.getByText('(555) 123-4567')).toBeDefined();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Hide phone number' }));
+        expect(screen.queryByText('(555) 123-4567')).toBeNull();
+    });
+
     describe('naming a contact', () => {
         beforeEach(() => {
             mockGet.mockImplementation(async (path: string) => {

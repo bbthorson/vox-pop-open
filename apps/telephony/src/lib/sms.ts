@@ -2,6 +2,7 @@ import twilio from 'twilio';
 import { logger } from './logger.js';
 import { getWebBaseUrl } from './config.js';
 import { isAllowedDestination } from './geo-permissions.js';
+import { maskPhoneNumber } from 'shared/utils/phone-mask';
 
 const accountSid = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -42,8 +43,10 @@ export async function sendCallerInviteSms(
     // revenue-share exposure the verification call has, reached by dialling in
     // rather than by filling in a form. See `lib/geo-permissions.ts`.
     if (!isAllowedDestination(callerPhone)) {
+        // Masked: the caller is a member of the public, not an account holder,
+        // and their number has no business in a log aggregator.
         logger.warn(
-            { callerPhone },
+            { callerPhone: maskPhoneNumber(callerPhone) },
             '[IVR SMS] Skipping invite to a destination outside the allowed calling codes',
         );
         return;
@@ -59,7 +62,7 @@ export async function sendCallerInviteSms(
             from: fromNumber,
             to: callerPhone,
         });
-        logger.info({ callerPhone }, '[IVR SMS] Invite sent');
+        logger.info({ callerPhone: maskPhoneNumber(callerPhone) }, '[IVR SMS] Invite sent');
     } catch (error) {
         logger.error({ err: error }, '[IVR SMS] Failed to send invite');
     }

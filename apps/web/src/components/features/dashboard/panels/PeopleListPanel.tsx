@@ -11,6 +11,7 @@ import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { personLabel, personLabelOrEmpty } from '@/lib/person-label';
 import { comparePeopleBy, matchesPersonQuery, RELATIONSHIPS_TAB_LABEL } from 'shared/types/people';
 import type { EnrichedReplier } from 'shared/types/views';
+import { maskPhoneNumber } from 'shared/utils/phone-mask';
 
 interface PeopleListPanelProps {
     /** Ref to the scroll container — lets the parent reset scroll to top. */
@@ -168,7 +169,7 @@ const PersonListItem = memo(function PersonListItem({
                         <>
                             <span className="inline-flex items-center gap-1">
                                 <Phone className="h-3 w-3" />
-                                {replier.phoneNumber}
+                                {maskPhoneNumber(replier.phoneNumber)}
                             </span>
                             <span aria-hidden="true">·</span>
                         </>

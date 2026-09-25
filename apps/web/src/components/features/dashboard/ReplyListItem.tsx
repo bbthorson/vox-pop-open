@@ -10,6 +10,7 @@ import { ReplyListItemMenu } from './ReplyListItemMenu';
 import { TIMING } from '@/config/timing';
 import Link from 'next/link';
 import { preferredAudioUrl } from '@/lib/reply-audio';
+import { phoneCallerLabel } from 'shared/utils/phone-mask';
 
 /**
  * One shared media element for cache-warming, across every row in the list.
@@ -99,7 +100,9 @@ export const ReplyListItem = memo(function ReplyListItem({
     isPromptFilterActive = false,
     onFilterByPrompt,
 }: ReplyListItemProps) {
-    const handle = reply.author.handle || reply.author.phoneNumber || 'Anonymous';
+    // A phone replier goes by `Caller ···4821`, never the full number — the
+    // owner can reveal it from the person's detail panel.
+    const handle = reply.author.handle || phoneCallerLabel(reply.author.phoneNumber) || 'Anonymous';
     const isArchived = reply.record.status === 'archived';
     const reducedMotion = useReducedMotion() ?? false;
 

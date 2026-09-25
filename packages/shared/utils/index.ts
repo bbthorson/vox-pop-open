@@ -1,4 +1,5 @@
 export { slugifyFilenamePart, buildAudioDownloadFilename, buildContentDisposition } from './audio-filename';
+export { phoneLastFour, maskPhoneNumber, phoneCallerLabel } from './phone-mask';
 
 export function isFirestoreTimestamp(data: unknown): data is { seconds: number; nanoseconds: number; toDate: () => Date } {
   return (

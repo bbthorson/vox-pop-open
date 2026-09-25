@@ -20,6 +20,8 @@ import { DisplayNameField } from '../DisplayNameField';
 import { personLabel } from '@/lib/person-label';
 import { adaptPromptPage, adaptReplyPage } from '@vox-pop/bff-client/bff-reads';
 import type { EnrichedReplier, ReplyView } from 'shared/types/views';
+import { maskPhoneNumber } from 'shared/utils/phone-mask';
+import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
 
 interface ReplyFeedPage {
     items: ReplyView[];
@@ -289,7 +291,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                     {!profile.handle && person.phoneNumber && (
                         <p className="text-sm text-muted-foreground mt-0.5 flex items-center justify-center gap-1.5">
                             <Phone className="h-3.5 w-3.5" />
-                            {person.phoneNumber}
+                            {maskPhoneNumber(person.phoneNumber)}
                         </p>
                     )}
                     {profile.bio && (
@@ -304,7 +306,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                     </h3>
                     <div className="space-y-2.5 text-sm">
                         {person.phoneNumber && (
-                            <ContactRow icon={Phone} label="Phone" value={person.phoneNumber} />
+                            <PhoneContactRow phoneNumber={person.phoneNumber} />
                         )}
                         <ContactRow icon={Calendar} label="Joined" value={joinDate} />
                         <ContactRow icon={MessageSquare} label="Total replies" value={String(person.totalReplies)} />
@@ -447,6 +449,35 @@ function ContactRow({ icon: Icon, label, value }: { icon: React.ElementType; lab
             <Icon className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
             <span className="text-muted-foreground">{label}</span>
             <span className="ml-auto font-medium">{value}</span>
+        </div>
+    );
+}
+
+/**
+ * The phone row, masked until the creator asks for the number.
+ *
+ * The full number is the creator's to use (calling a guest back), but it is a
+ * member of the public's personal number, so it should not sit on screen by
+ * default — a screen share or a shoulder is enough to leak it. Reveal is
+ * per-visit local state: navigating away masks it again.
+ */
+function PhoneContactRow({ phoneNumber }: { phoneNumber: string }) {
+    const [revealed, setRevealed] = useState(false);
+    return (
+        <div className="flex items-center gap-3">
+            <Phone className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+            <span className="text-muted-foreground">Phone</span>
+            <span className="ml-auto font-medium">
+                {revealed ? formatPhone(phoneNumber) : maskPhoneNumber(phoneNumber)}
+            </span>
+            <button
+                type="button"
+                onClick={() => setRevealed((r) => !r)}
+                aria-label={revealed ? 'Hide phone number' : 'Show phone number'}
+                className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+            >
+                {revealed ? 'Hide' : 'Show'}
+            </button>
         </div>
     );
 }
