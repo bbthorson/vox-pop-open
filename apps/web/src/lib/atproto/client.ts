@@ -1,4 +1,5 @@
 import { NodeOAuthClient, oauthRedirectUriSchema, type OAuthRedirectUri, type NodeSavedState, type NodeSavedStateStore, type NodeSavedSession, type NodeSavedSessionStore } from '@atproto/oauth-client-node';
+import { AtprotoDohHandleResolver } from '@atproto-labs/handle-resolver';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import logger from '@vox-pop/bff-client/logger';
 import { adminOrigin, isAdminHostRequest } from '@/lib/admin-host';
@@ -350,6 +351,26 @@ export function buildAtprotoClientMetadata(baseUrl: string) {
     };
 }
 
+/**
+ * Resolve handles over DNS-over-HTTPS rather than the library's Node default.
+ *
+ * `NodeOAuthClient` defaults to `AtprotoHandleResolverNode`, which since
+ * `@atproto/oauth-client-node` 0.4 wraps its fetch in an undici-dispatcher SSRF
+ * guard. The guard reads `process.versions.undici`, which workerd does not
+ * have, so constructing the client threw "Unicast SSRF protection requires
+ * Node.js 20.6+" and every Bluesky sign-in on the Worker answered 502.
+ *
+ * The DoH resolver does the same two lookups (`_atproto` TXT record, then
+ * `/.well-known/atproto-did`) with plain `fetch`. Dropping the guard costs
+ * nothing here: a Worker's `fetch` cannot reach private addresses, which is
+ * the thing the guard exists to stop on a Node host.
+ */
+export const ATPROTO_DOH_ENDPOINT = 'https://cloudflare-dns.com/dns-query';
+
+function createHandleResolver(): AtprotoDohHandleResolver {
+    return new AtprotoDohHandleResolver({ dohEndpoint: ATPROTO_DOH_ENDPOINT });
+}
+
 /** Where the hosted metadata lives; doubles as the production `client_id`. */
 export const ATPROTO_CLIENT_METADATA_PATH = '/api/v1/atproto/client-metadata.json';
 
@@ -369,6 +390,7 @@ export function getAtprotoOAuthClient(baseUrl: string = APP_CONFIG.BASE_URL): No
         clientMetadata: buildAtprotoClientMetadata(baseUrl),
         stateStore: createHttpStateStore(),
         sessionStore: createHttpSessionStore(),
+        handleResolver: createHandleResolver(),
     });
 
     _clients.set(baseUrl, client);
