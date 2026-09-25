@@ -5,6 +5,7 @@ import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { jsonData, jsonError } from '@vox-pop/bff-client/route-envelope';
 import { z } from 'zod';
 import { attachOAuthNonce, createOAuthNonce } from '@/lib/atproto/oauth-nonce';
+import logger from '@vox-pop/bff-client/logger';
 
 export const dynamic = 'force-dynamic';
 
@@ -123,6 +124,10 @@ export async function POST(req: NextRequest) {
                 'handle-not-found',
             );
         }
+        // Log before answering: this route catches everything, so without this
+        // line a failed sign-in leaves no trace in Workers Logs and the only
+        // copy of the reason is a response body nobody sees on a phone.
+        logger.error({ err: error, handle }, '[AT Proto] authorize-login failed');
         return jsonError(message, 502);
     }
 }
