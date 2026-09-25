@@ -91,29 +91,10 @@ export function HelpText({ children }: { children: React.ReactNode }) {
  */
 
 /**
- * A labelled field wrapper. Pulls the label/help/error trio out of every single
- * control — that repetition was a good chunk of what made the old page dense.
+ * The labelled field wrapper lives in `@vox-pop/ui` now, so onboarding and the
+ * new-prompt form use the same one. Re-exported so settings imports stay put.
  */
-export function Field({
-  label,
-  help,
-  error,
-  children,
-}: {
-  label: string;
-  help?: React.ReactNode;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{label}</label>
-      {children}
-      {help && <HelpText>{help}</HelpText>}
-      {error && <p className="text-xs text-destructive mt-1">{error}</p>}
-    </div>
-  );
-}
+export { Field } from '@vox-pop/ui/components/ui/field';
 
 /**
  * One line of a settings screen: icon, label, blurb, and a right-hand

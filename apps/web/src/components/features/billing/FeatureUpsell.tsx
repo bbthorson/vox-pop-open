@@ -3,6 +3,7 @@
 import { Lock } from 'lucide-react';
 import type { FeatureId } from 'shared/types/features';
 import { cn } from '@vox-pop/ui/lib/utils';
+import { MetaLabel } from '@vox-pop/ui/components/ui/meta-label';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 /**
@@ -114,10 +115,10 @@ export function FeatureUpsell({ feature, variant = 'card', className }: FeatureU
                 className,
             )}
         >
-            <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <MetaLabel as="p" className="inline-flex items-center gap-1.5">
                 <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
                 Creator Pro
-            </p>
+            </MetaLabel>
             <h4 className="text-sm font-semibold">{copy.title}</h4>
             <p className="text-sm text-muted-foreground leading-relaxed">{copy.body}</p>
             <a

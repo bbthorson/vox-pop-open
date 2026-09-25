@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Camera, CheckCircle, Link as LinkIcon, Loader2, User, X } from 'lucide-react';
+import { Camera, Link as LinkIcon, Loader2, User, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
@@ -13,21 +13,19 @@ import { uploadAvatarViaBff } from '@vox-pop/bff-client/upload-avatar';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Input } from '@vox-pop/ui/components/ui/input';
 import { Textarea } from '@vox-pop/ui/components/ui/textarea';
-import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { CharacterCount } from '@vox-pop/ui/components/ui/field';
+import { Notice } from '@vox-pop/ui/components/ui/notice';
 import type { ProfileView } from 'shared/types/views';
 import {
   AVATAR_MIME_TYPES,
-  HANDLE_CHECK_DEBOUNCE_MS,
   PROFILE_LIMITS,
   ProfileFormSchema,
   getSettingsItem,
   isAllowedAvatarType,
-  normalizeHandle,
-  shouldCheckHandle,
-  type HandleAvailability,
   type ProfileFormValues,
 } from 'shared/types/settings';
 import { ProfilePreview } from '../ProfilePreview';
+import { HandleInput, useHandleAvailability } from '../HandleInput';
 import { Field, HelpText, SettingsGroup } from './primitives';
 
 /**
@@ -88,36 +86,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
   const identityItem = getSettingsItem('profile', 'identity');
   const linksItem = getSettingsItem('profile', 'links');
 
-  // Debounced handle-availability check.
-  const [handleStatus, setHandleStatus] = useState<HandleAvailability>('idle');
-  const handleCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (handleCheckTimerRef.current) clearTimeout(handleCheckTimerRef.current);
-
-    // `shouldCheckHandle` covers too-short and unchanged in one place, shared
-    // with mobile so neither app spends requests the other wouldn't.
-    if (!shouldCheckHandle(handle, initialData.handle)) {
-      setHandleStatus('idle');
-      return;
-    }
-
-    setHandleStatus('checking');
-    handleCheckTimerRef.current = setTimeout(async () => {
-      try {
-        const data = await authenticatedApi.getData<{ available: boolean }>(
-          `/users/me/handle/available?candidate=${encodeURIComponent(handle)}`,
-        );
-        setHandleStatus(data.available ? 'available' : 'taken');
-      } catch {
-        setHandleStatus('idle');
-      }
-    }, HANDLE_CHECK_DEBOUNCE_MS);
-
-    return () => {
-      if (handleCheckTimerRef.current) clearTimeout(handleCheckTimerRef.current);
-    };
-  }, [handle, initialData.handle, authenticatedApi]);
+  const handleStatus = useHandleAvailability(handle, initialData.handle);
 
   // Avatar state.
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -183,13 +152,9 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
   return (
     <div className="space-y-6">
       {!initialData.handle && (
-        <div className="flex items-start gap-3 rounded-lg border border-warning/20 bg-warning/10 p-4">
-          <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-warning" />
-          <div className="text-sm text-warning">
-            <p className="mb-1 font-medium">Set your handle</p>
-            <p>You haven&apos;t set a unique handle yet. Choose one below to create your public profile.</p>
-          </div>
-        </div>
+        <Notice tone="warning" title="Set your handle">
+          You haven&apos;t set a unique handle yet. Choose one below to create your public profile.
+        </Notice>
       )}
 
       {/* The preview leads, because on this screen it is a complete rendering of
@@ -273,45 +238,21 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
             />
           </Field>
 
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Handle</label>
-            <div className="relative">
-              <span className="absolute left-3 top-2.5 text-muted-foreground">@</span>
-              <Input
-                {...register('handle', {
-                  // Normalize per-keystroke so the visible value is always one
-                  // the schema accepts, rather than silently rewriting on save.
-                  onChange: (e) => setValue('handle', normalizeHandle(e.target.value)),
-                })}
-                data-testid="settings-handle-input"
-                className="bg-background pl-7"
-                placeholder="username"
-              />
-              {handleStatus === 'checking' && (
-                <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />
-              )}
-              {handleStatus === 'available' && (
-                <CheckCircle className="absolute right-3 top-2.5 h-4 w-4 text-success" />
-              )}
-              {handleStatus === 'taken' && (
-                <AlertCircle className="absolute right-3 top-2.5 h-4 w-4 text-destructive" />
-              )}
-            </div>
-            <HelpText>
-              Your public URL is{' '}
-              <span className="font-mono text-foreground">
-                {APP_CONFIG.PUBLIC_HOST}/@{handle || 'yourhandle'}
-              </span>
-              . Lowercase letters, numbers, underscores.
-            </HelpText>
-            {errors.handle && <p className="mt-1 text-xs text-destructive">{errors.handle.message}</p>}
-            {!errors.handle && handleStatus === 'taken' && (
-              <p className="mt-1 text-xs text-destructive">This handle is already taken.</p>
-            )}
-            {!errors.handle && handleStatus === 'available' && (
-              <p className="mt-1 text-xs text-success">Handle is available!</p>
-            )}
-          </div>
+          <Field label="Handle" htmlFor="settings-handle">
+            <HandleInput
+              id="settings-handle"
+              handle={handle}
+              status={handleStatus}
+              error={errors.handle?.message}
+              onHandleChange={(next) => setValue('handle', next)}
+              inputProps={{
+                ...register('handle'),
+                className: 'bg-background',
+                placeholder: 'username',
+              }}
+              testId="settings-handle-input"
+            />
+          </Field>
         </SettingsGroup>
 
         <SettingsGroup title={linksItem.label} description={linksItem.blurb}>
@@ -425,34 +366,5 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
         </Button>
       </form>
     </div>
-  );
-}
-
-/**
- * Help text with a live `n/max` counter.
- *
- * `PROFILE_LIMITS` is exported with the note "so UI can render counters without
- * re-deriving them", and nothing rendered one — so the only feedback on an
- * over-long bio was a validation error at submit, after the user had already
- * written it. Turns destructive at the limit rather than past it, since the
- * schema rejects at `max + 1`.
- */
-function CharacterCount({
-  value,
-  max,
-  help,
-}: {
-  value: string | undefined;
-  max: number;
-  help: string;
-}) {
-  const used = value?.length ?? 0;
-  return (
-    <span className="flex items-baseline justify-between gap-3">
-      <span>{help}</span>
-      <span className={used >= max ? 'flex-shrink-0 text-destructive' : 'flex-shrink-0 tabular-nums'}>
-        {used}/{max}
-      </span>
-    </span>
   );
 }

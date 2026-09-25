@@ -1,5 +1,6 @@
 import React from 'react';
 import { Badge } from './badge';
+import { META_LABEL_CLASS } from './meta-label';
 import { cn } from '../../lib/utils';
 
 interface StatusBadgeProps {
@@ -7,7 +8,9 @@ interface StatusBadgeProps {
     className?: string;
 }
 
-const baseClass = 'text-[10px] uppercase tracking-wider py-0 flex-shrink-0';
+// The MetaLabel treatment at `text-2xs`, so a status reads as the same kind of
+// text as the section labels around it.
+const baseClass = cn(META_LABEL_CLASS, 'text-2xs py-0 flex-shrink-0');
 
 const variantClass: Record<StatusBadgeProps['status'], string> = {
     active: 'bg-success/10 text-success hover:bg-success/20 border-transparent',

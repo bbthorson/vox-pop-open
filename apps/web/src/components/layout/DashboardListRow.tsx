@@ -124,20 +124,14 @@ export function DashboardListRow({
                 'border-l-2 border-l-transparent',
                 onSelect && 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                 // Selection and hover are *tints* of --accent, not the raw
-                // token. `--accent` is the brand golden orange (35 100% 50%),
-                // not the muted highlight shadcn's `bg-accent` normally means,
-                // so filling the row with it put `text-muted-foreground`
-                // metadata at 2.16:1 — selecting a row made it harder to read
-                // than leaving it alone. Pairing `text-accent-foreground`
-                // (shadcn's intended partner) is not the fix: white on this
-                // accent is 2.20:1, marginally worse.
-                //
-                // Measured against the tokens (light theme):
-                //   muted-foreground on white  (unselected baseline) 4.60
-                //   muted-foreground on accent/15 (selected)         4.22
-                //   muted-foreground on accent/10 (hover)            4.38
-                //   muted-foreground on accent   (before)            2.16
-                // Dark theme is more forgiving: accent/15 gives 5.30.
+                // token. `--accent` is the brand warm gold (32 70% 62%), not
+                // the muted highlight shadcn's `bg-accent` normally means, so a
+                // solid fill puts `text-muted-foreground` metadata at 2.81:1
+                // (light) / 1.40:1 (dark). The tints keep it above AA:
+                //   accent/10 (hover)    5.73 light · 6.10 dark
+                //   accent/15 (selected) 5.52 light · 5.66 dark
+                // Measured on --surface-raised; specs/design-system.md §7 has
+                // the full table.
                 //
                 // Selection stays legible because the 2px `border-l-primary`
                 // rail — not the fill — is what actually signals it.

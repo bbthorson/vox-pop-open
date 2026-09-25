@@ -7,6 +7,11 @@ import { MessageSquare, ArrowLeft, ArrowRight, Archive, RotateCcw, Download } fr
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Avatar, AvatarFallback } from '@vox-pop/ui/components/ui/avatar';
 import { PanelHeader } from '@/components/layout/PanelHeader';
+import { PaneSection } from '@/components/layout/PaneSection';
+import { IconButton } from '@vox-pop/ui/components/ui/icon-button';
+import { Chip } from '@vox-pop/ui/components/ui/chip';
+import { Notice } from '@vox-pop/ui/components/ui/notice';
+import { Button } from '@vox-pop/ui/components/ui/button';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { formatDuration } from '@vox-pop/ui/lib/utils';
 import { AudioDot, DOT_SIZE } from '@vox-pop/brand-ui';
@@ -132,41 +137,36 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                 title={handle}
                 titleAs="instance"
                 left={
-                    <button
-                        type="button"
+                    <IconButton
                         onClick={onBack}
                         // `md:hidden`, not `lg:` — WorkspaceLayout goes two-pane
                         // at md (768px), so a `lg:` hide left a Back arrow on
                         // screen between 768–1023px next to an already-visible
                         // list, where it only cleared the selection.
-                        className="md:hidden -ml-2 p-2 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors"
+                        className="md:hidden -ml-1.5"
                         aria-label="Back to replies"
                     >
-                        <ArrowLeft className="h-5 w-5" />
-                    </button>
+                        <ArrowLeft />
+                    </IconButton>
                 }
                 right={onStatusChange ? (
                     <div className="flex items-center gap-1">
                         {isArchived ? (
-                            <button
-                                type="button"
+                            <IconButton
                                 onClick={() => onStatusChange(reply.record.id, 'live')}
-                                className="p-1.5 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                                 aria-label="Restore reply"
                                 title="Restore"
                             >
-                                <RotateCcw className="h-4 w-4" />
-                            </button>
+                                <RotateCcw />
+                            </IconButton>
                         ) : (
-                            <button
-                                type="button"
+                            <IconButton
                                 onClick={() => onStatusChange(reply.record.id, 'archived')}
-                                className="p-1.5 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                                 aria-label="Archive reply"
                                 title="Archive"
                             >
-                                <Archive className="h-4 w-4" />
-                            </button>
+                                <Archive />
+                            </IconButton>
                         )}
                     </div>
                 ) : undefined}
@@ -187,21 +187,6 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         {promptTitle || 'Untitled prompt'}
                     </Link>
                 </div>
-                {/* Archived Banner */}
-                {isArchived && (
-                    <div className="px-5 py-2 bg-muted/50 border-b border-border text-sm text-muted-foreground flex items-center justify-between">
-                        <span>This reply is archived</span>
-                        {onStatusChange && (
-                            <button
-                                type="button"
-                                onClick={() => onStatusChange(reply.record.id, 'live')}
-                                className="text-primary hover:underline text-sm cursor-pointer"
-                            >
-                                Restore
-                            </button>
-                        )}
-                    </div>
-                )}
                 {/* Compact Profile Card */}
                 <div className="px-5 py-4 border-b border-border">
                     <div className="flex items-center gap-3">
@@ -230,6 +215,24 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                 </div>
 
                 <div className="p-5 space-y-5">
+                    {isArchived && (
+                        <Notice
+                            action={
+                                onStatusChange && (
+                                    <Button
+                                        variant="link"
+                                        className="h-auto p-0"
+                                        onClick={() => onStatusChange(reply.record.id, 'live')}
+                                    >
+                                        Restore
+                                    </Button>
+                                )
+                            }
+                        >
+                            This reply is archived.
+                        </Notice>
+                    )}
+
                     {/* Audio listen-dot — the panel's audio hero. The unified
                         AudioDot (DotMark + ListenDot) shared with public pages; here
                         it resolves the workspace coral (`--primary`) since the
@@ -273,14 +276,13 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                     )}
 
                     {/* Transcription */}
-                    <div>
-                        <h4 className="font-semibold mb-2 text-xs uppercase tracking-wider text-muted-foreground">Transcription</h4>
+                    <PaneSection title="Transcription">
                         <div className="p-3 rounded-lg bg-secondary/30 text-sm leading-relaxed border border-border/50">
                             {reply.transcription || (
                                 <span className="text-muted-foreground italic">No transcription available yet.</span>
                             )}
                         </div>
-                    </div>
+                    </PaneSection>
 
                     {/* The gate for `enrichment.ai-metadata`, on the surface where
                         its absence is otherwise invisible. Scoring is skipped
@@ -289,10 +291,9 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         `aiStatus: 'gated'` is what distinguishes that from a reply
                         whose enrichment is still in flight. */}
                     {reply.aiStatus === 'gated' && (
-                        <div>
-                            <h4 className="font-semibold mb-2 text-xs uppercase tracking-wider text-muted-foreground">Insights</h4>
+                        <PaneSection title="Insights">
                             <FeatureUpsell feature="enrichment.ai-metadata" />
-                        </div>
+                        </PaneSection>
                     )}
 
                     {/*
@@ -308,38 +309,26 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                       * pill.
                       */}
                     {(reply.sentiment || reply.energyLevel || reply.engagementScore != null) && (
-                        <div>
-                            <h4 className="font-semibold mb-2 text-xs uppercase tracking-wider text-muted-foreground">Insights</h4>
+                        <PaneSection title="Insights">
                             <div className="flex flex-wrap gap-2">
-                                {reply.sentiment && (
-                                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">
-                                        {reply.sentiment}
-                                    </span>
-                                )}
-                                {reply.energyLevel && (
-                                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">
-                                        {reply.energyLevel} Energy
-                                    </span>
-                                )}
+                                {reply.sentiment && <Chip>{reply.sentiment}</Chip>}
+                                {reply.energyLevel && <Chip>{reply.energyLevel} Energy</Chip>}
                                 {reply.engagementScore != null && (
-                                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">
-                                        Engagement: {reply.engagementScore}/10
-                                    </span>
+                                    <Chip>Engagement: {reply.engagementScore}/10</Chip>
                                 )}
                             </div>
-                        </div>
+                        </PaneSection>
                     )}
 
                     {/* Reply Notes */}
-                    <div>
-                        <h4 className="font-semibold mb-2 text-xs uppercase tracking-wider text-muted-foreground">Reply Notes</h4>
+                    <PaneSection title="Reply notes">
                         <NotesField
                             key={replyId}
                             initialValue={reply.notes || ''}
                             onSave={handleSaveNotes}
                             placeholder="Add private notes about this reply..."
                         />
-                    </div>
+                    </PaneSection>
                 </div>
             </div>
         </div>

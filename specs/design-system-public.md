@@ -187,7 +187,7 @@ says what the screen shows rather than that it is a screenshot.
 - **Do** reach for the typography primitives before freestyling an h1.
 - **Do** compose `DotMark` + `DotPair` rather than nested `rounded-full` divs.
 - **Do** use `border-rule` for editorial dividers (heavier than `border-border`).
-- **Don't** hardcode hex colors. Editorial coral (`hsl 12 86% 55%`) is not a second brand — it's the register's expression of the canonical `#F65831`, annotated in `@vox-pop/ui`'s `config/brand.ts` (`packages/ui/src/config/brand.ts`).
+- **Don't** hardcode hex colors. There is one coral, `--primary`, defined in `packages/design-tokens/src/tokens.ts`; editorial reads the same value as the workspace. Surfaces with no CSS cascade (OG images, the manifest) take its hex conversions from `BRAND_COLORS` in `packages/ui/src/config/brand.ts`, which `brand.test.ts` checks against the tokens.
 - **Don't** mix editorial and workspace in a single page. If a surface is ambiguous (onboarding, growth marketing), decide the register first and commit.
 - **Don't** delete legacy `ListenDot` / `ReplyDot` / `PromptCard` yet — embed and card modes still depend on them.
 - **Do** use `rounded-plate` for structural surfaces so they follow the register, rather than hardcoding `rounded-none` or `rounded-2xl`.

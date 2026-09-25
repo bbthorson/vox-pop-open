@@ -30,7 +30,7 @@ const { hero, howItWorks, whatComesBack, ethos, faq, finalCta } = marketingCopy;
       <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:gap-14">
         <div>
           <div class="mb-6"><BetaBadge /></div>
-          <p class="max-w-[46ch] font-mono text-2xs uppercase leading-relaxed tracking-[0.12em] text-ink-subtle">
+          <p class="max-w-[46ch] font-mono text-2xs uppercase leading-relaxed tracking-meta text-ink-subtle">
             {hero.thesis}
           </p>
           <h1 class="mt-5 font-heading text-4xl font-bold leading-[1.04] tracking-editorial text-foreground md:text-5xl lg:text-6xl" style="text-wrap: balance">
@@ -41,7 +41,7 @@ const { hero, howItWorks, whatComesBack, ethos, faq, finalCta } = marketingCopy;
           </p>
           <div class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
             <a href={hero.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{hero.cta}</a>
-            <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">{hero.ctaNote}</span>
+            <span class="font-mono text-2xs uppercase tracking-meta text-ink-subtle">{hero.ctaNote}</span>
           </div>
         </div>
         <div class="lg:pl-4">
@@ -65,7 +65,7 @@ const { hero, howItWorks, whatComesBack, ethos, faq, finalCta } = marketingCopy;
             <h3 class="mt-3 font-heading text-xl font-bold text-foreground">{step.title}</h3>
             <p class="mt-2 leading-relaxed text-muted-foreground">{step.description}</p>
             {'mark' in step && step.mark && (
-              <p class="mt-3 font-mono text-2xs uppercase tracking-[0.12em] text-accent-warm">{step.mark}</p>
+              <p class="mt-3 font-mono text-2xs uppercase tracking-meta text-accent-warm">{step.mark}</p>
             )}
           </li>
         ))}
@@ -95,7 +95,7 @@ const { hero, howItWorks, whatComesBack, ethos, faq, finalCta } = marketingCopy;
               <div class="overflow-hidden rounded-plate border border-rule bg-surface-raised shadow-editorial">
                 <img src={shot.src} alt={shot.alt} loading="lazy" decoding="async" class="block w-full" width="1400" height="880" />
               </div>
-              <figcaption class="mt-2 font-mono text-2xs uppercase tracking-[0.12em] text-ink-subtle">{shot.caption}</figcaption>
+              <figcaption class="mt-2 font-mono text-2xs uppercase tracking-meta text-ink-subtle">{shot.caption}</figcaption>
             </figure>
           ))}
         </div>
@@ -126,7 +126,7 @@ const { hero, howItWorks, whatComesBack, ethos, faq, finalCta } = marketingCopy;
       <div class="mt-16 rounded-plate border-2 border-ink-strong bg-surface-raised p-5 md:p-7">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink-strong pb-2">
           <h2 class="font-heading text-xl font-bold tracking-editorial text-foreground md:text-2xl">{ethos.title}</h2>
-          <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">Checkable, not reassuring</span>
+          <span class="font-mono text-2xs uppercase tracking-meta text-ink-subtle">Checkable, not reassuring</span>
         </div>
         <p class="mb-5 max-w-prose text-sm text-muted-foreground">{ethos.description}</p>
         <div class="grid gap-x-10 md:grid-cols-2">
@@ -151,7 +151,7 @@ const { hero, howItWorks, whatComesBack, ethos, faq, finalCta } = marketingCopy;
           <p class="mt-4 text-lg leading-relaxed text-muted-foreground">{finalCta.subheadline}</p>
           <div class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
             <a href={finalCta.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{finalCta.cta}</a>
-            <a href="/pricing" class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle transition-colors hover:text-foreground">Every plan, line by line →</a>
+            <a href="/pricing" class="font-mono text-2xs uppercase tracking-meta text-ink-subtle transition-colors hover:text-foreground">Every plan, line by line →</a>
           </div>
         </div>
         <div>

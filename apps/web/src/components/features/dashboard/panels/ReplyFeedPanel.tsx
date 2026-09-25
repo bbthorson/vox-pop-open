@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useState } from 'react';
-import { Inbox, Search, AlertCircle, X } from 'lucide-react';
+import { Inbox, Search, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
@@ -21,7 +21,9 @@ import { REPLY_VIEW_OPTIONS, type ReplyFeedView } from '@/config/dashboard-contr
  */
 import { replyViewFromFilters, replyViewToFilters } from 'shared/types/replies';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
-import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
+import { Chip } from '@vox-pop/ui/components/ui/chip';
+import { Button } from '@vox-pop/ui/components/ui/button';
+import { ListRowSkeleton } from '@/components/layout/PaneSkeleton';
 import { ReplyListItem } from '../ReplyListItem';
 import type { ReplyView, PromptView } from 'shared/types/views';
 import type { ReplyFeedFilters } from '@/hooks/use-reply-feed';
@@ -214,38 +216,34 @@ export function ReplyFeedPanel({
                     )}
 
                     {filters.promptId && (
-                        <button
-                            type="button"
-                            onClick={clearPromptFilter}
+                        <Chip
+                            variant="removable"
+                            onRemove={clearPromptFilter}
                             data-testid="reply-prompt-filter-chip"
-                            className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-muted/50 py-0.5 pl-2 pr-1.5 text-xs text-foreground transition-colors hover:bg-accent/20"
                             // The whole chip is the clear control, so the label
                             // says what pressing it does rather than naming the
                             // prompt a second time.
-                            aria-label={
+                            removeLabel={
                                 activePrompt
                                     ? `Clear prompt filter: ${activePrompt.record.title || '(untitled)'}`
                                     : 'Clear prompt filter'
                             }
                         >
-                            <span className="truncate">
-                                {/* The prompt can be missing from the map when the
-                                    filter arrived on a deep link for a prompt that
-                                    is not in this viewer's list. Still clearable —
-                                    that case is exactly when being stuck hurts. */}
-                                {activePrompt?.record.title || 'One prompt'}
-                            </span>
-                            <X className="h-3 w-3 flex-shrink-0" aria-hidden />
-                        </button>
+                            {/* The prompt can be missing from the map when the
+                                filter arrived on a deep link for a prompt that
+                                is not in this viewer's list. Still clearable —
+                                that case is exactly when being stuck hurts. */}
+                            {activePrompt?.record.title || 'One prompt'}
+                        </Chip>
                     )}
                 </div>
             )}
 
             <div ref={scrollRef} className="flex-1 overflow-y-auto">
                 {isLoading && replies.length === 0 ? (
-                    <div className="p-4 space-y-3">
+                    <div aria-hidden="true">
                         {[1, 2, 3, 4].map((i) => (
-                            <Skeleton key={i} className="h-16 w-full rounded-lg" />
+                            <ListRowSkeleton key={i} />
                         ))}
                     </div>
                 ) : isError && replies.length === 0 ? (
@@ -314,14 +312,14 @@ export function ReplyFeedPanel({
                             single bounded result set. */}
                         {!isSearchMode && hasNextPage && onLoadMore && (
                             <div className="flex items-center justify-center py-4">
-                                <button
-                                    type="button"
+                                <Button
+                                    variant="outline"
+                                    size="sm"
                                     onClick={onLoadMore}
                                     disabled={isFetchingNextPage}
-                                    className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-primary/10 hover:text-foreground transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                                 >
                                     {isFetchingNextPage ? 'Loading…' : 'Load more'}
-                                </button>
+                                </Button>
                             </div>
                         )}
                     </div>

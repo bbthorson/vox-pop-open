@@ -5,12 +5,17 @@ import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     ArrowLeft, MessageSquare, Users, Calendar, Clock, ExternalLink,
-    Phone, X, Plus,
+    Phone, Plus,
 } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Avatar, AvatarFallback } from '@vox-pop/ui/components/ui/avatar';
 import { PanelHeader } from '@/components/layout/PanelHeader';
+import { PaneSection } from '@/components/layout/PaneSection';
+import { IconButton } from '@vox-pop/ui/components/ui/icon-button';
+import { Chip } from '@vox-pop/ui/components/ui/chip';
+import { Input } from '@vox-pop/ui/components/ui/input';
+import { MetaLabel } from '@vox-pop/ui/components/ui/meta-label';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { TIMING } from '@/config/timing';
@@ -262,14 +267,9 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                 title={label}
                 titleAs="instance"
                 left={
-                    <button
-                        type="button"
-                        onClick={onBack}
-                        className="md:hidden -ml-2 p-2 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors"
-                        aria-label="Back to relationships"
-                    >
-                        <ArrowLeft className="h-5 w-5" />
-                    </button>
+                    <IconButton onClick={onBack} className="md:hidden -ml-1.5" aria-label="Back to relationships">
+                        <ArrowLeft />
+                    </IconButton>
                 }
             />
 
@@ -300,10 +300,7 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                 </div>
 
                 {/* Contact info */}
-                <section className="px-5 py-4 border-b border-border" aria-labelledby="person-contact-heading">
-                    <h3 id="person-contact-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                        Contact info
-                    </h3>
+                <PaneSection title="Contact info" className="px-5 py-4 border-b border-border">
                     <div className="space-y-2.5 text-sm">
                         {person.phoneNumber && (
                             <PhoneContactRow phoneNumber={person.phoneNumber} />
@@ -317,14 +314,11 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                             <ContactRow icon={Clock} label="Last active" value={formatDistanceToNow(lastReplyDate, { addSuffix: true })} />
                         )}
                     </div>
-                </section>
+                </PaneSection>
 
                 {/* Name — the viewer's own label for this person. Private to
                     them: it never touches the target's profile. */}
-                <section className="px-5 py-4 border-b border-border" aria-labelledby="person-name-heading">
-                    <h3 id="person-name-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                        Name
-                    </h3>
+                <PaneSection title="Name" className="px-5 py-4 border-b border-border">
                     <DisplayNameField
                         // Same remount-on-selection contract as NotesField
                         // below: without it the field keeps the previous
@@ -334,57 +328,44 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                         onSave={handleSaveDisplayName}
                         placeholder={profile.handle ? 'Call them something else…' : 'Who is this?'}
                     />
-                </section>
+                </PaneSection>
 
                 {/* Tags */}
-                <section className="px-5 py-4 border-b border-border" aria-labelledby="person-tags-heading">
-                    <h3 id="person-tags-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                        Tags
-                    </h3>
-                    <div className="flex flex-wrap gap-1.5 mb-2">
-                        {tags.map(tag => (
-                            <span
-                                key={tag}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary"
-                            >
-                                {tag}
-                                <button
-                                    type="button"
-                                    onClick={() => handleRemoveTag(tag)}
-                                    className="hover:bg-primary/20 rounded-full p-0.5"
-                                    aria-label={`Remove tag ${tag}`}
+                <PaneSection title="Tags" className="px-5 py-4 border-b border-border">
+                    {tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mb-2">
+                            {tags.map(tag => (
+                                <Chip
+                                    key={tag}
+                                    variant="removable"
+                                    tone="primary"
+                                    onRemove={() => handleRemoveTag(tag)}
+                                    removeLabel={`Remove tag ${tag}`}
                                 >
-                                    <X className="h-3 w-3" />
-                                </button>
-                            </span>
-                        ))}
-                    </div>
+                                    {tag}
+                                </Chip>
+                            ))}
+                        </div>
+                    )}
                     <div className="flex items-center gap-1.5">
-                        <input
+                        <Input
                             type="text"
                             value={newTag}
                             onChange={(e) => setNewTag(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && handleAddTag()}
                             placeholder="Add tag..."
-                            className="flex-1 px-2 py-1 text-xs rounded border border-border bg-background focus:ring-1 focus:ring-ring outline-none"
+                            aria-label="New tag"
+                            size="sm"
+                            className="flex-1"
                         />
-                        <button
-                            type="button"
-                            onClick={handleAddTag}
-                            disabled={!newTag.trim()}
-                            className="p-1 rounded hover:bg-primary/10 text-muted-foreground disabled:opacity-50"
-                            aria-label="Add tag"
-                        >
-                            <Plus className="h-3.5 w-3.5" />
-                        </button>
+                        <IconButton onClick={handleAddTag} disabled={!newTag.trim()} aria-label="Add tag">
+                            <Plus />
+                        </IconButton>
                     </div>
-                </section>
+                </PaneSection>
 
                 {/* Notes */}
-                <section className="px-5 py-4 border-b border-border" aria-labelledby="person-notes-heading">
-                    <h3 id="person-notes-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                        Notes
-                    </h3>
+                <PaneSection title="Notes" className="px-5 py-4 border-b border-border">
                     <NotesField
                         // `profile.id` is guaranteed unique; using `handle`
                         // would collapse all anonymous contacts to a single
@@ -395,14 +376,14 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                         onSave={handleSaveNotes}
                         placeholder="Add notes about this contact..."
                     />
-                </section>
+                </PaneSection>
 
                 {/* Activity timeline */}
                 <section aria-labelledby="person-activity-heading">
                     <div className="px-5 py-2.5 border-b border-border bg-muted/30 flex items-center justify-between">
-                        <h3 id="person-activity-heading" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        <MetaLabel as="h3" id="person-activity-heading">
                             Activity
-                        </h3>
+                        </MetaLabel>
                         {!isLoadingReplies && (
                             <span className="text-xs text-muted-foreground tabular-nums">{replies.length}</span>
                         )}

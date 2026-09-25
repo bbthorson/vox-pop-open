@@ -7,7 +7,7 @@ import { useViewerTier } from "@/hooks/use-viewer-tier";
 import { FeatureUpsell } from "@/components/features/billing/FeatureUpsell";
 import { Button } from "@vox-pop/ui/components/ui/button";
 import { Input } from "@vox-pop/ui/components/ui/input";
-import { Label } from "@vox-pop/ui/components/ui/label";
+import { CharacterCount, Field } from "@vox-pop/ui/components/ui/field";
 import { Textarea } from "@vox-pop/ui/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@vox-pop/ui/components/ui/alert";
 import {
@@ -294,10 +294,12 @@ export default function CreatePromptForm({
             transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
           >
             {/* Title */}
-            <div className="space-y-2">
-              <Label htmlFor="title">
-                Title <span className="text-destructive">*</span>
-              </Label>
+            <Field
+              label="Title"
+              htmlFor="title"
+              help={<CharacterCount value={title} max={80} />}
+              error={title.length > 0 && title.length < 3 ? 'At least 3 characters' : undefined}
+            >
               <Input
                 id="title"
                 data-testid="prompt-title-input"
@@ -310,34 +312,25 @@ export default function CreatePromptForm({
                 )}
                 aria-invalid={title.length > 0 && title.length < 3}
               />
-              <div className="flex justify-between">
-                {title.length > 0 && title.length < 3 ? (
-                  <p className="text-sm text-destructive" role="alert">At least 3 characters</p>
-                ) : <span />}
-                <span className={cn("text-xs", title.length >= 72 ? "text-warning" : "text-muted-foreground")}>
-                  {title.length}/80
-                </span>
-              </div>
-            </div>
+            </Field>
 
             {/* Description */}
-            <div className="space-y-2">
-              <Label htmlFor="description">Description</Label>
+            <Field
+              label="Description"
+              htmlFor="description"
+              optional
+              help={<CharacterCount value={description} max={200} />}
+            >
               <Textarea
                 id="description"
                 data-testid="prompt-description-input"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Add context (optional)..."
+                placeholder="Add context…"
                 maxLength={200}
                 className="min-h-[80px] resize-none"
               />
-              <div className="flex justify-end">
-                <span className={cn("text-xs", description.length >= 180 ? "text-warning" : "text-muted-foreground")}>
-                  {description.length}/200
-                </span>
-              </div>
-            </div>
+            </Field>
 
             {/* Noise removal (`audio.voice-isolation`). Creator Pro gets the
                 toggle; everyone else gets the upsell in its place — also after

@@ -6,12 +6,12 @@ import { useOnboarding } from '@/hooks/use-onboarding';
 import { Card, CardContent } from "@vox-pop/ui/components/ui/card";
 import { Input } from "@vox-pop/ui/components/ui/input";
 import { Button } from "@vox-pop/ui/components/ui/button";
-import { Label } from "@vox-pop/ui/components/ui/label";
+import { Field } from "@vox-pop/ui/components/ui/field";
 import { Loader2, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import FocusCard from '@/components/layout/FocusCard';
 import { StepProgressBar } from '@vox-pop/ui/components/ui/step-progress-bar';
-import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { HandleInput, useHandleAvailability } from '@/components/features/user/HandleInput';
 
 export default function OnboardingFlow() {
     const {
@@ -27,6 +27,8 @@ export default function OnboardingFlow() {
         bio,
         setBio,
     } = useOnboarding();
+    // No current handle to exclude — a new account is claiming its first one.
+    const handleStatus = useHandleAvailability(handle, null);
 
     const getHeaderProps = () => {
         switch (step) {
@@ -70,24 +72,22 @@ export default function OnboardingFlow() {
                                 onSubmit={handleIdentitySubmit}
                                 className="space-y-6"
                             >
-                                <div className="space-y-2">
-                                    <div className="relative">
-                                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground font-medium text-lg">@</span>
-                                        <Input
-                                            placeholder="username"
-                                            className="pl-9"
-                                            size="focus"
-                                            value={handle}
-                                            onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                                            autoFocus
-                                            aria-label="Username"
-                                        />
-                                    </div>
-                                    <p className="text-sm text-muted-foreground text-center">
-                                        {APP_CONFIG.PUBLIC_HOST}/@<strong>{handle || 'username'}</strong>
-                                    </p>
-                                </div>
-                                <Button type="submit" className="w-full" size="xl" disabled={!handle || isSubmitting}>
+                                <HandleInput
+                                    id="onboarding-handle"
+                                    size="focus"
+                                    autoFocus
+                                    value={handle}
+                                    handle={handle}
+                                    status={handleStatus}
+                                    onHandleChange={setHandle}
+                                    inputProps={{ placeholder: 'username', 'aria-label': 'Handle' }}
+                                />
+                                <Button
+                                    type="submit"
+                                    className="w-full"
+                                    size="xl"
+                                    disabled={!handle || isSubmitting || handleStatus === 'taken'}
+                                >
                                     {isSubmitting ? <Loader2 className="animate-spin" /> : <>Next <ArrowRight className="ml-2 h-5 w-5" /></>}
                                 </Button>
                             </motion.form>
@@ -104,8 +104,7 @@ export default function OnboardingFlow() {
                                 className="space-y-6"
                             >
                                 <div className="space-y-4">
-                                    <div className="space-y-2">
-                                        <Label htmlFor="display-name">Display Name</Label>
+                                    <Field label="Display name" htmlFor="display-name">
                                         <Input
                                             id="display-name"
                                             placeholder="e.g. Brad Thorson"
@@ -114,16 +113,15 @@ export default function OnboardingFlow() {
                                             size="focus"
                                             autoFocus
                                         />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label htmlFor="bio">Bio (Optional)</Label>
+                                    </Field>
+                                    <Field label="Bio" htmlFor="bio" optional>
                                         <Input
                                             id="bio"
                                             placeholder="Host of a weekly show about…"
                                             value={bio}
                                             onChange={(e) => setBio(e.target.value)}
                                         />
-                                    </div>
+                                    </Field>
                                 </div>
                                 <Button type="submit" className="w-full" size="xl" disabled={!displayName || isSubmitting}>
                                     {isSubmitting ? <Loader2 className="animate-spin" /> : <>Complete Setup <ArrowRight className="ml-2 h-5 w-5" /></>}

@@ -148,6 +148,16 @@ export const preset: Partial<Config> = {
             },
             letterSpacing: {
                 editorial: '-0.01em',
+                /**
+                 * Tracking for uppercase meta text (`MetaLabel`). Two values,
+                 * not one per call site: `label` for the dense workspace, where
+                 * wide tracking eats a 48px header; `meta` for editorial pages
+                 * and the mono marketing layer, which have room to breathe.
+                 * Before these existed the same small-caps label shipped at
+                 * `tracking-wider`, 0.08em, 0.12em and 0.14em.
+                 */
+                label: '0.08em',
+                meta: '0.12em',
             },
             lineHeight: {
                 editorial: '1.25',

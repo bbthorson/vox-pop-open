@@ -12,7 +12,7 @@ last_validated: 2026-09-03
 register: workspace
 foundation: packages/design-tokens/src/tokens.css
 colors:
-  primary: "12 86% 55%"         # Warm coral
+  primary: "12 86% 44%"         # Warm coral (dark: 14 88% 62%)
   accent: "32 70% 62%"          # Warm gold
   background: "36 30% 99%"
   foreground: "20 20% 14%"
@@ -66,7 +66,7 @@ Establish a professional, high-density "Dashboard" architecture inspired by mode
 ## Visual Principles
 * **Density:** Use full screen width. No constrained "phone frames."
 * **Navigation:** Sidebar for dashboard, clean header for public pages.
-* **Materials:** Use `backdrop-blur`, subtle borders (`border-border/50`), and deep navy/zinc backgrounds instead of heavy shadows.
+* **Materials:** Flat warm surfaces and subtle borders (`border-border/50`). No heavy shadows and no frosted glass (`backdrop-blur` over a translucent card).
 * **Data-First:** Tables and grids over "cards" and animations.
 
 ## 1. Color tokens — one source, three consumers
@@ -76,8 +76,10 @@ Establish a professional, high-density "Dashboard" architecture inspired by mode
 
 - **Light mode:** warm near-white paper (`36 30% 99%`) over a warm ink ramp.
 - **Dark mode:** warm espresso (`24 14% 7%`) — not navy, not pure black.
-- **Primary:** warm coral `12 86% 55%` — *not* blue. Accent is warm gold
-  `32 70% 62%`.
+- **Primary:** warm coral `12 86% 44%` (dark `14 88% 62%`) — *not* blue. 44% is
+  the lightest coral that clears AA as a fill under white text and as link text
+  on both registers' grounds; `tokens.ts` records the measurements. Accent is
+  warm gold `32 70% 62%`.
 
 **The two registers share a palette family.** As of the workspace recolor, the
 workspace register uses editorial's hue family (warm, hue 20–36), its ink ramp,
@@ -88,7 +90,7 @@ radius against editorial's `1rem`. The registers remain separate scopes — the
 rule about never applying `.theme-editorial` inside dashboard routes still
 holds — they simply no longer disagree about what color things are.
 
-Values are stored as bare HSL fragments (`12 92% 58%`) so they can be consumed
+Values are stored as bare HSL fragments (`12 86% 44%`) so they can be consumed
 as `hsl(var(--primary))`. Each consumer reads that one source differently:
 
 | Consumer | How it reads the tokens |
@@ -135,11 +137,6 @@ Instead, it should open a `Sheet` (Slide-over) or a sliding pane containing the 
 
 The application uses specific animations to enhance user feedback without being distracting.
 
-### Breathing Glow
-**Trigger:** `data-recording="true"` attribute.
-**Description:** A red, breathing box-shadow animation used to indicate an active recording state. It is applied to containers (e.g., in `FocusLayout`) to provide a clear visual cue that the application is currently capturing audio.
-**Implementation:** Defined in `globals.css` as `@keyframes breathing-glow` and applied via the `[data-recording="true"]` selector.
-
 ### Mobile Dashboard Navigation (Workspace register)
 
 Workspace-register only — the dashboard at `/dashboard` on mobile (`< md`). Built on framer-motion (already a dependency); see `specs/frontend-patterns.md` § Mobile List ↔ Detail Layout for the mechanics.
@@ -152,9 +149,9 @@ Workspace-register only — the dashboard at `/dashboard` on mobile (`< md`). Bu
 
 To maintain a consistent and high-density view across both mobile and desktop environments, dashboard controls should follow this pattern:
 
-*   **Unified Component:** Use a single control component for both mobile and desktop layouts. That component is `ListControls` (`components/layout/ListControls.tsx`) — the middle tier of the panel composition described in §7. (This section previously named `DashboardControls`, which was never wired up and has been deleted.)
-*   **Filtering:** Use a dropdown (`Select`) component for filtering options instead of multiple buttons. This conserves space on mobile screens and provides a clean interface on desktop.
-*   **Search:** Search is **not** part of this row — it lives in `PanelHeader` (§7), right-aligned. `ListControls` is a `justify-end` row of selects only.
+*   **No controls row.** Search and filter/sort live inside `PanelHeader` (§7), so every list panel is one bar of chrome over its rows on mobile and desktop alike. `ListControls` / `PanelControls`, which drew a second bar under the header, are gone.
+*   **Filtering:** Use `PanelFilter` (`apps/web/src/components/layout/PanelFilter.tsx`), a borderless `Select`, rather than rows of buttons. Its label is the trigger's accessible name, not visible text.
+*   **Search:** Use `PanelSearch` (`apps/web/src/components/layout/PanelSearch.tsx`) in the header's leading slot: a magnifier that expands into a field and hides the title and filter while open.
 
 ## 5. Branding: Two Dots
 
@@ -249,7 +246,7 @@ The Canvas API cannot resolve CSS variable references like `hsl(var(--primary))`
 
 ```typescript
 const raw = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
-const color = `hsl(${raw})`; // "12 92% 58%" → "hsl(12 92% 58%)"
+const color = `hsl(${raw})`; // "12 86% 44%" → "hsl(12 86% 44%)"
 ```
 
 Alternatively import `lightTokens`/`darkTokens` from `@vox-pop/design-tokens/tokens`,
@@ -300,13 +297,12 @@ variable out of the react-native-css store.
 
 ## 7. Dashboard Panel Composition
 
-The two-pane dashboard layout (Prompts / Inbox / Relationships tabs) uses a fixed three-tier composition for every list panel. All three primitives live in `apps/web/src/components/layout/`.
+The two-pane dashboard layout (Prompts / Inbox / Relationships tabs) gives every list panel the same two-tier composition: one header bar, then rows. The primitives live in `apps/web/src/components/layout/`.
 
 ```
 ┌──────────────────────────────────────────┐
-│ TITLE (Arvo small-caps)        [actions] │  ← PanelHeader  (h-12 sticky)
-├──────────────────────────────────────────┤
-│ [🔍 Search…]              [sort/filter]  │  ← PanelControls  (px-4 py-2)
+│ [🔍]  TITLE (Arvo small-caps)  [filter ▾]│  ← PanelHeader  (h-12 sticky)
+│       PanelSearch        PanelFilter     │     left · title · right
 ├──────────────────────────────────────────┤
 │ panel-specific extras (count / chips)    │  ← optional sibling rows
 ├──────────────────────────────────────────┤
@@ -319,15 +315,11 @@ The two-pane dashboard layout (Prompts / Inbox / Relationships tabs) uses a fixe
 
 - Fixed `h-12`, sticky, Arvo small-caps title (`font-heading font-bold uppercase tracking-[0.08em] text-[0.8125rem]`). The custom `text-[0.8125rem]` and `tracking-[0.08em]` here are the one sanctioned exception to the "no arbitrary text sizes" rule in §6 — they're tokenized in the component, not duplicated by callers.
 - List panels are titled with the tab noun: `"Prompts"`, `"Inbox"`, `"Relationships"` (`RELATIONSHIPS_TAB_LABEL` in `packages/shared/types/people.ts`; one row there is a "contact"). Detail panels are titled with the instance (the handle or prompt title) via `titleAs="instance"`, not a type noun like "Reply Detail".
-- The `right` slot should NOT carry the panel's primary filter/sort affordance. Those go in `PanelControls`. Keeping `PanelHeader.right` empty (or for rare cases like a single icon action) preserves the "one row of chrome under the title" rhythm across all three tabs.
-
-### PanelControls
-
-- Single source of truth for the controls row: `px-4 py-2 border-b border-border/50 flex items-center gap-2`.
-- Search input always on the left with `flex-1`; per-panel affordance on the right. The right affordance is:
-  - **Replies:** `<Select>` "View" dropdown (`h-8 w-32`) composing the (status × readStatus) matrix into Unread / Live / Archived / All
-  - **Prompts / Relationships:** `<Select>` dropdown for sort (`h-8 w-40`)
-- The per-panel search + filter/sort inputs are fully wired (Replies → server-side reply search + View filter; Prompts / Relationships → client-side search + sort). `PanelControls.tsx` is just the shared container; each panel supplies its own inputs as children.
+- `PanelHeader` is a pure `left | title | right` layout. List panels put `PanelSearch` in `left` and one `PanelFilter` in `right`; detail panels put a mobile-only back `IconButton` in `left` and the pane's icon actions in `right`.
+- The filter per panel:
+  - **Inbox:** "View" — composes (status × readStatus) into Unread / Live / Archived / All; search is server-side.
+  - **Prompts / Relationships:** "Sort"; search is client-side over the loaded list.
+- Opening search hides the title and the filter (they are not rendered, so they leave the tab order too). See the docblocks in `PanelSearch.tsx` and `PanelFilter.tsx` for why.
 
 ### DashboardListRow
 
@@ -390,16 +382,16 @@ interface DashboardListRowProps {
 
 ### Filter chips
 
-Active-filter chips below the controls row use the `RemovableChip` primitive (`apps/web/src/components/ui/removable-chip.tsx`), which wraps shadcn `Badge variant="secondary"` with an inline `X` icon. Same height, radius, and type scale as every other badge in the dashboard — no custom chip styling per panel.
+Active-filter chips under the header use `Chip variant="removable"` (`packages/ui/src/components/ui/chip.tsx`): the whole chip is the clear control, with a trailing `X`. Same height and type scale as `Badge` — no custom chip styling per panel. `Chip` also covers static pills (`variant="static"`) and on/off filters (`variant="toggle"`, `aria-pressed`).
 
 ### What NOT to do
 
-- Don't render filter or sort controls in `PanelHeader.right`. That asymmetry (chrome in two rows on one tab, one row on the others) is what the audit before #424 was about.
+- Don't add a second bar of chrome under `PanelHeader`. Filters and search belong in its slots; a row of controls beneath it costs a reply and a half of list on a phone.
 - Don't bake panel-specific styling into `DashboardListRow`. Pass it via `className` or, if it's a reusable state, lift it into a new `emphasis` variant (as we did for `unread`).
 - Don't override the primitive's text scale inside `metaLine`. The wrapper provides `text-xs text-muted-foreground`; if a row needs a bigger font there, the design needs rethinking, not a `text-sm` override.
 
 ## 8. Dashboard Information Density
 - **Lists and Rows**: Standardize information density across all lists using `DashboardListRow` to ensure equal visual weight, hover interactions, and uniform borders.
 - **metaLine**: Always standardize secondary text formats within `metaLine`. Use `·` (middle dot, wrapped in `<span aria-hidden="true">·</span>`) for separation.
-- **Status Badges**: Use the shared `StatusBadge` primitive (`apps/web/src/components/ui/StatusBadge.tsx`) for `active` / `archived` indicators on prompt rows. It wraps shadcn `Badge variant="secondary"` with the standard `text-[10px] uppercase tracking-wider` treatment, so panels never reach for the raw class strings. Reach for `Badge` directly only when introducing a genuinely new status that doesn't fit the pattern — and lift the new variant into `StatusBadge` the second time it's used.
+- **Status Badges**: Use the shared `StatusBadge` primitive (`packages/ui/src/components/ui/StatusBadge.tsx`) for `active` / `archived` indicators on prompt rows. It wraps shadcn `Badge variant="secondary"` with the `MetaLabel` treatment (`text-2xs`, uppercase, `tracking-label`), so panels never reach for the raw class strings. Reach for `Badge` directly only when introducing a genuinely new status that doesn't fit the pattern — and lift the new variant into `StatusBadge` the second time it's used.
 - **Separators**: Use standard shadcn `<Separator />` for dividers instead of manually styled `div` tags (`<div className="h-px bg-border" />`) within focus cards like the Settings page.

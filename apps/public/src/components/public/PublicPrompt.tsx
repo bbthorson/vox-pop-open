@@ -4,6 +4,8 @@ import type { ProfileViewBasic, PromptView } from 'shared/types/views';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { Check, Share2 } from 'lucide-react';
 import { cn } from '@vox-pop/ui/lib/utils';
+import { MetaLabel } from '@vox-pop/ui/components/ui/meta-label';
+import { Notice } from '@vox-pop/ui/components/ui/notice';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
@@ -411,9 +413,10 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                             stands alone on mobile, but the copy/error
                             confirmation must be readable on every width —
                             that's the whole point of it. */}
-                        <span
+                        <MetaLabel
                             className={cn(
-                                'font-heading uppercase tracking-[0.12em]',
+                                // The button owns the resting color and its hover.
+                                'text-current',
                                 shareState === 'idle' ? 'hidden sm:inline' : 'inline',
                                 shareState === 'copied' && 'text-success',
                                 shareState === 'error' && 'text-destructive',
@@ -424,7 +427,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                 : shareState === 'error'
                                   ? 'Copy failed'
                                   : 'Share'}
-                        </span>
+                        </MetaLabel>
                     </button>
                 </div>
             )}
@@ -444,15 +447,13 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                 embed iframe didn't succeed (expired TTL, mismatched prompt,
                 network failure during submit). */}
             {pendingError && (
-                <div
-                    role="alert"
-                    className="mb-6 w-full max-w-prose rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+                <Notice
+                    tone="destructive"
+                    title="Couldn’t finish your reply."
+                    className="mb-6 w-full max-w-prose"
                 >
-                    <strong className="font-heading font-bold">
-                        Couldn&apos;t finish your reply.
-                    </strong>{' '}
                     {pendingError} Please record again.
-                </div>
+                </Notice>
             )}
 
             {/* Invisible reCAPTCHA preload target */}

@@ -6,6 +6,8 @@ import { formatDistanceToNow } from 'date-fns';
 import { HairlineRipple } from '@vox-pop/brand-ui';
 import { cn, formatDuration } from '@vox-pop/ui/lib/utils';
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
+import { Chip } from '@vox-pop/ui/components/ui/chip';
+import { IconButton } from '@vox-pop/ui/components/ui/icon-button';
 import { ReplyListItemMenu } from './ReplyListItemMenu';
 import { TIMING } from '@/config/timing';
 import Link from 'next/link';
@@ -299,24 +301,19 @@ export const ReplyListItem = memo(function ReplyListItem({
     // `promptTitle` + `onFilterByPrompt`, which `ReplyFeedPanel` gates on
     // `allPrompts.length > 1` — single-prompt accounts get a cleaner row.
     const extraRow = promptTitle && onFilterByPrompt ? (
-        <button
-            type="button"
-            onClick={(e) => {
+        <Chip
+            variant="toggle"
+            pressed={!!isPromptFilterActive}
+            onPressedChange={(_pressed, e) => {
                 e.stopPropagation();
                 onFilterByPrompt();
             }}
-            className={cn(
-                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors cursor-pointer max-w-full',
-                isPromptFilterActive
-                    ? 'bg-primary/15 text-primary hover:bg-primary/20'
-                    : 'bg-muted text-muted-foreground hover:bg-primary/10 hover:text-foreground',
-            )}
             aria-label={`Filter to prompt: ${promptTitle}`}
             title={promptTitle}
         >
             <MessageSquare className="h-2.5 w-2.5 flex-shrink-0" />
             <span className="truncate">{promptTitle}</span>
-        </button>
+        </Chip>
     ) : undefined;
 
     const rightSlot = (
@@ -334,23 +331,20 @@ export const ReplyListItem = memo(function ReplyListItem({
                         reducedMotion={reducedMotion}
                     />
                 )}
-                <button
-                    type="button"
+                <IconButton
                     onClick={(e) => {
                         e.stopPropagation();
                         onTogglePlay(reply, e);
                     }}
                     className={cn(
-                        'relative z-10 p-1.5 rounded-full cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none transition-colors',
-                        isPlaying
-                            ? 'bg-primary text-primary-foreground'
-                            : 'hover:bg-primary/10 text-muted-foreground hover:text-foreground',
+                        'relative z-10 rounded-full',
+                        isPlaying && 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground',
                     )}
                     aria-label={isPlaying ? `Pause reply from ${handle}` : `Play reply from ${handle}`}
                     title={isPlaying ? 'Pause' : 'Play'}
                 >
-                    {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                </button>
+                    {isPlaying ? <Pause /> : <Play />}
+                </IconButton>
             </span>
             {onStatusChange && !isMultiSelectMode && (
                 <ReplyListItemMenu

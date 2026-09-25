@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { AudioDot, MotionProvider } from '@vox-pop/brand-ui';
 import { cn } from '@/lib/utils';
+import { MetaLabel } from '@vox-pop/ui/components/ui/meta-label';
 import { HERO_REPLIES_ARE_PLACEHOLDERS, heroPrompt, heroReplies } from '@/copy/heroReplies';
 
 /**
@@ -86,9 +87,9 @@ export default function HeroPlayer() {
                 </div>
 
                 <div className="min-w-0">
-                    <p className="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">
+                    <MetaLabel as="p" size="2xs" className="text-ink-subtle">
                         Three replies to “{heroPrompt}”
-                    </p>
+                    </MetaLabel>
                     <ul className="mt-2 border-t border-rule" role="list">
                         {heroReplies.map((r, i) => {
                             const active = i === index;
@@ -132,10 +133,10 @@ export default function HeroPlayer() {
                             </span>
                         ))}
                     </p>
-                    <p className="mt-2 font-mono text-2xs uppercase tracking-[0.12em] text-ink-subtle">
+                    <MetaLabel as="p" size="2xs" className="mt-2 text-ink-subtle">
                         {reply.who} · {reply.source} · {reply.duration} · transcribed on arrival
                         {HERO_REPLIES_ARE_PLACEHOLDERS && ' · sample, synthesized voice'}
-                    </p>
+                    </MetaLabel>
                 </div>
             </div>
         </MotionProvider>

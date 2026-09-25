@@ -74,7 +74,7 @@ const DISPOSITION_LABELS: Record<ReplyDisposition, string> = {
     <h1 class="font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl lg:text-5xl" style="text-wrap: balance">
       {hero.headline}
     </h1>
-    <p class="flex-shrink-0 font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle md:text-right">
+    <p class="flex-shrink-0 font-mono text-2xs uppercase tracking-meta text-ink-subtle md:text-right">
       {hero.sheet.title}<br />
       {hero.sheet.meta}<br />
       {rows.length} replies · {duration(totalSeconds)}
@@ -89,16 +89,16 @@ const DISPOSITION_LABELS: Record<ReplyDisposition, string> = {
        what happened to it carry the argument without it. -->
   <div class="overflow-x-auto rounded-plate border border-rule bg-surface-raised">
     <table class="w-full border-collapse font-mono text-xs">
-      <caption class="border-b border-rule px-3 py-2 text-left font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle md:px-4">
+      <caption class="border-b border-rule px-3 py-2 text-left font-mono text-2xs uppercase tracking-meta text-ink-subtle md:px-4">
         Sample week — what comes back from one question, and what became of it
       </caption>
       <thead>
         <tr class="border-b border-ink-strong text-ink-subtle">
-          <th scope="col" class="px-3 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-4">#</th>
-          <th scope="col" class="w-full px-3 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-4">Who</th>
-          <th scope="col" class="hidden px-3 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] sm:table-cell md:px-4">Source</th>
-          <th scope="col" class="px-3 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-4">Dur</th>
-          <th scope="col" class="px-3 py-2 text-left text-2xs font-normal uppercase tracking-[0.14em] md:px-4">Use</th>
+          <th scope="col" class="px-3 py-2 text-left text-2xs font-normal uppercase tracking-meta md:px-4">#</th>
+          <th scope="col" class="w-full px-3 py-2 text-left text-2xs font-normal uppercase tracking-meta md:px-4">Who</th>
+          <th scope="col" class="hidden px-3 py-2 text-left text-2xs font-normal uppercase tracking-meta sm:table-cell md:px-4">Source</th>
+          <th scope="col" class="px-3 py-2 text-left text-2xs font-normal uppercase tracking-meta md:px-4">Dur</th>
+          <th scope="col" class="px-3 py-2 text-left text-2xs font-normal uppercase tracking-meta md:px-4">Use</th>
         </tr>
       </thead>
       <tbody>
@@ -129,6 +129,6 @@ const DISPOSITION_LABELS: Record<ReplyDisposition, string> = {
 
   <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
     <a href={hero.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{hero.cta}</a>
-    <span class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle">{hero.ctaNote}</span>
+    <span class="font-mono text-2xs uppercase tracking-meta text-ink-subtle">{hero.ctaNote}</span>
   </div>
 </div>

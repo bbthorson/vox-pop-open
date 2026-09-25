@@ -1,5 +1,6 @@
 import { Container } from '@/components/layout/Container';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { MetaLabel } from '@vox-pop/ui/components/ui/meta-label';
 
 type FooterLink = { label: string; href: string; external?: boolean };
 
@@ -42,17 +43,17 @@ export default function SiteFooter() {
         <div className="flex flex-col md:flex-row justify-between gap-10">
           <div className="flex flex-col gap-3">
             <span className="font-heading font-bold text-foreground">{APP_CONFIG.NAME}</span>
-            <p className="font-mono text-2xs uppercase tracking-[0.12em] text-ink-subtle">
+            <MetaLabel as="p" size="2xs" className="text-ink-subtle">
               &copy; {new Date().getFullYear()} {APP_CONFIG.NAME} · All rights reserved
-            </p>
+            </MetaLabel>
           </div>
 
           <div className="flex gap-12 md:gap-16">
             {footerColumns.map((column) => (
               <div key={column.title} className="flex flex-col gap-2">
-                <span className="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle border-b border-rule pb-1.5 mb-1">
+                <MetaLabel size="2xs" className="text-ink-subtle border-b border-rule pb-1.5 mb-1">
                   {column.title}
-                </span>
+                </MetaLabel>
                 {column.links.map((link) =>
                   link.external ? (
                     <a

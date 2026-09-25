@@ -24,13 +24,13 @@ import { PanelHeader } from './PanelHeader';
  * hand-written is only what a skeleton must invent — how many rows, and how
  * wide each bar is.
  *
- * ── Why the rows are blocks, not row-shaped ─────────────────────────────────
- * `ReplyFeedPanel` already shows `p-4 space-y-3` + `h-16` blocks while its own
- * query is in flight, and that panel-level skeleton is what usually replaces
- * this route-level one — the loaded rows are frequently not next in line at
- * all. Matching the successor rather than the final state is what removes the
- * flash; mimicking `DashboardListRow`'s internals would reintroduce a copy of
- * the row to keep in sync for no gain.
+ * ── Why the rows are row-shaped ──────────────────────────────────────────────
+ * Both this route-level skeleton and `ReplyFeedPanel`'s own loading state draw
+ * `ListRowSkeleton`, so whichever replaces the other, nothing moves. They used
+ * to be rounded `h-16` blocks in a padded column, which matched each other but
+ * not the rows that followed, so the list still jumped once when data landed.
+ * `ListRowSkeleton` borrows `DashboardListRow`'s box (padding, hairline, left
+ * rail) rather than its internals, which is all a placeholder has to match.
  */
 
 /** Rows to draw. Eight overfills a short viewport and underfills nothing. */
@@ -55,11 +55,25 @@ export function ListPaneSkeleton({ title }: ListPaneSkeletonProps) {
                     <Skeleton className="h-4 w-24" />
                 </PanelHeader>
             )}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3" aria-hidden="true">
+            <div className="flex-1 overflow-y-auto" aria-hidden="true">
                 {PLACEHOLDER_ROWS.map((i) => (
-                    <Skeleton key={i} className="h-16 w-full rounded-lg" />
+                    <ListRowSkeleton key={i} />
                 ))}
             </div>
+        </div>
+    );
+}
+
+/**
+ * One placeholder list row, in `DashboardListRow`'s box: `px-4 py-3`, the
+ * `border-b border-border/50` hairline and the reserved 2px left rail, with a
+ * title bar and a meta bar. Keep the box classes in step with that component.
+ */
+export function ListRowSkeleton() {
+    return (
+        <div className="border-b border-border/50 border-l-2 border-l-transparent px-4 py-3" data-testid="list-row-skeleton">
+            <Skeleton className="h-4 w-3/5" />
+            <Skeleton className="mt-2 h-3 w-2/5" />
         </div>
     );
 }

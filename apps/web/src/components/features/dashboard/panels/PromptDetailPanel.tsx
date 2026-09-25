@@ -6,11 +6,15 @@ import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { Button } from '@vox-pop/ui/components/ui/button';
-import { Archive, ArrowLeft, BarChart3, Eye, Share2, X } from 'lucide-react';
+import { Archive, ArrowLeft, BarChart3, Eye, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { PanelHeader } from '@/components/layout/PanelHeader';
+import { PaneSection } from '@/components/layout/PaneSection';
+import { IconButton } from '@vox-pop/ui/components/ui/icon-button';
+import { Notice } from '@vox-pop/ui/components/ui/notice';
+import { Stat } from '@vox-pop/ui/components/ui/stat';
 import { SharePromptDialog } from '../SharePromptDialog';
 import { ReplyList } from '../ReplyList';
 import { AudioDot, DOT_SIZE, EditorialMeta } from '@vox-pop/brand-ui';
@@ -128,40 +132,27 @@ export function PromptDetailPanel({
                 title={prompt.record.title || 'Untitled prompt'}
                 titleAs="instance"
                 left={
-                    <button
-                        type="button"
-                        onClick={onBack}
-                        className="md:hidden -ml-2 p-2 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors"
-                        aria-label="Back to prompts"
-                    >
-                        <ArrowLeft className="h-5 w-5" />
-                    </button>
+                    <IconButton onClick={onBack} className="md:hidden -ml-1.5" aria-label="Back to prompts">
+                        <ArrowLeft />
+                    </IconButton>
                 }
                 right={
                     <>
-                        <button
-                            type="button"
+                        <IconButton
                             onClick={handleToggleStatus}
                             disabled={isUpdatingStatus}
-                            className="p-1.5 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             aria-label={isActive ? 'Archive prompt' : 'Activate prompt'}
                             title={isActive ? 'Archive' : 'Activate'}
                         >
-                            {isActive ? <Archive className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </button>
+                            {isActive ? <Archive /> : <Eye />}
+                        </IconButton>
                         {/* Drives the pane's own SharePromptDialog rather than
                             `PromptActionMenu` (which carries its own instance) —
                             the header action and the post-publish callout must
                             open the same dialog, not two copies of it. */}
-                        <button
-                            type="button"
-                            onClick={() => setShareOpen(true)}
-                            className="p-1.5 rounded hover:bg-primary/10 text-muted-foreground hover:text-foreground transition-colors"
-                            aria-label="Share prompt"
-                            title="Share"
-                        >
-                            <Share2 className="h-4 w-4" />
-                        </button>
+                        <IconButton onClick={() => setShareOpen(true)} aria-label="Share prompt" title="Share">
+                            <Share2 />
+                        </IconButton>
                     </>
                 }
             />
@@ -173,41 +164,40 @@ export function PromptDetailPanel({
                     reads as an interruption. The creator opens the share surface
                     when they're ready — but they can't miss that it's there. */}
                 {justPublished && (
-                    <section
-                        aria-labelledby="just-published-heading"
-                        className="relative rounded-lg border border-primary/30 bg-primary/5 p-4"
+                    <Notice
+                        tone="primary"
                         data-testid="prompt-published-share-callout"
+                        title={
+                            <>
+                                <EditorialMeta as="span" className="block text-primary">
+                                    Your prompt is live
+                                </EditorialMeta>
+                                <span className="mt-1 block text-base font-semibold text-foreground">
+                                    Share this prompt
+                                </span>
+                            </>
+                        }
+                        titleAs="h3"
+                        onDismiss={onDismissJustPublished}
+                        dismissLabel="Dismiss share suggestion"
+                        action={
+                            <Button
+                                type="button"
+                                onClick={() => setShareOpen(true)}
+                                data-testid="prompt-published-share-button"
+                            >
+                                <Share2 className="h-4 w-4 mr-2" />
+                                {/* Not "Share this prompt" again — the heading two
+                                    lines up already says that. */}
+                                Get the link
+                            </Button>
+                        }
                     >
-                        <button
-                            type="button"
-                            onClick={onDismissJustPublished}
-                            className="absolute top-2 right-2 p-1.5 rounded text-muted-foreground hover:text-foreground hover:bg-primary/10 transition-colors"
-                            aria-label="Dismiss share suggestion"
-                        >
-                            <X className="h-4 w-4" />
-                        </button>
-                        <EditorialMeta as="p" className="text-primary">
-                            Your prompt is live
-                        </EditorialMeta>
-                        <h3 id="just-published-heading" className="mt-1 text-base font-semibold">
-                            Share this prompt
-                        </h3>
-                        <p className="mt-1 text-sm text-muted-foreground">
+                        <span className="text-muted-foreground">
                             Nobody can reply until they have the link. Send it to your audience and
                             their answers land right here.
-                        </p>
-                        <Button
-                            type="button"
-                            className="mt-3"
-                            onClick={() => setShareOpen(true)}
-                            data-testid="prompt-published-share-button"
-                        >
-                            <Share2 className="h-4 w-4 mr-2" />
-                            {/* Not "Share this prompt" again — the heading two
-                                lines up already says that. */}
-                            Get the link
-                        </Button>
-                    </section>
+                        </span>
+                    </Notice>
                 )}
 
                 <div>
@@ -239,18 +229,18 @@ export function PromptDetailPanel({
 
                 <ReachSection prompt={prompt} />
 
-                <section aria-labelledby="performance-summary-heading" className="grid grid-cols-2 gap-4">
-                    <h3 id="performance-summary-heading" className="sr-only">Summary metrics</h3>
-                    <Metric label="Replies" value={String(replyCount)} />
-                    <Metric
-                        label="Avg engagement"
-                        value={avgScore != null ? `${avgScore.toFixed(1)} / 10` : '—'}
-                        hint={avgScore == null ? 'No enriched replies yet' : undefined}
-                    />
-                </section>
+                <PaneSection title="Summary metrics" srOnlyTitle>
+                    <div className="grid grid-cols-2 gap-4">
+                        <Stat label="Replies" value={replyCount} />
+                        <Stat
+                            label="Avg engagement"
+                            value={avgScore != null ? `${avgScore.toFixed(1)} / 10` : null}
+                            hint={avgScore == null ? 'No enriched replies yet' : undefined}
+                        />
+                    </div>
+                </PaneSection>
 
-                <section aria-labelledby="sentiment-heading">
-                    <h3 id="sentiment-heading" className="text-sm font-medium mb-2">Sentiment</h3>
+                <PaneSection title="Sentiment">
                     {breakdown && totalSentimentCounted > 0 ? (
                         <div className="space-y-2">
                             <SentimentStackedBar breakdown={breakdown} />
@@ -261,7 +251,7 @@ export function PromptDetailPanel({
                             No sentiment data yet. Replies are scored when AI enrichment completes.
                         </p>
                     )}
-                </section>
+                </PaneSection>
 
                 {/* The prompt's replies. Deliberately NOT captioned with a count:
                     this lists the prompt's DIRECT replies (Antiphony's thread read
@@ -270,8 +260,7 @@ export function PromptDetailPanel({
                     the thread ROOT, so a reply-to-a-reply lands in the metric but
                     not in this list. Two numbers that disagree is worse than one.
                     Archived replies are filtered out upstream by `useDashboardData`. */}
-                <section aria-labelledby="replies-heading">
-                    <h3 id="replies-heading" className="text-sm font-medium mb-2">Replies</h3>
+                <PaneSection title="Replies">
                     {isLoadingReplies ? (
                         <div className="space-y-2" aria-hidden="true">
                             <Skeleton className="h-16 w-full" />
@@ -292,7 +281,7 @@ export function PromptDetailPanel({
                             />
                         </div>
                     )}
-                </section>
+                </PaneSection>
             </div>
 
             {/* One share surface for the pane: the header action and the
@@ -300,12 +289,6 @@ export function PromptDetailPanel({
             <SharePromptDialog prompt={prompt} open={shareOpen} onOpenChange={setShareOpen} />
         </div>
     );
-}
-
-interface MetricProps {
-    label: string;
-    value: string;
-    hint?: string;
 }
 
 /**
@@ -327,43 +310,31 @@ function ReachSection({ prompt }: { prompt: PromptView }) {
 
     if (reach.state === 'untracked') {
         return (
-            <section aria-labelledby="reach-heading">
-                <h3 id="reach-heading" className="text-sm font-medium mb-2">Reach</h3>
+            <PaneSection title="Reach">
                 <p className="text-sm text-muted-foreground">
                     Not tracked — this prompt was published before view counting existed. New
                     prompts, and any new views of this one, are counted from now on.
                 </p>
-            </section>
+            </PaneSection>
         );
     }
 
     return (
-        <section aria-labelledby="reach-heading" className="space-y-2">
-            <h3 id="reach-heading" className="text-sm font-medium">Reach</h3>
+        <PaneSection title="Reach">
             {/* Two columns, or three once listens exist — matching the summary
                 grid below rather than inventing a second column rhythm. */}
             <div className={`grid gap-4 ${reach.listens === undefined ? 'grid-cols-2' : 'grid-cols-3'}`}>
-                <Metric label="Views" value={String(reach.views)} />
-                {reach.listens !== undefined && <Metric label="Listens" value={String(reach.listens)} />}
-                <Metric
+                <Stat label="Views" value={reach.views} />
+                {reach.listens !== undefined && <Stat label="Listens" value={reach.listens} />}
+                <Stat
                     label="Reply rate"
-                    /* An em dash, not "0%": below the floor we do not know the
-                       rate, and 0% is a claim about it. */
-                    value={reach.replyRate === null ? '—' : formatReplyRate(reach.replyRate)}
+                    /* Unknown, not "0%": below the floor we do not know the
+                       rate, and 0% is a claim about it. `Stat` draws the dash. */
+                    value={reach.replyRate === null ? null : formatReplyRate(reach.replyRate)}
                 />
             </div>
-            {reach.note && <p className="text-sm text-muted-foreground">{reach.note}</p>}
-        </section>
-    );
-}
-
-function Metric({ label, value, hint }: MetricProps) {
-    return (
-        <div className="rounded-lg border border-border p-3">
-            <div className="text-xs text-muted-foreground">{label}</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
-            {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
-        </div>
+            {reach.note && <p className="mt-2 text-sm text-muted-foreground">{reach.note}</p>}
+        </PaneSection>
     );
 }
 

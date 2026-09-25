@@ -66,7 +66,7 @@ const businessAdds = businessPlan.features.filter((f) => !individualBase.has(f.l
         {growth.valueProps.map((prop) => (
           <div class="flex flex-col gap-2 bg-background p-5">
             <span class={cn(
-              'self-start border px-1.5 py-0.5 font-mono text-2xs uppercase tracking-[0.14em]',
+              'self-start border px-1.5 py-0.5 font-mono text-2xs uppercase tracking-meta',
               prop.status === 'IN PRODUCTION' ? 'border-primary text-primary' : 'border-accent-warm text-accent-warm',
             )}>{prop.status}</span>
             <h3 class="mt-1 font-heading font-bold text-foreground">{prop.title}</h3>
@@ -91,7 +91,7 @@ const businessAdds = businessPlan.features.filter((f) => !individualBase.has(f.l
         </div>
         <!-- One mark for the whole block — every line below is design-stage,
              and a column of twelve identical marks is noise, not status. -->
-        <span class="whitespace-nowrap border border-accent-warm px-1.5 py-0.5 font-mono text-2xs uppercase tracking-[0.14em] text-accent-warm">
+        <span class="whitespace-nowrap border border-accent-warm px-1.5 py-0.5 font-mono text-2xs uppercase tracking-meta text-accent-warm">
           In design · Not yet available
         </span>
       </div>
@@ -106,7 +106,7 @@ const businessAdds = businessPlan.features.filter((f) => !individualBase.has(f.l
         ))}
       </div>
       <p class="mt-4">
-        <a href="/pricing" class="font-mono text-2xs uppercase tracking-[0.14em] text-ink-subtle transition-colors hover:text-foreground">
+        <a href="/pricing" class="font-mono text-2xs uppercase tracking-meta text-ink-subtle transition-colors hover:text-foreground">
           Every plan, line by line →
         </a>
       </p>

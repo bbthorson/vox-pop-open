@@ -89,6 +89,10 @@ export function EditorialLede<T extends React.ElementType = 'p'>({
 /**
  * Meta label — small tracked caps in Arvo. Used for reply counts,
  * timestamps, "Share this prompt" style affordances.
+ *
+ * The editorial expression of `MetaLabel` (`packages/ui`), on the same tokens:
+ * `tracking-meta`, and Courier Prime under `.register-marketing`. It keeps its
+ * own markup only because brand-ui does not depend on `@vox-pop/ui`.
  */
 export function EditorialMeta<T extends React.ElementType = 'span'>({
     as,
@@ -101,7 +105,8 @@ export function EditorialMeta<T extends React.ElementType = 'span'>({
         <Component
             className={cn(
                 'font-heading font-bold text-ink-subtle',
-                'text-xs uppercase tracking-[0.12em]',
+                'text-xs uppercase tracking-meta',
+                '[.register-marketing_&]:font-mono [.register-marketing_&]:font-normal',
                 className
             )}
             {...rest}

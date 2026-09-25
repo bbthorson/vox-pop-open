@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '@vox-pop/ui/lib/utils';
+import { DotMark, DotString, EditorialDisplay, EditorialLede } from '@vox-pop/brand-ui/static';
 
 interface EditorialNoticeProps {
     /** Serif display headline. */
@@ -15,18 +16,12 @@ interface EditorialNoticeProps {
  * EditorialNotice — the shared frame for this app's full-page notices: the
  * handle 404, the prompt 404, and the error boundary.
  *
- * Exists to keep those three pages in the editorial register (serif display,
- * dot ornament, warm-paper tokens) WITHOUT importing `@vox-pop/brand-ui`.
- * That package's barrel re-exports `ReplyDot`/`ListenDot`, which pull
- * `useState`/`useEffect`/`useRef` — so importing `DotMark` or `EditorialDisplay`
- * from it forces the whole page into a client component, and `not-found.tsx`
- * is a server component. Rather than pay a `'use client'` (and the brand-ui
- * bundle) on every error page, the typography classes are inlined here to
- * match `EditorialDisplay`/`EditorialLede` exactly, and the dot ornament is
- * two bordered circles.
- *
- * If brand-ui ever splits its presentational exports from its interactive
- * ones, this can go back to composing them.
+ * Keeps those pages in the editorial register (serif display, dot ornament,
+ * warm-paper tokens) by composing the real primitives from
+ * `@vox-pop/brand-ui/static`. That entry exists for this page: the package
+ * barrel also carries `ReplyDot`/`ListenDot` and the recorder, which this frame
+ * has no use for, so it used to inline copies of the typography classes and
+ * hand-draw the dots instead — copies that drift.
  */
 export function EditorialNotice({
     title,
@@ -41,23 +36,17 @@ export function EditorialNotice({
                 className,
             )}
         >
-            {/* Two dots that never connected — the brand gesture, unresolved.
-                Mirrors DotMark's `ghost`/`muted` treatment. */}
-            <div className="mb-8 flex items-center gap-3" aria-hidden="true">
-                <span className="h-8 w-8 rounded-full border border-rule/60 bg-surface-sunken/40" />
-                <span className="h-px w-8 bg-rule/40" />
-                <span className="h-8 w-8 rounded-full border border-rule/60 bg-surface-sunken/40" />
+            {/* Two dots that never connected — the brand gesture, unresolved:
+                ghost dots, and a dashed ("awaiting") string between them. */}
+            <div className="mb-8 flex items-center gap-1" aria-hidden="true">
+                <DotMark variant="ghost" tone="muted" className="h-8 w-8" />
+                <DotString width={40} height={16} sag={6} tone="muted" dashed className="-mt-2" />
+                <DotMark variant="ghost" tone="muted" className="h-8 w-8" />
             </div>
 
-            {/* Matches EditorialDisplay. */}
-            <h1 className="font-heading font-bold text-ink-strong text-[clamp(2rem,4vw+1rem,2.75rem)] tracking-editorial leading-editorial max-w-prose">
-                {title}
-            </h1>
+            <EditorialDisplay>{title}</EditorialDisplay>
 
-            {/* Matches EditorialLede. */}
-            <p className="mt-4 font-sans text-ink-muted text-base md:text-lg leading-relaxed max-w-prose">
-                {children}
-            </p>
+            <EditorialLede className="mt-4 max-w-prose">{children}</EditorialLede>
 
             {action ? <div className="mt-8">{action}</div> : null}
         </div>
