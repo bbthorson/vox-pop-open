@@ -121,10 +121,11 @@ export async function createReplyOrchestrated(
     //
     // `denoise` matters most for the channel that produces the worst audio: a
     // phone call. Telephony replies arrive as 8kHz µ-law over whatever line the
-    // caller happened to be on, and this is the only noise reduction anywhere in
-    // the product — `docs/FEATURES.md` lists voice isolation as "planned"
-    // because nothing in THIS repo does it, but the platform has had it all
-    // along and we were simply not asking.
+    // caller happened to be on. Nothing in THIS repo denoises; the platform
+    // does, when asked. Every reply asks, regardless of tier: the reply's
+    // author is the audience member, who can never be the payer. Prompt
+    // denoise is the paid half (`audio.voice-isolation`, gated in
+    // `adapters/inbound/rest/prompts.ts`).
     //
     // Opting in at create time rather than via `PATCH /api/v1/posts/{postId}`:
     // that endpoint is author-only, and for a voicemail the author is the

@@ -132,12 +132,15 @@ Where each gate ended up:
 | `telephony.call-forwarding` | `apps/telephony/.../verified-user.ts` | `requireCreatorPro()` on the two routes that spend |
 | `telephony.dedicated-numbers` | same | same, plus an independent cost kill-switch |
 | `enrichment.ai-metadata` | `apps/vox-pop-api/src/lib/reply-enrichment.ts` | ingest-side skip — the LLM call never happens |
+| `audio.voice-isolation` | `apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts` | `checkCreatorPro()` only when the body opts into `processing.denoise` (added 2026-09-24) |
 
-Two rows remain ungated, and neither is pending work:
+`checkCreatorPro()` is the body-conditional form of `requireCreatorPro()`: same
+resolver, same 403, for a route that is free by policy and only spends on an
+opt-in. Refusing the whole route there would lock free accounts out of a free
+feature.
 
-- **`audio.voice-isolation`** — `status: planned`. There is no implementation to
-  gate. A tier check on a code path that doesn't run is not a gate; it is a
-  comment that typechecks.
+One row remains ungated, and it is not pending work:
+
 - **`organizations.create`** — `status: planned`. No create/manage UI, so there
   is nothing for a client gate to attach to. The record default was the other
   blocker and is fixed (see the catalog note).

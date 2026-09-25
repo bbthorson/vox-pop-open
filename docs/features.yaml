@@ -153,20 +153,28 @@
 
 - id: audio.voice-isolation
   name: Studio-quality audio denoising
-  description: Strips background noise and room echo from a reply's audio.
+  description: Strips background noise and room echo from a prompt's audio.
   layer: hosted
   surfaces:
-    - apps/vox-pop-api/src/lib/reply-enrichment.ts
-  status: planned
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+    - apps/web/src/components/features/prompt/CreatePromptForm.tsx
+    - apps/vox-pop-api/src/lib/reply-creation.ts
+  status: shipped
   paid: true
   tier: creator_pro
+  enforced_at: apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
   rationale: compute_cost
   ties_into: [enrichment.transcription]
   doc: docs/features/audio-voice-isolation.md
   note: >-
-    No implementation exists. The ElevenLabs service and its VOICE_ISOLATION_TIERS
-    gate were deleted with the dead trigger cluster on 2026-07-21 and nothing
-    replaced them. The gate cannot precede the feature.
+    Runs on Antiphony's processing pipeline (`processing.denoise` on post
+    create); nothing in this repo denoises. Gated 2026-09-24 on PROMPTS only:
+    `POST /prompts` refuses `processing.denoise` for a free account with
+    TierRequiredError. Replies are deliberately ungated — `reply-creation.ts`
+    opts every reply in, because a reply's author is the audience member (often
+    a phone caller on an 8kHz line) who can never be the payer, and that is the
+    audio that needs it most. The paid tier is also meant to carry the
+    "own your DID" upgrade once Antiphony can mint and hand over DIDs.
 
 - id: enrichment.social-video
   name: Share video clips to social

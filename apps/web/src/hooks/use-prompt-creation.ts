@@ -3,6 +3,8 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import type { AudioEmbed } from 'shared/types/audio';
+import { TIER_REQUIRED } from 'shared/types/features';
+import { ApiError } from '@vox-pop/bff-client/client';
 
 // 1. State Interface and Action Types
 
@@ -19,6 +21,15 @@ interface PromptCreationState {
   promptSubmitted: boolean;
   newPromptId: string | null;
   setAsGreeting: boolean;
+  /** Ask Antiphony to denoise the prompt audio. Creator Pro (`audio.voice-isolation`). */
+  denoise: boolean;
+  /**
+   * Set when the BFF refused `denoise` at submit with `TIER_REQUIRED`. The form
+   * pre-checks the tier with `useViewerTier`, but the two can disagree (a plan
+   * lapsing mid-session), and this is what lets the form show the upsell
+   * instead of echoing the server's 403 message.
+   */
+  denoiseRefused: boolean;
 }
 
 /**
@@ -31,6 +42,8 @@ type PromptCreationAction =
   | { type: 'SET_TITLE'; payload: string }
   | { type: 'SET_DESCRIPTION'; payload: string }
   | { type: 'SET_AS_GREETING'; payload: boolean }
+  | { type: 'SET_DENOISE'; payload: boolean }
+  | { type: 'DENOISE_REFUSED' }
   | { type: 'SUBMIT_PROMPT' }
   | { type: 'PROMPT_SUBMITTED'; payload: string }
   | { type: 'SET_ERROR'; payload: string | null }
@@ -51,6 +64,8 @@ const initialState: PromptCreationState = {
   promptSubmitted: false,
   newPromptId: null,
   setAsGreeting: false,
+  denoise: false,
+  denoiseRefused: false,
 };
 
 // 3. Reducer Function
@@ -75,6 +90,12 @@ function promptCreationReducer(state: PromptCreationState, action: PromptCreatio
       return { ...state, description: action.payload };
     case 'SET_AS_GREETING':
       return { ...state, setAsGreeting: action.payload };
+    case 'SET_DENOISE':
+      return { ...state, denoise: action.payload };
+    case 'DENOISE_REFUSED':
+      // Untick it, so the next Publish goes through without it rather than
+      // hitting the same refusal. The recording and fields stay put.
+      return { ...state, isLoading: false, denoise: false, denoiseRefused: true, error: null };
     case 'SUBMIT_PROMPT':
       return { ...state, isLoading: true, error: null };
     case 'PROMPT_SUBMITTED':
@@ -151,6 +172,11 @@ export function usePromptCreation({
     dispatch({ type: 'SET_DESCRIPTION', payload: description });
   }, []);
 
+  // Action: Opt the prompt audio into denoising (Creator Pro).
+  const setDenoise = useCallback((value: boolean) => {
+    dispatch({ type: 'SET_DENOISE', payload: value });
+  }, []);
+
   // Action: Set whether to use as greeting.
   const setAsGreeting = useCallback((value: boolean) => {
     dispatch({ type: 'SET_AS_GREETING', payload: value });
@@ -209,6 +235,7 @@ export function usePromptCreation({
     const audioBlob = state.audioBlob;
     const title = state.title;
     const description = state.description;
+    const denoise = state.denoise;
     // NOTE: `state.setAsGreeting` is captured by the form but not sent — the BFF
     // has no per-prompt greeting flag yet. The checkbox still drives the
     // telephony greeting via voicemail routing, which is configured separately.
@@ -246,7 +273,7 @@ export function usePromptCreation({
       // PROMPT_SUBMITTED with `payload: undefined` and stranding the user.
       const { postId } = await authenticatedApi.postData<{ postId?: string }>(
         '/prompts',
-        { title, text: description, embed },
+        { title, text: description, embed, ...(denoise ? { processing: { denoise: true } } : {}) },
       );
       if (!postId) {
         throw new Error('Server response missing postId.');
@@ -297,6 +324,13 @@ export function usePromptCreation({
         Notification.requestPermission().catch(() => {});
       }
     } catch (error) {
+      // A paid-feature refusal is not a failure to report — it is an upsell.
+      // Branch on `code`, never on the message (server prose).
+      if (error instanceof ApiError && error.status === 403 && error.code === TIER_REQUIRED) {
+        toast.dismiss(toastId);
+        dispatch({ type: 'DENOISE_REFUSED' });
+        return;
+      }
       console.error('Error submitting prompt:', error);
       toast.error((error as Error).message || 'Failed to save prompt. Please try again.', { id: toastId });
       // Form stays mounted (no navigation has happened yet) — the
@@ -310,7 +344,7 @@ export function usePromptCreation({
     // reads it (the BFF has no per-prompt greeting field — see the notes above),
     // so listing it only rebuilt the callback on a toggle that changes nothing
     // here. Re-add it if the flag ever starts being sent.
-  }, [state.audioBlob, state.title, state.description, router, onNavigateAway, authenticatedApi]);
+  }, [state.audioBlob, state.title, state.description, state.denoise, router, onNavigateAway, authenticatedApi]);
 
   // Action: Reset the state to its initial values.
   const reset = useCallback(() => {
@@ -327,6 +361,7 @@ export function usePromptCreation({
       setTitle,
       setDescription,
       setAsGreeting,
+      setDenoise,
       handleSubmitPrompt,
       reset,
     },

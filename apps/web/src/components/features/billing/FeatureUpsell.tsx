@@ -63,7 +63,7 @@ const COPY: Record<FeatureId, UpsellCopy> = {
     },
     'audio.voice-isolation': {
         title: 'Noise removal',
-        body: 'Strip background noise and room echo from every reply.',
+        body: 'Strip background noise and room echo from your prompt recordings.',
     },
     'organizations.create': {
         title: 'Share an inbox with your team',

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { TierRequiredErrorSchema } from 'shared/types/features';
 
 /**
  * Tests for `POST /api/v1/prompts` (create-prompt, F3 "write ops"). The
@@ -38,6 +39,8 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     // at the same seam as the app-state reads rather than at `prompt-author.ts`,
     // so these tests still exercise the real PII-stripping projection.
     loadUserProfiles: vi.fn(),
+    // The denoise gate's tier read (`checkCreatorPro` in require-tier.ts).
+    loadUserProfile: vi.fn(),
 }));
 
 // The reply composition (identity + enrichment merge) has its own unit test
@@ -64,7 +67,7 @@ const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
-const { getPromptAppState, getPromptAppStates, setPromptStatus, loadUserProfiles } = await import('../../../lib/ports/bindings.js');
+const { getPromptAppState, getPromptAppStates, setPromptStatus, loadUserProfiles, loadUserProfile } = await import('../../../lib/ports/bindings.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 const { getLinkedDid } = await import('../../outbound/postgres/user-profile-read.js');
 
@@ -267,6 +270,80 @@ function fakePost(overrides: Record<string, unknown> = {}) {
 
 /** What the BFF composes onto every prompt once `users` is joined. */
 const HYDRATED_AUTHOR = { id: 'author-1', handle: 'author1' };
+
+/*
+ * `audio.voice-isolation`: prompt creation is free, denoising the prompt audio
+ * is Creator Pro. The gate is on the opt-in, so the assertions come in a pair
+ * with a third that matters as much — a free account that does NOT ask for
+ * denoise still creates its prompt without a tier read at all.
+ */
+describe('POST /api/v1/prompts — denoise gate', () => {
+    const denoiseBody = { text: 'What should we build next?', processing: { denoise: true } };
+    const profile = (tier: 'free' | 'creator_pro') =>
+        ({ id: 'u-1', handle: 'u1', displayName: 'U', tier }) as never;
+
+    it('refuses a free account with TierRequiredError, before any Antiphony write', async () => {
+        vi.mocked(loadUserProfile).mockResolvedValue(profile('free'));
+
+        const res = await app().request('/api/v1/prompts', jsonInit(denoiseBody));
+
+        expect(res.status).toBe(403);
+        const body = await res.json();
+        // Same contract every other gate satisfies (require-tier.test.ts).
+        expect(TierRequiredErrorSchema.parse(body.error).feature).toBe('audio.voice-isolation');
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        // A refused request must not pin its idempotency key as in-flight.
+        expect(failIdempotency).toHaveBeenCalled();
+    });
+
+    it('fails closed: no profile reads as free', async () => {
+        vi.mocked(loadUserProfile).mockResolvedValue(null);
+
+        const res = await app().request('/api/v1/prompts', jsonInit(denoiseBody));
+
+        expect(res.status).toBe(403);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('forwards processing.denoise to Antiphony for creator_pro', async () => {
+        vi.mocked(loadUserProfile).mockResolvedValue(profile('creator_pro'));
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+
+        const res = await app().request('/api/v1/prompts', jsonInit(denoiseBody));
+
+        expect(res.status).toBe(200);
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'POST',
+            '/api/v1/posts',
+            expect.objectContaining({
+                body: expect.objectContaining({ processing: { denoise: true } }),
+            }),
+        );
+    });
+
+    it('does not read the tier when denoise is not requested (prompt creation stays free)', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+
+        const res = await app().request(
+            '/api/v1/prompts',
+            jsonInit({ text: 'hi', processing: { denoise: false } }),
+        );
+
+        expect(res.status).toBe(200);
+        expect(loadUserProfile).not.toHaveBeenCalled();
+    });
+
+    it('400s on a processing stage this app does not expose, rather than forwarding the spend', async () => {
+        const res = await app().request(
+            '/api/v1/prompts',
+            jsonInit({ text: 'hi', processing: { trim: true } }),
+        );
+
+        expect(res.status).toBe(400);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+});
 
 describe('GET /api/v1/prompts', () => {
     it('401s without auth', async () => {

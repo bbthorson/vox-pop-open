@@ -3,6 +3,8 @@
 import React from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { usePromptCreation } from "@/hooks/use-prompt-creation";
+import { useViewerTier } from "@/hooks/use-viewer-tier";
+import { FeatureUpsell } from "@/components/features/billing/FeatureUpsell";
 import { Button } from "@vox-pop/ui/components/ui/button";
 import { Input } from "@vox-pop/ui/components/ui/input";
 import { Label } from "@vox-pop/ui/components/ui/label";
@@ -42,13 +44,20 @@ export default function CreatePromptForm({
     description,
     error,
     promptSubmitted,
+    denoise,
+    denoiseRefused,
   } = state;
   const {
     setAudioBlob,
     setTitle,
     setDescription,
+    setDenoise,
     handleSubmitPrompt,
   } = actions;
+  // Copy, not the gate: `POST /prompts` refuses `processing.denoise` for a
+  // free account server-side. This only decides whether to offer the toggle
+  // or the upsell, so nobody ticks a box that turns into a 403 at Publish.
+  const { isCreatorPro, isLoading: tierLoading } = useViewerTier();
 
   // --- Draft Persistence ---
   React.useEffect(() => {
@@ -329,6 +338,31 @@ export default function CreatePromptForm({
                 </span>
               </div>
             </div>
+
+            {/* Noise removal (`audio.voice-isolation`). Creator Pro gets the
+                toggle; everyone else gets the upsell in its place — also after
+                a submit-time refusal, when the tier read was stale. */}
+            {!tierLoading && (
+              isCreatorPro && !denoiseRefused ? (
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={denoise}
+                    onChange={(e) => setDenoise(e.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-border accent-primary"
+                    data-testid="prompt-denoise-input"
+                  />
+                  <div>
+                    <p className="text-sm font-medium text-foreground">Remove background noise</p>
+                    <p className="text-xs text-muted-foreground">
+                      Strips room echo and background noise from your recording after it is published.
+                    </p>
+                  </div>
+                </label>
+              ) : (
+                <FeatureUpsell feature="audio.voice-isolation" variant="inline" />
+              )
+            )}
 
             {/* Submit */}
             <Button

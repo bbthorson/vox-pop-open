@@ -13,6 +13,11 @@ vi.mock('@/hooks/use-prompt-creation', () => ({
   usePromptCreation: vi.fn(),
 }));
 
+const mockViewerTier = vi.fn(() => ({ tier: 'free', isCreatorPro: false, isLoading: false }));
+vi.mock('@/hooks/use-viewer-tier', () => ({
+  useViewerTier: () => mockViewerTier(),
+}));
+
 vi.mock('idb-keyval', () => ({
   get: vi.fn(() => Promise.resolve(null)),
   set: vi.fn(() => Promise.resolve()),
@@ -28,6 +33,8 @@ const baseMockState = {
   promptSubmitted: false,
   newPromptId: null,
   setAsGreeting: false,
+  denoise: false,
+  denoiseRefused: false,
 };
 
 const baseMockActions = {
@@ -39,11 +46,50 @@ const baseMockActions = {
   handleSubmitPrompt: vi.fn(),
   reset: vi.fn(),
   setAsGreeting: vi.fn(),
+  setDenoise: vi.fn(),
 };
 
 describe('CreatePromptForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockViewerTier.mockReturnValue({ tier: 'free', isCreatorPro: false, isLoading: false });
+  });
+
+  describe('noise removal (audio.voice-isolation)', () => {
+    const withRecording = (state: Partial<typeof baseMockState> = {}) =>
+      vi.mocked(usePromptCreation).mockReturnValue({
+        state: { ...baseMockState, audioBlob: new Blob([''], { type: 'audio/webm' }), title: 'Test Title', ...state },
+        actions: baseMockActions,
+      });
+
+    it('offers the toggle to Creator Pro', async () => {
+      mockViewerTier.mockReturnValue({ tier: 'creator_pro', isCreatorPro: true, isLoading: false });
+      withRecording();
+      await act(async () => {
+        render(<CreatePromptForm />);
+      });
+      expect(screen.getByTestId('prompt-denoise-input')).toBeInTheDocument();
+      expect(screen.queryByText(/is a/)).not.toBeInTheDocument();
+    });
+
+    it('shows the upsell instead of the toggle to a free account', async () => {
+      withRecording();
+      await act(async () => {
+        render(<CreatePromptForm />);
+      });
+      expect(screen.queryByTestId('prompt-denoise-input')).not.toBeInTheDocument();
+      expect(screen.getByText('Creator Pro')).toBeInTheDocument();
+    });
+
+    it('swaps to the upsell after a submit-time refusal, even if the tier read said pro', async () => {
+      mockViewerTier.mockReturnValue({ tier: 'creator_pro', isCreatorPro: true, isLoading: false });
+      withRecording({ denoiseRefused: true });
+      await act(async () => {
+        render(<CreatePromptForm />);
+      });
+      expect(screen.queryByTestId('prompt-denoise-input')).not.toBeInTheDocument();
+      expect(screen.getByText('Creator Pro')).toBeInTheDocument();
+    });
   });
 
   it('shows the record button and hides the detail form during capture (idle)', async () => {

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePromptCreation } from './use-prompt-creation';
+import { ApiError } from '@vox-pop/bff-client/client';
+import { TIER_REQUIRED } from 'shared/types/features';
 
 /**
  * Create-prompt, post-Stream-4-F7-H: there is exactly ONE backend. The
@@ -72,6 +74,43 @@ describe('usePromptCreation', () => {
     await submit(result, testBlob);
 
     expect(mockUploadAudioViaBff).toHaveBeenCalledWith(testBlob, mockApiRaw, 'prompt.webm');
+  });
+
+  it('sends processing.denoise only when the toggle is on', async () => {
+    const { result } = renderHook(() => usePromptCreation());
+
+    await submit(result, new Blob(['x'], { type: 'audio/webm' }));
+    expect(mockApiPostData.mock.calls[0][1]).not.toHaveProperty('processing');
+
+    const second = renderHook(() => usePromptCreation()).result;
+    await act(async () => {
+      second.current.actions.setDenoise(true);
+    });
+    await submit(second, new Blob(['x'], { type: 'audio/webm' }));
+    expect(mockApiPostData.mock.calls[1][1]).toMatchObject({ processing: { denoise: true } });
+  });
+
+  it('turns a TIER_REQUIRED refusal into the upsell state, not an error, and keeps the recording', async () => {
+    mockApiPostData.mockRejectedValueOnce(
+      new ApiError(403, 'Noise removal is a Creator Pro feature.', {
+        code: TIER_REQUIRED,
+        feature: 'audio.voice-isolation',
+      }),
+    );
+    const { result } = renderHook(() => usePromptCreation());
+    await act(async () => {
+      result.current.actions.setDenoise(true);
+    });
+    const blob = new Blob(['x'], { type: 'audio/webm' });
+
+    await submit(result, blob);
+
+    expect(result.current.state.denoiseRefused).toBe(true);
+    expect(result.current.state.denoise).toBe(false);
+    expect(result.current.state.error).toBeNull();
+    expect(result.current.state.isLoading).toBe(false);
+    expect(result.current.state.audioBlob).toBe(blob);
+    expect(mockRouterPush).not.toHaveBeenCalled();
   });
 
   it('POSTs the Antiphony create shape ({title, text, embed}) with the ref Antiphony returned', async () => {

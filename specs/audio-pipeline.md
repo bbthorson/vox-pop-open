@@ -57,9 +57,8 @@ Client Record ──► Upload via BFF ──► Storage Bucket + Antiphony Post
                                 (enrichments/replies/items/{id})
 ```
 
-**Not in this diagram, because it is not built:** studio denoising / voice isolation, and
-any tier check inside the pipeline. Both are described as *planned* below. Every reply is
-scored the same way today regardless of the author's plan.
+**Not in this diagram:** denoising, because it runs on Antiphony rather than here (§ 2).
+Every reply is scored the same way today regardless of the author's plan.
 
 ## 1. Recording & Upload
 
@@ -78,9 +77,13 @@ Storage
       {userId}_{timestamp}_enhanced.webm      # Denoised version (paid tiers only)
 ```
 
-## 2. Studio Audio Denoising (Voice Isolation) — **planned, not built**
+## 2. Studio Audio Denoising (Voice Isolation) — **runs on Antiphony**
 
-**Status:** No denoising runs anywhere in this repo today.
+**Status:** Denoising is a stage of Antiphony's processing pipeline, requested per post
+with `processing: { denoise: true }` on create. Every reply opts in
+(`apps/vox-pop-api/src/lib/reply-creation.ts`, all tiers); prompts opt in only for Creator
+Pro accounts (`POST /api/v1/prompts`, `audio.voice-isolation`). Nothing in this repo
+touches the bytes. The rest of this section is the history of the in-repo version.
 
 The original implementation (`functions/src/services/voiceIsolationService.ts`, ElevenLabs
 Audio Isolation, gated on `VOICE_ISOLATION_TIERS`) was **deleted on 2026-07-21** along with

@@ -1,4 +1,4 @@
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import { TIER_REQUIRED, type FeatureId } from 'shared/types/features';
 import { errorEnvelope } from '../lib/error-envelope.js';
 import { logger } from '../lib/logger.js';
@@ -70,7 +70,7 @@ const UPSELL_COPY: Record<FeatureId, string> = {
     'enrichment.ai-metadata':
         'AI summaries and insights are a Creator Pro feature. Upgrade to get sentiment, energy, and tags on every reply.',
     'audio.voice-isolation':
-        'Noise removal is a Creator Pro feature.',
+        'Noise removal is a Creator Pro feature. Upgrade to strip background noise and room echo from your prompts.',
     'organizations.create':
         'Organizations are a Creator Pro feature. Upgrade to share an inbox with your team.',
     'mobile.capture-all-calling':
@@ -79,34 +79,59 @@ const UPSELL_COPY: Record<FeatureId, string> = {
         'Scheduled callbacks are a Creator Pro feature. Upgrade to have Vox Pop bridge the call for you.',
 };
 
+/**
+ * The check itself, for a gate that depends on the request BODY rather than
+ * the route. Returns the refusal to send (status + envelope), or `null` to
+ * proceed.
+ *
+ * `requireCreatorPro()` covers the common case — every request to the route
+ * spends. Some routes only spend when the caller opts in: `POST /prompts`
+ * costs a denoise pass only when the body asks for `processing.denoise`, and
+ * refusing the whole route for a free account would lock them out of prompt
+ * creation, which is free by policy. Those routes call this after parsing.
+ *
+ * Returns data rather than a `Response` so an OpenAPI route can `c.json()` it
+ * against its own declared statuses without a cast. Same resolver, same
+ * fail-closed rules, same 403 body as the middleware — the middleware is this
+ * function plus `next()`.
+ */
+export const checkCreatorPro = async (
+    c: Context,
+    feature: FeatureId,
+): Promise<{ status: 401 | 403; body: ReturnType<typeof errorEnvelope> } | null> => {
+    const uid = c.get('viewerUid') as string | null | undefined;
+    if (!uid) {
+        // Programmer error: requireAuth() didn't run first, or ran and let
+        // an anonymous request through. Refuse rather than assume.
+        return { status: 401, body: errorEnvelope(c, 'Authentication required') };
+    }
+
+    const profile = await loadUserProfile(uid);
+    // A signed-in user with no profile doc is mid-onboarding, not paid.
+    const tier = profile?.tier ?? 'free';
+
+    if (tier !== 'creator_pro') {
+        logger.info(
+            { uid, feature, tier, requestId: c.get('requestId') },
+            '[require-tier] refused — feature requires creator_pro',
+        );
+        return {
+            status: 403,
+            body: errorEnvelope(c, UPSELL_COPY[feature], {
+                code: TIER_REQUIRED,
+                feature,
+                requiredTier: 'creator_pro',
+            }),
+        };
+    }
+
+    return null;
+};
+
 export const requireCreatorPro = (feature: FeatureId): MiddlewareHandler => {
     return async (c, next) => {
-        const uid = c.get('viewerUid') as string | null | undefined;
-        if (!uid) {
-            // Programmer error: requireAuth() didn't run first, or ran and let
-            // an anonymous request through. Refuse rather than assume.
-            return c.json(errorEnvelope(c, 'Authentication required'), 401);
-        }
-
-        const profile = await loadUserProfile(uid);
-        // A signed-in user with no profile doc is mid-onboarding, not paid.
-        const tier = profile?.tier ?? 'free';
-
-        if (tier !== 'creator_pro') {
-            logger.info(
-                { uid, feature, tier, requestId: c.get('requestId') },
-                '[require-tier] refused — feature requires creator_pro',
-            );
-            return c.json(
-                errorEnvelope(c, UPSELL_COPY[feature], {
-                    code: TIER_REQUIRED,
-                    feature,
-                    requiredTier: 'creator_pro',
-                }),
-                403,
-            );
-        }
-
+        const refusal = await checkCreatorPro(c, feature);
+        if (refusal) return c.json(refusal.body, refusal.status);
         return next();
     };
 };

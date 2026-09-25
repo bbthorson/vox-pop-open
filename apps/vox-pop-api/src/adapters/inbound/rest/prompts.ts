@@ -8,6 +8,7 @@ import {
 } from '../../../lib/antiphony-post-view.js';
 import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
+import { checkCreatorPro } from '../../../middleware/require-tier.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import { actingIdentity } from '../../../lib/acting-identity.js';
@@ -93,7 +94,9 @@ const createRouteDef = createAppRoute({
         200: jsonResponse(CreateResponseSchema, 'Prompt created'),
         400: errorResponse('Validation failed, or the body carries a reply reference'),
         401: errorResponse('Not authenticated'),
-        403: errorResponse('Antiphony rejected the write'),
+        403: errorResponse(
+            '`processing.denoise` requested by an account without Creator Pro (`TIER_REQUIRED`, feature `audio.voice-isolation`), or Antiphony rejected the write',
+        ),
         404: errorResponse('Antiphony rejected the write'),
         409: errorResponse('Idempotency conflict — prior request still in flight'),
         // Two sources, hence the explicit entry overriding what createAppRoute
@@ -143,6 +146,25 @@ app.openapi(createRouteDef, async (c) => {
             errorEnvelope(c, 'Prompts must not include a reply reference — use POST /api/v1/replies'),
             400,
         );
+    }
+
+    // Denoise is the paid half of this route (`audio.voice-isolation`,
+    // `docs/features.yaml`): prompt creation itself is free by policy, so the
+    // gate is on the opt-in, not on the route. Checked here, after validation
+    // and before the Antiphony write — this is where the spend is committed.
+    // `checkCreatorPro` refuses any tier but `creator_pro` (missing profile
+    // included) with `TierRequiredError`.
+    //
+    // Replies are NOT gated the same way: `reply-creation.ts` opts every reply
+    // into denoise regardless of tier. A reply's author is the audience member
+    // (often a phone caller), who can never be the one paying, and telephony
+    // audio is what needs denoise most.
+    if (validation.data.processing?.denoise) {
+        const refusal = await checkCreatorPro(c, 'audio.voice-isolation');
+        if (refusal) {
+            await failIdempotency(c, uid);
+            return c.json(refusal.body, refusal.status);
+        }
     }
 
     // `actingIdentity` rather than a bare `actingActor` — this is a post CREATE,

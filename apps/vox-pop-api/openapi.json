@@ -15020,6 +15020,15 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "processing": {
+                    "type": "object",
+                    "properties": {
+                      "denoise": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 }
               }
@@ -15145,7 +15154,7 @@
             }
           },
           "403": {
-            "description": "Antiphony rejected the write",
+            "description": "`processing.denoise` requested by an account without Creator Pro (`TIER_REQUIRED`, feature `audio.voice-isolation`), or Antiphony rejected the write",
             "content": {
               "application/json": {
                 "schema": {
