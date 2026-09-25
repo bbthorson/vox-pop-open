@@ -127,6 +127,17 @@ Reasons:
 - Reply content is the creator's commercial value; broadcasting it to anyone subscribed to the firehose erodes the product.
 - Some replies are private (per visibility rules); they can never go on a public firehose.
 
+**Vox Pop owns audience replies, and holds the phone↔user layer** (decided 2026-09-24). A
+reply is written to Antiphony under Vox Pop's app DID, with the replier as an opaque uid
+(`authorId`). The mapping from that uid to a phone number or a linked DID lives only in
+this app's `users` table, and nothing but the uid leaves it: `looksLikePersonalIdentifier`
+in `apps/vox-pop-api/src/lib/antiphony-client.ts` refuses any upstream call whose acting
+actor is shaped like a phone number or an email. Because the replier stays an out-of-CID
+facet rather than a URI authority, a replier who later links a DID can be attributed
+without rewriting anything. The platform side of this decision is antiphony's
+[`atproto-authority-model.md`](https://github.com/bbthorson/antiphony/blob/main/specs/atproto-authority-model.md)
+§ D2 and § D5.
+
 ---
 
 ## 8. Decision Log
@@ -136,3 +147,4 @@ Reasons:
 - **2026-08-08** — Added § 6 *Route shape*, recording endpoint-shape rules.
 - **2026-08-15** — Retired and deleted `functions/`. Async AI enrichment moved into the BFF.
 - **2026-08-19** — Migrated telephony and web deployables to Cloudflare Workers. Migrated app data from Firestore to Neon Postgres. Deleted `apps/audio-rendition`.
+- **2026-09-24** — Recorded in § 7 that Vox Pop owns audience replies and holds the phone↔user layer, with a guard so only opaque uids reach Antiphony.

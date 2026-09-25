@@ -209,6 +209,10 @@ opposite:
   only thing with a database connection, and no route projects the column to a
   client that should not see it. That is a code invariant, so it needs a test,
   not a rule file.
+- **It never leaves for Antiphony.** Only the opaque uid is sent as the acting
+  actor, and `looksLikePersonalIdentifier` (`apps/vox-pop-api/src/lib/antiphony-client.ts`,
+  tested in `antiphony-client.test.ts`) fails the call closed if a phone number or
+  email ever reaches that header. See `specs/data-separation.md` § 7.
 
 ### Open: stop storing the number in the clear (noted 2026-08-22, not scoped)
 

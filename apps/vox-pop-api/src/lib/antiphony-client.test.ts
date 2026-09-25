@@ -7,6 +7,7 @@ import {
     uploadBlobToAntiphony,
     antiphonyBaseUrl,
     antiphonyServiceDid,
+    looksLikePersonalIdentifier,
     type ProxyOptions,
     type CallOptions,
 } from './antiphony-client.js';
@@ -458,5 +459,66 @@ describe('callAntiphonyJson — VOXPOP_ANTIPHONY_STUB short-circuit', () => {
         // branch was NOT taken.
         const res = await mkJsonApp('GET', '/api/v1/posts/seed-prompt-audio').request('/t');
         await expect(res.json()).resolves.toMatchObject({ ok: false, status: 503 });
+    });
+});
+
+/*
+ * Attribution is app-owned (antiphony `specs/atproto-authority-model.md` § D5):
+ * the phone↔uid mapping lives only in Vox Pop's `users` table, and Antiphony only
+ * ever sees the opaque uid. These pin the guard that keeps it that way.
+ */
+describe('looksLikePersonalIdentifier', () => {
+    it.each([
+        ['+15551234567'],
+        ['15551234567'],
+        ['+1 (555) 123-4567'],
+        ['555.123.4567'],
+        ['someone@example.com'],
+    ])('flags %s', (value) => {
+        expect(looksLikePersonalIdentifier(value)).toBe(true);
+    });
+
+    it.each([
+        ['Ab3dEf6hIj9kLm2nOp5qRs8tUv1w'], // a `newUid`: 28 chars from [A-Za-z0-9]
+        ['1234567890123456789012345678'], // an all-digit uid is still too long to be a phone number
+        ['u-viewer'],
+        ['did:plc:abc123'],
+    ])('passes %s', (value) => {
+        expect(looksLikePersonalIdentifier(value)).toBe(false);
+    });
+});
+
+describe('callAntiphonyJson — personal-identifier guard', () => {
+    beforeEach(() => {
+        process.env.ANTIPHONY_API_BASE_URL = 'https://api.test';
+        process.env.ANTIPHONY_SERVICE_TOKEN = 'a'.repeat(32);
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+        delete process.env.VOXPOP_ANTIPHONY_STUB;
+    });
+
+    it('refuses a phone-shaped acting actor without calling Antiphony', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await mkJsonApp('POST', '/api/v1/posts', {
+            body: { text: 'hi' },
+            actingActor: '+15551234567',
+        }).request('/t');
+
+        await expect(res.json()).resolves.toMatchObject({ ok: false, status: 500 });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('refuses it on the local stub too, so dev runs catch the bug', async () => {
+        process.env.VOXPOP_ANTIPHONY_STUB = 'true';
+
+        const res = await mkJsonApp('GET', '/api/v1/posts/seed-prompt-audio', {
+            actingActor: 'caller@example.com',
+        }).request('/t');
+
+        await expect(res.json()).resolves.toMatchObject({ ok: false, status: 500 });
     });
 });

@@ -147,6 +147,30 @@ type UpstreamOutcome =
     | { ok: false; status: number; message: string };
 
 /**
+ * True when `value` is shaped like a phone number or an email address — the
+ * two personal identifiers this app holds against a uid.
+ *
+ * The acting actor Vox Pop asserts to Antiphony is an **opaque uid** (`newUid`
+ * in `adapters/outbound/postgres/user-auth.ts`). The phone↔uid and DID↔uid
+ * mappings live only in this app's `users` table, and that is a decision, not
+ * an accident: attribution is app-owned (antiphony
+ * `specs/atproto-authority-model.md` § D5), so an exported corpus carries ids
+ * only Vox Pop can resolve. A phone number sent as the acting actor would be
+ * stamped as a post's `authorId` in another service, which is exactly the leak
+ * that decision exists to prevent.
+ *
+ * Deliberately a denylist of PII shapes rather than an allowlist of uid shapes:
+ * uids have taken more than one form over the app's life, and a wrong allowlist
+ * fails real requests, where this can only ever catch a bug. A 28-char uid can't
+ * trip it — the phone check tops out at 15 digits.
+ */
+export function looksLikePersonalIdentifier(value: string): boolean {
+    if (value.includes('@')) return true;
+    const compact = value.replace(/[\s().-]/g, '');
+    return /^\+?\d{7,15}$/.test(compact);
+}
+
+/**
  * Shared fetch + auth + transport-error handling for both
  * `proxyGetToAntiphony` (relays the raw body) and `callAntiphonyJson`
  * (parses it). Fail-closed on a missing service token (503), a network
@@ -164,6 +188,16 @@ async function fetchUpstream(
     // Only two things here need one (the request-id header and `forwardQuery`),
     // and both degrade cleanly; everything auth-related is process env.
     const requestId = c?.get('requestId');
+
+    // Fail closed before anything leaves the process, stub included, so a test
+    // or dev run hits it too. Only a bug can get here: every caller passes a uid.
+    if (opts.actingActor && looksLikePersonalIdentifier(opts.actingActor)) {
+        logger.error(
+            { requestId, method, path },
+            '[antiphony-client] acting actor looks like a phone number or email; refusing upstream call',
+        );
+        return { ok: false, status: 500, message: 'Internal error' };
+    }
 
     // Local-dev short-circuit: serve the whole upstream from an in-memory
     // fixture so `dev:stack` renders data without the real Antiphony service
