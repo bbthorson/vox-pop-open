@@ -1,0 +1,19 @@
+# Vox Pop security contact — RFC 9116 (https://www.rfc-editor.org/rfc/rfc9116).
+#
+# Served from the apex (voxpop.audio) because that is the domain a researcher
+# will try first. The other surfaces — inbox., embed., api., telephony. — are
+# the same product and the same contact; RFC 9116 asks for the file on the
+# domain being reported, and the apex is the canonical one for this product.
+#
+# ⚠️ `Expires` is mandatory and MUST be under a year out, so this file goes
+# stale on its own schedule. An EXPIRED security.txt is a worse signal than no
+# security.txt: it says the project stopped paying attention. Renew it (bump
+# `Expires`, re-check the contact address still reaches someone) before the
+# date below, and keep it in step with `docs/SECURITY.md`, which is the policy
+# this file points at.
+
+Contact: mailto:security@voxpop.audio
+Expires: 2027-09-01T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://voxpop.audio/.well-known/security.txt
+Policy: https://github.com/bbthorson/vox-pop/blob/master/docs/SECURITY.md

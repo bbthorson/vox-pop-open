@@ -220,7 +220,7 @@ if you're looking for one that used to be here.
 | — | ~~**`otp_sessions` collection still exists in deployed Firestore**~~ | ✅ **Closed 2026-08-31** | Nothing to do: the **Firestore database itself was deleted** (#914), and the collection went with it. See § Orphaned `otp_sessions` collection |
 | — | **`PromptView.analytics` declares two fields nothing ever writes** | Opened 2026-09-13; source-verified | Populate the F4 rollup, or stop declaring it. The prompt performance panel renders its empty state for *every* account, paid or free, and the gated copy describes a split nobody has seen. See § The `analytics` rollup |
 | — | **Prompt reach phases 2–4** (listens, the Analytics Engine trend, unfurls) | Phase 1 shipped 2026-09-06 | Parked by design, not blocked. See § Prompt reach phases 2–4 |
-| — | **Workers Builds: every branch push builds all five projects** | Opened 2026-09-13 | Configuration, not code: mirror `deploy-workers.yml`'s per-app patterns into each Worker's build watch paths, and decide per project whether preview URLs earn a build. Also: `modified_on` is **not** a deploy signal — the version endpoints are. See § Workers Builds |
+| — | **Workers Builds: every branch push builds all five projects** | Opened 2026-09-13 · script landed 2026-09-24 | `scripts/workers-builds-config.mjs` now holds the per-app watch paths and diffs them against Cloudflare (`--apply` writes them); **run it with a token to actually close this row.** Still open by hand: deciding per project whether preview URLs earn a build. Also: `modified_on` is **not** a deploy signal — the version endpoints are. See § Workers Builds |
 | — | ~~**Code and config still assert App Hosting is live**~~ | Opened, widened and ✅ **closed 2026-09-13** | Done: 16 corrections across 9 files, zero behaviour change. The inventory is kept — it is what a retired architecture leaves behind. See § Code and config that assert a retired architecture |
 | — | **AI features → Workers AI**, plus admin tracking | **DECIDED 2026-09-13** (Workers AI "for now"); unbuilt | Write a second `ReplyScorer`; verify whether AI Gateway composes with Workers AI rather than assuming either way. Admin tracking is mostly built — `AdminPipelineCounts` needs model/cost dimensions, not a new panel. See § Gemini → Cloudflare's model selector |
 | — | **Expo SDK 55 drift — dependabot PAUSED for the whole RN/Expo ecosystem** | Opened 2026-09-15; hold is deliberate, **with a release trigger** | ⏰ **When the mobile build is finalised**: pick an SDK, run `npx expo install --fix`, raise everything in one commit, then DELETE the hold in `.github/dependabot.yml`. Two packages are already off-SDK and need reverting or carrying forward. See § Expo SDK 55 drift |
@@ -2439,6 +2439,19 @@ a preview URL cannot exercise.
 > gap. **Worth doing before the next "why did that deploy?" investigation, not
 > after.** Scope it as an assertion first — reading and diffing is safe;
 > writing config from CI is a bigger decision.
+>
+> ✅ **That script exists as of 2026-09-24:
+> `scripts/workers-builds-config.mjs`.** It resolves each Worker's tag by name,
+> diffs `path_includes` against the per-app patterns `decide()` already uses,
+> and flags any trigger whose `deploy_command` has drifted back to a bare
+> `wrangler deploy`. Read-only by default; `--apply` writes the watch paths.
+> It is deliberately **not** in CI — it needs a Cloudflare token and talks to a
+> third-party API, so as a required check it would fail PRs for reasons
+> unrelated to the PR.
+>
+> **It has not been run against the account yet**, so the dashboard is still
+> unscoped and the spurious cross-app red ✗ on pull requests continues until
+> someone runs it with a token.
 
 ### Expo SDK 55 drift, and the dependabot hold that is waiting on you — `[issue]`
 

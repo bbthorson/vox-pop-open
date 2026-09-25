@@ -19,6 +19,13 @@
   Content-Type: text/plain; charset=utf-8
   Access-Control-Allow-Origin: *
 
+# RFC 9116 requires security.txt be served as text/plain; a researcher's
+# tooling checks the type, and Cloudflare would otherwise guess from the
+# extensionless path. See the file itself for the renewal obligation.
+/.well-known/security.txt
+  Content-Type: text/plain; charset=utf-8
+  Access-Control-Allow-Origin: *
+
 # Clickjacking control for the prerendered pages. `prompts.` holds the responder
 # session cookie, so nothing this app serves may be framed by a third party. The
 # embeddable, chrome-less recorder is a SEPARATE app on the cookie-less embed

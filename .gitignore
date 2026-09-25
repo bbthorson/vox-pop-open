@@ -109,6 +109,11 @@ apps/web/public/sw.js
 # this is the only way to establish that the service and the DID document hold
 # two halves of one key — and it is re-run on every rotation.
 !/scripts/check-app-did-key.mjs
+# The only in-repo record of what each Worker's build watch paths are SUPPOSED
+# to be. Workers Builds config lives in the Cloudflare dashboard, so without
+# this file that intent exists nowhere reviewable — which is the whole reason
+# it was written. Tracked, and re-run whenever build config changes.
+!/scripts/workers-builds-config.mjs
 
 # log files
 *.log
