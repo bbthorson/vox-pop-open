@@ -94,6 +94,14 @@
     // fallback; Stream 4 E2 removed the core-api one on purpose.
     "VOXPOP_API_BASE_URL": "https://api.voxpop.audio",
 
+    // Moves the operator console onto its own origin (`@/lib/admin-host`,
+    // specs/admin-dashboard.md § 4). With it set, admin.voxpop.audio serves
+    // `/admin` at its root and runs its own Bluesky sign-in, and `/admin` on
+    // the inbox host 404s. Unset, the admin hostname is just another name for
+    // the inbox: sign-in there completes as the inbox client and lands on the
+    // creator dashboard. The Custom Domain must stay attached to this Worker.
+    "ADMIN_HOST": "admin.voxpop.audio",
+
     // ⚠️ REQUIRED on Cloudflare, and it is what makes rate limiting work at all
     // here. Without it every request shares ONE bucket.
     //
