@@ -1,6 +1,6 @@
 import { SESSION_POLICY, type SessionAudience, type SessionClient } from '@vox-pop/shared';
 import { accessTokenIssuer, refreshTokenStore } from './adapters.js';
-import { getLinkedDid } from '../ports/bindings.js';
+import { getLinkedDid, isUserDisabled } from '../ports/bindings.js';
 import { logger } from '../logger.js';
 import type { AccessTokenClaims } from './ports.js';
 
@@ -76,6 +76,20 @@ export interface IssuedSession {
 }
 
 /**
+ * Thrown by {@link issueSession} for an account an operator has disabled.
+ * Callers answer 403 with {@link ACCOUNT_DISABLED_CODE}, so a client can say
+ * "this account is disabled" rather than "try again".
+ */
+export class AccountDisabledError extends Error {
+    constructor() {
+        super('This account has been disabled');
+        this.name = 'AccountDisabledError';
+    }
+}
+
+export const ACCOUNT_DISABLED_CODE = 'ACCOUNT_DISABLED';
+
+/**
  * Issue a session for a uid that has **already** been authenticated.
  *
  * This function authenticates nobody. It expresses an authentication its caller
@@ -88,6 +102,12 @@ export async function issueSession(
     options: IssueSessionOptions = {},
 ): Promise<IssuedSession> {
     const { claims = {}, client = 'browser' } = options;
+
+    // The one check every door passes through, which is why it is here and not
+    // in the routes. Fails closed: a lookup error throws like any other, and a
+    // login that cannot confirm the account is not disabled does not complete.
+    if (await isUserDisabled(uid)) throw new AccountDisabledError();
+
     const wantsRefresh = SESSION_POLICY[audience].refreshTtlSeconds !== null;
 
     // Concurrent because they are independent writes and a login is on the

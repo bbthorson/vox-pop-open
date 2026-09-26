@@ -32,6 +32,8 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
         listAdminAudit: vi.fn(),
         searchAdminUsers: vi.fn(),
         getAdminUser: vi.fn(),
+        setUserDisabled: vi.fn(),
+        isUserDisabled: vi.fn(),
         listAdminUserOrgs: vi.fn(),
         hasSipEnrichment: vi.fn(),
         getVoicemailRouting: vi.fn(),
@@ -80,6 +82,7 @@ const {
     listAdminAudit,
     searchAdminUsers,
     getAdminUser,
+    setUserDisabled,
     listAdminUserOrgs,
     hasSipEnrichment,
     getVoicemailRouting,
@@ -735,5 +738,93 @@ describe('GET /api/v1/admin/users/:uid', () => {
 
         expect(res.status).toBe(404);
         expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+});
+
+describe('POST /api/v1/admin/users/:uid/disable', () => {
+    it('audits first, then disables and reports the sessions revoked', async () => {
+        asAdminSession();
+        vi.mocked(getAdminUser).mockResolvedValue(USER_ROW);
+        vi.mocked(beginAdminAudit).mockResolvedValue('60');
+        vi.mocked(setUserDisabled).mockResolvedValue(true);
+
+        const res = await post('/users/u-target/disable', { disabled: true, reason: 'spam calls' });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({
+            status: 'disabled',
+            changed: true,
+            sessionsRevoked: true,
+        });
+        expect(beginAdminAudit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                actorDid: ADMIN_DID,
+                action: 'user.disable',
+                targetType: 'user',
+                targetId: 'u-target',
+                reason: 'spam calls',
+                params: { previousStatus: 'active' },
+            }),
+        );
+        expect(setUserDisabled).toHaveBeenCalledWith('u-target', true);
+        expect(vi.mocked(beginAdminAudit).mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(setUserDisabled).mock.invocationCallOrder[0]!,
+        );
+    });
+
+    it('re-enables under its own audit verb', async () => {
+        asAdminSession();
+        vi.mocked(getAdminUser).mockResolvedValue({ ...USER_ROW, status: 'disabled' });
+        vi.mocked(beginAdminAudit).mockResolvedValue('61');
+        vi.mocked(setUserDisabled).mockResolvedValue(true);
+
+        const res = await post('/users/u-target/disable', { disabled: false, reason: 'appeal upheld' });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({
+            status: 'active',
+            changed: true,
+            sessionsRevoked: false,
+        });
+        expect(beginAdminAudit).toHaveBeenCalledWith(
+            expect.objectContaining({ action: 'user.enable', params: { previousStatus: 'disabled' } }),
+        );
+    });
+
+    it('refuses without a reason, before touching anything', async () => {
+        asAdminSession();
+        const res = await post('/users/u-target/disable', { disabled: true, reason: ' ' });
+        expect(res.status).toBe(400);
+        expect(beginAdminAudit).not.toHaveBeenCalled();
+        expect(setUserDisabled).not.toHaveBeenCalled();
+    });
+
+    it('will not let an operator disable their own account', async () => {
+        asAdminSession();
+        const res = await post('/users/u-admin/disable', { disabled: true, reason: 'oops' });
+        expect(res.status).toBe(400);
+        expect((await res.json()).error.code).toBe('SELF_DISABLE');
+        expect(setUserDisabled).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 for an unknown uid and 409 for a deactivated account', async () => {
+        asAdminSession();
+        vi.mocked(getAdminUser).mockResolvedValueOnce(null);
+        expect((await post('/users/u-nobody/disable', { disabled: true, reason: 'x' })).status).toBe(404);
+
+        vi.mocked(getAdminUser).mockResolvedValueOnce({ ...USER_ROW, status: 'deactivated' });
+        expect((await post('/users/u-target/disable', { disabled: true, reason: 'x' })).status).toBe(409);
+        expect(beginAdminAudit).not.toHaveBeenCalled();
+    });
+
+    it('does not disable when the audit write fails', async () => {
+        asAdminSession();
+        vi.mocked(getAdminUser).mockResolvedValue(USER_ROW);
+        vi.mocked(beginAdminAudit).mockRejectedValue(new Error('database down'));
+
+        const res = await post('/users/u-target/disable', { disabled: true, reason: 'spam' });
+
+        expect(res.status).toBe(503);
+        expect(setUserDisabled).not.toHaveBeenCalled();
     });
 });

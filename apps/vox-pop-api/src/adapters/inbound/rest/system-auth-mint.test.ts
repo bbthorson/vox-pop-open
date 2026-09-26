@@ -13,6 +13,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  */
 
 
+// The disabled-account check `issueSession` makes before every mint. Stubbed to
+// "not disabled"; the refusal itself is covered below.
+vi.mock('../../outbound/postgres/user-auth.js', async (orig) => ({
+    ...(await orig<typeof import('../../outbound/postgres/user-auth.js')>()),
+    isUserDisabled: vi.fn(async () => false),
+}));
+
 vi.mock('../../outbound/postgres/refresh-tokens.js', () => ({
     createRefreshToken: vi.fn(),
     rotateRefreshToken: vi.fn(),
@@ -40,6 +47,7 @@ const { createRefreshToken, rotateRefreshToken, revokeRefreshTokenFamily } = awa
 );
 const { verifySessionJwt } = await import('../../../lib/auth/session-jwt.js');
 const { getLinkedDid } = await import('../../outbound/postgres/user-profile-read.js');
+const { isUserDisabled } = await import('../../outbound/postgres/user-auth.js');
 
 const withSystemAuth = (extra: Record<string, string> = {}) => ({
     authorization: 'Bearer test-system-token-abcdef-1234567',
@@ -72,6 +80,16 @@ describe('POST /api/v1/system/auth/session', () => {
             headers,
             body: JSON.stringify(body),
         });
+
+    it('403s a disabled account with a code, and mints nothing', async () => {
+        vi.mocked(isUserDisabled).mockResolvedValueOnce(true);
+
+        const res = await call({ uid: 'u-disabled' });
+
+        expect(res.status).toBe(403);
+        expect((await res.json()).error.code).toBe('ACCOUNT_DISABLED');
+        expect(createRefreshToken).not.toHaveBeenCalled();
+    });
 
     it('401s without system auth, without minting anything', async () => {
         const res = await call({ uid: 'u-1' }, { 'content-type': 'application/json' });

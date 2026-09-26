@@ -658,6 +658,9 @@ export const claimHandle = (uid: string, handle: string): Promise<void> =>
 export const deactivateUser = (uid: string): Promise<void> =>
     postgresIdentityWrite.deactivateUser(uid);
 
+export const setUserDisabled = (uid: string, disabled: boolean): Promise<boolean> =>
+    postgresIdentityWrite.setUserDisabled(uid, disabled);
+
 export const setUserTier = (
     ...args: Parameters<typeof postgresIdentityWrite.setUserTier>
 ): Promise<void> => postgresIdentityWrite.setUserTier(...args);
@@ -710,6 +713,9 @@ export const authUserHasBlueskyIdentity = (uid: string): Promise<boolean> =>
 
 export const revokeUserSessions = (uid: string): Promise<void> =>
     postgresUserAuth.revokeUserSessions(uid);
+
+export const isUserDisabled = (uid: string): Promise<boolean> =>
+    postgresUserAuth.isUserDisabled(uid);
 
 export const deleteAuthUser = (uid: string): Promise<void> =>
     postgresUserAuth.deleteAuthUser(uid);

@@ -31,8 +31,15 @@ last_validated: 2026-09-26
 > deactivated accounts included, phone numbers masked in the response. The
 > detail view (`apps/vox-pop-api/src/lib/admin-user-detail.ts`) degrades per
 > section and reads the creator's prompts from Antiphony as that uid, only after
-> the uid is confirmed to be one of ours. Content, disable and PII reveal still
-> answer 501.
+> the uid is confirmed to be one of ours.
+>
+> **Disable landed 2026-09-26** (`POST /admin/users/:uid/disable`, audited as
+> `user.disable` / `user.enable`). It sets `users.status = 'disabled'`, which
+> `issueSession` refuses for every door, and deletes the account's refresh
+> families. A creator's access token already in hand lasts at most 15 minutes;
+> a responder's would last 12 hours, so `requireAuth` checks the flag for
+> responder sessions. Profile, handle and content are untouched. That answers
+> open question 3. Content and PII reveal still answer 501.
 >
 > **P4's code half landed 2026-08-22.** The hostname routing, the hostname-aware
 > OAuth client identity (§ 4's fourth cost item), the `/login` passthrough that
@@ -717,8 +724,9 @@ Every section degrades to "unavailable" on its own rather than failing the page.
 This mirrors the `users-channels.ts` pattern already in the BFF: *degrade this one
 channel rather than 500-ing the whole aggregate.*
 
-**Disable** flips Firebase Auth's `disabled` flag via the Admin SDK and writes an
-audit entry. It is reversible, requires a typed reason, and is the only
+**Disable** sets `users.status = 'disabled'` and writes an audit entry (it was
+designed as Firebase Auth's `disabled` flag, which no longer exists; see the
+status note at the top). It is reversible, requires a typed reason, and is the only
 account-level mutation in v1. Deletion is not offered — GDPR-shaped deletion
 spans Antiphony, Firebase Auth, Storage, and six Firestore namespaces, and a
 half-implemented delete button is worse than no button.

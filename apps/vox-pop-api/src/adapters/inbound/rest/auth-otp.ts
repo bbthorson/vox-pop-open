@@ -4,7 +4,11 @@ import { isUsingEmulator, isProduction } from '../../../lib/runtime-env.js';
 import { rateLimit, RATE_LIMITS, checkRateLimit } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
-import { issueSession } from '../../../lib/identity/issue-session.js';
+import {
+    AccountDisabledError,
+    ACCOUNT_DISABLED_CODE,
+    issueSession,
+} from '../../../lib/identity/issue-session.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { ConflictError } from 'shared/errors';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -363,6 +367,7 @@ authOtpRouter.openapi(
         responses: {
             200: jsonResponse(VerifyOtpDataSchema, 'Phone number verified successfully'),
             400: errorResponse('Invalid or expired verification code'),
+            403: errorResponse('The account behind this number has been disabled'),
         },
     }),
     async (c) => {
@@ -411,7 +416,13 @@ authOtpRouter.openapi(
         // This was the last `vps_` mint in the system, via an
         // `includeBrowserToken` flag; phase 4 removed the flag, the field it
         // populated, and the credential.
-        const session = await issueSession(uid, 'responder');
+        let session;
+        try {
+            session = await issueSession(uid, 'responder');
+        } catch (err) {
+            if (!(err instanceof AccountDisabledError)) throw err;
+            return c.json(errorEnvelope(c, err.message, { code: ACCOUNT_DISABLED_CODE }), 403);
+        }
 
         return c.json(
             {

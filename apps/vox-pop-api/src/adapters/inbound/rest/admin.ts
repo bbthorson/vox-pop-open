@@ -12,6 +12,8 @@ import {
     AdminSweepRequestSchema,
     AdminSweepResultSchema,
     AdminUserDetailSchema,
+    AdminUserDisableRequestSchema,
+    AdminUserDisableResultSchema,
     AdminUserSearchSchema,
 } from 'shared/api-codecs';
 import { requireAuth } from '../../../middleware/auth.js';
@@ -26,7 +28,9 @@ import {
     beginAdminAudit,
     classifyUserQuery,
     completeAdminAudit,
+    getAdminUser,
     searchAdminUsers,
+    setUserDisabled,
     listAdminAudit,
     loadUserProfile,
     replyAppEnrichmentService,
@@ -63,7 +67,7 @@ import { logger } from '../../../lib/logger.js';
  * ## What is wired versus what answers
  *
  * P0 (`specs/admin-dashboard.md` § 13) shipped the auth boundary and one
- * screen. `GET /me`, `GET /overview`, the Users reads, the Ops routes and `GET /audit` are live;
+ * screen. `GET /me`, `GET /overview`, the Users reads, user disable, the Ops routes and `GET /audit` are live;
  * every other route in § 5 is mounted with its full middleware stack and
  * answers **501**. That is not a placeholder
  * for its own sake — it means the security boundary exists and is tested for
@@ -330,17 +334,66 @@ app.get('/users/:uid', ...adminRoute(RATE_LIMITS.read), async (c) => {
     return c.json({ success: true as const, data: AdminUserDetailSchema.parse(detail) });
 });
 
-// P1 — the only account-level mutation in v1. Requires a typed reason, writes an
-// audit entry. Deletion is deliberately not offered (§ 6.2).
-//
-// NOTE for whoever builds this: the design said "flips Firebase Auth's
-// `disabled` flag", and there is no Firebase Auth any more — identity phase 2
-// retired it. The flag has to live on our own user record and be enforced by
-// `sessionVerifier`, which is a different (and larger) piece of work than the
-// one-line SDK call the original note implies.
-app.post('/users/:uid/disable', ...adminRoute(RATE_LIMITS.sensitive), (c) =>
-    notImplemented(c, 'P1: disable user'),
-);
+/**
+ * `POST /api/v1/admin/users/:uid/disable` — `{ disabled, reason }`. The only
+ * account-level mutation in v1; deletion is deliberately not offered (§ 6.2).
+ *
+ * Disabling refuses every new session and deletes the account's refresh
+ * families; `setUserDisabled` says what that covers and what it leaves alone.
+ * Re-enabling only flips the status back: the user signs in again as normal.
+ *
+ * Two refusals before anything is audited. A deactivated account is 409: the
+ * user deleted it, and this is not the tool for that state. And an operator
+ * cannot disable their own account, which would lock the console's only
+ * operator out of the console with no way back in but the database.
+ */
+app.post('/users/:uid/disable', ...adminRoute(RATE_LIMITS.sensitive), async (c) => {
+    const uid = c.req.param('uid');
+    if (!uid || uid.length > 128) return c.json(errorEnvelope(c, 'Invalid uid'), 400);
+
+    const body = await parseBody(c, AdminUserDisableRequestSchema);
+    if (!body.ok) return body.response;
+    const { disabled, reason } = body.data;
+
+    if (disabled && uid === c.get('viewerUid')) {
+        return c.json(
+            errorEnvelope(c, 'You cannot disable your own account', { code: 'SELF_DISABLE' }),
+            400,
+        );
+    }
+
+    const user = await getAdminUser(uid);
+    if (!user) {
+        return c.json(errorEnvelope(c, 'No account with that uid', { code: 'USER_NOT_FOUND' }), 404);
+    }
+    if (user.status === 'deactivated') {
+        return c.json(
+            errorEnvelope(c, 'This account was deactivated by its owner', { code: 'USER_DEACTIVATED' }),
+            409,
+        );
+    }
+
+    const run = await audited(
+        c,
+        {
+            action: disabled ? 'user.disable' : 'user.enable',
+            targetType: 'user',
+            targetId: uid,
+            reason,
+            params: { previousStatus: user.status },
+        },
+        async () => {
+            const changed = await setUserDisabled(uid, disabled);
+            return AdminUserDisableResultSchema.parse({
+                status: disabled ? 'disabled' : 'active',
+                changed,
+                sessionsRevoked: disabled,
+            });
+        },
+    );
+    if (!run.ok) return run.response;
+    return c.json({ success: true as const, data: run.result });
+});
 
 // P3 — unmask a phone number, and log that it happened (§ 10). The reveal is the
 // exception to masked-by-default, and its cost is one audit line.

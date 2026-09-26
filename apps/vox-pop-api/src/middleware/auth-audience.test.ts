@@ -31,9 +31,15 @@ vi.mock('../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
+// Only the disabled-account read `requireAuth` makes for responder sessions.
+// Resolves `undefined` (falsy) after `resetAllMocks`, so every other test sees
+// an account that is not disabled.
+vi.mock('../lib/ports/bindings.js', () => ({ isUserDisabled: vi.fn() }));
+
 process.env.LOG_LEVEL = 'silent';
 
 const { requireAuth, optionalAuth } = await import('./auth.js');
+const { isUserDisabled } = await import('../lib/ports/bindings.js');
 const { sessionVerifier } = await import('../lib/auth/session-verifier.js');
 
 /** Stand in for a real signed token: the verifier is mocked, the tier is not. */
@@ -209,5 +215,40 @@ describe('requireAuth() audience gate', () => {
         // whoever added it has to decide what the default does with it —
         // rather than it silently inheriting "refused everywhere".
         expect(Object.keys(SESSION_AUDIENCES).sort()).toEqual(['creator', 'responder']);
+    });
+});
+
+describe('a disabled account', () => {
+    it('is refused on a responder session, whose token outlives the refresh cut', async () => {
+        sessionOf('responder', 'u-disabled');
+        vi.mocked(isUserDisabled).mockResolvedValue(true);
+
+        const res = await routeWith({ audiences: ['creator', 'responder'] }).request('/thing', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(403);
+        expect((await res.json()).error.code).toBe('ACCOUNT_DISABLED');
+        expect(isUserDisabled).toHaveBeenCalledWith('u-disabled');
+    });
+
+    it('is not looked up for a creator session', async () => {
+        sessionOf('creator');
+
+        const res = await routeWith().request('/thing', { headers: { authorization: 'Bearer t' } });
+
+        expect(res.status).toBe(200);
+        expect(isUserDisabled).not.toHaveBeenCalled();
+    });
+
+    it('fails open when the lookup itself fails', async () => {
+        sessionOf('responder');
+        vi.mocked(isUserDisabled).mockRejectedValue(new Error('database blip'));
+
+        const res = await routeWith({ audiences: ['responder'] }).request('/thing', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
     });
 });

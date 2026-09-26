@@ -29,6 +29,7 @@ vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
 const write = await import('./user-identity-write.js');
 const read = await import('./user-profile-read.js');
+const auth = await import('./user-auth.js');
 const { ConflictError } = await import('shared/errors');
 
 beforeEach(async () => {
@@ -272,6 +273,55 @@ describe('deactivateUser', () => {
         // the one request whose point is to let someone leave, and never skip
         // the revoke on the way out.
         await expect(write.deactivateUser('ghost')).resolves.toBeUndefined();
+    });
+});
+
+describe('setUserDisabled', () => {
+    async function status(uid: string) {
+        const { rows } = await harness.db.query<{ status: string }>(
+            'SELECT status FROM users WHERE uid = $1',
+            [uid],
+        );
+        return rows[0]?.status;
+    }
+
+    it('disables, keeps the handle, and kills the sessions', async () => {
+        await write.claimHandle('u-1', 'brad');
+        await harness.db.query(
+            `INSERT INTO refresh_tokens (token_hash, uid, family_id, audience, ttl_seconds, expires_at)
+             VALUES ('h', 'u-1', 'f', 'creator', 300, now() + interval '1 day')`,
+        );
+
+        expect(await write.setUserDisabled('u-1', true)).toBe(true);
+
+        expect(await status('u-1')).toBe('disabled');
+        expect(await auth.isUserDisabled('u-1')).toBe(true);
+        // Reversible block, not deactivation: the name is still theirs.
+        expect(await handleOwner('brad')).toBe('u-1');
+        const { rows } = await harness.db.query<{ n: number }>(
+            'SELECT count(*)::int AS n FROM refresh_tokens WHERE uid = $1',
+            ['u-1'],
+        );
+        expect(rows[0]!.n).toBe(0);
+    });
+
+    it('re-enables, and reports a repeat as no change', async () => {
+        await write.claimHandle('u-1', 'brad');
+        await write.setUserDisabled('u-1', true);
+
+        expect(await write.setUserDisabled('u-1', true)).toBe(false);
+        expect(await write.setUserDisabled('u-1', false)).toBe(true);
+        expect(await status('u-1')).toBe('active');
+        expect(await auth.isUserDisabled('u-1')).toBe(false);
+    });
+
+    it('leaves a deactivated account deactivated', async () => {
+        await write.claimHandle('u-1', 'brad');
+        await write.deactivateUser('u-1');
+
+        expect(await write.setUserDisabled('u-1', true)).toBe(false);
+        expect(await write.setUserDisabled('u-1', false)).toBe(false);
+        expect(await status('u-1')).toBe('deactivated');
     });
 });
 

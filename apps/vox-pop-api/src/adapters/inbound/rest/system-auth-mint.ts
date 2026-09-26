@@ -4,6 +4,8 @@ import { SessionMintResponseSchema, type SessionMintResponse } from 'shared/api-
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { revokeRefreshTokenFamily } from '../../../lib/ports/bindings.js';
 import {
+    AccountDisabledError,
+    ACCOUNT_DISABLED_CODE,
     issueSession,
     renewSession,
     resolveLinkedDidClaim,
@@ -226,16 +228,25 @@ app.post('/session', requireSystemAuth({ callers: ['web'] }), async (c) => {
 
     const did = await resolveLinkedDidClaim(uid, audience, c.get('requestId'));
 
-    const session = await issueSession(uid, audience, {
-        // Each claim is included only when we actually have one, so an absent
-        // value leaves the claim off the token entirely rather than writing an
-        // `undefined` the signer would have to interpret.
-        claims: {
-            ...(currentOrg === undefined ? {} : { currentOrg }),
-            ...(did === undefined ? {} : { did }),
-        },
-        client,
-    });
+    let session: IssuedSession;
+    try {
+        session = await issueSession(uid, audience, {
+            // Each claim is included only when we actually have one, so an absent
+            // value leaves the claim off the token entirely rather than writing an
+            // `undefined` the signer would have to interpret.
+            claims: {
+                ...(currentOrg === undefined ? {} : { currentOrg }),
+                ...(did === undefined ? {} : { did }),
+            },
+            client,
+        });
+    } catch (err) {
+        if (!(err instanceof AccountDisabledError)) throw err;
+        // 403 with a code apps/web maps to its own sign-in message. Logged,
+        // because a disabled account trying to sign in is worth seeing.
+        logger.warn({ requestId: c.get('requestId'), uid, audience }, '[auth] mint refused: account disabled');
+        return c.json(errorEnvelope(c, err.message, { code: ACCOUNT_DISABLED_CODE }), 403);
+    }
 
     // Every mint, at info. This is the only place a first-party credential
     // comes into existence, and until now it left no trace — which meant the

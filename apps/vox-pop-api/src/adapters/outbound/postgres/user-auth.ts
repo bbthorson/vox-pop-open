@@ -284,6 +284,21 @@ export async function authUserHasBlueskyIdentity(uid: string): Promise<boolean> 
 }
 
 /**
+ * Whether an operator has disabled this account from the console.
+ *
+ * Read by `issueSession` before every mint and by `requireAuth` for responder
+ * sessions — see `setUserDisabled` in `user-identity-write.ts` for what
+ * disabling covers and what it does not. A uid with no row is not disabled:
+ * the callers that care about existence check it themselves.
+ */
+export async function isUserDisabled(uid: string): Promise<boolean> {
+    const rows = (await getSql()`
+        SELECT 1 FROM users WHERE uid = ${uid} AND status = 'disabled'
+    `) as unknown[];
+    return rows.length > 0;
+}
+
+/**
  * Invalidate every live session for a uid.
  *
  * ## This one is not a port. It is a fix.

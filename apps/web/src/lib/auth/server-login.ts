@@ -115,6 +115,11 @@ async function systemPost(path: string, body: unknown, reason: string): Promise<
     if (!res.ok) {
         const text = await res.text().catch(() => '');
         console.error('[auth] system call rejected', { path, status: res.status, body: text });
+        // An operator disabled this account. Its own reason, because retrying
+        // will never help and the sign-in page should say so.
+        if (res.status === 403 && text.includes('"ACCOUNT_DISABLED"')) {
+            throw new ServerLoginError('account_disabled', `${path} refused a disabled account`);
+        }
         throw new ServerLoginError(reason, `${path} returned ${res.status}`);
     }
 

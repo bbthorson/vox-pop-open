@@ -171,8 +171,12 @@ export const UserRecordSchema = z.object({
     tierGrantedAt: TimestampSchema.optional(),
     /** Admin uid behind a `manual_grant`. Feeds the `/admin` audit view. */
     tierGrantedBy: z.string().optional(),
-    /** Account status. Deactivated accounts retain data but are excluded from lookups. */
-    status: z.enum(['active', 'deactivated']).default('active'),
+    /**
+     * Account status. Deactivated accounts retain data but are excluded from
+     * lookups. `disabled` is the operator console's reversible block: the
+     * account keeps its profile and content but cannot be issued a session.
+     */
+    status: z.enum(['active', 'deactivated', 'disabled']).default('active'),
     /** Timestamp when the account was deactivated (soft deleted) */
     deactivatedAt: TimestampSchema.optional(),
     // `orgMemberships` — a denormalized `{ orgId: role }` map — was removed in

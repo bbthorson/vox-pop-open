@@ -578,11 +578,32 @@ export const AdminUserSummarySchema = z.object({
   did: z.string().nullable(),
   /** The user's plan — not an org plan, not a number kind. */
   tier: z.string(),
-  /** `active` or `deactivated`. Deactivated accounts are listed, not hidden. */
+  /**
+   * `active`, `disabled` (an operator's reversible block) or `deactivated` (the
+   * user deleted their account). Neither of the last two is hidden here.
+   */
   status: z.string(),
   createdAt: z.string().min(1),
 });
 export type AdminUserSummary = z.infer<typeof AdminUserSummarySchema>;
+
+/** `POST /api/v1/admin/users/:uid/disable`. `disabled: false` re-enables. */
+export const AdminUserDisableRequestSchema = z.strictObject({
+  disabled: z.boolean(),
+  reason: AdminReasonSchema,
+});
+export type AdminUserDisableRequest = z.infer<typeof AdminUserDisableRequestSchema>;
+
+/**
+ * What the disable did. `changed` is false when the account was already in
+ * that state; a repeat disable still signs the account out everywhere.
+ */
+export const AdminUserDisableResultSchema = z.object({
+  status: z.enum(['active', 'disabled']),
+  changed: z.boolean(),
+  sessionsRevoked: z.boolean(),
+});
+export type AdminUserDisableResult = z.infer<typeof AdminUserDisableResultSchema>;
 
 /** `GET /api/v1/admin/users?q=`. `mode` says how the input was read. */
 export const AdminUserSearchSchema = z.object({

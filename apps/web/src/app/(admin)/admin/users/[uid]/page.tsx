@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
+import { DisableUserControl } from '@/components/features/admin/DisableUserControl';
 
 /**
  * One account's support view (`specs/admin-dashboard.md` § 6.2).
@@ -141,6 +142,16 @@ export default async function AdminUserDetailPage(props: { params: Promise<{ uid
                             ['Extensions', String(telephony.extensionCount)],
                         ]}
                     />
+                )}
+            </Section>
+
+            <Section title="Access">
+                {identity.status === 'deactivated' ? (
+                    <p className="text-sm text-muted-foreground">
+                        Deactivated by its owner. There is nothing to disable.
+                    </p>
+                ) : (
+                    <DisableUserControl uid={identity.uid} status={identity.status} />
                 )}
             </Section>
 

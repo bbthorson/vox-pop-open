@@ -134,6 +134,8 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
         'Signed in, but we could not start your session. Please try again in a moment.',
       atproto_misconfig:
         'Signed in, but this app is misconfigured and cannot start a session.',
+      atproto_account_disabled:
+        'This account has been disabled. Contact support if you think this is a mistake.',
     };
     setGlobalError(messages[paramError] ?? 'Sign-in error. Please try again.');
   }, [paramError]);

@@ -4,6 +4,7 @@ import { sessionVerifier, type VerifiedSession } from '../lib/auth/session-verif
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 import { tagEffect } from '../lib/route-effects.js';
+import { isUserDisabled } from '../lib/ports/bindings.js';
 
 /**
  * Auth bridge middleware for the Vox Pop BFF. Ported verbatim from the
@@ -228,6 +229,34 @@ export const requireAuth = (options: RequireAuthOptions = {}): MiddlewareHandler
                 ),
                 403,
             );
+        }
+
+        // A responder token lives 12 hours with no refresh to revoke, so an
+        // operator's disable (`setUserDisabled`) would otherwise not bite until
+        // it expired. Creator tokens skip this: they last 15 minutes and their
+        // renewal is already cut, and a read per creator request is the cost
+        // the offline verifier exists to avoid. Responder routes are few and
+        // write-shaped, so one indexed read each is cheap.
+        //
+        // Fails open, logged: a database blip must not become a reply outage,
+        // and the worst case is the 12 hours the token had anyway.
+        if (session.audience === 'responder') {
+            let disabled = false;
+            try {
+                disabled = await isUserDisabled(session.uid);
+            } catch (err) {
+                logger.error(
+                    { err, requestId: c.get('requestId'), uid: session.uid },
+                    '[auth] disabled-account check failed; allowing the responder session',
+                );
+            }
+            if (disabled) {
+                setAnonymous(c);
+                return c.json(
+                    errorEnvelope(c, 'This account has been disabled', { code: 'ACCOUNT_DISABLED' }),
+                    403,
+                );
+            }
         }
 
         c.set('viewerUid', session.uid);

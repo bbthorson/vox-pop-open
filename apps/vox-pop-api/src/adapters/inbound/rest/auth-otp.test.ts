@@ -14,6 +14,13 @@ const { ensureUserForPhone, linkPhoneToUser, emulator } = vi.hoisted(() => ({
     emulator: { enabled: true },
 }));
 
+// The disabled-account check `issueSession` makes before every mint. Stubbed to
+// "not disabled"; the refusal itself is covered below.
+vi.mock('../../outbound/postgres/user-auth.js', async (orig) => ({
+    ...(await orig<typeof import('../../outbound/postgres/user-auth.js')>()),
+    isUserDisabled: vi.fn(async () => false),
+}));
+
 vi.mock('../../outbound/postgres/user-identity-write.js', async (orig) => ({
     ...(await orig<typeof import('../../outbound/postgres/user-identity-write.js')>()),
     ensureUserForPhone,
@@ -123,6 +130,20 @@ describe('POST /api/v1/auth/otp/verify', () => {
         expect(json.success).toBe(true);
         expect(json.data.user.id).toBe('mock-user-123');
         expect(json.data.user.phoneNumber).toBe('+15551234567');
+    });
+
+    it('403s a disabled account instead of issuing it a session', async () => {
+        const { isUserDisabled } = await import('../../outbound/postgres/user-auth.js');
+        vi.mocked(isUserDisabled).mockResolvedValueOnce(true);
+
+        const res = await instance.request('/api/v1/auth/otp/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phoneNumber: '+15551234567', code: '123456' }),
+        });
+
+        expect(res.status).toBe(403);
+        expect((await res.json()).error.code).toBe('ACCOUNT_DISABLED');
     });
 
     /**

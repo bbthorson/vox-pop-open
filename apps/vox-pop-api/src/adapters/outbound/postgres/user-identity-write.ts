@@ -350,6 +350,53 @@ export async function deactivateUser(uid: string): Promise<void> {
 }
 
 /**
+ * Disable or re-enable an account from the operator console
+ * (`specs/admin-dashboard.md` § 6.2). Returns false when nothing changed: no
+ * such uid, a deactivated account, or one already in the requested state.
+ *
+ * ## What "disabled" is, now that Firebase Auth is gone
+ *
+ * The design said "flip Firebase Auth's `disabled` flag". Sessions are our own
+ * Ed25519 JWTs now, verified offline, so the block has two halves:
+ *
+ *   1. **No new sessions.** `issueSession` refuses a disabled uid, which closes
+ *      every door at once: Bluesky, phone OTP and the mobile handoff all mint
+ *      through it.
+ *   2. **No renewals.** Disabling deletes the account's refresh families, so an
+ *      open browser or app is signed out at its next renewal.
+ *
+ * What is left is the access token already in hand. A creator's lives at most
+ * 15 minutes. A responder's lives 12 hours with no renewal to cut, so
+ * `requireAuth` checks this flag for responder sessions on each request.
+ *
+ * ## What it deliberately does not touch
+ *
+ * Profile, handle and content stay exactly as they were. This is the
+ * reversible block, not `deactivateUser`: nothing is released, so re-enabling
+ * restores the account whole. Hiding content is a separate console action.
+ *
+ * A deactivated account is left alone. Flipping it to `disabled` and back
+ * would resurrect it as `active` with its handle already released.
+ */
+export async function setUserDisabled(uid: string, disabled: boolean): Promise<boolean> {
+    const next = disabled ? 'disabled' : 'active';
+    const current = disabled ? 'active' : 'disabled';
+    const rows = (await getSql()`
+        UPDATE users
+            SET status     = ${next},
+                updated_at = now()
+        WHERE uid = ${uid} AND status = ${current}
+        RETURNING uid
+    `) as { uid: string }[];
+
+    // Revoke even when the row was already disabled: a repeat disable is how an
+    // operator asks for "and sign them out again", and deleting nothing costs
+    // nothing.
+    if (disabled) await revokeUserSessions(uid);
+    return rows.length > 0;
+}
+
+/**
  * Set a user's paid tier, recording **how** it was set.
  *
  * The only writer of `users.tier` in the tree. Until it landed nothing wrote the
