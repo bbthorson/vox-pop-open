@@ -23,7 +23,10 @@ function promptWireFixture() {
             url: 'https://signed.example.com/prompt.webm?sig=x',
             durationMs: 12000,
             waveform: [0, 50, 100],
-            transcript: { segments: [], text: 'spoken prompt transcript' },
+            transcript: {
+                segments: [{ startMs: 0, endMs: 1800, text: 'spoken prompt transcript' }],
+                text: 'spoken prompt transcript',
+            },
         },
         viewer: { isAuthor: true, canReply: true },
         replyCount: 3,
@@ -86,6 +89,11 @@ describe('promptSummaryToPromptView', () => {
         expect(view.replyCount).toBe(3);
         expect(view.transcription).toBe('spoken prompt transcript');
         expect(view.durationMs).toBe(12000);
+        // Timed captions and authorship ride through for the share video.
+        expect(view.transcriptSegments).toEqual([
+            { startMs: 0, endMs: 1800, text: 'spoken prompt transcript' },
+        ]);
+        expect(view.viewerIsAuthor).toBe(true);
     });
 
     it('carries the app-layer status, defaulting to live', () => {
@@ -112,6 +120,7 @@ describe('promptSummaryToPromptView', () => {
         expect(view.transcription).toBeUndefined();
         expect(view.durationMs).toBeUndefined();
         expect(view.record.waveformPeaks).toBeUndefined();
+        expect(view.transcriptSegments).toBeUndefined();
     });
 });
 

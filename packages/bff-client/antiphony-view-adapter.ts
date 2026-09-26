@@ -163,6 +163,10 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
         // Carried for the prompt OG card's "0:12 voice prompt" line — already
         // on this response, so it costs nothing to keep.
         durationMs: v.embed?.durationMs,
+        // Time-coded captions for the share video. Same transcript as
+        // `transcription`, with its timing kept.
+        transcriptSegments: v.embed?.transcript?.segments,
+        viewerIsAuthor: v.viewer?.isAuthor,
         record: {
             id: postId,
             authorId: v.authorId,

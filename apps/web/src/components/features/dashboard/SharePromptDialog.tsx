@@ -24,6 +24,7 @@ import {
     sharePromptLink,
     type ShareOutcome,
 } from '@/lib/prompt-share';
+import { ShareVideoSection, canMakeShareVideo } from './ShareVideoSection';
 
 interface SharePromptDialogProps {
     prompt: PromptView;
@@ -179,13 +180,11 @@ export function SharePromptDialog({ prompt, open, onOpenChange }: SharePromptDia
                         </div>
                     </div>
 
-                    {/* The "Generate share video" entry point was removed with
-                        the browser's Firebase Functions dependency (identity
-                        phase 1). The underlying callable had already stopped
-                        working: it reads `prompts`/`replies` Firestore docs
-                        that nothing has written since prompts became Antiphony
-                        posts. Rebuilding it on the Antiphony data model is
-                        tracked in docs/tech-debt.md. */}
+                    {/* Share video — the prompt as an audiogram mp4, rendered
+                        in this tab. Author-only: a prompt is the creator's own
+                        voice to publish (specs/future/social-video-revival.md
+                        § 1). */}
+                    {canMakeShareVideo(prompt) && <ShareVideoSection prompt={prompt} />}
                 </div>
                 )}
 

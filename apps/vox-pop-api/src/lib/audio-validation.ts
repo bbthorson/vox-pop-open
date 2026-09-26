@@ -23,7 +23,8 @@ const ALLOWED_AUDIO_TYPES = new Set([
     'audio/wav',
 ]);
 
-const MAX_AUDIO_SIZE = 25 * 1024 * 1024; // 25 MB
+/** The largest audio file the BFF will move in either direction (25 MB). */
+export const MAX_AUDIO_SIZE = 25 * 1024 * 1024;
 
 type AudioValidation = { ok: true; mimeType: string } | { ok: false; message: string };
 

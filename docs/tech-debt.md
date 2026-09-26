@@ -1200,14 +1200,17 @@ Two loose ends this left — **both closed as of 2026-08-31:**
   > there is no feature to defer. Its comment names voice isolation only, which
   > is the cluster that genuinely is still waiting on that decision.
 
-**To rebuild:** resolve the subject from Antiphony posts (the entity id becomes
-an AT URI, and the audio comes from the post's embed rather than a Firestore
-field), front it with a BFF route so the browser never needs a Firebase auth
-session, then restore the entry point. Render from `embed.waveform` rather than
-re-analyzing raw audio with FFmpeg `showwaves` — Antiphony already computes the
-waveform. The ffmpeg work still needs a 2GiB/120s envelope, so it wants a
-container either way; it cannot simply move onto the BFF.
-Catalog row: `enrichment.social-video` (`status: removed`) in
+**Rebuilt client-side, 2026-09-24.** The rebuild did not follow the old plan
+(a BFF route in front of a container running ffmpeg). Per
+`specs/future/social-video-revival.md` it renders prompts only, in the
+creator's browser: canvas + WebCodecs + an mp4 muxer, from Antiphony's
+`embed.waveform` and `embed.transcript.segments`, behind "Download share
+video" in `SharePromptDialog`. The browser cannot read Antiphony's audio proxy
+cross-origin (it sends no CORS headers, by design), so the bytes come through
+the BFF's author-only `GET /api/v1/prompts/{postId}/audio`, which takes only a
+prompt id and fetches that prompt's blob with the app's own credentials —
+spec § 8.
+Catalog row: `enrichment.social-video` (`status: shipped`) in
 [`docs/features.yaml`](features.yaml).
 
 ### The `analytics` rollup is declared on every prompt and written by nothing — `[issue]`

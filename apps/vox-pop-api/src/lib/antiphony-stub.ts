@@ -31,9 +31,59 @@ export function antiphonyStubEnabled(): boolean {
     return process.env.VOXPOP_ANTIPHONY_STUB === 'true';
 }
 
-/** Reused across every audio embed — matches the seed's `SEED_AUDIO_URL`. */
-const SEED_AUDIO_URL =
-    'https://firebasestorage.googleapis.com/v0/b/demo-vox-pop.firebasestorage.app/o/seed-audio.mp3?alt=media';
+/**
+ * Reused across every audio embed. Shaped like a real `AudioEmbedView.url` —
+ * Antiphony's audio proxy naming a content-addressed blob — so the BFF's
+ * prompt-audio route (`GET /prompts/{postId}/audio`) resolves it the same way it
+ * resolves production records, and `stubAudioBytes` below answers the fetch.
+ * The host is `.invalid` (RFC 6761) on purpose: the BFF discards it and dials
+ * its own configured base, and anything else that tries it — the browser's
+ * player, the reply-download rendition probe — fails fast on DNS instead of
+ * reaching a real Antiphony from a dev machine. Local playback of it fails
+ * exactly as the old placeholder (a `demo-` Firebase Storage object) did.
+ */
+const SEED_AUDIO_URL = 'https://antiphony.invalid/api/v1/audio?url=blobs%2Fvoxpop%2Fstub-seed-audio';
+
+let stubAudio: Uint8Array<ArrayBuffer> | null = null;
+
+/**
+ * The bytes the stub serves for any blob: three seconds of a 220 Hz tone as a
+ * 16 kHz mono 16-bit WAV (~96 KB), generated once. WAV because every browser's
+ * `decodeAudioData` reads it, so the dashboard's share-video render works
+ * end-to-end against `dev:stack`.
+ */
+export function stubAudioBytes(): Uint8Array<ArrayBuffer> {
+    if (stubAudio) return stubAudio;
+    const sampleRate = 16_000;
+    const samples = sampleRate * 3;
+    const dataBytes = samples * 2;
+    const buf = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(buf);
+    const ascii = (offset: number, text: string) => {
+        for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    ascii(0, 'RIFF');
+    view.setUint32(4, 36 + dataBytes, true);
+    ascii(8, 'WAVE');
+    ascii(12, 'fmt ');
+    view.setUint32(16, 16, true); // fmt chunk size
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 1, true); // mono
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true); // byte rate
+    view.setUint16(32, 2, true); // block align
+    view.setUint16(34, 16, true); // bits per sample
+    ascii(36, 'data');
+    view.setUint32(40, dataBytes, true);
+    for (let i = 0; i < samples; i++) {
+        const t = i / sampleRate;
+        // A slow swell so the audiogram's waveform has something to draw.
+        const envelope = 0.3 + 0.2 * Math.sin(2 * Math.PI * 0.5 * t);
+        view.setInt16(44 + i * 2, Math.round(envelope * 32767 * Math.sin(2 * Math.PI * 220 * t)), true);
+    }
+    stubAudio = new Uint8Array(buf);
+    return stubAudio;
+}
 
 interface StubPost {
     postId: string;

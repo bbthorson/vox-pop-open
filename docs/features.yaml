@@ -177,45 +177,38 @@
     "own your DID" upgrade once Antiphony can mint and hand over DIDs.
 
 - id: enrichment.social-video
-  name: Share video clips to social
-  description: Generates a shareable video from a reply's audio for posting to social media.
-  layer: hosted
+  name: Share video
+  description: Download a prompt as a square, captioned video to post on social networks yourself.
+  layer: client
   surfaces:
-    - packages/shared/types/views.ts
-  status: removed
+    - apps/web/src/components/features/dashboard/ShareVideoSection.tsx
+    - apps/web/src/lib/share-video/render.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+  status: shipped
   paid: false
-  ties_into: []
+  ties_into: [prompts.sharing]
   note: >-
-    Implementation deleted 2026-08-14 (`functions/src/callable/generateVideo.ts`
-    + `services/videoService.ts`, and the `enrichmentStorage.ts` / `utils/storage.ts`
-    helpers only it used). It had been inert for some time: the callable resolved
-    entities by reading `prompts/{id}` and `replies/{id}` directly, which stopped
-    working when canonical posts moved to Antiphony, and its only client —
-    `apps/web` `use-video-generation.ts` — no longer exists. The one surface left
-    is the vestigial `socialVideo*` field cluster on `ReplyView`, which nothing
-    writes; strip it whenever that file is next touched.
+    Revived client-side as Phase 2 of `specs/future/social-video-revival.md`:
+    "Download share video" in `SharePromptDialog`, author-only, prompts only
+    (never replies). The creator's browser draws the audiogram on a canvas,
+    encodes H.264 + AAC with WebCodecs and muxes an mp4 with Mediabunny —
+    no queue, no gate (spec § 9). Captions come from Antiphony's
+    `embed.transcript.segments` and motion from `embed.waveform`; nothing is
+    transcribed or re-analyzed here. Browsers that cannot encode H.264 + AAC
+    get the action disabled with a sentence, never an Opus fallback.
 
-    The product call was made 2026-08-14: **drop the claim.** Every marketing
-    reference is gone — `plans.ts` (`socialVideoShare` and its four plan rows),
-    the `PricingTable.tsx` comparison row, the `landingCopy.ts` feature card
-    (now "Shareable Links"), and the `helpCopy.ts` Share section. Nothing in the
-    product advertises video any more.
+    The one server piece is the audio. Antiphony's audio proxy
+    (`GET /api/v1/audio`) deliberately sends no CORS headers, so the browser
+    cannot read it; the BFF's `GET /api/v1/prompts/{postId}/audio` fetches it
+    from Antiphony with the app's own credentials and streams it to the
+    prompt's author only. It takes the prompt id and nothing else — the blob
+    comes from the prompt record — so it is not a general audio proxy.
 
-    Kept as a `removed` row rather than deleted so the decision stays legible.
-    The vestigial `socialVideo*` field cluster this row used to point at is gone
-    too — stripped from `ReplyView` with the rest; the only mention left in the
-    tree is `packages/shared/types/records.test.ts` asserting the schema drops
-    it. Video remains decided app-tier: Antiphony is waveform-only and will
-    never render video, so a revival renders from `embed.waveform` rather than
-    re-analyzing raw audio.
-
-    A revival is now specced: `specs/future/social-video-revival.md`. Prompts
-    only (never replies — that reopens a consent question this row never had to
-    answer), rendered client-side rather than by a service, and posted as a
-    two-post Bluesky thread because that platform's single `embed` field cannot
-    carry a video and a link card at once. Reviving it means moving this row off
-    `status: removed` and re-checking the apps/public copy, since the claim was
-    deliberately dropped in #919/#920.
+    History: the first implementation (a Cloud Functions ffmpeg callable
+    rendering reply videos) was deleted 2026-08-14 after it had silently
+    stopped working against Antiphony posts, and every marketing claim was
+    dropped in #919/#920. Re-adding copy to apps/public is a product decision,
+    not part of this row.
 
 # ---------------------------------------------------------------------------
 # Creator dashboard

@@ -225,6 +225,10 @@ describe('OpenAPI contract', () => {
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/prompts',
             '/api/v1/organizations/slug/{slug}/profile ⟷ /api/v1/organizations/{orgId}/invites/{inviteId}',
             '/api/v1/organizations/slug/{slug}/profile ⟷ /api/v1/organizations/{orgId}/members/{userId}',
+            // Same family as the two below; `prompts.ts` registers `/by-author/*`
+            // first, and `prompts-audio.test.ts` asserts `/by-author/audio`
+            // still reaches it.
+            '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/audio',
             '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/replies',
             '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/status',
             '/api/v1/replies/feed ⟷ /api/v1/replies/{replyId}',

@@ -1,14 +1,19 @@
 ---
 status: design
-last_validated: 2026-09-09
+last_validated: 2026-09-25
 ---
 
 # Social video — posting a prompt to Bluesky as something that plays
 
-> **Status: design, nothing built.** The prior implementation was deleted
-> 2026-08-14 and the product claim was dropped with it — see
-> `docs/features.yaml` (`enrichment.social-video`, `status: removed`) and
-> `docs/tech-debt.md` § Deferred Features.
+> **Status: Phase 1 passed, Phase 2 implemented (2026-09-25).** The spike
+> produced a playable H.264 + AAC mp4 on Android Chrome at ~6× real time.
+> "Download share video" now lives in `SharePromptDialog`
+> (`apps/web/src/components/features/dashboard/ShareVideoSection.tsx`, pipeline
+> in `apps/web/src/lib/share-video/`). The audio bytes come through the BFF's
+> author-only `GET /api/v1/prompts/{postId}/audio`, not from Antiphony directly
+> — § 8. The `docs/features.yaml` row (`enrichment.social-video`) is
+> `status: shipped`. Phase 3 is not started. The prior implementation was deleted
+> 2026-08-14 — see `docs/tech-debt.md` § Deferred Features.
 >
 > **What changed since that deletion:** nothing about the old code is worth
 > reviving, but the *reason* to want it got sharper, and two of its blockers
@@ -207,10 +212,29 @@ and how long does 90 seconds take on a mid-range laptop? Ship nothing. If the
 answer is bad, the design falls back to a container service and the cost
 calculus changes completely.
 
+> **Passed on Android Chrome (2026-09).** A scratch page (canvas → WebCodecs
+> H.264 `avc1.42001f` 720×720 30 fps + AAC `mp4a.40.2` 48 kHz mono → mp4)
+> produced a playable mp4 at ~6× real time on the owner's phone. Safari and
+> Firefox were not measured, so the shipped action asks the encoders
+> (`isConfigSupported`) instead of assuming, and is disabled with a sentence
+> where H.264 + AAC is unavailable. There is no Opus fallback.
+
 **Phase 2 — download.** "Download share video" in `SharePromptDialog`. The
 creator posts it themselves, by hand. This delivers the whole visual payoff with
 **no new OAuth scope, no token handling, and no posting-on-behalf-of**, which is
 most of the risk for a small fraction of the value lost.
+
+> **Implemented (2026-09-24).** Author-only (Antiphony's `viewer.isAuthor`,
+> carried onto `PromptView.viewerIsAuthor`). Captions come from
+> `PromptView.transcriptSegments` (upstream `embed.transcript.segments`, now
+> carried through the adapter) and motion from `record.waveformPeaks`, with
+> decoded-audio RMS as the fallback when no waveform exists. Mediabunny is the
+> muxer, loaded by dynamic import on the first render. Prompts over the 90 s
+> cap get a caution, and anything past `SOCIAL_VIDEO_MAX_SECONDS_UNVERIFIED`
+> (`apps/web/src/lib/share-video/timeline.ts`, an unverified assumption about
+> Bluesky's ceiling) is refused with an explanation. The audio comes from the
+> BFF (`GET /api/v1/prompts/{postId}/audio`, author-only), which fetches it from
+> Antiphony server-side — see § 8 for why not from the browser.
 
 **Phase 3 — post it for them.** One-click "Share to Bluesky", composing the
 two-post thread. The session plumbing is closer than it looks: long-lived DPoP
@@ -236,6 +260,25 @@ is the real cost here, not the code.
   org slug. Not broken — `GET /api/v1/resolve/:handle` matches both — but the
   attribution is arguably wrong, and a branded org audiogram makes that more
   visible. Revisit with `specs/organizations.md`.
+- **The audio comes through the BFF, not from Antiphony.** The render has to
+  *read* the prompt's audio to decode it, and `embed.url` is Antiphony's audio
+  proxy (`GET /api/v1/audio?url=blobs/…`), which mounts **no CORS middleware,
+  deliberately**: it serves `<audio src>` playback, and its own tests pin the
+  absence of CORS headers. Rather than ask Antiphony to loosen that, the BFF
+  serves the bytes: `GET /api/v1/prompts/{postId}/audio`
+  (`apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts`). It is
+  bearer-authenticated and author-only (`checkPromptOwnership`, Antiphony's
+  `viewer.isAuthor`); it takes **only the prompt id** — no URL, no blob path —
+  and lifts the blob reference out of that prompt's own `embed.url`. It then
+  calls its own configured Antiphony base (never the host in the embed URL)
+  with the same credentials as every other BFF→Antiphony call: the service
+  token, the signed app-DID service-auth header, and the viewer as the acting
+  actor (`fetchAntiphonyAudio` in `apps/vox-pop-api/src/lib/antiphony-client.ts`).
+  Streamed back with the upstream `audio/*` type, `Cache-Control: private,
+  no-store`, a 25 MB cap and the `standard` rate limit. The browser fetches it
+  through `authenticatedApi.getBlob` (`packages/bff-client/authenticated-client.ts`).
+  Cost: each render moves the audio through the Worker once — at most a few MB
+  for a 90 s prompt.
 - **Legacy over-length prompts.** The 90s cap applies at capture time, so
   prompts recorded before it can exceed Bluesky's video ceiling. The share
   affordance has to explain itself on those rather than fail.
@@ -253,7 +296,8 @@ is the real cost here, not the code.
 
 ## 10. When this ships
 
-`docs/features.yaml` needs the `enrichment.social-video` row moved off
-`status: removed`, and `apps/public` needs its marketing copy re-checked — the
-claim was deliberately dropped in #919/#920, so re-adding it is a product
-decision, not a docs update.
+The `enrichment.social-video` row in `docs/features.yaml` is off
+`status: removed` and now `shipped` — the audio gap in § 8 closed with the BFF
+route rather than an upstream change. `apps/public` still needs its marketing copy re-checked once it
+ships — the claim was deliberately dropped in #919/#920, so re-adding it is a
+product decision, not a docs update.

@@ -128,6 +128,16 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
             ),
 
         /**
+         * A binary body as a `Blob`, with auth and the same 401 retry as the
+         * JSON verbs (see `api.getBlob`). For routes whose success is bytes —
+         * e.g. `GET /prompts/{id}/audio` for the share-video render.
+         */
+        getBlob: (path: string, init?: RequestInit) =>
+            withAuth<Blob>((headers) =>
+                api.getBlob(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
+            ),
+
+        /**
          * Raw fetch with auth — for FormData uploads and custom requests.
          * Returns the raw Response (caller handles parsing).
          */

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TimestampSchema, OrganizationRecordSchema, OrganizationMemberRecordSchema, OrgInviteRecordSchema, PromptRecordSchema, ReplyRecordSchema, httpsUrl } from './records';
+import { TranscriptSegmentSchema } from './audio';
 
 /**
  * Layered Profile Views
@@ -229,6 +230,21 @@ export const PromptViewSchema = z.object({
      * none, and a guess would be worse than nothing (the OG card prints it).
      */
     durationMs: z.number().min(0).optional(),
+    /**
+     * Antiphony's time-coded transcript (`embed.transcript.segments`), carried
+     * through unchanged — upstream's own `TranscriptSegmentSchema`, not a local
+     * copy. `transcription` above is the flat rollup of the same transcript;
+     * the segments are what the share video burns in as captions
+     * (`specs/future/social-video-revival.md` § 6.2). Absent until Antiphony's
+     * transcribe stage has produced one. Owner-tier, like `transcription`.
+     */
+    transcriptSegments: z.array(TranscriptSegmentSchema).optional(),
+    /**
+     * Antiphony's `viewer.isAuthor` for the actor the BFF read this prompt as.
+     * Undefined when the read carried no viewer state; callers that gate on
+     * authorship fall back to comparing `record.authorId` with the session uid.
+     */
+    viewerIsAuthor: z.boolean().optional(),
 });
 export type PromptView = z.infer<typeof PromptViewSchema>;
 
@@ -251,6 +267,8 @@ export const PromptViewPublicSchema = PromptViewSchema.omit({
     aiStatus: true,
     aiError: true,
     transcription: true,
+    transcriptSegments: true,
+    viewerIsAuthor: true,
 }).extend({
     author: ProfileViewBasicSchema,
 });
@@ -269,7 +287,7 @@ export type PromptViewPublic = z.infer<typeof PromptViewPublicSchema>;
  */
 export function toPromptViewPublic(prompt: PromptView): PromptViewPublic {
     /* eslint-disable @typescript-eslint/no-unused-vars */
-    const { analytics, moderation, aiLabels, aiSummary, aiStatus, aiError, transcription, ...rest } = prompt;
+    const { analytics, moderation, aiLabels, aiSummary, aiStatus, aiError, transcription, transcriptSegments, viewerIsAuthor, ...rest } = prompt;
     /* eslint-enable @typescript-eslint/no-unused-vars */
     // Delegate author projection to `toProfileViewBasic` — it owns the
     // public-vs-private gates (notably `showBlueskyPublicly`). Manual

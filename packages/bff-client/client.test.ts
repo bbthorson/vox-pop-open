@@ -362,3 +362,62 @@ describe('CRM notes via the default BFF client', () => {
         expect((init as RequestInit).body).toBe(JSON.stringify({ notes: 'updated' }));
     });
 });
+
+// ---------------------------------------------------------------------------
+// Binary bodies — api.getBlob / authenticatedApi.getBlob
+// ---------------------------------------------------------------------------
+
+describe('api.getBlob', () => {
+    it('returns the body as a Blob typed by the response Content-Type', async () => {
+        const bytes = new Uint8Array([82, 73, 70, 70, 1, 2, 3]);
+        const fn = vi.fn(async () => new Response(bytes, { status: 200, headers: { 'content-type': 'audio/webm' } }));
+        globalThis.fetch = fn as unknown as typeof fetch;
+
+        const blob = await api.getBlob('/prompts/p1/audio');
+
+        expect(blob.type).toBe('audio/webm');
+        expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
+        const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
+        expect(url).toMatch(/\/api\/v1\/prompts\/p1\/audio$/);
+        expect(init.method).toBe('GET');
+    });
+
+    it('throws ApiError with the envelope message and code on a non-2xx', async () => {
+        mockFetch({
+            status: 404,
+            body: { success: false, error: { message: 'This prompt has no audio to load', code: 'NO_AUDIO' }, requestId: 'r' },
+        });
+
+        await expect(api.getBlob('/prompts/p1/audio')).rejects.toMatchObject({
+            name: 'ApiError',
+            status: 404,
+            code: 'NO_AUDIO',
+            message: 'This prompt has no audio to load',
+        });
+    });
+});
+
+describe('authenticatedApi.getBlob', () => {
+    it('attaches the bearer from the token provider, and retries a 401 once with a fresh token', async () => {
+        const { createAuthenticatedApi } = await import('./authenticated-client');
+        const seen: (string | null)[] = [];
+        globalThis.fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+            const auth = new Headers(init?.headers).get('authorization');
+            seen.push(auth);
+            return auth === 'Bearer fresh'
+                ? new Response(new Uint8Array([1, 2]), { status: 200, headers: { 'content-type': 'audio/mp4' } })
+                : new Response(JSON.stringify({ success: false, error: { message: 'expired' }, requestId: 'r' }), {
+                      status: 401,
+                      headers: { 'content-type': 'application/json' },
+                  });
+        }) as unknown as typeof fetch;
+
+        const authed = createAuthenticatedApi({
+            getToken: async (forceRefresh) => (forceRefresh ? 'fresh' : 'stale'),
+        });
+        const blob = await authed.getBlob('/prompts/p1/audio');
+
+        expect(blob.type).toBe('audio/mp4');
+        expect(seen).toEqual(['Bearer stale', 'Bearer fresh']);
+    });
+});

@@ -216,6 +216,37 @@ export class ApiError extends Error {
     }
 }
 
+/**
+ * Turn a non-2xx response into an `ApiError`, reading the standard error
+ * envelope when the body is one.
+ *
+ * Phase 4 error envelope: `{ success: false, error: { message, code? }, requestId }`.
+ * `body.error.message` is the canonical field; the legacy top-level `message`
+ * and the intermediate `error: <string>` shapes are gone post-flip, so no
+ * fallback chain is needed. Defensive `typeof message === 'string'` check
+ * matches `unwrapEnvelope` so a malformed body (e.g.
+ * `{ error: { message: { ... } } }`) can't smuggle a non-string value into the
+ * ApiError constructor and surface as `[object Object]`.
+ */
+async function apiErrorFrom(res: Response): Promise<ApiError> {
+    const body = await res.json().catch(() => null);
+    const message =
+        (body &&
+        typeof body === 'object' &&
+        body.error &&
+        typeof body.error === 'object' &&
+        typeof body.error.message === 'string'
+            ? body.error.message
+            : undefined) ?? `Request failed (${res.status})`;
+    // Same defensive `typeof` posture as `message` above: these come off an
+    // untrusted body, so a non-string is dropped rather than propagated.
+    const err = body?.error;
+    return new ApiError(res.status, message, {
+        code: typeof err?.code === 'string' ? err.code : undefined,
+        feature: typeof err?.feature === 'string' ? err.feature : undefined,
+    });
+}
+
 async function request<T>(path: string, options?: RequestInit, base: string = BASE): Promise<T> {
     const headers: Record<string, string> = {};
 
@@ -229,31 +260,7 @@ async function request<T>(path: string, options?: RequestInit, base: string = BA
         headers: { ...headers, ...(options?.headers as Record<string, string>) },
     });
 
-    if (!res.ok) {
-        // Phase 4 error envelope: `{ success: false, error: { message, code? }, requestId }`.
-        // `body.error.message` is the canonical field; the legacy top-level
-        // `message` and the intermediate `error: <string>` shapes are gone
-        // post-flip, so no fallback chain is needed. Defensive `typeof message
-        // === 'string'` check matches `unwrapEnvelope` so a malformed body
-        // (e.g. `{ error: { message: { ... } } }`) can't smuggle a non-string
-        // value into the ApiError constructor and surface as `[object Object]`.
-        const body = await res.json().catch(() => null);
-        const message =
-            (body &&
-            typeof body === 'object' &&
-            body.error &&
-            typeof body.error === 'object' &&
-            typeof body.error.message === 'string'
-                ? body.error.message
-                : undefined) ?? `Request failed (${res.status})`;
-        // Same defensive `typeof` posture as `message` above: these come off an
-        // untrusted body, so a non-string is dropped rather than propagated.
-        const err = body?.error;
-        throw new ApiError(res.status, message, {
-            code: typeof err?.code === 'string' ? err.code : undefined,
-            feature: typeof err?.feature === 'string' ? err.feature : undefined,
-        });
-    }
+    if (!res.ok) throw await apiErrorFrom(res);
 
     // Handle 204 No Content
     if (res.status === 204) return undefined as T;
@@ -325,6 +332,21 @@ export const api = {
     deleteData: async <T>(path: string, init?: RequestInit): Promise<T> => {
         const body = await request<unknown>(path, { ...init, method: 'DELETE' });
         return unwrapEnvelope<T>(body);
+    },
+
+    /**
+     * GET a binary body (audio, an image) as a `Blob` — for the few routes whose
+     * success response is bytes rather than the JSON envelope.
+     *
+     * Failures are still envelopes, so a non-2xx throws the same `ApiError`
+     * (status, `error.code`) the JSON verbs do — which is also what lets
+     * `authenticatedApi.getBlob` retry a 401 with a fresh token. The `Blob`
+     * carries the response's `Content-Type` as its `type`.
+     */
+    getBlob: async (path: string, init?: RequestInit): Promise<Blob> => {
+        const res = await fetch(`${effectiveBase(path)}${path}`, { ...init, method: 'GET' });
+        if (!res.ok) throw await apiErrorFrom(res);
+        return res.blob();
     },
 
     /**

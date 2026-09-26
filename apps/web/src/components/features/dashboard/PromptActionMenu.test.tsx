@@ -36,16 +36,16 @@ describe('PromptActionMenu', () => {
         expect(screen.getByText(/Embed on a website/)).toBeDefined();
     });
 
-    // The share-video entry point was removed with the browser's Firebase
-    // Functions dependency; the callable behind it had already stopped working
-    // against the Antiphony data model (see docs/tech-debt.md).
-    it('offers no share-video option, with or without source audio', async () => {
+    // The share video is author-only (ShareVideoSection.test.tsx covers the
+    // author case). A prompt read without Antiphony's `viewer.isAuthor` never
+    // offers it.
+    it('offers no share-video option when the viewer is not known to be the author', async () => {
         const user = userEvent.setup();
         render(<PromptActionMenu prompt={makePrompt({ audioUrl: '' })} />);
         await user.click(screen.getByLabelText('Share prompt'));
 
         expect(await screen.findByRole('dialog')).toBeDefined();
         expect(screen.getByText(/Embed on a website/)).toBeDefined();
-        expect(screen.queryByText(/Generate share video/)).toBeNull();
+        expect(screen.queryByTestId('share-video-section')).toBeNull();
     });
 });
