@@ -101,7 +101,7 @@ no catalog entry:
 
 - **AI enrichment moved, and shrank.** It used to run as a Firestore `onWrite` trigger in
   `functions/`; it now runs in the Hono BFF (`apps/vox-pop-api`), pulling enrichment state
-  from Antiphony with a reconciliation sweep, using `gemini-3.1-flash-lite-preview`
+  from Antiphony with a reconciliation sweep, using `gemini-3.1-flash-lite`
   (overridable via `GEMINI_MODEL`). It also got narrower: the BFF **scores a transcript**,
   it does not transcribe. Transcription and waveform derivation are Antiphony's.
   `functions/` was deleted outright on 2026-08-15, and the audio-rendition endpoint that

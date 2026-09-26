@@ -5,7 +5,7 @@ import {
     loadUserProfile,
     replyAppEnrichmentService,
 } from './ports/bindings.js';
-import { geminiReplyScorer, scoringConfigured, type ReplyScorer } from './reply-scorer.js';
+import { activeReplyScorer, type ReplyScorer } from './reply-scorer.js';
 
 /**
  * The Vox Pop reply-enrichment consumer (tech-debt #8, archived to
@@ -148,13 +148,12 @@ export async function runReplyEnrichment(
     postId: string,
     opts: RunOptions = {},
 ): Promise<EnrichmentOutcome> {
-    const scorer = opts.scorer ?? geminiReplyScorer;
-
     // Gate BEFORE doing any work: an unconfigured deployment should leave the
-    // record untouched at `pending`, so that enabling a key later lets the
+    // record untouched at `pending`, so that enabling a scorer later lets the
     // sweep pick these up rather than finding them wrongly marked terminal.
-    if (!opts.scorer && !scoringConfigured()) {
-        logger.warn({ postId }, '[reply-enrichment] GEMINI_API_KEY unset; skipping');
+    const scorer = opts.scorer ?? activeReplyScorer();
+    if (!scorer) {
+        logger.warn({ postId }, '[reply-enrichment] no scorer configured (AI binding or GEMINI_API_KEY); skipping');
         return { status: 'not-configured' };
     }
 
@@ -244,7 +243,7 @@ export async function runReplyEnrichment(
     // that were actually broken.
     //
     // Note this runs even when `opts.scorer` is injected. An injected scorer
-    // turns off `scoringConfigured()` — that check is about deployment config,
+    // skips `activeReplyScorer()` — that check is about deployment config,
     // which a test supplying its own scorer has legitimately satisfied — but it
     // must NOT turn off the gate. A gate that every test-shaped path skips is a
     // gate whose absence no test can notice, and this one guards a bill.

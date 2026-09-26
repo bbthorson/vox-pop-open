@@ -38,9 +38,11 @@ podcasters. It captures high-quality audio responses from their audience.
 *   **Backend services:** **Neon Postgres** (app data), **Cloudflare R2**
     (blobs), **FCM** (push). No Firebase — `firebase-admin` is banned by ESLint
     and does not run on workerd.
-*   **AI:** Gemini (`gemini-3.1-flash-lite-preview`, override via
-    `GEMINI_MODEL`) in the BFF — sentiment, summaries, energy/engagement
-    scoring, tagging. **Not transcription;** see § What belongs to Antiphony.
+*   **AI:** Cloudflare Workers AI through the BFF's `AI` binding
+    (`@cf/google/gemma-4-26b-a4b-it`, override via `WORKERS_AI_MODEL`), with
+    Gemini (`gemini-3.1-flash-lite`, `GEMINI_MODEL`) as the fallback — sentiment,
+    summaries, energy/engagement scoring, tagging. **Not transcription;** see
+    § What belongs to Antiphony.
 *   **Logging:** pino (`apps/vox-pop-api`, `apps/telephony`,
     `packages/bff-client`).
 *   **Validation:** Zod. Shared schemas in `packages/shared` (`@vox-pop/shared`)

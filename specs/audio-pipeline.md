@@ -117,17 +117,18 @@ opted into transcription terminates with `aiError`, because there is nothing to 
 
 Transcription is available on every tier.
 
-## 4. AI Scoring (Gemini)
+## 4. AI Scoring (Workers AI, Gemini fallback)
 
 **Service:** [`apps/vox-pop-api/src/lib/reply-scorer.ts`](../apps/vox-pop-api/src/lib/reply-scorer.ts)
-**Model:** `gemini-3.1-flash-lite-preview`, overridable via the `GEMINI_MODEL` env var
-**API:** Google GenAI SDK (`@google/genai`)
+**Provider:** Cloudflare Workers AI through the Worker's `AI` binding when it is bound; Gemini when only `GEMINI_API_KEY` is set. `REPLY_SCORER` (`workers-ai` | `gemini`) forces one.
+**Model:** `@cf/google/gemma-4-26b-a4b-it` (override `WORKERS_AI_MODEL`); Gemini fallback `gemini-3.1-flash-lite` (override `GEMINI_MODEL`)
+**API:** `env.AI.run()` in JSON mode; Google GenAI SDK (`@google/genai`) for the fallback
 **Input:** the transcript **text** — the scorer signature is `score(transcript: string)`. No audio is downloaded, decoded, or sent to the model.
 
 ### How It Works
 1. `runReplyEnrichment` reads the post and checks `embed.processing.transcribe === 'ready'`
 2. Flattens `embed.transcript` to plain text
-3. Sends that text to Gemini with a structured JSON prompt requesting:
+3. Sends that text to the active scorer with a structured JSON prompt requesting:
    - **Sentiment:** Positive / Negative / Neutral
    - **Energy Level:** High / Low / Neutral
    - **Engagement Score:** 1–10, clamped
@@ -228,8 +229,11 @@ Tier-2 derived state owned by Vox Pop, lifted into the reply view for the author
 
 | Var | Service | Required For |
 |--------|---------|--------------|
-| `GEMINI_API_KEY` | `apps/vox-pop-api` (Cloud Run) | AI scoring. Unset → enrichment is skipped, not failed |
-| `GEMINI_MODEL` | `apps/vox-pop-api` (Cloud Run) | Optional model override (default `gemini-3.1-flash-lite-preview`) |
+| `AI` (binding) | `apps/vox-pop-api` (Worker) | AI scoring via Workers AI. Declared in `wrangler.jsonc`; no secret needed |
+| `WORKERS_AI_MODEL` | `apps/vox-pop-api` (Worker) | Optional model override (default `@cf/google/gemma-4-26b-a4b-it`) |
+| `REPLY_SCORER` | `apps/vox-pop-api` (Worker) | Optional: `workers-ai` or `gemini` to force a provider |
+| `GEMINI_API_KEY` | `apps/vox-pop-api` (Worker) | Fallback AI scoring. With neither this nor the binding, enrichment is skipped, not failed |
+| `GEMINI_MODEL` | `apps/vox-pop-api` (Worker) | Optional Gemini model override (default `gemini-3.1-flash-lite`) |
 
 `ELEVENLABS_API_KEY` is **no longer a runtime secret** — it went with the voice-isolation
 service in 2026-07. It survives only in `functions/scripts/test-voice-isolation.ts`, a

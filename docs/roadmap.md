@@ -21,7 +21,7 @@ This document outlines the long-term plans and future features for Vox Pop.
 ### AI Enrichment
 > **Status (2026-09):** Scoring shipped in the BFF; transcription belongs to Antiphony.
 > Sentiment, energy level, engagement score, tags, and summaries are produced by
-> `apps/vox-pop-api/src/lib/reply-scorer.ts` using `gemini-3.1-flash-lite-preview`
+> `apps/vox-pop-api/src/lib/reply-scorer.ts` using `gemini-3.1-flash-lite`
 > (configurable via `GEMINI_MODEL`). The scorer takes the **transcript text** as input —
 > Gemini is never handed audio. Transcription itself runs on the Antiphony platform and is
 > read off the post at `embed.transcript`. See [`specs/audio-pipeline.md`](../specs/audio-pipeline.md).
@@ -42,7 +42,7 @@ Explore further AI enhancements for both creators and listeners.
 extraction (which appears in pricing copy but has no implementation).
 
 **Implementation & Cost Management:**
-- **Model Configuration:** `gemini-3.1-flash-lite-preview` by default, overridable via `GEMINI_MODEL`. With `GEMINI_API_KEY` unset, enrichment is skipped rather than failed.
+- **Model Configuration:** `gemini-3.1-flash-lite` by default, overridable via `GEMINI_MODEL`. With `GEMINI_API_KEY` unset, enrichment is skipped rather than failed.
 - **Account Gating:** Built (2026-08-13). Transcription is free on every tier; the AI metadata (`enrichment.ai-metadata`) is `creator_pro`, enforced ingest-side in `apps/vox-pop-api/src/lib/reply-enrichment.ts` so the model call never happens for a free account. See [`docs/feature-gates.md`](./feature-gates.md) and [`docs/features/enrichment-ai-metadata.md`](./features/enrichment-ai-metadata.md).
 
 

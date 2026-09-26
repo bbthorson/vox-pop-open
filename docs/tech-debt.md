@@ -1036,7 +1036,7 @@ this is cheap: `reply-scorer.ts` exports `geminiReplyScorer` implementing the
 `ai.models.generateContent` with `responseMimeType: 'application/json'`, and
 hands the result to `GeminiScoreSchema` — a sanitizing schema that **never
 throws**, degrading each field independently because the transcript is a
-stranger's speech. The model is `gemini-3.1-flash-lite-preview`, overridable via
+stranger's speech. The model is `gemini-3.1-flash-lite`, overridable via
 `GEMINI_MODEL`; the key is the `GEMINI_API_KEY` secret.
 
 **So the migration is "write a second `ReplyScorer`", not "rewrite enrichment."**

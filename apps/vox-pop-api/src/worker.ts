@@ -90,6 +90,7 @@ import { app as createApp } from './app.js';
 import { runEnrichmentSweep } from './lib/enrichment-sweep.js';
 import { runTtlSweep } from './lib/ttl-sweep.js';
 import { logger } from './lib/logger.js';
+import { bindWorkersAi } from './lib/workers-ai.js';
 
 const app = createApp();
 
@@ -107,7 +108,15 @@ const ENRICHMENT_CRON = '*/10 * * * *';
 const TTL_CRON = '7 * * * *';
 
 export default {
-    fetch: app.fetch,
+    /**
+     * `env` is read for one thing: the Workers AI binding, which has no
+     * `process.env` form (see `lib/workers-ai.ts`). Both handlers bind it,
+     * because scoring runs from the create seam AND from the sweep.
+     */
+    fetch(...args: Parameters<typeof app.fetch>) {
+        bindWorkersAi(args[1]);
+        return app.fetch(...args);
+    },
 
     /**
      * The scheduled work. Schedules live in `wrangler.jsonc`'s `triggers`.
@@ -142,7 +151,8 @@ export default {
      * thrown, because an uncaught throw here is recorded by Cloudflare but says
      * nothing about which pass failed or how far it got.
      */
-    async scheduled(controller: ScheduledController): Promise<void> {
+    async scheduled(controller: ScheduledController, env?: unknown): Promise<void> {
+        bindWorkersAi(env);
         if (controller?.cron === TTL_CRON) {
             try {
                 const result = await runTtlSweep();

@@ -72,7 +72,7 @@ interface SweepResult {
     unavailable: number;
     /** Attempt failed; retryable, stays in the queue. */
     errors: number;
-    /** Scoring is not configured (no `GEMINI_API_KEY`) — nothing was written. */
+    /** Scoring is not configured (no `AI` binding, no `GEMINI_API_KEY`) — nothing was written. */
     notConfigured: number;
     /**
      * Skipped because the prompt author isn't on `creator_pro`. Terminal for
@@ -207,7 +207,7 @@ export async function runEnrichmentSweep(opts: SweepOptions = {}): Promise<Sweep
     result.durationMs = Date.now() - startedAt;
 
     // `notConfigured` on a full batch means the deployment is missing
-    // GEMINI_API_KEY and every pass is burning a Firestore query for nothing —
+    // a scorer (the `AI` binding or GEMINI_API_KEY) and every pass is burning a query for nothing —
     // worth a loud line, since the symptom is otherwise just "nothing gets
     // scored", which looks identical to "no replies yet".
     if (result.notConfigured > 0) {

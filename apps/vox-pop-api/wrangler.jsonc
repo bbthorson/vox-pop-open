@@ -126,6 +126,17 @@
         "crons": ["*/10 * * * *", "7 * * * *"]
     },
 
+    // ── Workers AI ────────────────────────────────────────────────────────────
+    // Reply scoring runs through this binding (`lib/workers-ai.ts`,
+    // `lib/reply-scorer.ts`), so the model call stays inside Cloudflare and needs
+    // no API key. It is a binding, not a var: it arrives as the handler's `env`,
+    // never in `process.env`, which is why `worker.ts` hands it over explicitly.
+    // Gemini remains the fallback when GEMINI_API_KEY is set and this is not
+    // bound; `REPLY_SCORER` (`workers-ai` | `gemini`) forces one.
+    "ai": {
+        "binding": "AI"
+    },
+
     // ── Runtime, non-secret ───────────────────────────────────────────────────
     "vars": {
         // error-handler.ts only widens error detail when this is exactly
