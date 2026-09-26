@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { AdminOverview, AdminUpstreamHealth } from 'shared/api-codecs';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
@@ -111,7 +112,15 @@ function PipelineBand({ overview }: { overview: AdminOverview }) {
                 value={pipeline.scoredRecently}
                 hint="Completed in the window"
             />
-            <Tile label="Errors" value={pipeline.errors} hint="Retryable failures" alarm />
+            {/* Not "retryable": the only writer of `error` is a failed Antiphony
+                transcription, and the sweep claims `pending` only. The Ops
+                screen lists them. */}
+            <Tile
+                label="Errors"
+                value={pipeline.errors}
+                hint="Transcription failed at Antiphony"
+                alarm
+            />
         </div>
     );
 }
@@ -149,7 +158,10 @@ export default async function AdminOverviewPage() {
                 </h2>
                 <PipelineBand overview={overview} />
                 <p className="text-xs text-muted-foreground">
-                    {pipelineGatedNote(overview)}
+                    {pipelineGatedNote(overview)}{' '}
+                    <Link href="/admin/ops" className="text-primary hover:underline">
+                        See the replies behind these numbers on Ops.
+                    </Link>
                 </p>
             </section>
 

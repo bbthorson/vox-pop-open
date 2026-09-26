@@ -57,6 +57,11 @@ import type { OrganizationDependencies } from '@vox-pop/hosted';
 import type { ProfileView } from 'shared/types/views';
 import type { DevUserFixture } from '../../adapters/outbound/postgres/dev-fixtures.js';
 
+// Admin console — the audit log. See the section at the bottom.
+import * as postgresAdminAudit from '../../adapters/outbound/postgres/admin-audit-store.js';
+import type { AdminAuditStart } from '../../adapters/outbound/postgres/admin-audit-store.js';
+import type { AdminAuditEntry } from 'shared/api-codecs';
+
 /**
  * The bindings in use — one per port in this directory.
  *
@@ -769,3 +774,24 @@ const organizationDependencies: OrganizationDependencies = {
 };
 
 export const organizationService = new OrganizationService(organizationDependencies);
+
+// ---------------------------------------------------------------------------
+// Admin console — the audit log (`specs/admin-dashboard.md` § 7)
+// ---------------------------------------------------------------------------
+//
+// Postgres only, with no candidate second binding: it was specified after the
+// Firebase exit, so there was never a Firestore half to choose between.
+
+export const beginAdminAudit = (entry: AdminAuditStart): Promise<string> =>
+    postgresAdminAudit.beginAdminAudit(entry);
+
+export const completeAdminAudit = (id: string, result: Record<string, unknown>): Promise<void> =>
+    postgresAdminAudit.completeAdminAudit(id, result);
+
+export const listAdminAudit = (opts: {
+    cursor?: string | null;
+    limit: number;
+}): Promise<{ items: AdminAuditEntry[]; nextCursor: string | null }> =>
+    postgresAdminAudit.listAdminAudit(opts);
+
+export type { AdminAuditStart };

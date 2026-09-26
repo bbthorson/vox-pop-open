@@ -1,4 +1,10 @@
-import type { AdminIdentity, AdminOverview } from 'shared/api-codecs';
+import type {
+    AdminAuditPage,
+    AdminEnrichmentQueue,
+    AdminEnrichmentQueueStatus,
+    AdminIdentity,
+    AdminOverview,
+} from 'shared/api-codecs';
 import type {
     PromptView,
     ReplyView,
@@ -106,5 +112,9 @@ export interface InprocessImpl {
     admin: {
         getIdentity: () => Promise<AdminIdentity | null>;
         getOverview: () => Promise<AdminOverview | null>;
+        getAudit: (cursor: string | null) => Promise<AdminAuditPage | null>;
+        getEnrichmentQueue: (
+            status: AdminEnrichmentQueueStatus,
+        ) => Promise<AdminEnrichmentQueue | null>;
     };
 }

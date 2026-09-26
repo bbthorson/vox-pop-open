@@ -1,12 +1,32 @@
 import { Hono } from 'hono';
 import type { Context, MiddlewareHandler } from 'hono';
-import { AdminIdentitySchema, AdminOverviewSchema } from 'shared/api-codecs';
+import type { z } from 'zod';
+import {
+    AdminAuditPageSchema,
+    AdminEnrichmentQueueSchema,
+    AdminEnrichmentQueueStatusSchema,
+    AdminIdentitySchema,
+    AdminOverviewSchema,
+    AdminReenrichRequestSchema,
+    AdminReenrichResultSchema,
+    AdminSweepRequestSchema,
+    AdminSweepResultSchema,
+} from 'shared/api-codecs';
 import { requireAuth } from '../../../middleware/auth.js';
 import { requireAdmin } from '../../../middleware/admin-auth.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { buildAdminOverview } from '../../../lib/admin-overview.js';
-import { loadUserProfile } from '../../../lib/ports/bindings.js';
+import { runEnrichmentSweep } from '../../../lib/enrichment-sweep.js';
+import { runReplyEnrichment } from '../../../lib/reply-enrichment.js';
+import {
+    beginAdminAudit,
+    completeAdminAudit,
+    listAdminAudit,
+    loadUserProfile,
+    replyAppEnrichmentService,
+    type AdminAuditStart,
+} from '../../../lib/ports/bindings.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -37,18 +57,19 @@ import { logger } from '../../../lib/logger.js';
  *
  * ## What is wired versus what answers
  *
- * P0 (`specs/admin-dashboard.md` § 13) ships the auth boundary and one screen.
- * `GET /me` and `GET /overview` are live; every other route in § 5 is mounted
- * with its full middleware stack and answers **501**. That is not a placeholder
+ * P0 (`specs/admin-dashboard.md` § 13) shipped the auth boundary and one
+ * screen. `GET /me`, `GET /overview`, the Ops routes and `GET /audit` are live;
+ * every other route in § 5 is mounted with its full middleware stack and
+ * answers **501**. That is not a placeholder
  * for its own sake — it means the security boundary exists and is tested for
  * routes whose bodies land in P1–P3, so a later phase adds a handler rather than
  * a handler *and* a gate it might get wrong. `admin.test.ts` asserts the matrix
  * over every route in `ADMIN_ROUTES` below, so a route added without one fails
  * the suite.
  *
- * **Every mutation here needs an audit entry before it returns** (§ 7) — that is
- * P1's first task, landing *with* the first working mutation and never after it.
- * The stubs below write nothing because they do nothing.
+ * **Every mutation here goes through `audited()`** (§ 7), which writes the
+ * audit row before the action runs and refuses the action if it cannot. The
+ * stubs below write nothing because they do nothing.
  */
 
 const app = new Hono();
@@ -99,6 +120,7 @@ export const ADMIN_ROUTES = [
     { method: 'POST', path: '/users/:uid/reveal' },
     { method: 'GET', path: '/content' },
     { method: 'POST', path: '/content/:postId/visibility' },
+    { method: 'GET', path: '/ops/replies' },
     { method: 'POST', path: '/ops/enrichment-sweep' },
     { method: 'POST', path: '/ops/replies/:postId/reenrich' },
     { method: 'GET', path: '/audit' },
@@ -118,6 +140,93 @@ function notImplemented(c: Context, phase: string) {
         501,
     );
 }
+
+/**
+ * Read and validate a JSON body. Null means the caller has already been
+ * answered with a 400 — returned as a tuple so the handler can `return` it.
+ */
+async function parseBody<S extends z.ZodType>(
+    c: Context,
+    schema: S,
+): Promise<{ ok: true; data: z.infer<S> } | { ok: false; response: Response }> {
+    let raw: unknown;
+    try {
+        raw = await c.req.json();
+    } catch {
+        return { ok: false, response: c.json(errorEnvelope(c, 'Body must be valid JSON'), 400) };
+    }
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) {
+        const message = parsed.error.issues.some((i) => i.path[0] === 'reason')
+            ? 'A reason is required'
+            : 'Invalid request body';
+        return { ok: false, response: c.json(errorEnvelope(c, message), 400) };
+    }
+    return { ok: true, data: parsed.data };
+}
+
+/**
+ * Run one console mutation under the audit log (§ 7).
+ *
+ * The row is written **before** the action, and a failed write refuses it with
+ * a 503: an unattributable admin mutation is worse than one that did not
+ * happen, and for the ops actions here "did not happen" is the only way to keep
+ * that promise — a sweep's Gemini spend cannot be undone after the fact.
+ *
+ * The outcome is filled in afterwards. If *that* write fails the action has
+ * already happened, so the response still reports it; the row stays with a
+ * null result, which the Audit screen renders as "outcome not recorded".
+ */
+async function audited<T extends Record<string, unknown>>(
+    c: Context,
+    entry: Omit<AdminAuditStart, 'actorDid' | 'requestId'>,
+    action: () => Promise<T>,
+): Promise<{ ok: true; result: T } | { ok: false; response: Response }> {
+    const requestId = c.get('requestId') ?? 'unknown';
+    let auditId: string;
+    try {
+        auditId = await beginAdminAudit({ ...entry, actorDid: c.get('adminDid'), requestId });
+    } catch (err) {
+        logger.error({ err, action: entry.action, requestId }, '[admin] audit write failed; refusing the action');
+        return {
+            ok: false,
+            response: c.json(
+                errorEnvelope(c, 'The audit log is unavailable, so the action was not taken', {
+                    code: 'AUDIT_UNAVAILABLE',
+                }),
+                503,
+            ),
+        };
+    }
+
+    let result: T;
+    try {
+        result = await action();
+    } catch (err) {
+        logger.error({ err, action: entry.action, requestId }, '[admin] action threw');
+        await recordOutcome(auditId, { error: err instanceof Error ? err.message : 'action threw' });
+        return { ok: false, response: c.json(errorEnvelope(c, 'The action failed'), 500) };
+    }
+
+    await recordOutcome(auditId, result);
+    return { ok: true, result };
+}
+
+/** Fill in an audit row's outcome. Logged, never thrown — see `audited()`. */
+async function recordOutcome(auditId: string, result: Record<string, unknown>): Promise<void> {
+    try {
+        await completeAdminAudit(auditId, result);
+    } catch (err) {
+        logger.error({ err, auditId }, '[admin] audit outcome write failed; row left without a result');
+    }
+}
+
+/**
+ * Antiphony post ids as they appear in this service — opaque, but never
+ * anything that needs escaping in a path. Checked before the id is used, so a
+ * malformed one is a 400 and never an upstream request.
+ */
+const POST_ID_PATTERN = /^[A-Za-z0-9._:~-]{1,128}$/;
 
 // ---------------------------------------------------------------------------
 // Live in P0
@@ -216,23 +325,103 @@ app.post('/content/:postId/visibility', ...adminRoute(RATE_LIMITS.sensitive), (c
     notImplemented(c, 'P2: content visibility'),
 );
 
-// P3 — ops. Both call their own libraries in-process (`runEnrichmentSweep`,
+// ---------------------------------------------------------------------------
+// Ops (§ 6.4) — landed ahead of P1, with the audit log it depends on
+// ---------------------------------------------------------------------------
+//
+// Both mutations call their own libraries in-process (`runEnrichmentSweep`,
 // `runReplyEnrichment`) rather than making an HTTP round trip to
 // `/api/v1/system/*`: going out and back through the shared secret buys nothing
-// and would put `SYSTEM_AUTH_TOKEN` on a user-triggered path (§ 6.4).
+// and would put `SYSTEM_AUTH_TOKEN` on a user-triggered path.
 //
 // `hourly` rather than `sensitive` because draining a backlog is legitimately
 // repetitive, and both operations are idempotent by construction.
-app.post('/ops/enrichment-sweep', ...adminRoute(RATE_LIMITS.hourly), (c) =>
-    notImplemented(c, 'P3: enrichment sweep'),
-);
-app.post('/ops/replies/:postId/reenrich', ...adminRoute(RATE_LIMITS.hourly), (c) =>
-    notImplemented(c, 'P3: single-reply re-enrichment'),
-);
 
-// P1 — the audit log's read side. Lands *with* the first mutation, never after
-// it (§ 7): a mutation that shipped before its audit trail is unattributable
-// forever, and no later phase can go back and record it.
-app.get('/audit', ...adminRoute(RATE_LIMITS.read), (c) => notImplemented(c, 'P1: audit log'));
+/**
+ * `GET /api/v1/admin/ops/replies?status=pending|error|gated` — the replies
+ * behind an Overview tile, oldest attempt first, so an operator can see which
+ * ones they are and re-run one. Capped at 50: this is a lookup, not an export.
+ */
+app.get('/ops/replies', ...adminRoute(RATE_LIMITS.read), async (c) => {
+    const status = AdminEnrichmentQueueStatusSchema.safeParse(c.req.query('status') ?? 'error');
+    if (!status.success) return c.json(errorEnvelope(c, 'Unknown status'), 400);
+
+    const records = await replyAppEnrichmentService.listByAiStatus(status.data, 50);
+    const items = records.map((r) => ({
+        postId: r.id,
+        aiStatus: r.aiStatus ?? status.data,
+        aiError: r.aiError ?? null,
+        aiAttemptedAt: r.aiAttemptedAt instanceof Date ? r.aiAttemptedAt.toISOString() : null,
+    }));
+
+    return c.json({
+        success: true as const,
+        data: AdminEnrichmentQueueSchema.parse({ status: status.data, items }),
+    });
+});
+
+/** `POST /api/v1/admin/ops/enrichment-sweep` — one reconciliation pass, by hand. */
+app.post('/ops/enrichment-sweep', ...adminRoute(RATE_LIMITS.hourly), async (c) => {
+    const body = await parseBody(c, AdminSweepRequestSchema);
+    if (!body.ok) return body.response;
+    const { reason, ...options } = body.data;
+
+    const run = await audited(
+        c,
+        { action: 'ops.sweep', targetType: 'system', targetId: 'enrichment-sweep', reason, params: options },
+        async () => AdminSweepResultSchema.parse(await runEnrichmentSweep(options)),
+    );
+    if (!run.ok) return run.response;
+    return c.json({ success: true as const, data: run.result });
+});
+
+/**
+ * `POST /api/v1/admin/ops/replies/:postId/reenrich` — re-run enrichment for one
+ * reply. 404 when there is no enrichment record for the id: every reply gets
+ * one at the create seam, so an absent record means a wrong id, and running
+ * anyway would write a row for a post this app never created.
+ */
+app.post('/ops/replies/:postId/reenrich', ...adminRoute(RATE_LIMITS.hourly), async (c) => {
+    const postId = c.req.param('postId');
+    if (!POST_ID_PATTERN.test(postId)) return c.json(errorEnvelope(c, 'Invalid post id'), 400);
+
+    const body = await parseBody(c, AdminReenrichRequestSchema);
+    if (!body.ok) return body.response;
+
+    const existing = await replyAppEnrichmentService.get(postId);
+    if (!existing) {
+        return c.json(errorEnvelope(c, 'No enrichment record for that reply', { code: 'NOT_FOUND' }), 404);
+    }
+
+    const force = body.data.force ?? false;
+    const run = await audited(
+        c,
+        {
+            action: 'ops.reenrich',
+            targetType: 'post',
+            targetId: postId,
+            reason: body.data.reason,
+            params: { force, previousStatus: existing.aiStatus ?? null },
+        },
+        async () => AdminReenrichResultSchema.parse(await runReplyEnrichment(postId, { force })),
+    );
+    if (!run.ok) return run.response;
+    return c.json({ success: true as const, data: run.result });
+});
+
+/**
+ * `GET /api/v1/admin/audit?cursor=` — the audit log's read side (§ 7), newest
+ * first. Reads are themselves unaudited: auditing every GET produces a log
+ * nobody reads.
+ */
+app.get('/audit', ...adminRoute(RATE_LIMITS.read), async (c) => {
+    const cursor = c.req.query('cursor') || null;
+    if (cursor !== null && !/^\d{1,19}$/.test(cursor)) {
+        return c.json(errorEnvelope(c, 'Invalid cursor'), 400);
+    }
+
+    const page = await listAdminAudit({ cursor, limit: 50 });
+    return c.json({ success: true as const, data: AdminAuditPageSchema.parse(page) });
+});
 
 export const adminRouter = app;

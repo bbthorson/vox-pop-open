@@ -1,6 +1,6 @@
 ---
 status: partial
-last_validated: 2026-08-20
+last_validated: 2026-09-26
 ---
 
 # Admin Dashboard — the internal operator console
@@ -14,6 +14,18 @@ last_validated: 2026-08-20
 > onward answers **501**, there is no `admin_audit` collection yet, and the
 > console lives at `/admin` on the inbox host rather than `admin.voxpop.audio` —
 > the interim § 4 sanctions, with the shared-origin risk that section names.
+>
+> **Ops and Audit landed 2026-09-26, ahead of the rest of P1/P3.** The
+> `admin_audit` table (`apps/vox-pop-api/migrations/0009_admin_audit.sql`) is
+> append-only by trigger, with one allowed write: a NULL `result` filled once.
+> Every mutation inserts its row *before* acting, so a failed audit write
+> refuses the action (§ 7), then records the outcome. The Ops screen runs the
+> sweep and single-reply re-enrichment in-process (§ 6.4), and adds one read
+> § 6.4 did not list: `GET /admin/ops/replies?status=` returns the replies
+> behind each Overview tile. Note that the Overview "Errors" tile counts
+> replies whose **Antiphony transcription failed**. The sweep claims `pending`
+> only, so those are not retryable from here. Users, Content, disable and PII
+> reveal still answer 501.
 >
 > **P4's code half landed 2026-08-22.** The hostname routing, the hostname-aware
 > OAuth client identity (§ 4's fourth cost item), the `/login` passthrough that

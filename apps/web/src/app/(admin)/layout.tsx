@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { AdminChrome } from '@/components/features/admin/AdminChrome';
+import { AdminProviders } from '@/components/features/admin/AdminProviders';
 
 /**
  * The `(admin)` route group — the internal operator console
@@ -73,8 +74,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     }
 
     return (
-        <AdminChrome handle={identity.handle} did={identity.did}>
-            {children}
-        </AdminChrome>
+        <AdminProviders>
+            <AdminChrome handle={identity.handle} did={identity.did}>
+                {children}
+            </AdminChrome>
+        </AdminProviders>
     );
 }

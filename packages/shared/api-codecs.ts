@@ -456,3 +456,109 @@ export const AdminIdentitySchema = z.object({
   handle: z.string().nullable(),
 });
 export type AdminIdentity = z.infer<typeof AdminIdentitySchema>;
+
+/**
+ * One `admin_audit` row, as the Audit screen reads it (`specs/admin-dashboard.md` § 7).
+ *
+ * `result` is null while an action's outcome has not been recorded — the row is
+ * written BEFORE the action runs so that a failed audit write can still refuse
+ * it, and the outcome is filled in after. A row that stays null means the
+ * process died or the fill failed, and the screen says so rather than hiding it.
+ */
+export const AdminAuditEntrySchema = z.object({
+  id: z.string().min(1),
+  actorDid: z.string().min(1),
+  action: z.string().min(1).max(64),
+  targetType: z.enum(['user', 'post', 'system']),
+  targetId: z.string().max(256),
+  reason: z.string().min(1).max(500),
+  requestId: z.string(),
+  params: z.record(z.string(), z.unknown()).nullable(),
+  result: z.record(z.string(), z.unknown()).nullable(),
+  createdAt: z.string().min(1),
+});
+export type AdminAuditEntry = z.infer<typeof AdminAuditEntrySchema>;
+
+/** `GET /api/v1/admin/audit` — newest first, cursor-paged. */
+export const AdminAuditPageSchema = z.object({
+  items: z.array(AdminAuditEntrySchema),
+  nextCursor: z.string().nullable(),
+});
+export type AdminAuditPage = z.infer<typeof AdminAuditPageSchema>;
+
+/**
+ * The typed justification every console mutation requires (§ 9) — the field
+ * that makes the audit log worth reading six months later.
+ */
+export const AdminReasonSchema = z.string().trim().min(1).max(500);
+
+/**
+ * `POST /api/v1/admin/ops/enrichment-sweep`. `limit` and `concurrency` carry
+ * the same bounds as the system route's `SweepBodySchema`.
+ */
+export const AdminSweepRequestSchema = z.strictObject({
+  reason: AdminReasonSchema,
+  limit: z.number().int().min(1).max(500).optional(),
+  concurrency: z.number().int().min(1).max(20).optional(),
+});
+export type AdminSweepRequest = z.infer<typeof AdminSweepRequestSchema>;
+
+/** The sweep's counts, verbatim from `runEnrichmentSweep` (§ 6.4). */
+export const AdminSweepResultSchema = z.object({
+  examined: z.number().int().min(0),
+  scored: z.number().int().min(0),
+  alreadyComplete: z.number().int().min(0),
+  stillPending: z.number().int().min(0),
+  unavailable: z.number().int().min(0),
+  errors: z.number().int().min(0),
+  notConfigured: z.number().int().min(0),
+  gated: z.number().int().min(0),
+  durationMs: z.number().int().min(0),
+});
+export type AdminSweepResult = z.infer<typeof AdminSweepResultSchema>;
+
+/** `POST /api/v1/admin/ops/replies/:postId/reenrich`. */
+export const AdminReenrichRequestSchema = z.strictObject({
+  reason: AdminReasonSchema,
+  /** Re-score a reply that is already `complete`. Otherwise a no-op for it. */
+  force: z.boolean().optional(),
+});
+export type AdminReenrichRequest = z.infer<typeof AdminReenrichRequestSchema>;
+
+/** One reply-enrichment attempt's outcome — `EnrichmentOutcome`, as data. */
+export const AdminReenrichResultSchema = z.object({
+  status: z.enum([
+    'scored',
+    'pending',
+    'unavailable',
+    'already-complete',
+    'not-configured',
+    'gated',
+    'error',
+  ]),
+  reason: z.string().optional(),
+  message: z.string().optional(),
+});
+export type AdminReenrichResult = z.infer<typeof AdminReenrichResultSchema>;
+
+/** The queue statuses the Ops screen can list. */
+export const AdminEnrichmentQueueStatusSchema = z.enum(['pending', 'error', 'gated']);
+export type AdminEnrichmentQueueStatus = z.infer<typeof AdminEnrichmentQueueStatusSchema>;
+
+/**
+ * `GET /api/v1/admin/ops/replies?status=` — the replies behind an Overview
+ * tile, so an operator can see *which* ones and re-run one.
+ */
+export const AdminEnrichmentQueueItemSchema = z.object({
+  postId: z.string().min(1),
+  aiStatus: z.string(),
+  aiError: z.string().nullable(),
+  aiAttemptedAt: z.string().nullable(),
+});
+export type AdminEnrichmentQueueItem = z.infer<typeof AdminEnrichmentQueueItemSchema>;
+
+export const AdminEnrichmentQueueSchema = z.object({
+  status: AdminEnrichmentQueueStatusSchema,
+  items: z.array(AdminEnrichmentQueueItemSchema),
+});
+export type AdminEnrichmentQueue = z.infer<typeof AdminEnrichmentQueueSchema>;

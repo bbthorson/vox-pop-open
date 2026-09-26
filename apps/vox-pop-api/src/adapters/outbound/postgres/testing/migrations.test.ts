@@ -80,8 +80,10 @@ describe('the DDL', () => {
             // (0003): the three atproto_* tables and refresh_tokens. Wave 4
             // (0004): handles and the three organization* tables — 0005 adds
             // only constraints, which is why it contributes no row here. Phase
-            // 4 (0006): idempotency_keys, pending_uploads, rate_limits.
+            // 4 (0006): idempotency_keys, pending_uploads, rate_limits. The
+            // admin console (0009): admin_audit.
             expect(rows.map((r) => r.tablename)).toEqual([
+                'admin_audit',
                 'atproto_handoff_codes',
                 'atproto_oauth_sessions',
                 'atproto_oauth_states',

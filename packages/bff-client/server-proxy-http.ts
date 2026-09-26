@@ -3,7 +3,13 @@ import { cache } from 'react';
 import { runtimeRegistry } from './runtime-registry';
 
 import { z } from 'zod';
-import { AdminIdentitySchema, AdminOverviewSchema } from 'shared/api-codecs';
+import {
+    AdminAuditPageSchema,
+    AdminEnrichmentQueueSchema,
+    AdminIdentitySchema,
+    AdminOverviewSchema,
+    type AdminEnrichmentQueueStatus,
+} from 'shared/api-codecs';
 import {
     EnrichedReplierSchema,
     HandleResolutionSchema,
@@ -712,6 +718,20 @@ export const httpImpl = {
                 allowNull: true,
                 nullStatuses: ADMIN_NULL_STATUSES,
             });
+        },
+        getAudit: async (cursor: string | null) => {
+            const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+            return getJson(`/api/v1/admin/audit${qs}`, AdminAuditPageSchema.nullable(), {
+                allowNull: true,
+                nullStatuses: ADMIN_NULL_STATUSES,
+            });
+        },
+        getEnrichmentQueue: async (status: AdminEnrichmentQueueStatus) => {
+            return getJson(
+                `/api/v1/admin/ops/replies?status=${encodeURIComponent(status)}`,
+                AdminEnrichmentQueueSchema.nullable(),
+                { allowNull: true, nullStatuses: ADMIN_NULL_STATUSES },
+            );
         },
     },
 } satisfies PartialHttpImpl;

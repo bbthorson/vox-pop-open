@@ -27,9 +27,22 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
     return {
         ...actual,
         loadUserProfile: vi.fn(),
-        replyAppEnrichmentService: { ...actual.replyAppEnrichmentService, countPipeline: vi.fn() },
+        beginAdminAudit: vi.fn(),
+        completeAdminAudit: vi.fn(),
+        listAdminAudit: vi.fn(),
+        replyAppEnrichmentService: {
+            ...actual.replyAppEnrichmentService,
+            countPipeline: vi.fn(),
+            listByAiStatus: vi.fn(),
+            get: vi.fn(),
+        },
     };
 });
+
+// The ops handlers' libraries. Mocked so these tests assert the route's
+// contract — audit first, then the action — and not Antiphony or Gemini.
+vi.mock('../../../lib/enrichment-sweep.js', () => ({ runEnrichmentSweep: vi.fn() }));
+vi.mock('../../../lib/reply-enrichment.js', () => ({ runReplyEnrichment: vi.fn() }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
@@ -46,7 +59,15 @@ process.env.LOG_LEVEL = 'silent';
 const { app } = await import('../../../app.js');
 const { ADMIN_ROUTES, adminRouter } = await import('./admin.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
-const { loadUserProfile, replyAppEnrichmentService } = await import('../../../lib/ports/bindings.js');
+const {
+    loadUserProfile,
+    replyAppEnrichmentService,
+    beginAdminAudit,
+    completeAdminAudit,
+    listAdminAudit,
+} = await import('../../../lib/ports/bindings.js');
+const { runEnrichmentSweep } = await import('../../../lib/enrichment-sweep.js');
+const { runReplyEnrichment } = await import('../../../lib/reply-enrichment.js');
 
 const ADMIN_DID = 'did:plc:allowlisted00000000000000';
 const OTHER_DID = 'did:plc:stranger000000000000000';
@@ -150,6 +171,8 @@ describe('admin surface authorization matrix', () => {
                     did: ADMIN_DID,
                 });
                 vi.mocked(loadUserProfile).mockResolvedValue(null);
+                vi.mocked(listAdminAudit).mockResolvedValue({ items: [], nextCursor: null });
+                vi.mocked(replyAppEnrichmentService.listByAiStatus).mockResolvedValue([]);
                 vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
                     pending: 0,
                     stuck: 0,
@@ -350,5 +373,221 @@ describe('GET /api/v1/admin/overview', () => {
 
         expect(res.status).toBe(200);
         expect((await res.json()).data.pipeline).toBeNull();
+    });
+});
+
+// ===========================================================================
+// Ops and Audit
+// ===========================================================================
+
+const SWEEP_RESULT = {
+    examined: 4,
+    scored: 2,
+    alreadyComplete: 0,
+    stillPending: 1,
+    unavailable: 1,
+    errors: 0,
+    notConfigured: 0,
+    gated: 0,
+    durationMs: 812,
+};
+
+function asAdminSession() {
+    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
+        uid: 'u-admin',
+        audience: 'creator',
+        did: ADMIN_DID,
+    });
+}
+
+function post(path: string, body: unknown) {
+    return app().request(`/api/v1/admin${path}`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+}
+
+describe('POST /api/v1/admin/ops/enrichment-sweep', () => {
+    it('writes the audit row, runs the sweep, then records its counts', async () => {
+        asAdminSession();
+        vi.mocked(beginAdminAudit).mockResolvedValue('41');
+        vi.mocked(runEnrichmentSweep).mockResolvedValue(SWEEP_RESULT);
+
+        const res = await post('/ops/enrichment-sweep', { reason: 'stuck tile', limit: 20 });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual(SWEEP_RESULT);
+        expect(beginAdminAudit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                actorDid: ADMIN_DID,
+                action: 'ops.sweep',
+                targetType: 'system',
+                reason: 'stuck tile',
+                params: { limit: 20 },
+            }),
+        );
+        expect(runEnrichmentSweep).toHaveBeenCalledWith({ limit: 20 });
+        expect(completeAdminAudit).toHaveBeenCalledWith('41', SWEEP_RESULT);
+        // Order is the contract: the row exists before the action runs.
+        expect(vi.mocked(beginAdminAudit).mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(runEnrichmentSweep).mock.invocationCallOrder[0]!,
+        );
+    });
+
+    it('refuses the action when the audit write fails', async () => {
+        asAdminSession();
+        vi.mocked(beginAdminAudit).mockRejectedValue(new Error('database down'));
+
+        const res = await post('/ops/enrichment-sweep', { reason: 'stuck tile' });
+
+        expect(res.status).toBe(503);
+        expect((await res.json()).error.code).toBe('AUDIT_UNAVAILABLE');
+        expect(runEnrichmentSweep).not.toHaveBeenCalled();
+    });
+
+    it('requires a reason', async () => {
+        asAdminSession();
+
+        for (const body of [{}, { reason: '' }, { reason: '   ' }]) {
+            const res = await post('/ops/enrichment-sweep', body);
+            expect(res.status).toBe(400);
+        }
+        expect(beginAdminAudit).not.toHaveBeenCalled();
+        expect(runEnrichmentSweep).not.toHaveBeenCalled();
+    });
+
+    it('still answers with the counts when only the outcome write fails', async () => {
+        // The sweep has already happened; reporting it as failed would be a lie
+        // the operator acts on. The row stays with a null result instead.
+        asAdminSession();
+        vi.mocked(beginAdminAudit).mockResolvedValue('42');
+        vi.mocked(runEnrichmentSweep).mockResolvedValue(SWEEP_RESULT);
+        vi.mocked(completeAdminAudit).mockRejectedValue(new Error('database blip'));
+
+        const res = await post('/ops/enrichment-sweep', { reason: 'stuck tile' });
+
+        expect(res.status).toBe(200);
+    });
+
+    it('records the error as the outcome when the sweep throws', async () => {
+        asAdminSession();
+        vi.mocked(beginAdminAudit).mockResolvedValue('43');
+        vi.mocked(runEnrichmentSweep).mockRejectedValue(new Error('query failed'));
+
+        const res = await post('/ops/enrichment-sweep', { reason: 'stuck tile' });
+
+        expect(res.status).toBe(500);
+        expect(completeAdminAudit).toHaveBeenCalledWith('43', { error: 'query failed' });
+    });
+});
+
+describe('POST /api/v1/admin/ops/replies/:postId/reenrich', () => {
+    it('re-runs one reply under an audit row', async () => {
+        asAdminSession();
+        vi.mocked(replyAppEnrichmentService.get).mockResolvedValue({
+            id: 'p-1',
+            aiStatus: 'pending',
+        } as never);
+        vi.mocked(beginAdminAudit).mockResolvedValue('50');
+        vi.mocked(runReplyEnrichment).mockResolvedValue({ status: 'scored' });
+
+        const res = await post('/ops/replies/p-1/reenrich', { reason: 'creator asked', force: true });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({ status: 'scored' });
+        expect(runReplyEnrichment).toHaveBeenCalledWith('p-1', { force: true });
+        expect(beginAdminAudit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: 'ops.reenrich',
+                targetType: 'post',
+                targetId: 'p-1',
+                params: { force: true, previousStatus: 'pending' },
+            }),
+        );
+        expect(completeAdminAudit).toHaveBeenCalledWith('50', { status: 'scored' });
+    });
+
+    it('404s — and audits nothing — for a post with no enrichment record', async () => {
+        asAdminSession();
+        vi.mocked(replyAppEnrichmentService.get).mockResolvedValue(null);
+
+        const res = await post('/ops/replies/p-unknown/reenrich', { reason: 'x' });
+
+        expect(res.status).toBe(404);
+        expect(beginAdminAudit).not.toHaveBeenCalled();
+        expect(runReplyEnrichment).not.toHaveBeenCalled();
+    });
+
+    it('rejects a malformed post id before touching anything', async () => {
+        asAdminSession();
+
+        const res = await post(`/ops/replies/${encodeURIComponent('a b')}/reenrich`, { reason: 'x' });
+
+        expect(res.status).toBe(400);
+        expect(replyAppEnrichmentService.get).not.toHaveBeenCalled();
+    });
+});
+
+describe('GET /api/v1/admin/ops/replies', () => {
+    it('lists the replies behind a tile', async () => {
+        asAdminSession();
+        vi.mocked(replyAppEnrichmentService.listByAiStatus).mockResolvedValue([
+            {
+                id: 'p-9',
+                aiStatus: 'error',
+                aiError: 'Antiphony transcription failed',
+                aiAttemptedAt: new Date('2026-09-26T10:00:00Z'),
+            } as never,
+        ]);
+
+        const res = await app().request('/api/v1/admin/ops/replies?status=error', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({
+            status: 'error',
+            items: [
+                {
+                    postId: 'p-9',
+                    aiStatus: 'error',
+                    aiError: 'Antiphony transcription failed',
+                    aiAttemptedAt: '2026-09-26T10:00:00.000Z',
+                },
+            ],
+        });
+        expect(replyAppEnrichmentService.listByAiStatus).toHaveBeenCalledWith('error', 50);
+    });
+
+    it('rejects a status it does not list', async () => {
+        asAdminSession();
+        const res = await app().request('/api/v1/admin/ops/replies?status=complete', {
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(res.status).toBe(400);
+    });
+});
+
+describe('GET /api/v1/admin/audit', () => {
+    it('returns a page and passes the cursor through', async () => {
+        asAdminSession();
+        vi.mocked(listAdminAudit).mockResolvedValue({ items: [], nextCursor: null });
+
+        const res = await app().request('/api/v1/admin/audit?cursor=120', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        expect(listAdminAudit).toHaveBeenCalledWith({ cursor: '120', limit: 50 });
+    });
+
+    it('rejects a cursor that is not an id', async () => {
+        asAdminSession();
+        const res = await app().request("/api/v1/admin/audit?cursor=1'--", {
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(res.status).toBe(400);
+        expect(listAdminAudit).not.toHaveBeenCalled();
     });
 });
