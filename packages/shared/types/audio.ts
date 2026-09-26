@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
     AudioEmbedViewSchema as AntiphonyAudioEmbedViewSchema,
     AudioPostViewSchema as AntiphonyAudioPostViewSchema,
@@ -114,7 +115,7 @@ export {
 export const AudioEmbedViewSchema = AntiphonyAudioEmbedViewSchema.extend({
     url: httpsUrl(),
 });
-export type AudioEmbedView = typeof AudioEmbedViewSchema._output;
+export type AudioEmbedView = z.infer<typeof AudioEmbedViewSchema>;
 
 /**
  * `AudioPostView` — upstream's hydrated post view, carrying the tightened
@@ -128,4 +129,4 @@ export type AudioEmbedView = typeof AudioEmbedViewSchema._output;
 export const AudioPostViewSchema = AntiphonyAudioPostViewSchema.extend({
     embed: AudioEmbedViewSchema.optional(),
 });
-export type AudioPostView = typeof AudioPostViewSchema._output;
+export type AudioPostView = z.infer<typeof AudioPostViewSchema>;

@@ -31,5 +31,13 @@ ruleTester.run("prefer-https-url", rule, {
             code: "const schema = z.object({ avatarUrl: z.string().url().nullable().optional() });",
             errors: [{ messageId: "bareUrl" }],
         },
+        {
+            code: "const schema = z.object({ url: z.url() });",
+            errors: [{ messageId: "bareUrl" }],
+        },
+        {
+            code: "const schema = zod.url();",
+            errors: [{ messageId: "bareUrl" }],
+        },
     ],
 });

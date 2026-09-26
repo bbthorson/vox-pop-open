@@ -172,13 +172,13 @@ export const UpdateOrgRequestSchema = z.object({
   description: z.string().max(500).optional(),
   avatarUrl: httpsUrl().nullable().optional(),
   websiteUrl: httpsUrl().nullable().optional(),
-  billingEmail: z.string().email().nullable().optional(),
+  billingEmail: z.email().nullable().optional(),
   // 253 chars — the DNS spec maximum for a fully-qualified domain name.
   domain: z.string().max(253).nullable().optional(),
 });
 
 export const CreateOrgInviteRequestSchema = z.object({
-  email: z.string().email(),
+  email: z.email(),
   role: z.enum(['admin', 'member']),
 });
 
@@ -206,7 +206,13 @@ export const ConnectorConfigInputSchema = ConnectorConfigRecordSchema.omit({
   updatedAt: true,
 });
 
-export const ConnectorConfigUpdateSchema = ConnectorConfigInputSchema.partial();
+// In Zod 4, .partial() on schemas with .default(...) retains the defaults.
+// For PATCH /config updates, omitted fields must not be defaulted to empty/false.
+export const ConnectorConfigUpdateSchema = z.object({
+  settings: z.record(z.string(), z.unknown()).optional(),
+  secretRef: z.string().nullable().optional(),
+  enabled: z.boolean().optional(),
+});
 
 // People enrichment (tier-2, served by the BFF's /api/v1/people routes).
 // Per-viewer CRM notes/tags/label + merge. Bounds mirror the legacy inline

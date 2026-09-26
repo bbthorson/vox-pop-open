@@ -12,6 +12,19 @@
 // have no reason to pull in the OpenAPI layer. Declaring the dependency here
 // makes this module correct standalone rather than correct-by-coincidence.
 import '@hono/zod-openapi';
+import { z } from 'zod';
+
+// In Zod 4, schemas do not inherit from ZodType.prototype dynamically;
+// properties added to ZodType.prototype after a schema was constructed
+// (e.g. schemas imported from shared packages before this module loads)
+// are not present unless also attached to the concrete schema prototypes.
+const openapiMethod = (z.ZodType.prototype as Record<string, unknown>).openapi;
+for (const [k, v] of Object.entries(z)) {
+    if (typeof v === 'function' && v.prototype && k.startsWith('Zod') && !k.endsWith('Error')) {
+        (v.prototype as Record<string, unknown>).openapi = openapiMethod;
+    }
+}
+
 import { PostRecordPublicSchema, AudioEmbedSchema, AudioEmbedViewSchema, ViewerStateSchema } from 'shared/types/audio';
 import {
     ProfileViewBasicSchema,

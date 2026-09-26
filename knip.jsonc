@@ -96,6 +96,9 @@
     // component library and declaring it would invite the barrel import that
     // apps/mobile/eslint.config.mjs exists to ban. Expect @vox-pop/bff-client and
     // @vox-pop/web-auth to land here for the same reason in Phase 2/3.
-    "@vox-pop/ui"
+    "@vox-pop/ui",
+
+    // Declared in root package.json purely to force hoisting a single instance across the monorepo.
+    "zod"
   ]
 }

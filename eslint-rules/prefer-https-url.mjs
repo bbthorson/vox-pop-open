@@ -78,7 +78,11 @@ const rule = {
                     return;
                 }
 
-                if (!isZodStringChain(node.callee.object)) {
+                const receiver = node.callee.object;
+                const isTopLevelZod =
+                    receiver.type === "Identifier" && (receiver.name === "z" || receiver.name === "zod");
+
+                if (!isTopLevelZod && !isZodStringChain(receiver)) {
                     return;
                 }
 

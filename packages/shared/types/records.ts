@@ -60,16 +60,16 @@ export function httpsUrl() {
  * vocabulary should not be the thing that leaks it back out.
  */
 export const TimestampSchema = z.union([
-    z.custom<unknown>((data: unknown) => {
-        return (
-            data &&
-            typeof data === 'object' &&
-            (typeof (data as { toDate?: unknown }).toDate === 'function' || ('seconds' in data && 'nanoseconds' in data))
-        );
+    z.object({
+        seconds: z.number(),
+        nanoseconds: z.number(),
+    }),
+    z.object({
+        toDate: z.unknown(),
     }),
     z.string(),
     z.number(),
-    z.date()
+    z.date(),
 ]).transform((data: unknown, ctx) => {
     let date: Date;
     if (data instanceof Date) {
@@ -578,7 +578,7 @@ export const ConnectorStatusSchema = z.object({
      * `{ verificationStatus, verificationAttempts, failureReason }`). Connector-
      * owned like the rest of `status` — never user-writable. Nullable so a doc
      * that stored `data: null` round-trips without a parse error. */
-    data: z.record(z.unknown()).nullable().optional(),
+    data: z.record(z.string(), z.unknown()).nullable().optional(),
     updatedAt: TimestampSchema.optional(),
 });
 export type ConnectorStatus = z.infer<typeof ConnectorStatusSchema>;
@@ -588,7 +588,7 @@ export const ConnectorConfigRecordSchema = z.object({
     /** The owning user. Org-scoping (ownerId as an orgId) is a later step. */
     ownerId: z.string(),
     /** Opaque, connector-specific blob. Core does not interpret this. */
-    settings: z.record(z.unknown()).default({}),
+    settings: z.record(z.string(), z.unknown()).default({}),
     /** Reference into a secret store (e.g. Secret Manager key). Never a raw secret. */
     secretRef: z.string().nullable().optional(),
     enabled: z.boolean().default(false),
@@ -663,7 +663,7 @@ export const OrganizationRecordSchema = z.object({
     /** DNS verification token (stored server-side until verification completes) */
     domainVerificationToken: z.string().optional(),
     /** Billing email — required for paid orgs, where invoices go */
-    billingEmail: z.string().email().nullable().optional(),
+    billingEmail: z.email().nullable().optional(),
     /**
      * The ORG's plan — isolation and feature set. Not `UserRecord.tier` (the
      * individual plan, which is what the paid gates in `docs/features.yaml`
@@ -709,7 +709,7 @@ export const OrgInviteRecordSchema = z.object({
     id: z.string(),
     orgId: z.string(),
     /** Email the invite was sent to */
-    email: z.string().email(),
+    email: z.email(),
     /** Role to assign on acceptance */
     role: z.enum(['admin', 'member']),
     /** User ID of who sent the invite */

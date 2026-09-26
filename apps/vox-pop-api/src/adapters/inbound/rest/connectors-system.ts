@@ -54,7 +54,7 @@ const ReportStatusSchema = z.object({
  */
 const WriteRoutingSchema = z.object({
     ownerId: z.string().trim().min(1),
-    settings: z.record(z.unknown()),
+    settings: z.record(z.string(), z.unknown()),
 });
 
 const app = new Hono();

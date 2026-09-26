@@ -54,7 +54,7 @@ import {
 // change it but never remove it.
 const UpdateUserSchema = UpdateProfileRequestSchema.extend({
     email: z
-        .union([z.string().email(), z.literal(''), z.null()])
+        .union([z.email(), z.literal(''), z.null()])
         .optional()
         .transform((v) => (v === '' ? null : v)),
 }).partial();
@@ -64,7 +64,7 @@ const UpdateUserSchema = UpdateProfileRequestSchema.extend({
 const HandleSchema = z.object({ handle: HandleValueSchema });
 
 const DeleteSchema = z.object({
-    confirm: z.literal(true, { errorMap: () => ({ message: 'Confirmation required' }) }),
+    confirm: z.literal(true, { error: 'Confirmation required' }),
 });
 
 const HandleAvailabilityResponseSchema = z.object({

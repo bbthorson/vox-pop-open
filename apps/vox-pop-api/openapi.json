@@ -136,7 +136,27 @@
               },
               "updatedAt": {
                 "anyOf": [
-                  {},
+                  {
+                    "type": "object",
+                    "properties": {
+                      "seconds": {
+                        "type": "number"
+                      },
+                      "nanoseconds": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "seconds",
+                      "nanoseconds"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "toDate": {}
+                    }
+                  },
                   {
                     "type": "string"
                   },
@@ -144,7 +164,8 @@
                     "type": "number"
                   },
                   {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                   }
                 ]
               }
@@ -155,7 +176,27 @@
           },
           "createdAt": {
             "anyOf": [
-              {},
+              {
+                "type": "object",
+                "properties": {
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "nanoseconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "seconds",
+                  "nanoseconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "toDate": {}
+                }
+              },
               {
                 "type": "string"
               },
@@ -163,13 +204,34 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               }
             ]
           },
           "updatedAt": {
             "anyOf": [
-              {},
+              {
+                "type": "object",
+                "properties": {
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "nanoseconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "seconds",
+                  "nanoseconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "toDate": {}
+                }
+              },
               {
                 "type": "string"
               },
@@ -177,7 +239,8 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               }
             ]
           }
@@ -218,7 +281,27 @@
           },
           "updatedAt": {
             "anyOf": [
-              {},
+              {
+                "type": "object",
+                "properties": {
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "nanoseconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "seconds",
+                  "nanoseconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "toDate": {}
+                }
+              },
               {
                 "type": "string"
               },
@@ -226,7 +309,8 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               }
             ]
           }
@@ -265,7 +349,27 @@
               },
               "createdAt": {
                 "anyOf": [
-                  {},
+                  {
+                    "type": "object",
+                    "properties": {
+                      "seconds": {
+                        "type": "number"
+                      },
+                      "nanoseconds": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "seconds",
+                      "nanoseconds"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "toDate": {}
+                    }
+                  },
                   {
                     "type": "string"
                   },
@@ -273,7 +377,8 @@
                     "type": "number"
                   },
                   {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                   }
                 ]
               },
@@ -296,6 +401,80 @@
         },
         "required": [
           "record"
+        ]
+      },
+      "AntiphonyPromptSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AntiphonyPostView"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "author": {
+                "$ref": "#/components/schemas/ProfileView"
+              },
+              "replyCount": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 0
+              },
+              "lastReplyAt": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "seconds": {
+                        "type": "number"
+                      },
+                      "nanoseconds": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "seconds",
+                      "nanoseconds"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "toDate": {}
+                    }
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "live",
+                  "archived"
+                ],
+                "default": "live"
+              },
+              "views": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "listens": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "author"
+            ]
+          }
         ]
       },
       "PostRecordPublic": {
@@ -369,7 +548,27 @@
           },
           "createdAt": {
             "anyOf": [
-              {},
+              {
+                "type": "object",
+                "properties": {
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "nanoseconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "seconds",
+                  "nanoseconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "toDate": {}
+                }
+              },
               {
                 "type": "string"
               },
@@ -377,7 +576,8 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               }
             ]
           }
@@ -616,7 +816,27 @@
           },
           "createdAt": {
             "anyOf": [
-              {},
+              {
+                "type": "object",
+                "properties": {
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "nanoseconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "seconds",
+                  "nanoseconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "toDate": {}
+                }
+              },
               {
                 "type": "string"
               },
@@ -624,7 +844,8 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               }
             ]
           },
@@ -657,7 +878,27 @@
           },
           "lastSeenAt": {
             "anyOf": [
-              {},
+              {
+                "type": "object",
+                "properties": {
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "nanoseconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "seconds",
+                  "nanoseconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "toDate": {}
+                }
+              },
               {
                 "type": "string"
               },
@@ -665,13 +906,34 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               }
             ]
           },
           "lastActiveAt": {
             "anyOf": [
-              {},
+              {
+                "type": "object",
+                "properties": {
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "nanoseconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "seconds",
+                  "nanoseconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "toDate": {}
+                }
+              },
               {
                 "type": "string"
               },
@@ -679,7 +941,8 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               }
             ]
           },
@@ -783,59 +1046,6 @@
           "viewer"
         ]
       },
-      "AntiphonyPromptSummary": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/AntiphonyPostView"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "author": {
-                "$ref": "#/components/schemas/ProfileView"
-              },
-              "replyCount": {
-                "type": "integer",
-                "minimum": 0,
-                "default": 0
-              },
-              "lastReplyAt": {
-                "anyOf": [
-                  {},
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "string"
-                  }
-                ]
-              },
-              "status": {
-                "type": "string",
-                "enum": [
-                  "live",
-                  "archived"
-                ],
-                "default": "live"
-              },
-              "views": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "listens": {
-                "type": "integer",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "author"
-            ]
-          }
-        ]
-      },
       "OrganizationView": {
         "type": "object",
         "properties": {
@@ -872,7 +1082,27 @@
               },
               "createdAt": {
                 "anyOf": [
-                  {},
+                  {
+                    "type": "object",
+                    "properties": {
+                      "seconds": {
+                        "type": "number"
+                      },
+                      "nanoseconds": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "seconds",
+                      "nanoseconds"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "toDate": {}
+                    }
+                  },
                   {
                     "type": "string"
                   },
@@ -880,7 +1110,8 @@
                     "type": "number"
                   },
                   {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                   }
                 ]
               },
@@ -989,7 +1220,27 @@
           },
           "expiresAt": {
             "anyOf": [
-              {},
+              {
+                "type": "object",
+                "properties": {
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "nanoseconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "seconds",
+                  "nanoseconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "toDate": {}
+                }
+              },
               {
                 "type": "string"
               },
@@ -997,7 +1248,8 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -1006,7 +1258,27 @@
           },
           "createdAt": {
             "anyOf": [
-              {},
+              {
+                "type": "object",
+                "properties": {
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "nanoseconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "seconds",
+                  "nanoseconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "toDate": {}
+                }
+              },
               {
                 "type": "string"
               },
@@ -1014,7 +1286,8 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               }
             ]
           }
@@ -1294,7 +1567,27 @@
           },
           "createdAt": {
             "anyOf": [
-              {},
+              {
+                "type": "object",
+                "properties": {
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "nanoseconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "seconds",
+                  "nanoseconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "toDate": {}
+                }
+              },
               {
                 "type": "string"
               },
@@ -1302,7 +1595,8 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               }
             ]
           }
@@ -1406,10 +1700,11 @@
               "enum": [
                 "telephony"
               ],
-              "description": "The connector to configure (allowlisted; unknown types 400).",
-              "example": "telephony"
+              "example": "telephony",
+              "description": "The connector to configure (allowlisted; unknown types 400)."
             },
             "required": true,
+            "description": "The connector to configure (allowlisted; unknown types 400).",
             "name": "connectorType",
             "in": "path"
           }
@@ -1666,10 +1961,11 @@
               "enum": [
                 "telephony"
               ],
-              "description": "The connector to configure (allowlisted; unknown types 400).",
-              "example": "telephony"
+              "example": "telephony",
+              "description": "The connector to configure (allowlisted; unknown types 400)."
             },
             "required": true,
+            "description": "The connector to configure (allowlisted; unknown types 400).",
             "name": "connectorType",
             "in": "path"
           }
@@ -1952,10 +2248,11 @@
               "enum": [
                 "telephony"
               ],
-              "description": "The connector to configure (allowlisted; unknown types 400).",
-              "example": "telephony"
+              "example": "telephony",
+              "description": "The connector to configure (allowlisted; unknown types 400)."
             },
             "required": true,
+            "description": "The connector to configure (allowlisted; unknown types 400).",
             "name": "connectorType",
             "in": "path"
           }
@@ -1968,8 +2265,7 @@
                 "properties": {
                   "settings": {
                     "type": "object",
-                    "additionalProperties": {},
-                    "default": {}
+                    "additionalProperties": {}
                   },
                   "secretRef": {
                     "type": [
@@ -1978,8 +2274,7 @@
                     ]
                   },
                   "enabled": {
-                    "type": "boolean",
-                    "default": false
+                    "type": "boolean"
                   }
                 }
               }
@@ -2280,10 +2575,11 @@
               "enum": [
                 "telephony"
               ],
-              "description": "The connector to configure (allowlisted; unknown types 400).",
-              "example": "telephony"
+              "example": "telephony",
+              "description": "The connector to configure (allowlisted; unknown types 400)."
             },
             "required": true,
+            "description": "The connector to configure (allowlisted; unknown types 400).",
             "name": "connectorType",
             "in": "path"
           }
@@ -2500,10 +2796,11 @@
               "enum": [
                 "telephony"
               ],
-              "description": "The connector to configure (allowlisted; unknown types 400).",
-              "example": "telephony"
+              "example": "telephony",
+              "description": "The connector to configure (allowlisted; unknown types 400)."
             },
             "required": true,
+            "description": "The connector to configure (allowlisted; unknown types 400).",
             "name": "connectorType",
             "in": "path"
           }
@@ -2762,10 +3059,11 @@
               "enum": [
                 "telephony"
               ],
-              "description": "The connector to configure (allowlisted; unknown types 400).",
-              "example": "telephony"
+              "example": "telephony",
+              "description": "The connector to configure (allowlisted; unknown types 400)."
             },
             "required": true,
+            "description": "The connector to configure (allowlisted; unknown types 400).",
             "name": "connectorType",
             "in": "path"
           }
@@ -3024,10 +3322,11 @@
               "enum": [
                 "telephony"
               ],
-              "description": "The connector to configure (allowlisted; unknown types 400).",
-              "example": "telephony"
+              "example": "telephony",
+              "description": "The connector to configure (allowlisted; unknown types 400)."
             },
             "required": true,
+            "description": "The connector to configure (allowlisted; unknown types 400).",
             "name": "connectorType",
             "in": "path"
           }
@@ -3686,7 +3985,27 @@
                               },
                               "joinedAt": {
                                 "anyOf": [
-                                  {},
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "seconds": {
+                                        "type": "number"
+                                      },
+                                      "nanoseconds": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "seconds",
+                                      "nanoseconds"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "toDate": {}
+                                    }
+                                  },
                                   {
                                     "type": "string"
                                   },
@@ -3694,7 +4013,8 @@
                                     "type": "number"
                                   },
                                   {
-                                    "type": "string"
+                                    "type": "string",
+                                    "format": "date-time"
                                   }
                                 ]
                               },
@@ -3806,7 +4126,27 @@
                               },
                               "createdAt": {
                                 "anyOf": [
-                                  {},
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "seconds": {
+                                        "type": "number"
+                                      },
+                                      "nanoseconds": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "seconds",
+                                      "nanoseconds"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "toDate": {}
+                                    }
+                                  },
                                   {
                                     "type": "string"
                                   },
@@ -3814,7 +4154,8 @@
                                     "type": "number"
                                   },
                                   {
-                                    "type": "string"
+                                    "type": "string",
+                                    "format": "date-time"
                                   }
                                 ]
                               }
@@ -4317,6 +4658,7 @@
               "description": "1–100 (default 20)"
             },
             "required": false,
+            "description": "1–100 (default 20)",
             "name": "limit",
             "in": "query"
           },
@@ -4326,6 +4668,7 @@
               "description": "Pagination cursor — the last post id from the prior page"
             },
             "required": false,
+            "description": "Pagination cursor — the last post id from the prior page",
             "name": "cursor",
             "in": "query"
           }
@@ -6415,7 +6758,27 @@
                             },
                             "createdAt": {
                               "anyOf": [
-                                {},
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "seconds": {
+                                      "type": "number"
+                                    },
+                                    "nanoseconds": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "seconds",
+                                    "nanoseconds"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "toDate": {}
+                                  }
+                                },
                                 {
                                   "type": "string"
                                 },
@@ -6423,13 +6786,34 @@
                                   "type": "number"
                                 },
                                 {
-                                  "type": "string"
+                                  "type": "string",
+                                  "format": "date-time"
                                 }
                               ]
                             },
                             "expiresAt": {
                               "anyOf": [
-                                {},
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "seconds": {
+                                      "type": "number"
+                                    },
+                                    "nanoseconds": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "seconds",
+                                    "nanoseconds"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "toDate": {}
+                                  }
+                                },
                                 {
                                   "type": "string"
                                 },
@@ -6437,7 +6821,8 @@
                                   "type": "number"
                                 },
                                 {
-                                  "type": "string"
+                                  "type": "string",
+                                  "format": "date-time"
                                 }
                               ]
                             }
@@ -8234,6 +8619,7 @@
               "description": "The rule to act on"
             },
             "required": true,
+            "description": "The rule to act on",
             "name": "ruleId",
             "in": "path"
           }
@@ -8575,6 +8961,7 @@
               "description": "The rule to act on"
             },
             "required": true,
+            "description": "The rule to act on",
             "name": "ruleId",
             "in": "path"
           }
@@ -10476,9 +10863,6 @@
                       },
                       {
                         "type": "null"
-                      },
-                      {
-                        "type": "null"
                       }
                     ]
                   },
@@ -10518,9 +10902,6 @@
                         "enum": [
                           ""
                         ]
-                      },
-                      {
-                        "type": "null"
                       },
                       {
                         "type": "null"
@@ -10828,6 +11209,7 @@
               "description": "The handle to check"
             },
             "required": false,
+            "description": "The handle to check",
             "name": "candidate",
             "in": "query"
           }
@@ -12584,6 +12966,7 @@
               "example": "voxpop"
             },
             "required": true,
+            "description": "The handle to look up, without a leading `@`",
             "name": "handle",
             "in": "path"
           }
@@ -12965,8 +13348,8 @@
                   "phoneNumber": {
                     "type": "string",
                     "pattern": "^\\+[1-9]\\d{6,14}$",
-                    "description": "E.164 format phone number",
-                    "example": "+15551234567"
+                    "example": "+15551234567",
+                    "description": "E.164 format phone number"
                   },
                   "captchaToken": {
                     "type": "string",
@@ -13822,6 +14205,7 @@
               "example": "voxpop"
             },
             "required": true,
+            "description": "The handle to resolve, without a leading `@`",
             "name": "handle",
             "in": "path"
           }
@@ -13948,7 +14332,27 @@
                                 },
                                 "createdAt": {
                                   "anyOf": [
-                                    {},
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "seconds": {
+                                          "type": "number"
+                                        },
+                                        "nanoseconds": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "seconds",
+                                        "nanoseconds"
+                                      ]
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "toDate": {}
+                                      }
+                                    },
                                     {
                                       "type": "string"
                                     },
@@ -13956,7 +14360,8 @@
                                       "type": "number"
                                     },
                                     {
-                                      "type": "string"
+                                      "type": "string",
+                                      "format": "date-time"
                                     }
                                   ]
                                 }
@@ -14013,7 +14418,27 @@
                                     },
                                     "createdAt": {
                                       "anyOf": [
-                                        {},
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "seconds": {
+                                              "type": "number"
+                                            },
+                                            "nanoseconds": {
+                                              "type": "number"
+                                            }
+                                          },
+                                          "required": [
+                                            "seconds",
+                                            "nanoseconds"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "toDate": {}
+                                          }
+                                        },
                                         {
                                           "type": "string"
                                         },
@@ -14021,7 +14446,8 @@
                                           "type": "number"
                                         },
                                         {
-                                          "type": "string"
+                                          "type": "string",
+                                          "format": "date-time"
                                         }
                                       ]
                                     },
@@ -14876,6 +15302,7 @@
               "description": "Optional idempotency key — repeated requests with the same key return the cached response."
             },
             "required": false,
+            "description": "Optional idempotency key — repeated requests with the same key return the cached response.",
             "name": "idempotency-key",
             "in": "header"
           }
@@ -15465,6 +15892,7 @@
               "description": "1–100 (default 20)"
             },
             "required": false,
+            "description": "1–100 (default 20)",
             "name": "limit",
             "in": "query"
           },
@@ -15474,6 +15902,7 @@
               "description": "Pagination cursor — the last post id from the prior page"
             },
             "required": false,
+            "description": "Pagination cursor — the last post id from the prior page",
             "name": "cursor",
             "in": "query"
           }
@@ -15834,6 +16263,7 @@
               "description": "The post id"
             },
             "required": true,
+            "description": "The post id",
             "name": "postId",
             "in": "path"
           }
@@ -16134,6 +16564,7 @@
               "description": "The prompt post id"
             },
             "required": true,
+            "description": "The prompt post id",
             "name": "postId",
             "in": "path"
           }
@@ -16467,6 +16898,7 @@
               "description": "The author uid whose prompts to list"
             },
             "required": true,
+            "description": "The author uid whose prompts to list",
             "name": "authorId",
             "in": "path"
           },
@@ -16478,6 +16910,7 @@
               "description": "1–100 (default 100)"
             },
             "required": false,
+            "description": "1–100 (default 100)",
             "name": "limit",
             "in": "query"
           },
@@ -16487,6 +16920,7 @@
               "description": "Pagination cursor — the last post id from the prior page"
             },
             "required": false,
+            "description": "Pagination cursor — the last post id from the prior page",
             "name": "cursor",
             "in": "query"
           }
@@ -16763,6 +17197,7 @@
               "description": "The parent post id"
             },
             "required": true,
+            "description": "The parent post id",
             "name": "postId",
             "in": "path"
           },
@@ -16774,6 +17209,7 @@
               "description": "1–100 (default 50)"
             },
             "required": false,
+            "description": "1–100 (default 50)",
             "name": "limit",
             "in": "query"
           },
@@ -16783,6 +17219,7 @@
               "description": "Pagination cursor — the last reply id from the prior page"
             },
             "required": false,
+            "description": "Pagination cursor — the last reply id from the prior page",
             "name": "cursor",
             "in": "query"
           }
@@ -17185,6 +17622,7 @@
               "description": "Optional idempotency key — repeated requests with the same key return the cached response."
             },
             "required": false,
+            "description": "Optional idempotency key — repeated requests with the same key return the cached response.",
             "name": "idempotency-key",
             "in": "header"
           }
@@ -17729,6 +18167,7 @@
               "description": "1–100 (default 50)"
             },
             "required": false,
+            "description": "1–100 (default 50)",
             "name": "limit",
             "in": "query"
           },
@@ -17738,6 +18177,7 @@
               "description": "Pagination cursor — the last reply id from the prior page"
             },
             "required": false,
+            "description": "Pagination cursor — the last reply id from the prior page",
             "name": "cursor",
             "in": "query"
           },
@@ -17747,6 +18187,7 @@
               "description": "Scope to one prompt — matches the reply's thread ROOT, not its direct parent"
             },
             "required": false,
+            "description": "Scope to one prompt — matches the reply's thread ROOT, not its direct parent",
             "name": "promptId",
             "in": "query"
           },
@@ -17762,6 +18203,7 @@
               "description": "Inbox status (default live — archived replies are hidden unless asked for)"
             },
             "required": false,
+            "description": "Inbox status (default live — archived replies are hidden unless asked for)",
             "name": "status",
             "in": "query"
           },
@@ -17777,6 +18219,7 @@
               "description": "Read-state filter (default all)"
             },
             "required": false,
+            "description": "Read-state filter (default all)",
             "name": "readStatus",
             "in": "query"
           },
@@ -18153,6 +18596,7 @@
               "description": "Scope to one prompt — matches the reply's thread ROOT, not its direct parent"
             },
             "required": false,
+            "description": "Scope to one prompt — matches the reply's thread ROOT, not its direct parent",
             "name": "promptId",
             "in": "query"
           },
@@ -18168,6 +18612,7 @@
               "description": "Inbox status (default live — archived replies are hidden unless asked for)"
             },
             "required": false,
+            "description": "Inbox status (default live — archived replies are hidden unless asked for)",
             "name": "status",
             "in": "query"
           },
@@ -18183,6 +18628,7 @@
               "description": "Read-state filter (default all)"
             },
             "required": false,
+            "description": "Read-state filter (default all)",
             "name": "readStatus",
             "in": "query"
           },
@@ -18565,6 +19011,7 @@
               "description": "The reply post id"
             },
             "required": true,
+            "description": "The reply post id",
             "name": "replyId",
             "in": "path"
           }
@@ -18906,6 +19353,7 @@
               "description": "The reply post id"
             },
             "required": true,
+            "description": "The reply post id",
             "name": "postId",
             "in": "path"
           }
@@ -19316,6 +19764,7 @@
               "description": "The reply post id"
             },
             "required": true,
+            "description": "The reply post id",
             "name": "postId",
             "in": "path"
           }
@@ -19729,6 +20178,7 @@
               "description": "The reply post id"
             },
             "required": true,
+            "description": "The reply post id",
             "name": "postId",
             "in": "path"
           }
@@ -20119,6 +20569,7 @@
               "description": "The reply post id"
             },
             "required": true,
+            "description": "The reply post id",
             "name": "postId",
             "in": "path"
           }
@@ -20511,6 +20962,7 @@
               "description": "The reply post id"
             },
             "required": true,
+            "description": "The reply post id",
             "name": "postId",
             "in": "path"
           }
@@ -20918,6 +21370,7 @@
               "description": "The single-use-ish capability token from `GET /replies/{postId}/download`. Scoped to one reply, valid for five minutes. Not a session token and not interchangeable with one."
             },
             "required": true,
+            "description": "The single-use-ish capability token from `GET /replies/{postId}/download`. Scoped to one reply, valid for five minutes. Not a session token and not interchangeable with one.",
             "name": "token",
             "in": "path"
           }
@@ -21187,7 +21640,27 @@
                               },
                               "createdAt": {
                                 "anyOf": [
-                                  {},
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "seconds": {
+                                        "type": "number"
+                                      },
+                                      "nanoseconds": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "seconds",
+                                      "nanoseconds"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "toDate": {}
+                                    }
+                                  },
                                   {
                                     "type": "string"
                                   },
@@ -21195,7 +21668,8 @@
                                     "type": "number"
                                   },
                                   {
-                                    "type": "string"
+                                    "type": "string",
+                                    "format": "date-time"
                                   }
                                 ]
                               }
@@ -21632,10 +22106,11 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "The uid of the person the viewer is annotating.",
-              "example": "wKq3xY8fPzUeR2mN"
+              "example": "wKq3xY8fPzUeR2mN",
+              "description": "The uid of the person the viewer is annotating."
             },
             "required": true,
+            "description": "The uid of the person the viewer is annotating.",
             "name": "targetUid",
             "in": "path"
           }
@@ -21867,10 +22342,11 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "The uid of the person the viewer is annotating.",
-              "example": "wKq3xY8fPzUeR2mN"
+              "example": "wKq3xY8fPzUeR2mN",
+              "description": "The uid of the person the viewer is annotating."
             },
             "required": true,
+            "description": "The uid of the person the viewer is annotating.",
             "name": "targetUid",
             "in": "path"
           }
@@ -22154,10 +22630,11 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "The uid of the person the viewer is annotating.",
-              "example": "wKq3xY8fPzUeR2mN"
+              "example": "wKq3xY8fPzUeR2mN",
+              "description": "The uid of the person the viewer is annotating."
             },
             "required": true,
+            "description": "The uid of the person the viewer is annotating.",
             "name": "targetUid",
             "in": "path"
           }

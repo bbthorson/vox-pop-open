@@ -46,12 +46,10 @@ const app = new Hono();
  * part of the scheduled call. Bounded well above the defaults but well below
  * anything that would outlive the Cloud Run request timeout.
  */
-const SweepBodySchema = z
-    .object({
-        limit: z.number().int().min(1).max(500).optional(),
-        concurrency: z.number().int().min(1).max(20).optional(),
-    })
-    .strict();
+const SweepBodySchema = z.strictObject({
+    limit: z.number().int().min(1).max(500).optional(),
+    concurrency: z.number().int().min(1).max(20).optional(),
+});
 
 // A scheduler, not a Worker. The BFF's own `scheduled()` handler runs the
 // sweep in-process and never comes through here.

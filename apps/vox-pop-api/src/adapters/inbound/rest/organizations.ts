@@ -515,7 +515,7 @@ const addMemberRoute = createAppRoute({
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: { params: OrgIdParam, ...jsonBody(AddMemberSchema) },
     responses: {
-        200: jsonResponse(z.record(z.unknown()), 'The added member'),
+        200: jsonResponse(z.record(z.string(), z.unknown()), 'The added member'),
         400: errorResponse('Invalid request body'),
         401: errorResponse('Not authenticated'),
         403: errorResponse('Insufficient permissions'),
@@ -663,7 +663,7 @@ const acceptInviteRoute = createAppRoute({
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: { params: OrgInviteParams },
     responses: {
-        200: jsonResponse(z.record(z.unknown()), 'The new membership'),
+        200: jsonResponse(z.record(z.string(), z.unknown()), 'The new membership'),
         401: errorResponse('Not authenticated'),
     },
 });

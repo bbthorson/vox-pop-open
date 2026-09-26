@@ -29,7 +29,7 @@ export const VoicemailRoutingSchema = z.object({
     /** Where an un-targeted voicemail lands. `null` = newest-prompt fallback. */
     defaultPromptId: z.string().nullable(),
     /** Keypad code → prompt id. Empty until the IVR item ships. */
-    extensions: z.record(z.string()).default({}),
+    extensions: z.record(z.string(), z.string()).default({}),
 });
 export type VoicemailRouting = z.infer<typeof VoicemailRoutingSchema>;
 

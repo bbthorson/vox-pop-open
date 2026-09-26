@@ -34,12 +34,10 @@ import { z } from 'zod';
  * a strict object would reject a message carrying a field this build has never
  * heard of — dropping a routable `postId` along with it.
  */
-const PushDataSchema = z
-    .object({
-        postId: z.string().optional(),
-        url: z.string().optional(),
-    })
-    .passthrough();
+const PushDataSchema = z.looseObject({
+    postId: z.string().optional(),
+    url: z.string().optional(),
+});
 
 /** `…/replies/<id>` anywhere in a URL, stopping at a path, query or fragment boundary. */
 const REPLY_PATH_PATTERN = /\/replies\/([^/?#]+)/;
