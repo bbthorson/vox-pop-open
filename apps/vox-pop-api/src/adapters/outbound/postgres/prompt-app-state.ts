@@ -20,6 +20,7 @@ type StateRow = {
     status: string;
     view_count: number | null;
     listen_count: number | null;
+    moderation_hidden_at: Date | null;
 };
 
 function rowToState(row: StateRow): PromptAppState {
@@ -37,6 +38,9 @@ function rowToState(row: StateRow): PromptAppState {
         // and the migration that explains why the columns are nullable.
         viewCount: row.view_count ?? undefined,
         listenCount: row.listen_count ?? undefined,
+        // Only ever `true` or absent, so the many callers that build a state by
+        // hand (and every test fixture) keep meaning "not hidden".
+        ...(row.moderation_hidden_at ? { moderationHidden: true } : {}),
     };
 }
 
@@ -64,7 +68,8 @@ export async function getPromptAppStates(postIds: string[]): Promise<Map<string,
     // between "correct" and "correct as long as every driver serializes an
     // array parameter the way the test harness does".
     const rows = (await getSql()`
-        SELECT post_id, reply_count, last_reply_at, status, view_count, listen_count
+        SELECT post_id, reply_count, last_reply_at, status, view_count, listen_count,
+               moderation_hidden_at
         FROM prompt_app_state
         WHERE post_id = ANY(${uniqueIds}::text[])
     `) as StateRow[];
@@ -101,6 +106,122 @@ export async function setPromptStatus(postId: string, status: PromptStatus): Pro
             SET status     = EXCLUDED.status,
                 updated_at = now()
     `;
+}
+
+/**
+ * Hide a prompt from Vox Pop's public surfaces, or restore it — the operator
+ * console's takedown (`specs/admin-dashboard.md` § 8, migration 0010).
+ *
+ * An upsert for the same reason `setPromptStatus` is one: a prompt with no
+ * replies has no row yet. It touches only the moderation columns, so neither
+ * the owner's `status` nor the counters move.
+ *
+ * Existence and kind are the CALLER's job: the admin route reads the post from
+ * Antiphony first, so a row is never written for a post that is not a prompt.
+ */
+export async function setPromptModeration(
+    postId: string,
+    moderation: { hidden: true; reason: string; by: string } | { hidden: false },
+): Promise<void> {
+    if (moderation.hidden) {
+        await getSql()`
+            INSERT INTO prompt_app_state (post_id, moderation_hidden_at, moderation_reason, moderation_by)
+            VALUES (${postId}, now(), ${moderation.reason}, ${moderation.by})
+            ON CONFLICT (post_id) DO UPDATE
+                SET moderation_hidden_at = now(),
+                    moderation_reason    = EXCLUDED.moderation_reason,
+                    moderation_by        = EXCLUDED.moderation_by,
+                    updated_at           = now()
+        `;
+        return;
+    }
+    await getSql()`
+        UPDATE prompt_app_state
+            SET moderation_hidden_at = NULL,
+                moderation_reason    = NULL,
+                moderation_by        = NULL,
+                updated_at           = now()
+        WHERE post_id = ${postId}
+    `;
+}
+
+/** One `prompt_app_state` row as the console lists it. */
+export interface PromptStateListRow {
+    postId: string;
+    replyCount: number;
+    lastReplyAt: Date | null;
+    status: PromptStatus;
+    hiddenAt: Date | null;
+    hiddenReason: string | null;
+    hiddenBy: string | null;
+}
+
+/**
+ * The console's Content lists: hidden prompts newest-hidden first, or the most
+ * recently active prompts.
+ *
+ * "Recently active" is what this table can honestly answer. Rows are created
+ * lazily (first reply, first view, first archive), so a prompt nobody has
+ * touched is not here at all. The console says so; it is a lookup aid, and the
+ * per-user prompt list (read from Antiphony) is the complete one.
+ */
+type ListRow = {
+    post_id: string;
+    reply_count: number;
+    last_reply_at: Date | null;
+    status: string;
+    moderation_hidden_at: Date | null;
+    moderation_reason: string | null;
+    moderation_by: string | null;
+};
+
+function toListRow(r: ListRow): PromptStateListRow {
+    return {
+        postId: r.post_id,
+        replyCount: r.reply_count,
+        lastReplyAt: r.last_reply_at,
+        status: r.status === 'archived' ? 'archived' : 'live',
+        hiddenAt: r.moderation_hidden_at,
+        hiddenReason: r.moderation_reason,
+        hiddenBy: r.moderation_by,
+    };
+}
+
+/** One prompt's row for the console, or null when nothing has happened to it yet. */
+export async function getPromptStateRow(postId: string): Promise<PromptStateListRow | null> {
+    const rows = (await getSql()`
+        SELECT post_id, reply_count, last_reply_at, status,
+               moderation_hidden_at, moderation_reason, moderation_by
+        FROM prompt_app_state
+        WHERE post_id = ${postId}
+    `) as ListRow[];
+    return rows[0] ? toListRow(rows[0]) : null;
+}
+
+export async function listPromptStates(
+    filter: 'hidden' | 'recent',
+    limit: number,
+): Promise<PromptStateListRow[]> {
+    const sql = getSql();
+    const rows = (
+        filter === 'hidden'
+            ? await sql`
+                SELECT post_id, reply_count, last_reply_at, status,
+                       moderation_hidden_at, moderation_reason, moderation_by
+                FROM prompt_app_state
+                WHERE moderation_hidden_at IS NOT NULL
+                ORDER BY moderation_hidden_at DESC
+                LIMIT ${limit}
+            `
+            : await sql`
+                SELECT post_id, reply_count, last_reply_at, status,
+                       moderation_hidden_at, moderation_reason, moderation_by
+                FROM prompt_app_state
+                ORDER BY COALESCE(last_reply_at, updated_at) DESC
+                LIMIT ${limit}
+            `
+    ) as ListRow[];
+    return rows.map(toListRow);
 }
 
 /**

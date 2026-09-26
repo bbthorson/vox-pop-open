@@ -102,7 +102,12 @@ export default async function AdminUserDetailPage(props: { params: Promise<{ uid
                         {prompts.map((p) => (
                             <li key={p.postId} className="px-4 py-2.5 text-sm">
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                    <span className="font-medium">{p.title || p.text || 'Untitled'}</span>
+                                    <Link
+                                        href={`/admin/content/${encodeURIComponent(p.postId)}`}
+                                        className="font-medium text-primary hover:underline"
+                                    >
+                                        {p.title || p.text || 'Untitled'}
+                                    </Link>
                                     <span className="text-xs text-muted-foreground">{when(p.createdAt)}</span>
                                 </div>
                                 <div className="mt-0.5 text-xs text-muted-foreground">

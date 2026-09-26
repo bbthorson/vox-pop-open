@@ -605,6 +605,60 @@ export const AdminUserDisableResultSchema = z.object({
 });
 export type AdminUserDisableResult = z.infer<typeof AdminUserDisableResultSchema>;
 
+/** An operator takedown on a prompt (`specs/admin-dashboard.md` § 8). */
+export const AdminModerationSchema = z.object({
+  hiddenAt: z.string().min(1),
+  reason: z.string().nullable(),
+  /** The DID of the operator who hid it. */
+  by: z.string().nullable(),
+});
+export type AdminModeration = z.infer<typeof AdminModerationSchema>;
+
+/** One prompt in a Content list — app-layer fields only, no Antiphony read. */
+export const AdminContentItemSchema = z.object({
+  postId: z.string().min(1),
+  replyCount: z.number().int().min(0),
+  lastReplyAt: z.string().nullable(),
+  /** The owner's own `live` / `archived`. Independent of `hidden`. */
+  status: z.enum(['live', 'archived']),
+  hidden: AdminModerationSchema.nullable(),
+});
+export type AdminContentItem = z.infer<typeof AdminContentItemSchema>;
+
+/** `GET /api/v1/admin/content?filter=hidden|recent`. */
+export const AdminContentListSchema = z.object({
+  filter: z.enum(['hidden', 'recent']),
+  items: z.array(AdminContentItemSchema),
+  nextCursor: z.string().nullable(),
+});
+export type AdminContentList = z.infer<typeof AdminContentListSchema>;
+
+/** `GET /api/v1/admin/content/:postId` — one prompt, canonical fields joined in. */
+export const AdminContentDetailSchema = AdminContentItemSchema.extend({
+  authorId: z.string().min(1),
+  authorHandle: z.string().nullable(),
+  title: z.string().nullable(),
+  text: z.string(),
+  createdAt: z.string().nullable(),
+  audioUrl: z.string().nullable(),
+  transcript: z.string().nullable(),
+  transcribe: z.string().nullable(),
+});
+export type AdminContentDetail = z.infer<typeof AdminContentDetailSchema>;
+
+/** `POST /api/v1/admin/content/:postId/visibility`. */
+export const AdminContentVisibilityRequestSchema = z.strictObject({
+  hidden: z.boolean(),
+  reason: AdminReasonSchema,
+});
+export type AdminContentVisibilityRequest = z.infer<typeof AdminContentVisibilityRequestSchema>;
+
+export const AdminContentVisibilityResultSchema = z.object({
+  postId: z.string().min(1),
+  hidden: z.boolean(),
+});
+export type AdminContentVisibilityResult = z.infer<typeof AdminContentVisibilityResultSchema>;
+
 /** `GET /api/v1/admin/users?q=`. `mode` says how the input was read. */
 export const AdminUserSearchSchema = z.object({
   mode: z.enum(['recent', 'phone', 'did', 'handle']),

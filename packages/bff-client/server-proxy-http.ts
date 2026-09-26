@@ -10,6 +10,9 @@ import {
     AdminOverviewSchema,
     AdminUserDetailSchema,
     AdminUserSearchSchema,
+    AdminContentDetailSchema,
+    AdminContentListSchema,
+    type AdminContentList,
     type AdminEnrichmentQueueStatus,
 } from 'shared/api-codecs';
 import {
@@ -742,6 +745,21 @@ export const httpImpl = {
             return getJson(
                 `/api/v1/admin/users/${encodeURIComponent(uid)}`,
                 AdminUserDetailSchema.nullable(),
+                { allowNull: true, nullStatuses: ADMIN_NULL_STATUSES },
+            );
+        },
+        getContent: async (filter: AdminContentList['filter']) => {
+            return getJson(
+                `/api/v1/admin/content?filter=${encodeURIComponent(filter)}`,
+                AdminContentListSchema.nullable(),
+                { allowNull: true, nullStatuses: ADMIN_NULL_STATUSES },
+            );
+        },
+        // Null for "not an admin" and for "not a prompt", like `getUser`.
+        getContentItem: async (postId: string) => {
+            return getJson(
+                `/api/v1/admin/content/${encodeURIComponent(postId)}`,
+                AdminContentDetailSchema.nullable(),
                 { allowNull: true, nullStatuses: ADMIN_NULL_STATUSES },
             );
         },

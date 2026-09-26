@@ -4,7 +4,7 @@ import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { actingIdentity } from './acting-identity.js';
 import { notifyNewReply } from '../adapters/outbound/fcm/reply-notifications.js';
-import { incrementPromptReplyCount } from '../lib/ports/bindings.js';
+import { getPromptAppState, incrementPromptReplyCount } from '../lib/ports/bindings.js';
 import {
     loadUserProfile,
     recordPersonReply,
@@ -107,6 +107,25 @@ export async function createReplyOrchestrated(
     }
 
     const reply = resolveReplyRefs(parentView);
+
+    // A prompt an operator has hidden (`/admin/content/:postId/visibility`)
+    // takes no new replies, at any depth, through any channel: the capture
+    // page, the API, and voicemail all create through here. Answered as the
+    // 404 the public read gives, so a hidden prompt looks the same from every
+    // side. Fails open, logged: a database blip must not drop a voicemail, and
+    // the takedown's main job, hiding the page, does not depend on this check.
+    try {
+        const rootState = await getPromptAppState(postIdFromUri(reply.root.uri));
+        if (rootState.moderationHidden) {
+            return {
+                ok: false,
+                status: 404,
+                errorBody: { success: false, error: { message: 'Post not found' }, requestId },
+            };
+        }
+    } catch (err) {
+        logger.error({ err, requestId, parentPostId }, '[reply-creation] moderation check failed; allowing the reply');
+    }
 
     // Opt into Antiphony transcription (tech-debt #8, archived to
     // docs/archive/tech-debt-resolved-2026H1.md). Antiphony's transcript is

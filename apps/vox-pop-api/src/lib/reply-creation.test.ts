@@ -26,6 +26,7 @@ vi.mock('./ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('./ports/bindings.js')>()),
     incrementPromptReplyCount: vi.fn(),
     recordPersonReply: vi.fn(),
+    getPromptAppState: vi.fn(),
 }));
 
 vi.mock('./enrichment-queue.js', () => ({
@@ -37,7 +38,7 @@ process.env.LOG_LEVEL = 'silent';
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/postgres/user-profile-read.js');
 const { notifyNewReply } = await import('../adapters/outbound/fcm/reply-notifications.js');
-const { incrementPromptReplyCount, recordPersonReply } = await import('./ports/bindings.js');
+const { incrementPromptReplyCount, recordPersonReply, getPromptAppState } = await import('./ports/bindings.js');
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
 const { resolveReplyRefs, createReplyOrchestrated } = await import('./reply-creation.js');
 
@@ -112,6 +113,39 @@ describe('createReplyOrchestrated', () => {
         vi.mocked(enqueueReplyEnrichment).mockResolvedValue(undefined);
         // The default for a replier: no linked AT Proto identity, ever.
         vi.mocked(getLinkedDid).mockResolvedValue(null);
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, status: 'live' });
+    });
+
+    it('refuses a reply to a prompt an operator hid, before writing anything', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: replyView() });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 1, status: 'live', moderationHidden: true });
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'prompt-author',
+            parentPostId: 'r1',
+            text: 'a reply deeper in the thread',
+        });
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(404);
+        // Checked against the thread ROOT, so depth does not get around it.
+        expect(getPromptAppState).toHaveBeenCalledWith('p1');
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the reply through when the moderation check itself fails', async () => {
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(getPromptAppState).mockRejectedValue(new Error('database blip'));
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'here is my answer',
+        });
+
+        expect(result.ok).toBe(true);
     });
 
     it('happy path: resolves the parent, writes the reply, notifies the recipient, enqueues enrichment', async () => {

@@ -3,6 +3,10 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { z } from 'zod';
 import {
     AdminAuditPageSchema,
+    AdminContentDetailSchema,
+    AdminContentListSchema,
+    AdminContentVisibilityRequestSchema,
+    AdminContentVisibilityResultSchema,
     AdminEnrichmentQueueSchema,
     AdminEnrichmentQueueStatusSchema,
     AdminIdentitySchema,
@@ -24,12 +28,18 @@ import { buildAdminOverview } from '../../../lib/admin-overview.js';
 import { buildAdminUserDetail, toAdminUserSummary } from '../../../lib/admin-user-detail.js';
 import { runEnrichmentSweep } from '../../../lib/enrichment-sweep.js';
 import { runReplyEnrichment } from '../../../lib/reply-enrichment.js';
+import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import { AntiphonyPostViewSchema } from '../../../lib/antiphony-post-view.js';
+import { resolvePromptAuthors } from '../../../lib/prompt-author.js';
 import {
     beginAdminAudit,
     classifyUserQuery,
     completeAdminAudit,
     getAdminUser,
+    getPromptStateRow,
+    listPromptStates,
     searchAdminUsers,
+    setPromptModeration,
     setUserDisabled,
     listAdminAudit,
     loadUserProfile,
@@ -67,7 +77,7 @@ import { logger } from '../../../lib/logger.js';
  * ## What is wired versus what answers
  *
  * P0 (`specs/admin-dashboard.md` § 13) shipped the auth boundary and one
- * screen. `GET /me`, `GET /overview`, the Users reads, user disable, the Ops routes and `GET /audit` are live;
+ * screen. `GET /me`, `GET /overview`, the Users reads, user disable, Content, the Ops routes and `GET /audit` are live;
  * every other route in § 5 is mounted with its full middleware stack and
  * answers **501**. That is not a placeholder
  * for its own sake — it means the security boundary exists and is tested for
@@ -128,6 +138,7 @@ export const ADMIN_ROUTES = [
     { method: 'POST', path: '/users/:uid/disable' },
     { method: 'POST', path: '/users/:uid/reveal' },
     { method: 'GET', path: '/content' },
+    { method: 'GET', path: '/content/:postId' },
     { method: 'POST', path: '/content/:postId/visibility' },
     { method: 'GET', path: '/ops/replies' },
     { method: 'POST', path: '/ops/enrichment-sweep' },
@@ -401,16 +412,145 @@ app.post('/users/:uid/reveal', ...adminRoute(RATE_LIMITS.sensitive), (c) =>
     notImplemented(c, 'P3: PII reveal'),
 );
 
-// P2 — recent prompts/replies from the app layer (not from Antiphony), with
-// canonical fields hydrated per page in batches of ≤50. Never in a loop.
-app.get('/content', ...adminRoute(RATE_LIMITS.read), (c) => notImplemented(c, 'P2: content list'));
+// ---------------------------------------------------------------------------
+// Content (§ 6.3) and takedown (§ 8) — prompts only
+// ---------------------------------------------------------------------------
+//
+// Prompts only, on purpose. A reply is private to the prompt's owner and never
+// published (`specs/data-separation.md`), and the owner can already archive
+// one; there is no public surface for an operator to take it down from.
 
-// P2 — takedown as an app-layer visibility flag, never a canonical mutation
-// (§ 8). The UI must say so in words at the point of action: a published prompt
-// may still be visible on the AT Protocol network.
-app.post('/content/:postId/visibility', ...adminRoute(RATE_LIMITS.sensitive), (c) =>
-    notImplemented(c, 'P2: content visibility'),
-);
+type PromptStateRow = NonNullable<Awaited<ReturnType<typeof getPromptStateRow>>>;
+
+function toContentItem(row: PromptStateRow | null, postId: string) {
+    return {
+        postId,
+        replyCount: row?.replyCount ?? 0,
+        lastReplyAt: row?.lastReplyAt ? row.lastReplyAt.toISOString() : null,
+        status: row?.status ?? 'live',
+        hidden: row?.hiddenAt
+            ? { hiddenAt: row.hiddenAt.toISOString(), reason: row.hiddenReason, by: row.hiddenBy }
+            : null,
+    } as const;
+}
+
+/**
+ * Read one post from Antiphony as an anonymous viewer and require a prompt.
+ * `null` data means "not a prompt we can show"; `ok: false` is an upstream
+ * failure the caller reports as 502 rather than as "not found".
+ */
+async function readPrompt(c: Context, postId: string) {
+    const res = await callAntiphonyJson<unknown>(c, 'GET', `/api/v1/posts/${encodeURIComponent(postId)}`);
+    if (!res.ok) {
+        return res.status === 404 || res.status === 401 || res.status === 403
+            ? { ok: true as const, post: null }
+            : { ok: false as const };
+    }
+    const parsed = AntiphonyPostViewSchema.safeParse(res.data);
+    return { ok: true as const, post: parsed.success && parsed.data.kind === 'prompt' ? parsed.data : null };
+}
+
+/**
+ * `GET /api/v1/admin/content?filter=hidden|recent` — the prompts an operator
+ * has hidden, or the most recently active ones. App-layer rows only: no
+ * Antiphony read per item (the N+1 rule), so the screen links each id to its
+ * detail rather than showing titles. Capped at 50.
+ */
+app.get('/content', ...adminRoute(RATE_LIMITS.read), async (c) => {
+    const filter = c.req.query('filter') ?? 'hidden';
+    if (filter !== 'hidden' && filter !== 'recent') {
+        return c.json(errorEnvelope(c, 'Unknown filter'), 400);
+    }
+    const rows = await listPromptStates(filter, 50);
+    return c.json({
+        success: true as const,
+        data: AdminContentListSchema.parse({
+            filter,
+            items: rows.map((r) => toContentItem(r, r.postId)),
+            nextCursor: null,
+        }),
+    });
+});
+
+/** `GET /api/v1/admin/content/:postId` — one prompt, canonical and app fields together. */
+app.get('/content/:postId', ...adminRoute(RATE_LIMITS.read), async (c) => {
+    const postId = c.req.param('postId');
+    if (!POST_ID_PATTERN.test(postId)) return c.json(errorEnvelope(c, 'Invalid post id'), 400);
+
+    const [read, row] = await Promise.all([readPrompt(c, postId), getPromptStateRow(postId)]);
+    if (!read.ok) return c.json(errorEnvelope(c, 'Antiphony did not answer'), 502);
+    if (!read.post) {
+        return c.json(errorEnvelope(c, 'No prompt with that id', { code: 'NOT_FOUND' }), 404);
+    }
+
+    const post = read.post;
+    const author = (await resolvePromptAuthors([post.authorId])).get(post.authorId);
+    return c.json({
+        success: true as const,
+        data: AdminContentDetailSchema.parse({
+            ...toContentItem(row, postId),
+            authorId: post.authorId,
+            authorHandle: author?.handle || null,
+            title: post.record.title ?? null,
+            text: post.record.text,
+            createdAt: post.record.createdAt ? new Date(post.record.createdAt).toISOString() : null,
+            audioUrl: post.embed?.url ?? null,
+            transcript: post.embed?.transcript?.text ?? null,
+            transcribe: post.embed?.processing?.transcribe ?? null,
+        }),
+    });
+});
+
+/**
+ * `POST /api/v1/admin/content/:postId/visibility` — `{ hidden, reason }`.
+ *
+ * Takedown as an app-layer flag, never a canonical mutation (§ 8). A hidden
+ * prompt 404s for everyone but its author, drops out of the public profile
+ * list, and refuses new replies. The Antiphony record is untouched, so a
+ * published prompt may still be visible on the AT Protocol network; the screen
+ * says so at the button.
+ *
+ * The post is read from Antiphony first, so a row is never written for an id
+ * that is not a prompt. If Antiphony does not answer, nothing is hidden: a
+ * takedown recorded against a post we could not confirm is worse than a retry.
+ *
+ * `hourly` (20) rather than the `sensitive` (5) § 5 listed. The bucket is per
+ * client, shared with user disable, and a spam wave is exactly when an operator
+ * needs a sixth takedown inside the hour. The gate runs before the limiter, so
+ * nobody but an admin can spend it either way.
+ */
+app.post('/content/:postId/visibility', ...adminRoute(RATE_LIMITS.hourly), async (c) => {
+    const postId = c.req.param('postId');
+    if (!POST_ID_PATTERN.test(postId)) return c.json(errorEnvelope(c, 'Invalid post id'), 400);
+
+    const body = await parseBody(c, AdminContentVisibilityRequestSchema);
+    if (!body.ok) return body.response;
+    const { hidden, reason } = body.data;
+
+    const read = await readPrompt(c, postId);
+    if (!read.ok) return c.json(errorEnvelope(c, 'Antiphony did not answer, so nothing was changed'), 502);
+    if (!read.post) {
+        return c.json(errorEnvelope(c, 'No prompt with that id', { code: 'NOT_FOUND' }), 404);
+    }
+
+    const actorDid = c.get('adminDid');
+    const run = await audited(
+        c,
+        {
+            action: hidden ? 'content.hide' : 'content.unhide',
+            targetType: 'post',
+            targetId: postId,
+            reason,
+            params: { authorId: read.post.authorId },
+        },
+        async () => {
+            await setPromptModeration(postId, hidden ? { hidden: true, reason, by: actorDid } : { hidden: false });
+            return AdminContentVisibilityResultSchema.parse({ postId, hidden });
+        },
+    );
+    if (!run.ok) return run.response;
+    return c.json({ success: true as const, data: run.result });
+});
 
 // ---------------------------------------------------------------------------
 // Ops (§ 6.4) — landed ahead of P1, with the audit log it depends on

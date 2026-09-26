@@ -797,3 +797,55 @@ describe('archived prompts are gone from the public reads', () => {
         expect(body.data.items[0].status).toBe('archived');
     });
 });
+
+/**
+ * An operator's takedown (`/admin/content/:postId/visibility`) reads the same
+ * as archiving from outside, but only the console can set or clear it.
+ */
+describe('prompts an operator hid are gone from the public reads', () => {
+    it('404s the public single-prompt read for a non-author', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: fakePost({ viewer: { isAuthor: false, canReply: true } }),
+        });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 3, status: 'live', moderationHidden: true });
+
+        const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
+
+        expect(res.status).toBe(404);
+    });
+
+    it('still serves it to its author', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 3, status: 'live', moderationHidden: true });
+
+        const res = await app().request('/api/v1/prompts/p1', getInit());
+
+        expect(res.status).toBe(200);
+    });
+
+    it('filters it out of the public by-author list, leaving the wire shape alone', async () => {
+        const live = fakePost();
+        const hidden = fakePost({ uri: 'at://author-1/dev.antiphony.audio.post/p2', cid: 'cid-p2' });
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { items: [live, hidden], nextCursor: null },
+        });
+        vi.mocked(getPromptAppStates).mockResolvedValue(
+            new Map([
+                ['p1', { replyCount: 0, status: 'live' as const }],
+                ['p2', { replyCount: 0, status: 'live' as const, moderationHidden: true as const }],
+            ]),
+        );
+
+        const res = await app().request('/api/v1/prompts/by-author/author-1', { method: 'GET' });
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].uri).toBe(live.uri);
+        expect(body.data.items[0]).not.toHaveProperty('hidden');
+    });
+});

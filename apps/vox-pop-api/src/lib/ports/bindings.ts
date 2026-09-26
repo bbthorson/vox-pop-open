@@ -300,6 +300,20 @@ export const getPromptAppState = (postId: string): Promise<PromptAppState> =>
 export const setPromptStatus = (postId: string, status: PromptStatus): Promise<void> =>
     postgresPromptState.setPromptStatus(postId, status);
 
+export const setPromptModeration = (
+    ...args: Parameters<typeof postgresPromptState.setPromptModeration>
+): Promise<void> => postgresPromptState.setPromptModeration(...args);
+
+export const getPromptStateRow = (
+    postId: string,
+): ReturnType<typeof postgresPromptState.getPromptStateRow> =>
+    postgresPromptState.getPromptStateRow(postId);
+
+export const listPromptStates = (
+    ...args: Parameters<typeof postgresPromptState.listPromptStates>
+): ReturnType<typeof postgresPromptState.listPromptStates> =>
+    postgresPromptState.listPromptStates(...args);
+
 export const incrementPromptReplyCount = (rootPostId: string): Promise<void> =>
     postgresPromptState.incrementPromptReplyCount(rootPostId);
 

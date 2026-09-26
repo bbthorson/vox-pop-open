@@ -351,7 +351,14 @@ app.openapi(getByIdRoute, async (c) => {
     // the public capture page renders, so this 404 IS the "stop accepting
     // replies" half of archiving — without it, archive would only hide the
     // prompt from its owner's dashboard while every shared link kept working.
-    if (state.status === 'archived' && result.data.viewer?.isAuthor !== true) {
+    //
+    // An operator's takedown is the same answer for the same audience: gone for
+    // everyone but the author. The author still sees it so their own dashboard
+    // does not lose a record they may need to ask about.
+    if (
+        (state.status === 'archived' || state.moderationHidden) &&
+        result.data.viewer?.isAuthor !== true
+    ) {
         return c.json(errorEnvelope(c, 'Prompt not found'), 404);
     }
 
@@ -507,11 +514,14 @@ app.openapi(byAuthorRoute, async (c) => {
         .map((item) => {
             const state = appStates.get(postIdFromUri(item.uri));
             return {
-                ...item,
-                author: authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId),
-                replyCount: state?.replyCount ?? 0,
-                lastReplyAt: state?.lastReplyAt,
-                status: state?.status ?? 'live',
+                item: {
+                    ...item,
+                    author: authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId),
+                    replyCount: state?.replyCount ?? 0,
+                    lastReplyAt: state?.lastReplyAt,
+                    status: state?.status ?? 'live',
+                },
+                hidden: state?.moderationHidden === true,
             };
         })
         // This is the PUBLIC profile list, so archived prompts are dropped —
@@ -520,7 +530,11 @@ app.openapi(byAuthorRoute, async (c) => {
         // upstream page we actually fetched; a page can therefore come back
         // short, which is normal for a cursor-paginated feed and is what the
         // caller's `nextCursor` loop already handles.
-        .filter((item) => item.status === 'live');
+        //
+        // A prompt an operator hid is dropped for the same reason. `hidden`
+        // rides beside the item rather than on it so the wire shape is unchanged.
+        .filter(({ item, hidden }) => item.status === 'live' && !hidden)
+        .map(({ item }) => item);
 
     return c.json({ success: true as const, data: { items: composed, nextCursor } }, 200);
 });

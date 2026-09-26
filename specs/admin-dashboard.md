@@ -39,7 +39,19 @@ last_validated: 2026-09-26
 > families. A creator's access token already in hand lasts at most 15 minutes;
 > a responder's would last 12 hours, so `requireAuth` checks the flag for
 > responder sessions. Profile, handle and content are untouched. That answers
-> open question 3. Content and PII reveal still answer 501.
+> open question 3.
+>
+> **Content and takedown landed 2026-09-26, for prompts only.** A reply is
+> private to its prompt's owner and never published, so there is nothing public
+> to take down. The hidden flag is `prompt_app_state.moderation_hidden_at`
+> (migration 0010), beside the owner's `status` rather than in it, so the owner
+> cannot undo it. A hidden prompt 404s for everyone but its author, drops out of
+> the public profile list, and refuses new replies at any depth
+> (`apps/vox-pop-api/src/lib/reply-creation.ts`). § 6.3's app-layer list is
+> weaker than written: `prompt_app_state` rows are created lazily, so the list
+> shows hidden and recently active prompts only, by id, and the complete titled
+> list is the Users page. The route is `hourly`, not `sensitive`. PII reveal
+> still answers 501.
 >
 > **P4's code half landed 2026-08-22.** The hostname routing, the hostname-aware
 > OAuth client identity (§ 4's fourth cost item), the `/login` passthrough that

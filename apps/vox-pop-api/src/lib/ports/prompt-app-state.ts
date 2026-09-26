@@ -48,6 +48,12 @@ export interface PromptAppState {
      */
     viewCount?: number;
     listenCount?: number;
+    /**
+     * An operator hid this prompt from the console (migration 0010). Present
+     * only when true. Unlike `archived`, the owner cannot undo it, and it does
+     * not change what the owner sees: every public read treats it as gone.
+     */
+    moderationHidden?: true;
 }
 
 /** The reach events `incrementPromptReach` knows how to record. */

@@ -33,6 +33,10 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
         searchAdminUsers: vi.fn(),
         getAdminUser: vi.fn(),
         setUserDisabled: vi.fn(),
+        getPromptStateRow: vi.fn(),
+        listPromptStates: vi.fn(),
+        setPromptModeration: vi.fn(),
+        loadUserProfiles: vi.fn(),
         isUserDisabled: vi.fn(),
         listAdminUserOrgs: vi.fn(),
         hasSipEnrichment: vi.fn(),
@@ -83,6 +87,10 @@ const {
     searchAdminUsers,
     getAdminUser,
     setUserDisabled,
+    getPromptStateRow,
+    listPromptStates,
+    setPromptModeration,
+    loadUserProfiles,
     listAdminUserOrgs,
     hasSipEnrichment,
     getVoicemailRouting,
@@ -216,6 +224,10 @@ describe('admin surface authorization matrix', () => {
                 vi.mocked(listAdminAudit).mockResolvedValue({ items: [], nextCursor: null });
                 vi.mocked(searchAdminUsers).mockResolvedValue([]);
                 vi.mocked(getAdminUser).mockResolvedValue(USER_ROW);
+                vi.mocked(listPromptStates).mockResolvedValue([]);
+                vi.mocked(getPromptStateRow).mockResolvedValue(null);
+                vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: PROMPT_POST } as never);
+                vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as never);
                 vi.mocked(replyAppEnrichmentService.listByAiStatus).mockResolvedValue([]);
                 vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
                     pending: 0,
@@ -826,5 +838,151 @@ describe('POST /api/v1/admin/users/:uid/disable', () => {
 
         expect(res.status).toBe(503);
         expect(setUserDisabled).not.toHaveBeenCalled();
+    });
+});
+
+/** One prompt as Antiphony returns it to an anonymous read. */
+const PROMPT_POST = {
+    uri: 'at://did:web:did.voxpop.audio/dev.antiphony.audio.post/p-target',
+    cid: 'c',
+    kind: 'prompt',
+    authorId: 'u-target',
+    record: { text: 'what did you think?', title: 'Episode 12', createdAt: '2026-09-01T00:00:00.000Z' },
+    viewer: {},
+};
+
+describe('GET /api/v1/admin/content', () => {
+    it('lists hidden prompts by default, from app state alone', async () => {
+        asAdminSession();
+        vi.mocked(listPromptStates).mockResolvedValue([
+            {
+                postId: 'p-1',
+                replyCount: 3,
+                lastReplyAt: new Date('2026-09-20T00:00:00Z'),
+                status: 'live',
+                hiddenAt: new Date('2026-09-25T00:00:00Z'),
+                hiddenReason: 'spam',
+                hiddenBy: ADMIN_DID,
+            },
+        ]);
+
+        const res = await app().request('/api/v1/admin/content', { headers: { authorization: 'Bearer t' } });
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        expect(listPromptStates).toHaveBeenCalledWith('hidden', 50);
+        expect(data.items[0]).toEqual({
+            postId: 'p-1',
+            replyCount: 3,
+            lastReplyAt: '2026-09-20T00:00:00.000Z',
+            status: 'live',
+            hidden: { hiddenAt: '2026-09-25T00:00:00.000Z', reason: 'spam', by: ADMIN_DID },
+        });
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('rejects an unknown filter', async () => {
+        asAdminSession();
+        const res = await app().request('/api/v1/admin/content?filter=all', {
+            headers: { authorization: 'Bearer t' },
+        });
+        expect(res.status).toBe(400);
+    });
+});
+
+describe('GET /api/v1/admin/content/:postId', () => {
+    it('joins the canonical record to the app state', async () => {
+        asAdminSession();
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: PROMPT_POST } as never);
+        vi.mocked(getPromptStateRow).mockResolvedValue(null);
+        vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as never);
+
+        const res = await app().request('/api/v1/admin/content/p-target', {
+            headers: { authorization: 'Bearer t' },
+        });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toMatchObject({
+            postId: 'p-target',
+            authorId: 'u-target',
+            title: 'Episode 12',
+            text: 'what did you think?',
+            replyCount: 0,
+            hidden: null,
+        });
+    });
+
+    it('answers 404 for a reply and 502 when Antiphony is down', async () => {
+        asAdminSession();
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            data: { ...PROMPT_POST, kind: 'reply' },
+        } as never);
+        const headers = { authorization: 'Bearer t' };
+        expect((await app().request('/api/v1/admin/content/p-target', { headers })).status).toBe(404);
+
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: false, status: 503 } as never);
+        expect((await app().request('/api/v1/admin/content/p-target', { headers })).status).toBe(502);
+    });
+});
+
+describe('POST /api/v1/admin/content/:postId/visibility', () => {
+    it('audits first, then hides, recording who and why', async () => {
+        asAdminSession();
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: PROMPT_POST } as never);
+        vi.mocked(beginAdminAudit).mockResolvedValue('70');
+
+        const res = await post('/content/p-target/visibility', { hidden: true, reason: 'impersonation' });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({ postId: 'p-target', hidden: true });
+        expect(beginAdminAudit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: 'content.hide',
+                targetType: 'post',
+                targetId: 'p-target',
+                reason: 'impersonation',
+                params: { authorId: 'u-target' },
+            }),
+        );
+        expect(setPromptModeration).toHaveBeenCalledWith('p-target', {
+            hidden: true,
+            reason: 'impersonation',
+            by: ADMIN_DID,
+        });
+        expect(vi.mocked(beginAdminAudit).mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(setPromptModeration).mock.invocationCallOrder[0]!,
+        );
+    });
+
+    it('unhides under its own audit verb', async () => {
+        asAdminSession();
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: PROMPT_POST } as never);
+        vi.mocked(beginAdminAudit).mockResolvedValue('71');
+
+        const res = await post('/content/p-target/visibility', { hidden: false, reason: 'appeal upheld' });
+
+        expect(res.status).toBe(200);
+        expect(beginAdminAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'content.unhide' }));
+        expect(setPromptModeration).toHaveBeenCalledWith('p-target', { hidden: false });
+    });
+
+    it('changes nothing when the post is not a prompt, or Antiphony is down', async () => {
+        asAdminSession();
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: false, status: 404 } as never);
+        expect((await post('/content/p-target/visibility', { hidden: true, reason: 'x' })).status).toBe(404);
+
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: false, status: 503 } as never);
+        expect((await post('/content/p-target/visibility', { hidden: true, reason: 'x' })).status).toBe(502);
+
+        expect(beginAdminAudit).not.toHaveBeenCalled();
+        expect(setPromptModeration).not.toHaveBeenCalled();
+    });
+
+    it('requires a reason', async () => {
+        asAdminSession();
+        expect((await post('/content/p-target/visibility', { hidden: true })).status).toBe(400);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
     });
 });

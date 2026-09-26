@@ -4,6 +4,8 @@ import type {
     AdminEnrichmentQueueStatus,
     AdminIdentity,
     AdminOverview,
+    AdminContentDetail,
+    AdminContentList,
     AdminUserDetail,
     AdminUserSearch,
 } from 'shared/api-codecs';
@@ -117,6 +119,8 @@ export interface InprocessImpl {
         getAudit: (cursor: string | null) => Promise<AdminAuditPage | null>;
         searchUsers: (q: string) => Promise<AdminUserSearch | null>;
         getUser: (uid: string) => Promise<AdminUserDetail | null>;
+        getContent: (filter: AdminContentList['filter']) => Promise<AdminContentList | null>;
+        getContentItem: (postId: string) => Promise<AdminContentDetail | null>;
         getEnrichmentQueue: (
             status: AdminEnrichmentQueueStatus,
         ) => Promise<AdminEnrichmentQueue | null>;

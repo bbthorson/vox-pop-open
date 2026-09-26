@@ -20,6 +20,9 @@ const {
     incrementPromptReplyCount,
     bumpPromptReach,
     startPromptReach,
+    setPromptModeration,
+    getPromptStateRow,
+    listPromptStates,
 } = await import('./prompt-app-state.js');
 
 beforeEach(() => harness.reset());
@@ -219,5 +222,46 @@ describe('reach counters', () => {
         const states = await getPromptAppStates(['p1', 'p2']);
         expect(states.get('p1')).toMatchObject({ viewCount: 1 });
         expect(states.has('p2')).toBe(false);
+    });
+});
+
+describe('moderation', () => {
+    it('hides a prompt with no row yet, and reads back as hidden', async () => {
+        await setPromptModeration('p1', { hidden: true, reason: 'spam', by: 'did:plc:op' });
+
+        expect((await getPromptAppState('p1')).moderationHidden).toBe(true);
+        expect(await getPromptStateRow('p1')).toMatchObject({
+            postId: 'p1',
+            replyCount: 0,
+            status: 'live',
+            hiddenReason: 'spam',
+            hiddenBy: 'did:plc:op',
+        });
+    });
+
+    it("leaves the owner's status and the counters alone, both ways", async () => {
+        await seedState('p1', 4, 'archived');
+
+        await setPromptModeration('p1', { hidden: true, reason: 'spam', by: 'did:plc:op' });
+        await setPromptModeration('p1', { hidden: false });
+
+        const state = await getPromptAppState('p1');
+        expect(state).toMatchObject({ replyCount: 4, status: 'archived' });
+        expect(state.moderationHidden).toBeUndefined();
+        expect((await getPromptStateRow('p1'))?.hiddenAt).toBeNull();
+    });
+
+    it('lists hidden prompts only, and recent ones by activity', async () => {
+        await seedState('p1', 1);
+        await seedState('p2', 2);
+        await setPromptModeration('p2', { hidden: true, reason: 'x', by: 'did:plc:op' });
+
+        expect((await listPromptStates('hidden', 10)).map((r) => r.postId)).toEqual(['p2']);
+        expect((await listPromptStates('recent', 10)).map((r) => r.postId).sort()).toEqual(['p1', 'p2']);
+    });
+
+    it('unhiding a prompt that was never touched writes nothing', async () => {
+        await setPromptModeration('p9', { hidden: false });
+        expect(await getPromptStateRow('p9')).toBeNull();
     });
 });
