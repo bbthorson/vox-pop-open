@@ -8,6 +8,8 @@ import {
     AdminEnrichmentQueueSchema,
     AdminIdentitySchema,
     AdminOverviewSchema,
+    AdminUserDetailSchema,
+    AdminUserSearchSchema,
     type AdminEnrichmentQueueStatus,
 } from 'shared/api-codecs';
 import {
@@ -725,6 +727,23 @@ export const httpImpl = {
                 allowNull: true,
                 nullStatuses: ADMIN_NULL_STATUSES,
             });
+        },
+        searchUsers: async (q: string) => {
+            return getJson(
+                `/api/v1/admin/users?q=${encodeURIComponent(q)}`,
+                AdminUserSearchSchema.nullable(),
+                { allowNull: true, nullStatuses: ADMIN_NULL_STATUSES },
+            );
+        },
+        // A 404 here is either "not an admin" or "no such account", and the
+        // page renders its not-found for both — the same collapse as the rest
+        // of this surface.
+        getUser: async (uid: string) => {
+            return getJson(
+                `/api/v1/admin/users/${encodeURIComponent(uid)}`,
+                AdminUserDetailSchema.nullable(),
+                { allowNull: true, nullStatuses: ADMIN_NULL_STATUSES },
+            );
         },
         getEnrichmentQueue: async (status: AdminEnrichmentQueueStatus) => {
             return getJson(

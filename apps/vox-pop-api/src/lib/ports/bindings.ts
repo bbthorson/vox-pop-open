@@ -61,6 +61,11 @@ import type { DevUserFixture } from '../../adapters/outbound/postgres/dev-fixtur
 import * as postgresAdminAudit from '../../adapters/outbound/postgres/admin-audit-store.js';
 import type { AdminAuditStart } from '../../adapters/outbound/postgres/admin-audit-store.js';
 import type { AdminAuditEntry } from 'shared/api-codecs';
+import * as postgresAdminUsers from '../../adapters/outbound/postgres/admin-user-directory.js';
+import type {
+    AdminOrgMembershipRow,
+    AdminUserRow,
+} from '../../adapters/outbound/postgres/admin-user-directory.js';
 
 /**
  * The bindings in use — one per port in this directory.
@@ -795,3 +800,22 @@ export const listAdminAudit = (opts: {
     postgresAdminAudit.listAdminAudit(opts);
 
 export type { AdminAuditStart };
+
+// ---------------------------------------------------------------------------
+// Admin console — user lookups (`specs/admin-dashboard.md` § 6.2)
+// ---------------------------------------------------------------------------
+//
+// Read-only, and unlike `loadUserProfile` these include deactivated accounts —
+// see the adapter's header for why a support lookup must.
+
+export const searchAdminUsers = (q: string, limit: number): Promise<AdminUserRow[]> =>
+    postgresAdminUsers.searchAdminUsers(q, limit);
+
+export const getAdminUser = (uid: string): Promise<AdminUserRow | null> =>
+    postgresAdminUsers.getAdminUser(uid);
+
+export const listAdminUserOrgs = (uid: string): Promise<AdminOrgMembershipRow[]> =>
+    postgresAdminUsers.listAdminUserOrgs(uid);
+
+export { classifyUserQuery } from '../../adapters/outbound/postgres/admin-user-directory.js';
+export type { AdminUserRow, AdminOrgMembershipRow };

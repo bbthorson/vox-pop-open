@@ -30,6 +30,13 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
         beginAdminAudit: vi.fn(),
         completeAdminAudit: vi.fn(),
         listAdminAudit: vi.fn(),
+        searchAdminUsers: vi.fn(),
+        getAdminUser: vi.fn(),
+        listAdminUserOrgs: vi.fn(),
+        hasSipEnrichment: vi.fn(),
+        getVoicemailRouting: vi.fn(),
+        connectorConfigService: { ...actual.connectorConfigService, getConfig: vi.fn() },
+        screeningService: { ...actual.screeningService, listRules: vi.fn() },
         replyAppEnrichmentService: {
             ...actual.replyAppEnrichmentService,
             countPipeline: vi.fn(),
@@ -43,6 +50,12 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
 // contract — audit first, then the action — and not Antiphony or Gemini.
 vi.mock('../../../lib/enrichment-sweep.js', () => ({ runEnrichmentSweep: vi.fn() }));
 vi.mock('../../../lib/reply-enrichment.js', () => ({ runReplyEnrichment: vi.fn() }));
+
+// Only the JSON helper, which the user detail uses to read a creator's prompts.
+vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/antiphony-client.js')>()),
+    callAntiphonyJson: vi.fn(),
+}));
 
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
@@ -65,11 +78,37 @@ const {
     beginAdminAudit,
     completeAdminAudit,
     listAdminAudit,
+    searchAdminUsers,
+    getAdminUser,
+    listAdminUserOrgs,
+    hasSipEnrichment,
+    getVoicemailRouting,
+    connectorConfigService,
+    screeningService,
 } = await import('../../../lib/ports/bindings.js');
+const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { runEnrichmentSweep } = await import('../../../lib/enrichment-sweep.js');
 const { runReplyEnrichment } = await import('../../../lib/reply-enrichment.js');
 
 const ADMIN_DID = 'did:plc:allowlisted00000000000000';
+
+/** One `users` row as the directory adapter returns it. */
+const USER_ROW = {
+    uid: 'u-target',
+    handle: 'brad',
+    display_name: 'Brad',
+    email: 'b@example.com',
+    phone_number: '+15555550101',
+    bluesky_handle: 'brad.bsky.social',
+    bluesky_did: 'did:plc:brad',
+    tier: 'creator_pro',
+    tier_source: 'manual',
+    tier_granted_at: new Date('2026-09-01T00:00:00Z'),
+    tier_granted_by: 'grant-tier.mjs',
+    status: 'active',
+    last_seen_at: null,
+    created_at: new Date('2026-08-01T00:00:00Z'),
+};
 const OTHER_DID = 'did:plc:stranger000000000000000';
 
 const originalAdminDids = process.env.ADMIN_DIDS;
@@ -172,6 +211,8 @@ describe('admin surface authorization matrix', () => {
                 });
                 vi.mocked(loadUserProfile).mockResolvedValue(null);
                 vi.mocked(listAdminAudit).mockResolvedValue({ items: [], nextCursor: null });
+                vi.mocked(searchAdminUsers).mockResolvedValue([]);
+                vi.mocked(getAdminUser).mockResolvedValue(USER_ROW);
                 vi.mocked(replyAppEnrichmentService.listByAiStatus).mockResolvedValue([]);
                 vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
                     pending: 0,
@@ -589,5 +630,110 @@ describe('GET /api/v1/admin/audit', () => {
         });
         expect(res.status).toBe(400);
         expect(listAdminAudit).not.toHaveBeenCalled();
+    });
+});
+
+// ===========================================================================
+// Users
+// ===========================================================================
+
+function get(path: string) {
+    return app().request(`/api/v1/admin${path}`, { headers: { authorization: 'Bearer t' } });
+}
+
+describe('GET /api/v1/admin/users', () => {
+    it('reports how the query was read and masks phone numbers', async () => {
+        asAdminSession();
+        vi.mocked(searchAdminUsers).mockResolvedValue([USER_ROW]);
+
+        const res = await get('/users?q=%2B15555550101');
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        expect(data.mode).toBe('phone');
+        expect(data.items[0]).toMatchObject({ uid: 'u-target', maskedPhone: '···0101' });
+        // The full number never leaves the BFF on this surface (§ 10).
+        expect(JSON.stringify(data)).not.toContain('5555550101');
+        expect(searchAdminUsers).toHaveBeenCalledWith('+15555550101', 25);
+    });
+});
+
+describe('GET /api/v1/admin/users/:uid', () => {
+    function arrangeSources() {
+        vi.mocked(getAdminUser).mockResolvedValue(USER_ROW);
+        vi.mocked(listAdminUserOrgs).mockResolvedValue([
+            { org_id: 'o-1', name: 'Vox Pop', slug: 'voxpop', role: 'owner', joined_at: new Date('2026-08-02T00:00:00Z') },
+        ]);
+        vi.mocked(connectorConfigService.getConfig).mockResolvedValue({
+            enabled: true,
+            status: { state: 'active' },
+        } as never);
+        vi.mocked(hasSipEnrichment).mockResolvedValue(true);
+        vi.mocked(getVoicemailRouting).mockResolvedValue({ defaultPromptId: 'p-1', extensions: { '1': 'p-2' } });
+        vi.mocked(screeningService.listRules).mockResolvedValue([{}, {}] as never);
+    }
+
+    it('composes every section', async () => {
+        asAdminSession();
+        arrangeSources();
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: {
+                items: [
+                    {
+                        uri: 'at://did:web:did.voxpop.audio/dev.antiphony.audio.post/p-1',
+                        cid: 'c',
+                        kind: 'prompt',
+                        authorId: 'u-target',
+                        record: { text: 'hello', title: 'First', createdAt: '2026-09-01T00:00:00.000Z' },
+                        viewer: {},
+                    },
+                ],
+            },
+        } as never);
+
+        const res = await get('/users/u-target');
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        expect(data.identity).toMatchObject({ uid: 'u-target', maskedPhone: '···0101', tierSource: 'manual' });
+        expect(data.orgs).toEqual([
+            { orgId: 'o-1', name: 'Vox Pop', slug: 'voxpop', role: 'owner', joinedAt: '2026-08-02T00:00:00.000Z' },
+        ]);
+        expect(data.telephony).toMatchObject({ connectorState: 'active', hasSip: true, extensionCount: 1 });
+        expect(data.screeningRuleCount).toBe(2);
+        expect(data.prompts).toMatchObject([{ postId: 'p-1', title: 'First', text: 'hello' }]);
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            null,
+            'GET',
+            expect.stringContaining('/api/v1/posts?kind=prompt'),
+            { actingActor: 'u-target' },
+        );
+    });
+
+    it('marks one section unavailable rather than failing the page', async () => {
+        asAdminSession();
+        arrangeSources();
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: false, status: 503 } as never);
+        vi.mocked(screeningService.listRules).mockRejectedValue(new Error('db blip'));
+
+        const res = await get('/users/u-target');
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        expect(data.prompts).toBeNull();
+        expect(data.screeningRuleCount).toBeNull();
+        expect(data.orgs).not.toBeNull();
+    });
+
+    it('404s for an unknown uid, without asserting it upstream', async () => {
+        asAdminSession();
+        vi.mocked(getAdminUser).mockResolvedValue(null);
+
+        const res = await get('/users/u-nobody');
+
+        expect(res.status).toBe(404);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
     });
 });

@@ -4,6 +4,8 @@ import type {
     AdminEnrichmentQueueStatus,
     AdminIdentity,
     AdminOverview,
+    AdminUserDetail,
+    AdminUserSearch,
 } from 'shared/api-codecs';
 import type {
     PromptView,
@@ -113,6 +115,8 @@ export interface InprocessImpl {
         getIdentity: () => Promise<AdminIdentity | null>;
         getOverview: () => Promise<AdminOverview | null>;
         getAudit: (cursor: string | null) => Promise<AdminAuditPage | null>;
+        searchUsers: (q: string) => Promise<AdminUserSearch | null>;
+        getUser: (uid: string) => Promise<AdminUserDetail | null>;
         getEnrichmentQueue: (
             status: AdminEnrichmentQueueStatus,
         ) => Promise<AdminEnrichmentQueue | null>;

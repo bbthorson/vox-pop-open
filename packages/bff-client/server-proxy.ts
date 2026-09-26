@@ -63,6 +63,8 @@ export const serverProxy: InprocessImpl = {
         getIdentity: wrap('admin.getIdentity', httpImpl.admin.getIdentity),
         getOverview: wrap('admin.getOverview', httpImpl.admin.getOverview),
         getAudit: wrap('admin.getAudit', httpImpl.admin.getAudit),
+        searchUsers: wrap('admin.searchUsers', httpImpl.admin.searchUsers),
+        getUser: wrap('admin.getUser', httpImpl.admin.getUser),
         getEnrichmentQueue: wrap('admin.getEnrichmentQueue', httpImpl.admin.getEnrichmentQueue),
     },
 };

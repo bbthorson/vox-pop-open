@@ -11,17 +11,22 @@ import {
     AdminReenrichResultSchema,
     AdminSweepRequestSchema,
     AdminSweepResultSchema,
+    AdminUserDetailSchema,
+    AdminUserSearchSchema,
 } from 'shared/api-codecs';
 import { requireAuth } from '../../../middleware/auth.js';
 import { requireAdmin } from '../../../middleware/admin-auth.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { buildAdminOverview } from '../../../lib/admin-overview.js';
+import { buildAdminUserDetail, toAdminUserSummary } from '../../../lib/admin-user-detail.js';
 import { runEnrichmentSweep } from '../../../lib/enrichment-sweep.js';
 import { runReplyEnrichment } from '../../../lib/reply-enrichment.js';
 import {
     beginAdminAudit,
+    classifyUserQuery,
     completeAdminAudit,
+    searchAdminUsers,
     listAdminAudit,
     loadUserProfile,
     replyAppEnrichmentService,
@@ -58,7 +63,7 @@ import { logger } from '../../../lib/logger.js';
  * ## What is wired versus what answers
  *
  * P0 (`specs/admin-dashboard.md` § 13) shipped the auth boundary and one
- * screen. `GET /me`, `GET /overview`, the Ops routes and `GET /audit` are live;
+ * screen. `GET /me`, `GET /overview`, the Users reads, the Ops routes and `GET /audit` are live;
  * every other route in § 5 is mounted with its full middleware stack and
  * answers **501**. That is not a placeholder
  * for its own sake — it means the security boundary exists and is tested for
@@ -287,14 +292,43 @@ app.get('/overview', ...adminRoute(RATE_LIMITS.read), async (c) => {
 // Gated, mounted, and not yet built — P1 onward (§ 13)
 // ---------------------------------------------------------------------------
 
-// P1 — user search and the composed support view (§ 6.2). Search dispatches on
-// the shape of one input: `+` → phone (the ensureUserForPhone *read* path only,
-// never the mint path — a search must not create an identity), `did:` → DID,
-// `@`/bare → handle prefix, else uid.
-app.get('/users', ...adminRoute(RATE_LIMITS.read), (c) => notImplemented(c, 'P1: user search'));
-app.get('/users/:uid', ...adminRoute(RATE_LIMITS.read), (c) =>
-    notImplemented(c, 'P1: user detail'),
-);
+// ---------------------------------------------------------------------------
+// Users (§ 6.2) — search and the composed support view. Read-only.
+// ---------------------------------------------------------------------------
+
+/**
+ * `GET /api/v1/admin/users?q=` — one input, dispatched on its shape: `+` →
+ * phone (an exact-match read — never the `ensureUserForPhone` mint path, since
+ * a search must not create an identity), `did:` → DID, `@`/bare → handle prefix
+ * or exact uid, empty → newest accounts.
+ *
+ * Capped at 25 with `nextCursor` always null: this is a lookup, and an operator
+ * who needs a 26th result needs a narrower query rather than a second page.
+ */
+app.get('/users', ...adminRoute(RATE_LIMITS.read), async (c) => {
+    const q = (c.req.query('q') ?? '').slice(0, 256);
+    const rows = await searchAdminUsers(q, 25);
+    return c.json({
+        success: true as const,
+        data: AdminUserSearchSchema.parse({
+            mode: classifyUserQuery(q).mode,
+            items: rows.map(toAdminUserSummary),
+            nextCursor: null,
+        }),
+    });
+});
+
+/** `GET /api/v1/admin/users/:uid` — the support view. 404 for an unknown uid. */
+app.get('/users/:uid', ...adminRoute(RATE_LIMITS.read), async (c) => {
+    const uid = c.req.param('uid');
+    if (!uid || uid.length > 128) return c.json(errorEnvelope(c, 'Invalid uid'), 400);
+
+    const detail = await buildAdminUserDetail(uid);
+    if (!detail) {
+        return c.json(errorEnvelope(c, 'No account with that uid', { code: 'USER_NOT_FOUND' }), 404);
+    }
+    return c.json({ success: true as const, data: AdminUserDetailSchema.parse(detail) });
+});
 
 // P1 — the only account-level mutation in v1. Requires a typed reason, writes an
 // audit entry. Deletion is deliberately not offered (§ 6.2).

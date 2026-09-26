@@ -562,3 +562,90 @@ export const AdminEnrichmentQueueSchema = z.object({
   items: z.array(AdminEnrichmentQueueItemSchema),
 });
 export type AdminEnrichmentQueue = z.infer<typeof AdminEnrichmentQueueSchema>;
+
+/**
+ * One row of the console's user search (`specs/admin-dashboard.md` § 6.2).
+ *
+ * The phone number is **masked** (`+1 ••• ••• 4821`). The full value never
+ * leaves the BFF on this surface; revealing it is its own audited action (§ 10).
+ */
+export const AdminUserSummarySchema = z.object({
+  uid: z.string().min(1),
+  handle: z.string().nullable(),
+  displayName: z.string().nullable(),
+  maskedPhone: z.string().nullable(),
+  blueskyHandle: z.string().nullable(),
+  did: z.string().nullable(),
+  /** The user's plan — not an org plan, not a number kind. */
+  tier: z.string(),
+  /** `active` or `deactivated`. Deactivated accounts are listed, not hidden. */
+  status: z.string(),
+  createdAt: z.string().min(1),
+});
+export type AdminUserSummary = z.infer<typeof AdminUserSummarySchema>;
+
+/** `GET /api/v1/admin/users?q=`. `mode` says how the input was read. */
+export const AdminUserSearchSchema = z.object({
+  mode: z.enum(['recent', 'phone', 'did', 'handle']),
+  items: z.array(AdminUserSummarySchema),
+  nextCursor: z.string().nullable(),
+});
+export type AdminUserSearch = z.infer<typeof AdminUserSearchSchema>;
+
+/**
+ * `GET /api/v1/admin/users/:uid` — the composed support view (§ 6.2).
+ *
+ * **Every section after `identity` is nullable, and null means "unavailable"**
+ * — that one source failed to answer. Each degrades on its own rather than
+ * failing the page, so an Antiphony outage costs the posts section and nothing
+ * else.
+ */
+export const AdminUserDetailSchema = z.object({
+  identity: AdminUserSummarySchema.extend({
+    email: z.string().nullable(),
+    tierSource: z.string().nullable(),
+    tierGrantedAt: z.string().nullable(),
+    tierGrantedBy: z.string().nullable(),
+    lastSeenAt: z.string().nullable(),
+  }),
+  orgs: z
+    .array(
+      z.object({
+        orgId: z.string(),
+        name: z.string(),
+        slug: z.string(),
+        role: z.string(),
+        joinedAt: z.string(),
+      }),
+    )
+    .nullable(),
+  telephony: z
+    .object({
+      /** The telephony connector's lifecycle state, or null when never configured. */
+      connectorState: z.string().nullable(),
+      connectorDetail: z.string().nullable(),
+      enabled: z.boolean().nullable(),
+      hasSip: z.boolean(),
+      defaultPromptId: z.string().nullable(),
+      extensionCount: z.number().int().min(0),
+    })
+    .nullable(),
+  /** A count, never the rules themselves (§ 10): a blocklist is high-sensitivity. */
+  screeningRuleCount: z.number().int().min(0).nullable(),
+  /**
+   * The creator's canonical prompts from Antiphony, newest first, read with
+   * this uid as the acting actor (§ 6.5) — the records as the creator sees them.
+   */
+  prompts: z
+    .array(
+      z.object({
+        postId: z.string(),
+        title: z.string().nullable(),
+        text: z.string(),
+        createdAt: z.string().nullable(),
+        transcribe: z.string().nullable(),
+      }),
+    )
+    .nullable(),
+});
+export type AdminUserDetail = z.infer<typeof AdminUserDetailSchema>;

@@ -24,8 +24,15 @@ last_validated: 2026-09-26
 > § 6.4 did not list: `GET /admin/ops/replies?status=` returns the replies
 > behind each Overview tile. Note that the Overview "Errors" tile counts
 > replies whose **Antiphony transcription failed**. The sweep claims `pending`
-> only, so those are not retryable from here. Users, Content, disable and PII
-> reveal still answer 501.
+> only, so those are not retryable from here.
+>
+> **Users (search + detail) landed 2026-09-26, read-only.** Search reads the
+> `users` table directly (`apps/vox-pop-api/src/adapters/outbound/postgres/admin-user-directory.ts`),
+> deactivated accounts included, phone numbers masked in the response. The
+> detail view (`apps/vox-pop-api/src/lib/admin-user-detail.ts`) degrades per
+> section and reads the creator's prompts from Antiphony as that uid, only after
+> the uid is confirmed to be one of ours. Content, disable and PII reveal still
+> answer 501.
 >
 > **P4's code half landed 2026-08-22.** The hostname routing, the hostname-aware
 > OAuth client identity (§ 4's fourth cost item), the `/login` passthrough that
