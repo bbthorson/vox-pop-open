@@ -123,7 +123,7 @@
     // `worker.ts`'s `scheduled` handler dispatches on `controller.cron`, and it
     // holds these two strings as constants — change one here, change it there.
     "triggers": {
-        "crons": ["*/10 * * * *", "7 * * * *"]
+        "crons": ["*/30 * * * *", "7 * * * *"]
     },
 
     // ── Workers AI ────────────────────────────────────────────────────────────

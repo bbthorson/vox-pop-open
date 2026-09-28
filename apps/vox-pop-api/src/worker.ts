@@ -104,7 +104,7 @@ interface ScheduledController {
 }
 
 /** Kept in step with `wrangler.jsonc` § triggers — see the note there. */
-const ENRICHMENT_CRON = '*/10 * * * *';
+const ENRICHMENT_CRON = '*/30 * * * *';
 const TTL_CRON = '7 * * * *';
 
 export default {
