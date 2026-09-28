@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-11
+last_validated: 2026-09-28
 ---
 
 # Vox Pop Feature Tiers
@@ -15,7 +15,7 @@ file actually serves it.
 > tiers in terms of `apps/core-api/` and `packages/core/` — both **deleted** in
 > Stream 4 E2 (2026-07-14) — and pointed at a `vox-pop-core` repo that became
 > `bbthorson/antiphony`. Every path in the tables below was re-verified against
-> the tree on 2026-08-11.
+> the tree on 2026-09-28.
 
 | Tier | What it owns | Open source? |
 |---|---|---|
@@ -46,26 +46,13 @@ The boundary is enforced, not merely documented: `apps/vox-pop-api/eslint.config
 bans importing `@antiphony/core`, and all platform reads go through
 `apps/vox-pop-api/src/lib/antiphony-client.ts`.
 
-> **Open question — two copies of the contract (name collision resolved).**
-> `packages/shared` used to be *named* `@antiphony/shared`, the same name the
-> Antiphony repo publishes on npm, so the workspace copy shadowed the registry
-> one and the two could never be installed side by side. It is now
-> `@vox-pop/shared` and `private: true`, which makes the real question
-> answerable rather than answering it.
->
-> The two are not the same package that drifted — they are different packages.
-> The published one is the *protocol* contract (audio posts, blobs, NSIDs,
-> `FirestoreTimestamp`, the audio-post codecs). Ours is that plus the whole
-> *app* layer (`types/views`, prompt/reply/user/org/connector/screening records,
-> `types/channels`), and our vendored copy of the protocol half has already gone
-> stale — see `AntiphonyPostViewSchema` in
-> `apps/vox-pop-api/src/lib/antiphony-post-view.ts`, a hand-rolled correction of
-> a shape the published package already gets right.
->
-> Still open: adopting `@antiphony/shared@^0.5.0` for the protocol half and
-> re-pointing `types/audio.ts` at it, which would delete that workaround and its
-> mirror in `packages/bff-client/antiphony-view-adapter.ts`. The app-layer types
-> stay here regardless.
+> **Contract adoption resolved.**
+> `packages/shared` was renamed to `@vox-pop/shared` (`private: true`) to resolve
+> shadowing the npm package. It now imports and re-exports the pinned upstream
+> `@antiphony/shared` package (currently `0.7.0`) in `types/audio.ts` and
+> `types/blob.ts` for the protocol half (see `specs/antiphony-contract-adoption.md`).
+> The app-layer types (`types/views.ts`, prompt/reply/user/org/connector/screening
+> records, `types/channels.ts`) remain defined here in `@vox-pop/shared`.
 
 ---
 
@@ -89,13 +76,12 @@ no catalog entry:
 |---|---|
 | BFF gateway — composed reads/writes, the single `/api/v1/*` origin | `apps/vox-pop-api/src/app.ts`, `src/adapters/inbound/rest/` |
 | Antiphony HTTP client + local stub | `apps/vox-pop-api/src/lib/antiphony-client.ts`, `src/lib/antiphony-stub.ts` |
-| Auth bridge (Firebase ID token **or** session cookie) | `apps/vox-pop-api/src/middleware/auth.ts`, `src/lib/auth/session-verifier.ts` |
+| Auth bridge (BFF-issued session JWTs & session cookies) | `apps/vox-pop-api/src/middleware/auth.ts`, `src/lib/auth/session-verifier.ts` |
 | System-auth plane (shared-secret internal callbacks) | `apps/vox-pop-api/src/middleware/system-auth.ts`, `.../rest/system-*.ts` |
 | Idempotency-Key on writes | `apps/vox-pop-api/src/lib/idempotency.ts` |
-| Firestore-backed rate limiting | `apps/vox-pop-api/src/middleware/rate-limit.ts` |
+| Postgres-backed rate limiting | `apps/vox-pop-api/src/adapters/outbound/postgres/rate-limit-store.ts` |
 | Connectors / channel control-plane | `packages/hosted/services/connector-config.ts`, `.../rest/connectors.ts` |
 | Reply app-enrichment storage (tier-2 derived state) | `packages/hosted/services/reply-app-enrichment.ts` |
-| Organization Firestore triggers | `functions/src/triggers/organizations.ts` |
 
 ### Notes
 
@@ -118,16 +104,15 @@ no catalog entry:
 
 ## Tier 3 — Clients (mixed)
 
-UI surfaces. Pure HTTP consumers of the BFF — no client holds Firebase data
+UI surfaces. Pure HTTP consumers of the BFF — no client holds database
 credentials or talks to Antiphony directly.
 
 | Client | Path | Notes |
 |---|---|---|
-| Creator dashboard | `apps/web/` | Next.js App Router; RSC via `serverProxy`, browser via `authenticatedApi` |
-| Public capture surface | `apps/public/` | Anonymous-readable profiles, reply capture, RSS, oEmbed |
+| Creator dashboard | `apps/web/` | Next.js App Router on Cloudflare Workers; RSC via `serverProxy`, browser via `authenticatedApi` |
+| Public capture surface | `apps/public/` | Astro 7 on Cloudflare Pages/Workers; anonymous-readable profiles, reply capture, RSS, oEmbed (absorbed former `apps/marketing`) |
 | Embed widget | `apps/embed/` | Vite SPA recorder for third-party sites |
 | Mobile app | `apps/mobile/` | Expo; **Phase-0 greenfield scaffold** (see `specs/future/mobile-app.md`) |
-| Marketing site | `apps/marketing/` | Next.js static export; no auth/Firebase |
 
 Client-side features that are origin-coupled and therefore stay in `apps/web`
 rather than moving to the BFF:
@@ -166,16 +151,14 @@ Where tier boundaries cross, and what's left:
 | Canonical records vs. app data | **Resolved by extraction.** Antiphony is a separate service in a separate repo, reached only over HTTP. | `apps/vox-pop-api/src/lib/antiphony-client.ts` |
 | Enrichment coupled to Firestore triggers | **Resolved.** Enrichment is a pull-first BFF consumer with a reconciliation sweep, not an `onWrite` trigger. | `apps/vox-pop-api/src/lib/reply-enrichment.ts` |
 | Org-scoped content | **Open — blocked upstream.** The `orgId` post facet exists in the schema but nothing writes it, and Antiphony's `GET /posts` has no `orgId` filter. | Tracked in `docs/tech-debt.md` |
-| Auth tightly Firebase-specific | **Partially decoupled.** The `SessionVerifier` seam is portable; token *issuance* (apps/web's cookie minting) is still Firebase-specific. | BFF ships the verifier; apps/web ships the issuance |
-| Storage Firebase-specific | **Partially decoupled.** The BFF is now the only writer to Storage, so there is a single seam to swap — but no `BlobStore` interface exists in this repo since `packages/core` was deleted. | `apps/vox-pop-api/src/lib/pending-uploads.ts` |
-| Two copies of the shared contract | **Partially closed.** The name collision is resolved (ours is `@vox-pop/shared`); adopting the published protocol half is still open. See the Tier-1 note above. | `packages/shared` vs. the Antiphony repo's published `@antiphony/shared` |
-| Logging stack split | **Open, intentional.** BFF is on pino; apps/web is still on Winston. | apps/web is on the migration list |
+| Auth tightly Firebase-specific | **Resolved.** Session JWTs are issued by the BFF (jose / Ed25519) and session cookies are managed same-origin. Firebase Auth is completely removed. | BFF ships the verifier; apps/web ships the issuance |
+| Storage Firebase-specific | **Resolved.** Audio blobs are stored in Antiphony and Cloudflare R2; staged audio is stored via `staged-audio-store.ts`. Firebase Storage is completely removed. | `apps/vox-pop-api/src/adapters/outbound/r2/staged-audio-store.ts` |
+| Two copies of the shared contract | **Resolved.** Upstream `@antiphony/shared` (0.7.0) is pinned and re-exported by `@vox-pop/shared` for protocol contracts; app-layer types remain local. | `packages/shared` |
+| Logging stack split | **Resolved.** Unified on pino across `apps/vox-pop-api`, `apps/telephony`, and `packages/bff-client`. | All deployed services |
 
 ### Strategy going forward
 
 The open-core story now rests on Antiphony standing alone, which it does. The
-remaining barriers to a Firebase-free self-host are **token issuance** (apps/web's
-session-cookie minting) and **storage binding** (no portable `BlobStore`
-interface survived the `packages/core` deletion). Neither blocks self-hosting in
-principle — swap the auth provider, forgo enrichment — but both block "drop-in
-replacement of Firebase," which is a higher bar.
+migration off Firebase to Cloudflare Workers, Neon Postgres, Cloudflare R2, and
+BFF-issued session JWTs is complete. Self-hosting requires deploying the BFF
+Worker, Neon Postgres database, and connecting to an Antiphony platform instance.

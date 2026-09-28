@@ -25,7 +25,12 @@ agent/contributor working guide see [`../CLAUDE.md`](../CLAUDE.md).
 | [`features/`](features/) | One doc per gated feature — the long-form "why it's paid, where the gate is, what's still missing". |
 | [`feature-gates.md`](feature-gates.md) | Gating **policy**: what earns a gate, how one gets built, and the three-way `tier` naming collision. The registry itself is `features.yaml`. |
 | [`roadmap.md`](roadmap.md) / [`FEATURES.md`](FEATURES.md) | Product roadmap, and the open-core tier map (what's open source vs. commercial). |
+| [`system-api.md`](system-api.md) | The BFF's internal callback surface (`/api/v1/system/*`) for sibling services (web, telephony). |
+| [`telephony-setup.md`](telephony-setup.md) | Twilio SIP connector, phone door, dedicated numbers, and call-forwarding setup. |
+| [`manual-bff-deploy.md`](manual-bff-deploy.md) | Emergency runbook for manual BFF deployments when GitHub Actions is unavailable. |
+| [`voice.md`](voice.md) | Brand tone of voice and editorial register for marketing and UI copy. |
 | [`SECURITY.md`](SECURITY.md) / [`security-log.md`](security-log.md) | Security policy and the running log of security-relevant changes. |
+| [`security-audit-2026-08.md`](security-audit-2026-08.md) | August 2026 security audit findings, threat model, and posture evaluation. |
 | [`creator-onboarding.md`](creator-onboarding.md) | User onboarding flow for creators (account registration, handle reservation). |
 | [`listener-reply-flow.md`](listener-reply-flow.md) | Frictionless voice response and phone verification flow for listeners. |
 | [`decisions/`](decisions/) | Architecture decision records (e.g. `client-caller-split.md`). |

@@ -9,7 +9,7 @@ Vox Pop is an engagement and productivity tool for content creators, podcasters,
 Vox Pop follows an **open-core** model with a clean separation between open and hosted tiers:
 
 - **Open core (MIT, public)** — Maintained in the independent repository [github.com/bbthorson/antiphony](https://github.com/bbthorson/antiphony) (deployed at `api.antiphony.dev`), which publishes the platform contract as `@antiphony/shared` on npm.
-- **Hosted product (this monorepo)** — `apps/web/` (creator dashboard on Cloudflare Workers), `apps/public/` (marketing + audience capture on Cloudflare Pages/Workers), `apps/embed/` (recording widget), `apps/vox-pop-api/` (Hono BFF gateway on Cloud Run/Workers with Postgres/PGlite + R2), `apps/telephony/` (Twilio SIP connector on Cloudflare Workers), and `apps/mobile/` (Expo client).
+- **Hosted product (this monorepo)** — `apps/web/` (creator dashboard on Cloudflare Workers), `apps/public/` (marketing + audience capture on Cloudflare Pages/Workers), `apps/embed/` (recording widget), `apps/vox-pop-api/` (Hono BFF gateway on Cloudflare Workers with Postgres/PGlite + R2), `apps/telephony/` (Twilio SIP connector on Cloudflare Workers), and `apps/mobile/` (Expo client).
 
 See [FEATURES.md](docs/FEATURES.md) for the per-feature openness map.
 
@@ -49,7 +49,7 @@ apps/vox-pop-api (Hono BFF Gateway) ──HTTP──► api.antiphony.dev (Antip
 
 - **BFF API Gateway:** Hono + Neon Postgres / PGlite + R2 (`apps/vox-pop-api`).
 - **Creator Dashboard:** Next.js (App Router) on Cloudflare Workers (`apps/web`).
-- **Public & Marketing:** Astro 5 on Cloudflare Pages/Workers (`apps/public`).
+- **Public & Marketing:** Astro 7 on Cloudflare Pages/Workers (`apps/public`).
 - **Embed Widget:** Vite SPA on Cloudflare Pages/Workers (`apps/embed`) + React primitives (`packages/brand-ui`).
 - **Telephony Connector:** Hono on Cloudflare Workers (`apps/telephony`).
 - **Mobile Client:** React Native / Expo with offline op-sqlite store (`apps/mobile`).
@@ -72,8 +72,8 @@ Run `npm run doctor` anytime to check prerequisites and free ports.
 ### Install
 
 ```bash
-git clone https://github.com/bbthorson/vox-pop-simple.git
-cd vox-pop-simple
+git clone https://github.com/bbthorson/vox-pop.git
+cd vox-pop
 npm install
 ```
 

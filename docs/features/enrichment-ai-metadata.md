@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-26
+last_validated: 2026-09-28
 ---
 
 # AI response summaries & insights

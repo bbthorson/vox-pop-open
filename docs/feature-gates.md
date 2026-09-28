@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-13
+last_validated: 2026-09-28
 ---
 
 # Feature gates
@@ -76,9 +76,9 @@ billing state.
 > A fourth list, `PlanId` in [`plans.ts`](../apps/public/src/copy/plans.ts),
 > matches none of them exactly. Conflating the first two is what produced the bad
 > August 2026 PR. Renaming the call-forwarding field to
-> `numberKind: 'shared' | 'dedicated'` is the fix — deferred, because it needs a
-> dual-read window and a Firestore index change on the query that resolves
-> inbound calls. Tracked in [`docs/tech-debt.md`](tech-debt.md) §
+> `numberKind: 'shared' | 'dedicated'` is the fix. With Postgres, the former
+> Firestore index blocker evaporated — call-forwarding data lives as JSONB on
+> connectors. Tracked in [`docs/tech-debt.md`](tech-debt.md) §
 > *`CallForwardingConfig.tier` → `numberKind`*.
 
 ## How a gate gets built
@@ -102,8 +102,8 @@ There are two `requireCreatorPro()` implementations, and that is deliberate:
 
 | Service | File | Resolves the viewer by |
 | :--- | :--- | :--- |
-| `apps/telephony` | [`verified-user.ts`](../apps/telephony/src/middleware/verified-user.ts) | asking the BFF over HTTP (no firebase-admin — banned in its eslint config) |
-| `apps/vox-pop-api` | [`require-tier.ts`](../apps/vox-pop-api/src/middleware/require-tier.ts) | verifying the session itself + reading Firestore |
+| `apps/telephony` | [`verified-user.ts`](../apps/telephony/src/middleware/verified-user.ts) | asking the BFF over HTTP (no database access) |
+| `apps/vox-pop-api` | [`require-tier.ts`](../apps/vox-pop-api/src/middleware/require-tier.ts) | verifying the session itself + reading profile from Postgres |
 
 They cannot share a resolver, but they **must** share an answer: both build
 `TierRequiredError` from `shared/types/features`, and both suites assert the 403
@@ -183,7 +183,7 @@ Three properties are worth keeping when this grows a UI:
 
 - **It writes provenance, not just a tier.** `tierSource`, `tierGrantedAt`, and
   `tierGrantedBy` go with every write, so a mistaken grant stays
-  distinguishable from a paid subscription. A Firebase console edit sets none
+  distinguishable from a paid subscription. A direct database edit sets none
   of them.
 - **It validates.** A hand-write can put `tier: 'paid'` in the doc — that's
   `CallForwardingConfig.tier`'s vocabulary, not `UserRecord`'s.
@@ -192,5 +192,5 @@ Three properties are worth keeping when this grows a UI:
 
 **Still missing: Stripe.** There is no self-serve purchase, so upgrading is an
 operator action. `apps/admin` — not yet built — should call this endpoint rather
-than reaching into Firestore, so it inherits the three properties above instead
+than reaching into the database directly, so it inherits the three properties above instead
 of re-implementing them. Tracked as `billing.subscriptions`.
