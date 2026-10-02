@@ -22,14 +22,14 @@
     "openapi:check": "tsx scripts/emit-openapi.ts && git diff --exit-code -- openapi.json"
   },
   "dependencies": {
-    "@google/genai": "^2.23.0",
+    "@google/genai": "^2.24.0",
     "@hono/node-server": "^2.1.1",
     "@hono/zod-openapi": "^1.6.3",
     "@neondatabase/serverless": "^1.1.0",
     "@vox-pop/hosted": "*",
     "@vox-pop/shared": "*",
     "aws4fetch": "^1.0.20",
-    "hono": "^4.13.8",
+    "hono": "^4.13.10",
     "jose": "^6.2.12",
     "pino": "^9.5.0",
     "twilio": "^5.12.0",
