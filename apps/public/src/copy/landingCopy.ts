@@ -112,16 +112,20 @@ export const marketingCopy = {
         networksLink: 'See Vox Pop for networks →',
     },
 
+    /**
+     * /growth, the networks page. One thing works today (the verified
+     * listener count); the network-level tools are design-stage and get one
+     * marked cell instead of a feature list.
+     */
     growth: {
         hero: {
-            badge: 'For networks and media companies',
+            badge: 'For podcast networks',
             headline: "Find out who's actually listening to your shows.",
             subheadline:
-                'Podcast ad rates are mostly priced on downloads, and buyers know how soft that number is. Vox Pop lets each of your shows collect voice replies from listeners who verify a phone number to send them. That gives you a count of real people you can put in front of an advertiser.',
+                'Each show on your network can collect voice replies from listeners who verify a phone number to send one. That gives you a count of real people you can show advertisers.',
             cta: 'Book a call',
-            secondaryCta: 'See how it works for one show',
         },
-        valueProps: [
+        points: [
             {
                 status: 'IN PRODUCTION',
                 title: 'A listener count advertisers can trust',
@@ -130,23 +134,11 @@ export const marketingCopy = {
             },
             {
                 status: 'IN DESIGN',
-                title: 'One listener list for the whole network',
+                title: 'Tools for the whole network',
                 description:
-                    "If the network holds the list instead of each show, you can see who listens to more than one of your shows. A single show can't see that from its own feed.",
-            },
-            {
-                status: 'IN DESIGN',
-                title: 'Ad platform export',
-                description:
-                    "A verified phone list is what custom and lookalike audiences are built from. Sending the list to Meta or Google isn't built yet. The list itself is the part that takes time to build, so it's worth starting now.",
+                    "One listener list across all your shows, and a way to send it to Meta or Google as a custom audience. Neither is built yet, and we'd like to hear what your network needs.",
             },
         ],
-        cta: {
-            headline: 'Talk to us about your network',
-            subheadline:
-                "We'll walk through how it would work across your shows, and be clear about what's built today and what's still planned.",
-            ctaText: 'Book a call',
-        },
     },
 
     /**
@@ -154,82 +146,47 @@ export const marketingCopy = {
      *
      * Deliberately **not** linked from `SiteHeader`: the carrier deployment
      * model is design-stage (`specs/future/telecom-identity.md`), so this is a
-     * direct-link page for sales outreach. Add a nav entry when the deployment
-     * story ships.
+     * direct-link page for sales outreach.
      *
-     * Status is carried by each `status` mark (docs/voice.md § 5). Everything
-     * past voicemail is `specs/future/telecom-identity.md` and is marked IN
-     * DESIGN. Do not promote a step to IN PRODUCTION without checking that
-     * spec first.
+     * The three integration steps work today. Everything past voicemail is
+     * `specs/future/telecom-identity.md` and lives in the one IN DESIGN
+     * `later` cell. Do not promote it without checking that spec first.
      */
     mvno: {
         hero: {
             badge: 'For MVNOs and carriers',
             headline: "Give your subscribers voicemail they'll actually use.",
             subheadline:
-                'Vox Pop runs voicemail as a service for MVNOs: custom greetings, transcripts, and an inbox instead of a dial-in menu. Longer term, the billing relationship you already have proves who each subscriber is, and that could become a verified-identity service.',
+                'Vox Pop runs voicemail as a service: custom greetings, transcripts, and an inbox instead of a dial-in menu. It plugs in without changing how calls reach your network.',
             cta: 'Book a call',
-            secondaryCta: 'See what works today',
         },
-        valueProps: [
-            {
-                status: 'IN PRODUCTION',
-                title: 'Voicemail is yours to change',
-                description:
-                    "You resell someone else's network, coverage and handsets, but voicemail is a service you control. It also hasn't changed much in decades, so there's a lot of room to make it better.",
-            },
-            {
-                status: 'IN DESIGN',
-                title: 'Your subscribers are already verified',
-                description:
-                    'Subscribers prove who they are when they activate and again every time they pay. Right now that sits in your billing system. It could back a service that vouches for them elsewhere.',
-            },
-            {
-                status: 'IN DESIGN',
-                title: 'What comes after voicemail',
-                description:
-                    'Voicemail people like gives them a reason to open your app, which makes room for things like a rewards program. A verified identity could also support payments billed to the phone account. Each step builds on the one before it.',
-            },
-        ],
         integration: {
-            title: 'How the integration works',
-            subtitle: 'Four steps. None of them change how calls reach your network.',
+            title: 'How it works',
             steps: [
                 {
                     number: '01',
-                    status: 'IN PRODUCTION',
                     title: 'Forward voicemail to us',
                     description:
-                        'Your switch forwards calls on busy, no answer or unconditional, the same way it does today. We pick up as a terminating service. Origination, E911 and attestation stay where they are.',
+                        'Your switch forwards calls on busy, no answer or unconditional, as it does today. Origination, E911 and attestation stay where they are.',
                 },
                 {
                     number: '02',
-                    status: 'IN PRODUCTION',
-                    title: 'Greet, record, transcribe',
-                    description:
-                        'Subscribers record their own greeting or use a branded one. Every message is transcribed, so people can read their voicemail instead of dialing in to hear it.',
+                    title: 'We greet, record and transcribe',
+                    description: 'Subscribers record their own greeting or use a branded one. Every message is transcribed.',
                 },
                 {
                     number: '03',
-                    status: 'IN PRODUCTION',
                     title: 'Messages arrive in an inbox',
                     description:
-                        "Subscribers can search and share messages, and answer with a voice reply instead of calling back. It's web-only for now. There's no native subscriber app yet.",
-                },
-                {
-                    number: '04',
-                    status: 'IN DESIGN',
-                    title: 'Run it in your environment',
-                    description:
-                        "A dedicated instance instead of shared infrastructure, so data residency and retention follow your policies. This deployment model is still being designed, and we'd like your input on it.",
+                        'Subscribers read, search and share messages on the web, and can answer with a voice reply instead of calling back.',
                 },
             ],
         },
-        cta: {
-            headline: "Let's talk about your voicemail",
-            subheadline:
-                "Every subscriber already has voicemail and you're already paying to run it. We can show you what it looks like when it's good.",
-            ctaText: 'Book a call',
+        later: {
+            status: 'IN DESIGN',
+            title: 'What comes next',
+            description:
+                'A dedicated instance in your own environment, and using the identity your billing already verifies to vouch for subscribers elsewhere. Both are still being designed.',
         },
     },
 };

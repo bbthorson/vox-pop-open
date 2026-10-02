@@ -8,116 +8,45 @@ import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { marketingCopy } from '@/copy/landingCopy';
-import { getPlan } from '@/copy/plans';
 
 /**
- * The networks page in the Directory architecture — ruled plates and the mono
- * meta layer, replacing the icon-in-a-rounded-square card grid that survived
- * the refresh (the icons were decoration, and their tinted squares leaked
- * workspace status colours onto a marketing page). Status marks carry
- * availability; the prose states things flatly (docs/voice.md § 5).
+ * The networks page: a hero and two marked cells, one for what works today
+ * and one for the network tools still in design. Cut down on 2026-10-02 from
+ * three value props, a twelve-line list of unbuilt business-plan features and
+ * a second CTA section.
  */
 const { growth } = marketingCopy;
-const businessPlan = getPlan('business');
-
-/**
- * What the business rung adds beyond the individual base — the free tier's
- * feature labels, subtracted. The old page approximated this with a slice(0,7)
- * against the first org plan's own list, which broke the moment either list
- * was reordered.
- */
-const individualBase = new Set(getPlan('free').features.map((f) => f.label));
-const businessAdds = businessPlan.features.filter((f) => !individualBase.has(f.label));
 ---
 
-<MarketingLayout title="For Networks | Vox Pop" description="Vox Pop lets podcast networks collect voice replies from listeners who verify a phone number, giving you a count of real people to show advertisers instead of downloads alone.">
+<MarketingLayout title="For Networks | Vox Pop" description={growth.hero.subheadline}>
   <Section className="pt-12 md:pt-20 pb-12 md:pb-16">
     <Container size="lg">
       <p class="mb-4 font-mono text-2xs uppercase tracking-[0.16em] text-primary">{growth.hero.badge}</p>
-
       <h1 class="max-w-4xl font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl lg:text-5xl" style="text-wrap: balance">
         {growth.hero.headline}
       </h1>
-
-      <div class="mt-6 border-t-2 border-ink-strong pt-5">
-        <p class="max-w-prose text-base leading-relaxed text-muted-foreground md:text-lg">
-          {growth.hero.subheadline}
-        </p>
-      </div>
-
-      <div class="mt-7 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <a
-          href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
-          class={cn(buttonVariants({ size: 'lg' }), 'px-8')}
-        >{growth.hero.cta}</a>
-        <a
-          href="/"
-          class={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'px-8')}
-        >{growth.hero.secondaryCta}</a>
+      <p class="mt-6 max-w-prose text-base leading-relaxed text-muted-foreground md:text-lg">
+        {growth.hero.subheadline}
+      </p>
+      <div class="mt-7">
+        <a href={`mailto:${APP_CONFIG.SALES_EMAIL}`} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{growth.hero.cta}</a>
       </div>
     </Container>
   </Section>
-
 
   <Section variant="muted" border className="py-12 md:py-16">
     <Container size="lg">
-      <div class="grid gap-px border border-rule bg-rule md:grid-cols-3">
-        {growth.valueProps.map((prop) => (
+      <div class="grid gap-px border border-rule bg-rule md:grid-cols-2">
+        {growth.points.map((point) => (
           <div class="flex flex-col gap-2 bg-background p-5">
             <span class={cn(
               'self-start border px-1.5 py-0.5 font-mono text-2xs uppercase tracking-meta',
-              prop.status === 'IN PRODUCTION' ? 'border-primary text-primary' : 'border-accent-warm text-accent-warm',
-            )}>{prop.status}</span>
-            <h3 class="mt-1 font-heading font-bold text-foreground">{prop.title}</h3>
-            <p class="text-sm leading-relaxed text-muted-foreground">{prop.description}</p>
+              point.status === 'IN PRODUCTION' ? 'border-primary text-primary' : 'border-accent-warm text-accent-warm',
+            )}>{point.status}</span>
+            <h2 class="mt-1 font-heading font-bold text-foreground">{point.title}</h2>
+            <p class="text-sm leading-relaxed text-muted-foreground">{point.description}</p>
           </div>
         ))}
-      </div>
-    </Container>
-  </Section>
-
-  <Section border className="py-12 md:py-16">
-    <Container size="lg">
-      <div class="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b-2 border-ink-strong pb-3">
-        <div>
-          <p class="mb-2 font-mono text-2xs uppercase tracking-[0.16em] text-primary">Business plan</p>
-          <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">
-            For teams and networks
-          </h2>
-          <p class="mt-2 max-w-prose text-muted-foreground">
-            Everything in an individual account, plus what a group of shows needs to work together.
-          </p>
-        </div>
-        <!-- One mark for the whole block — every line below is design-stage,
-             and a column of twelve identical marks is noise, not status. -->
-        <span class="whitespace-nowrap border border-accent-warm px-1.5 py-0.5 font-mono text-2xs uppercase tracking-meta text-accent-warm">
-          In design · Not yet available
-        </span>
-      </div>
-      <div class="rounded-plate border border-rule bg-surface-raised">
-        {businessAdds.map((feature) => (
-          <div class="grid grid-cols-[minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 border-b border-border p-4 last:border-b-0 md:grid-cols-[16rem_minmax(0,1fr)] md:px-5">
-            <h3 class="font-heading text-sm font-bold text-foreground">{feature.label}</h3>
-            {feature.description && (
-              <p class="text-sm leading-relaxed text-muted-foreground">{feature.description}</p>
-            )}
-          </div>
-        ))}
-      </div>
-    </Container>
-  </Section>
-
-  <Section variant="muted" border className="py-14 md:py-20">
-    <Container size="lg">
-      <div class="border-t-2 border-ink-strong pt-6">
-        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">{growth.cta.headline}</h2>
-        <p class="mt-2 max-w-prose text-muted-foreground">{growth.cta.subheadline}</p>
-        <div class="mt-6">
-          <a
-            href={`mailto:${APP_CONFIG.SALES_EMAIL}`}
-            class={cn(buttonVariants({ size: 'lg' }), 'px-8')}
-          >{growth.cta.ctaText}</a>
-        </div>
       </div>
     </Container>
   </Section>

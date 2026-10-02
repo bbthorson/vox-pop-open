@@ -47,12 +47,6 @@ export const helpArticles: HelpArticle[] = [
                     'Collect replies. Listeners verify their phone number once, then record. You listen, rate, and download the ones you want.',
                 ],
             },
-            {
-                heading: 'What to do next',
-                body: [
-                    'Post your first prompt (see "Create your first prompt"), then embed the widget on your site or share the link wherever your listeners are.',
-                ],
-            },
         ],
     },
     {
@@ -170,12 +164,6 @@ export const helpArticles: HelpArticle[] = [
                 ],
             },
             {
-                heading: 'Why this matters',
-                body: [
-                    'RSS is good at distribution but tells you almost nothing about who’s listening. Every Vox Pop reply comes with a verified phone number, so you learn who your listeners are without relying on another platform to tell you.',
-                ],
-            },
-            {
                 heading: 'Your data is yours',
                 body: [
                     'You can download any reply’s audio from your inbox, and delete your account and its data at any time from Settings. Exporting your whole contact list is planned for Creator Pro.',
@@ -254,12 +242,6 @@ export const helpArticles: HelpArticle[] = [
                 heading: 'Managing your account',
                 body: [
                     'You can update your profile or delete your account at any time from Settings. Deleting your account removes your data in line with our Privacy Policy.',
-                ],
-            },
-            {
-                heading: 'Still stuck?',
-                body: [
-                    'If you can’t find an answer here, reach out and we’ll help.',
                 ],
             },
         ],
