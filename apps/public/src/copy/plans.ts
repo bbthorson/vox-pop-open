@@ -53,9 +53,8 @@ const FEATURES = {
     // separate on every tier.
     dedicatedPhone: f('Dedicated phone hotline', 'A dial-in number for listeners to call or text. One included with Creator Pro; additional numbers, and numbers on the free tier, are charged separately'),
     smsReplyBack: f('SMS reply-back from dashboard', 'Send up to 200 text replies per month straight from your inbox'),
-    // "Antiphony studio denoising", not "studio-quality": the adjective is
-    // banned by docs/voice.md § 4 — the pipeline name is the checkable fact.
-    audioDenoising: f('Antiphony studio denoising', 'Background noise, hum and room echo removed in the Antiphony pipeline'),
+    // Not "studio-quality": the adjective is banned by docs/voice.md § 6.
+    audioDenoising: f('Noise removal', 'Background noise, hum and room echo removed by Antiphony’s audio processing'),
     aiSummaries: f('AI response summaries & quotes', 'Automatic AI summarization, key quote extraction, and sentiment insights'),
     advancedAnalytics: f('Advanced analytics', 'Detailed engagement metrics and listener insights'),
     customWidgetThemes: f('Custom widget branding', 'Match the widget to your brand colors and hide Vox Pop branding'),

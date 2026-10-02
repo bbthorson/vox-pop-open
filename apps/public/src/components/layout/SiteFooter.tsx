@@ -34,7 +34,8 @@ const footerColumns: { title: string; links: FooterLink[] }[] = [
 /**
  * The marketing footer, in the register: mono small-caps column labels (the
  * meta layer) over a `border-rule` hairline. No mark — the two-dot vocabulary
- * appears on this site only where it can be pressed (see HeroPlayer.tsx).
+ * appears on this site only where it can be pressed (the live widget in
+ * DemoEmbed.astro).
  */
 export default function SiteFooter() {
   return (

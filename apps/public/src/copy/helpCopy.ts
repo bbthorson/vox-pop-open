@@ -19,7 +19,7 @@ interface HelpArticle {
 export const helpIntro = {
     title: 'Help Center',
     subtitle:
-        'How to set up Vox Pop, collect voice replies, and decide what to do with them. New here? Start with the basics and work down.',
+        'How to set up Vox Pop, collect voice replies, and manage them. If you’re new, start at the top.',
 };
 
 export const helpArticles: HelpArticle[] = [
@@ -28,29 +28,29 @@ export const helpArticles: HelpArticle[] = [
         title: 'Getting started with Vox Pop',
         summary: 'Create your account, claim your handle, and understand the core loop.',
         intro:
-            'You ask a question; listeners answer it in their own voices — no app and no account on their side. Here is the five-minute version.',
+            'You ask a question and listeners answer it by voice. They don’t need an app or an account. Here’s how to get set up.',
         sections: [
             {
                 heading: 'Create your account',
                 body: [
-                    'Sign in with your Bluesky handle — or any ATmosphere account. That is the only way in, and it means the account is one you already hold rather than another password to remember. "Where your account lives" explains what that network is and why sign-in works this way.',
-                    'There is no credit card required; the free tier includes unlimited prompts and replies.',
-                    'During onboarding you will claim a handle (for example, @yourshow). That handle is the home for your public prompts, and it travels with you.',
+                    'Sign in with your Bluesky handle, or any other ATmosphere account. That’s the only way to sign in, and it means you use an account you already have instead of another password. "Where your account lives" explains how this works.',
+                    'You don’t need a credit card. The free plan includes unlimited prompts and replies.',
+                    'During onboarding you’ll pick a handle, like @yourshow. Your public prompts live at that address.',
                 ],
             },
             {
                 heading: 'The core loop',
-                body: ['Vox Pop is three steps, start to finish:'],
+                body: ['It works in three steps:'],
                 list: [
-                    'Ask a question from your dashboard — your prompt.',
-                    'Share it: paste the embed widget on your site, drop the link in your show notes, or post it to social.',
-                    'Collect replies: listeners verify their phone number once, then record. You listen, rate, and download the winners.',
+                    'Ask a question from your dashboard. This is your prompt.',
+                    'Share it: paste the widget on your site, put the link in your show notes, or post it on social.',
+                    'Collect replies. Listeners verify their phone number once, then record. You listen, rate, and download the ones you want.',
                 ],
             },
             {
                 heading: 'What to do next',
                 body: [
-                    'Post your first prompt (see "Create your first prompt"), then put it where your audience already is by embedding the widget on your site or sharing the link.',
+                    'Post your first prompt (see "Create your first prompt"), then embed the widget on your site or share the link wherever your listeners are.',
                 ],
             },
         ],
@@ -60,35 +60,35 @@ export const helpArticles: HelpArticle[] = [
         title: 'Where your account lives',
         summary: 'Why sign-in asks for a handle instead of a password, and what that means for the account.',
         intro:
-            'Vox Pop has no signup form and no password field. Signing in means proving you control a handle on the ATmosphere — the open network Bluesky runs on. Here is what that is, and why it is set up this way.',
+            'Vox Pop doesn’t have a signup form or a password field. You sign in by proving you control a handle on the ATmosphere, the open network Bluesky runs on. Here’s what that means.',
         sections: [
             {
                 heading: 'What the ATmosphere is',
                 body: [
-                    'The ATmosphere is the set of services built on the AT Protocol. Bluesky is the largest of them and is where nearly every account lives today, but it is one host among many: the protocol is open, the server software is open source, and anyone can run a server. The server holding an account is called a PDS — a personal data server.',
-                    'An account on any of those hosts signs into Vox Pop. Nothing here checks which one a handle resolves to.',
+                    'The ATmosphere is the set of services built on the AT Protocol. Bluesky is the biggest and hosts nearly every account today, but anyone can run a server: the protocol is open and the server software is open source. The server that holds an account is called a PDS (personal data server).',
+                    'An account on any of those servers can sign in to Vox Pop.',
                 ],
             },
             {
                 heading: 'What signing in actually does',
                 body: [
-                    'You type a handle. Vox Pop looks it up, finds the server holding that account, and sends you there to approve the sign-in. The password is entered on that server. Vox Pop never sees it and never stores one, so there is no password here to reset and none to leak.',
+                    'You type a handle. Vox Pop looks it up, finds the server that holds the account, and sends you there to approve the sign-in. You enter your password on that server. Vox Pop never sees it or stores it, so there’s no Vox Pop password to reset or leak.',
                     'What comes back is permission to act as that account, and nothing else.',
-                    'This is a different handle from the one claimed during onboarding. The sign-in handle identifies the account on the network; the Vox Pop handle (@yourshow) is the public address prompts are published at.',
+                    'This is a different handle from the one you pick during onboarding. Your sign-in handle identifies your account on the network. Your Vox Pop handle (@yourshow) is the public address where your prompts are published.',
                 ],
             },
             {
                 heading: 'Why it works this way',
                 body: [
-                    'The account is not one Vox Pop issued, which means it is not one Vox Pop can take away. The same handle signs into every other app built on the network.',
-                    'The platform underneath Vox Pop — Antiphony, which stores the audio and produces the transcripts — is open source under the MIT licence and can be run by anyone. Same principle one layer down: the parts a show depends on should not be parts a single company has to keep operating.',
+                    'Vox Pop didn’t issue your account, so Vox Pop can’t take it away. The same handle works in every other app on the network.',
+                    'The platform underneath Vox Pop is Antiphony, which stores the audio and produces the transcripts. It’s open source under the MIT licence, so anyone can run it. The idea is the same as with sign-in: the parts your show depends on shouldn’t depend on one company staying around.',
                 ],
             },
             {
                 heading: 'If you do not have an account yet',
                 body: [
-                    'Create one at bsky.app. It takes a minute, and the handle it gives you — yourname.bsky.social — is what you type on the Vox Pop sign-in page.',
-                    'If you already run your own server, or would rather sign up elsewhere on the network, that works the same way. Use the full handle, including the domain.',
+                    'Create one at bsky.app. It takes a minute, and you’ll get a handle like yourname.bsky.social. That’s what you type on the Vox Pop sign-in page.',
+                    'If you run your own server or signed up somewhere else on the network, it works the same way. Use your full handle, including the domain.',
                 ],
             },
         ],
@@ -96,25 +96,25 @@ export const helpArticles: HelpArticle[] = [
     {
         slug: 'create-your-first-prompt',
         title: 'Create your first prompt',
-        summary: 'Write a question that gets great replies, then publish it.',
+        summary: 'Write a question people want to answer, then publish it.',
         intro:
-            'A prompt is the question you put to your audience. The best prompts are specific, a little provocative, and easy to answer in under a minute.',
+            'A prompt is the question you put to your audience. The ones that work best are specific, a little provocative, and easy to answer in under a minute.',
         sections: [
             {
                 heading: 'Write the question',
                 body: [
-                    'From your dashboard, choose New Prompt and type your question. Keep it conversational — "What is the worst dating advice you have ever followed?" pulls far better than "Share your thoughts on dating."',
+                    'From your dashboard, choose New Prompt and type your question. Keep it conversational. "What’s the worst dating advice you’ve ever followed?" gets far better replies than "Share your thoughts on dating."',
                 ],
                 list: [
-                    'Be specific — a narrow question gets a confident answer.',
-                    'Invite a story, not an opinion — stories make great audio.',
-                    'Set expectations on length if it matters ("in 30 seconds…").',
+                    'Be specific. People answer narrow questions more easily.',
+                    'Ask for a story instead of an opinion. Stories are better to listen to.',
+                    'If length matters, say so ("in 30 seconds…").',
                 ],
             },
             {
                 heading: 'Publish and find your link',
                 body: [
-                    `Publishing makes the prompt live on your public page (${PUBLIC_HOST}/@yourhandle). Every prompt gets its own shareable URL and an embeddable widget.`,
+                    `Publishing puts the prompt on your public page (${PUBLIC_HOST}/@yourhandle). Every prompt gets its own link and an embeddable widget.`,
                 ],
             },
             {
@@ -128,30 +128,30 @@ export const helpArticles: HelpArticle[] = [
     {
         slug: 'collect-and-manage-replies',
         title: 'Collect & manage replies',
-        summary: 'Listen, rate, tag, and download audio from your Voice Inbox.',
+        summary: 'Listen to, rate, tag, and download replies in your Voice Inbox.',
         intro:
-            'Every reply lands in your Voice Inbox — one feed of audio, transcribed on arrival. This is where replies get listened to, rated, and decided about.',
+            'Every reply lands in your Voice Inbox, already transcribed. That’s where you listen, rate, and decide what to do with each one.',
         sections: [
             {
                 heading: 'How listeners reply',
                 body: [
-                    'Listeners tap record on your prompt, speak, and submit. They verify their phone number with a one-time SMS code the first time — this keeps out spam and gives you a verified contact for everyone who responds.',
-                    'No app download and no account creation is required on their side.',
+                    'Listeners tap record on your prompt, speak, and submit. The first time, they verify their phone number with a one-time SMS code. That keeps out spam and gives you a verified contact for everyone who replies.',
+                    'They don’t need to download an app or create an account.',
                 ],
             },
             {
                 heading: 'Work your inbox',
                 list: [
-                    'Listen in-browser, no downloads needed to triage.',
-                    'Rate and tag replies so the best ones rise to the top.',
-                    'Add private notes to a reply for your own production workflow.',
-                    'Download the audio as MP3 and drag it straight into your edit.',
+                    'Listen in the browser without downloading anything.',
+                    'Rate and tag replies to keep track of the good ones.',
+                    'Add private notes to a reply for your own reference.',
+                    'Download the audio as an MP3 and drop it into your editor.',
                 ],
             },
             {
                 heading: 'Privacy & consent',
                 body: [
-                    'When someone submits a reply they grant you a license to use that recording in your content. Repliers can delete their own replies at any time. You are responsible for how you use listener data — see the Terms for the details.',
+                    'When someone submits a reply, they give you a license to use that recording in your content. Repliers can delete their own replies at any time. You’re responsible for how you use listener data. The Terms have the details.',
                 ],
             },
         ],
@@ -159,26 +159,26 @@ export const helpArticles: HelpArticle[] = [
     {
         slug: 'listener-crm',
         title: 'Your listener CRM',
-        summary: 'Everyone who replies becomes a verified contact with a history.',
+        summary: 'Everyone who replies becomes a verified contact you can look back on.',
         intro:
-            'Every person who replies becomes a verified contact. Over time that builds into a first-party contact list of the people who care enough to pick up the mic.',
+            'Everyone who replies becomes a verified contact. Over time that adds up to a list of the listeners who cared enough to record something.',
         sections: [
             {
                 heading: 'People & history',
                 body: [
-                    'Open any contact to see their full reply history with you, when they first engaged, and how often they come back. Add notes and tags to keep track of who is who.',
+                    'Open any contact to see every reply they’ve sent you, when they first replied, and how often they come back. Add notes and tags to keep track of who’s who.',
                 ],
             },
             {
-                heading: 'Why first-party data matters',
+                heading: 'Why this matters',
                 body: [
-                    'RSS is great for distribution but tells you almost nothing about who is listening. Because Vox Pop captures a verified phone identity, you own a direct line to your audience instead of renting attention on someone else’s platform.',
+                    'RSS is good at distribution but tells you almost nothing about who’s listening. Every Vox Pop reply comes with a verified phone number, so you learn who your listeners are without relying on another platform to tell you.',
                 ],
             },
             {
                 heading: 'Your data is yours',
                 body: [
-                    'You can download any reply\'s audio from your inbox, and delete your account and its data at any time from Settings. Bulk export of your whole contact list is in the works. You own your audience — Vox Pop just helps you collect and manage it.',
+                    'You can download any reply’s audio from your inbox, and delete your account and its data at any time from Settings. Exporting your whole contact list is planned for Creator Pro.',
                 ],
             },
         ],
@@ -188,24 +188,24 @@ export const helpArticles: HelpArticle[] = [
         title: 'Embed on your site',
         summary: 'Add a recording widget to any page with two lines of code.',
         intro:
-            'The fastest way to collect replies is to put the recorder where your audience already is — your own website. The embed widget works on every platform and adapts to your site’s look.',
+            'The easiest way to collect replies is to put the recorder on your own website, where your listeners already go. The widget works on any site you can paste HTML into.',
         sections: [
             {
                 heading: 'Paste the widget',
                 body: [
-                    'Copy the embed snippet from a prompt and drop it into your page. It is a small web component — two lines, no build step — and works on WordPress, Squarespace, Ghost, plain HTML, and anywhere else you can paste markup.',
+                    'Copy the embed snippet from a prompt and paste it into your page. It’s two lines of HTML with no build step, and it works on WordPress, Squarespace, Ghost, plain HTML, or anywhere else you can paste markup.',
                 ],
             },
             {
                 heading: 'Auto-embeds (oEmbed)',
                 body: [
-                    'Paste a prompt link into Slack, Discord, Notion, or WordPress and it unfurls into a rich, playable embed automatically via oEmbed — no snippet required.',
+                    'Paste a prompt link into Slack, Discord, Notion or WordPress and it turns into a playable embed on its own, using oEmbed. No snippet needed.',
                 ],
             },
             {
                 heading: 'For developers',
                 body: [
-                    'The audio layer underneath Vox Pop is Antiphony — open-source call-and-response infrastructure with its own documentation. A public Vox Pop API is on the roadmap; until it lands, the embed widget and oEmbed are the supported integration points.',
+                    'The audio layer underneath Vox Pop is Antiphony, an open-source platform with its own documentation. A public Vox Pop API is planned. Until then, the widget and oEmbed are the supported ways to integrate.',
                 ],
             },
         ],
@@ -215,12 +215,12 @@ export const helpArticles: HelpArticle[] = [
         title: 'Share',
         summary: 'Promote prompts with shareable links.',
         intro:
-            'Once a prompt is live, get it in front of people. Vox Pop gives every prompt and reply its own shareable link.',
+            'Once a prompt is live, get it in front of people. Every prompt and reply has its own link.',
         sections: [
             {
                 heading: 'Share links',
                 body: [
-                    'Every prompt and reply has its own URL you can drop in show notes, a newsletter, or a post. Paste it anywhere that unfurls links and it expands into a playable preview.',
+                    'Drop the link in show notes, a newsletter or a post. Anywhere that shows link previews will show a playable one.',
                 ],
             },
         ],
@@ -230,10 +230,10 @@ export const helpArticles: HelpArticle[] = [
         title: 'Account & billing basics',
         summary: 'Plans, what is free, and managing your account.',
         intro:
-            'Everything shipping today is on the free tier. Here is what that includes, what is planned above it, and how to manage an account.',
+            'Everything available today is on the free plan. Here’s what it includes, what’s planned for paid plans, and how to manage your account.',
         sections: [
             {
-                heading: 'What the free tier includes',
+                heading: 'What the free plan includes',
                 list: [
                     'Unlimited prompts and replies.',
                     'The embeddable widget and oEmbed unfurls.',
@@ -246,8 +246,8 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'Paid plans',
                 body: [
-                    'Transcription is on the free tier and stays there — it is how a hundred replies get skimmed instead of played. The paid tiers sit above it: AI summaries and sentiment, studio denoising, custom branding, contact export, and team collaboration.',
-                    'None of them are purchasable yet and no prices have been set. A dial-in phone number is bought separately on the free tier; Creator Pro includes one. See the Pricing page for what is planned.',
+                    'Transcription is on the free plan and will stay there, since it’s how you get through a hundred replies without playing every one.',
+                    'Paid plans for bigger shows and teams are on the way, but none of them are for sale yet.',
                 ],
             },
             {

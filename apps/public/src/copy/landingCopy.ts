@@ -1,14 +1,12 @@
 /**
  * Marketing copy for the apex, /growth and /mvno.
  *
- * Voice is governed by `docs/voice.md` — read it before editing anything in
- * this file. The short version: state the situation, state how it should be,
- * stop. No narrator (`we` never appears; `you` only where ownership is the
- * literal claim). Concrete nouns over abstractions. Every normative claim
- * about something unbuilt carries a status mark in the mono meta layer, never
- * inline in the prose.
+ * Voice is governed by `docs/voice.md`; read it before editing anything in
+ * this file. The short version: write it the way you'd explain Vox Pop to a
+ * friend who runs a podcast. Plain words, normal sentences, and no slogans.
+ * Anything not built yet carries a status mark or reads as plainly future.
  *
- * That last rule is why several blocks below read as future-tense: Creator Pro
+ * That last rule is why several blocks below are future-tense: Creator Pro
  * is not purchasable, and the /mvno ladder past voicemail is design-stage.
  * Do not promote either to present tense without checking the spec first.
  */
@@ -27,218 +25,126 @@ const APP_URL = APP_CONFIG.INBOX_BASE_URL;
 
 export const marketingCopy = {
     /**
-     * The apex's POSITIONING line — document title and meta description.
-     *
-     * No longer the on-page hero: since the reply-log treatment landed, the
-     * visible hero is `replyLogHeroes.creator` and the H1 is its headline.
-     * This copy kept its job as the title/description pair, where a plain
-     * benefit statement still outperforms a run sheet — an unfurled link and
-     * a search result have no room for a table.
-     *
-     * Kept single-sourced rather than inlined in index.astro so the two
-     * cannot drift, and so this block does not read as dead code.
-     *
-     * Reworked 2026-09-01. The previous pair predated the voice standard and
-     * was quoted in docs/voice.md § 8 as the worked "needs work" example
-     * ("Turn passive downloads…", "studio-quality") while still shipping as
-     * the live meta description. The title was the § 8 considered exception
-     * ("Let them.") — revisited here as part of a full rework rather than
-     * churned on its own, exactly as that note prescribed.
-     */
-    /**
-     * The apex hero and the document title/description.
-     *
-     * Rewritten 2026-09-01 under the "Hear It" proposal: the page now opens
-     * on sound (HeroPlayer.tsx) and the words around it say what the product
-     * is in the first sentence. `thesis` is positioning.md § 1 verbatim — the
-     * one line that doc says belongs in public copy as written.
+     * The apex hero, plus the document title/description pair. The live
+     * widget (DemoEmbed.astro) sits beside it.
      */
     hero: {
-        title: 'Vox Pop — Voice replies from your listeners',
+        title: 'Vox Pop: voice messages from your listeners',
         description:
-            'Vox Pop collects voice replies from your audience — from a link, a widget on your site, or a phone line. Every reply lands in your inbox transcribed, with the person who sent it attached. Free for one show.',
-        thesis: 'Voice carries more than text and asks less than video. The tooling for it stopped at voicemail.',
-        headline: 'Ask your listeners a question. Hear them answer.',
+            'Post a question, share the link, and your listeners record an answer from their phone or browser. You get the audio, a transcript, and a way to reach them again. Free for one show.',
+        headline: 'Get voice messages from your listeners.',
         subheadline:
-            'Vox Pop collects voice replies from your audience — from a link, a widget on your site, or a phone line. Every reply lands in your inbox transcribed, with the person who sent it attached.',
+            'Listeners record an answer from their phone or browser, with no app or account. You get the audio and a transcript.',
         cta: 'Ask your first question',
         ctaHref: `${APP_URL}/login`,
-        ctaNote: 'Free for one show · no card',
+        ctaNote: 'Free for one show. No credit card.',
     },
 
     howItWorks: {
         title: 'How it works',
-        subtitle: 'About five minutes, start to finish.',
+        subtitle: 'Setup takes about five minutes.',
         steps: [
             {
                 number: '01',
                 title: 'Ask a question',
-                description:
-                    'Write it in the dashboard. It gets its own page, a link, and two lines of embed code.',
+                description: 'Write it in the dashboard. It gets its own page and a link.',
             },
             {
                 number: '02',
-                title: 'Share it anywhere',
+                title: 'Share it',
                 description:
-                    'Paste the widget on your site, drop the link in the show notes or a post — or give listeners a number to call.',
-                // docs/voice.md § 5: the phone line is Creator Pro and not yet
-                // purchasable, so the sentence states it and the mark qualifies it.
-                mark: 'Phone line · Creator Pro · not yet available',
+                    'Drop the link in your show notes, newsletter or socials, or paste the widget into your site.',
             },
             {
                 number: '03',
-                title: 'Listen, or just read',
+                title: 'Listen or read',
                 description:
-                    'Replies arrive in your inbox already transcribed. Play the ones worth airing; skim the rest. Everyone who replied is a contact you can reach again.',
+                    'Replies show up in your inbox with transcripts, so you can skim fifty and only play the good ones. Download any of them as an MP3.',
             },
         ],
-    },
-
-    /**
-     * Beat 3 of the homepage — the payoff beyond the clip. Sits beside the
-     * first product screenshots the site has ever had (design-system-public.md
-     * § 7: screenshots are neither photography nor illustration).
-     */
-    whatComesBack: {
-        title: 'Every reply is an audio file and a person.',
-        body:
-            'Replies are transcribed the moment they arrive, so a hundred of them can be skimmed instead of played. Tag them, rate them, download the MP3 and drop it into the edit. Everyone who replies verified a phone number to do it — so each regular is a person with a history, not a download count.',
-        points: [
-            { title: 'Transcribed on arrival', description: 'Read before you listen. Search what was said, not just who said it.' },
-            { title: 'Tag, rate, file', description: 'Mark the keepers, note the follow-ups, and find both again in a month.' },
-            { title: 'Download the MP3', description: 'Ordinary audio files, yours to drop into any edit.' },
-            { title: 'A record per person', description: 'Notes, history and a verified number for everyone who has ever replied.' },
-        ],
-        screenshots: [
-            {
-                src: '/screens/inbox.png',
-                alt: 'The Vox Pop inbox with one reply open: the reply list on the left, and on the right the replier, a play button, the transcript, sentiment and engagement tags, and a private notes field.',
-                caption: 'The inbox, one reply open',
-            },
-        ],
-    },
-
-    /**
-     * Rendered as a spec plate rather than a centred paragraph — see the
-     * Dial Tone study. Ownership claims read as checkable facts in a spec
-     * layout and as reassurance in prose, and this section is making the
-     * former argument.
-     */
-    ethos: {
-        title: 'Your audience. Your audio. No lock-in.',
-        description:
-            'Every claim on this page about who owns what, stated as something that can be checked rather than something to be taken on trust.',
-        specs: [
-            { key: 'Sign-in', value: 'a Bluesky handle' },
-            { key: 'Identity', value: 'held by the person, not rented' },
-            { key: 'Recordings', value: 'ordinary audio files, downloadable' },
-            { key: 'Transcripts', value: 'plain text, on every plan' },
-            { key: 'Audio layer', value: 'Antiphony, open source' },
-            { key: 'Lock-in', value: 'none' },
-        ],
+        screenshot: {
+            src: '/screens/inbox.png',
+            alt: 'The Vox Pop inbox with one reply open: the reply list on the left, and on the right the replier, a play button, the transcript, sentiment and engagement tags, and a private notes field.',
+            caption: 'The inbox, one reply open',
+        },
     },
 
     faq: [
         {
-            question: 'Is there a free plan?',
+            question: 'Is it free?',
             answer:
-                'Free is the whole product as it stands: unlimited web prompts and replies, the embeddable widget, SMS verification, automatic transcription, and raw audio downloads. No card. It is built for one person running one show, and that is most people who use it.',
+                "Yes, for one person running one show, and it isn't a trial. You get unlimited questions and replies, the website widget, transcripts and audio downloads. No credit card. Paid plans for bigger teams will come later.",
         },
         {
-            question: 'What is planned for Creator Pro?',
+            question: 'Do listeners need an app or an account?',
             answer:
-                'The step up from one person to a working operation: SMS reply-back from the dashboard, Antiphony studio denoising, AI summaries and quote extraction, custom widget branding, and CSV contact export. Nothing on any paid plan is purchasable yet and no prices have been set.',
+                'No. They open the link, press record and confirm their phone number with a one-time code. That keeps spam out and means every reply is from a real person.',
         },
         {
-            question: 'What does a phone number cost?',
+            question: 'Can I take my recordings with me?',
             answer:
-                'On the free tier a dial-in number is bought separately, per number, because a number carries a recurring cost of its own. Creator Pro includes one — the hotline is what that tier is built around. Additional numbers are separate on any tier. Nothing here is purchasable yet, so no rate has been set.',
-        },
-        {
-            question: 'How does SMS verification work?',
-            answer:
-                'A listener submitting a reply confirms their phone number with a one-time code. It costs a spammer more than the reply is worth, and it turns every replier into a contact that can be reached again.',
-        },
-        {
-            question: 'Are transcriptions included on the free tier?',
-            answer:
-                'Every reply is transcribed automatically, on every plan. Summaries, sentiment and quote extraction across a whole prompt feed are the Creator Pro version of this, and are not built yet.',
-        },
-        {
-            question: 'How will studio denoising work?',
-            answer:
-                'Listener audio routes through the Antiphony pipeline to take out background noise, hum and room echo, so what lands is closer to broadcast-ready. This ships with Creator Pro rather than today.',
-        },
-        {
-            question: 'What happens to the recordings on the way out?',
-            answer:
-                'Raw audio downloads from the inbox, on any plan, and the files are ordinary audio rather than something that only opens here. Bulk CSV export of the contact list is planned for Creator Pro.',
+                "Yes. Every reply downloads as a normal audio file, and you sign in with your own Bluesky account rather than one we issue. The audio platform underneath, Antiphony, is open source.",
         },
     ],
 
     finalCta: {
-        headline: 'Free for one show. Not a trial.',
-        subheadline:
-            'The free tier is the whole product for one person running one show. Setup takes about five minutes.',
+        headline: 'Ask your listeners something this week.',
+        subheadline: 'Free for one show. Setup takes about five minutes.',
         cta: 'Ask your first question',
         ctaHref: `${APP_URL}/login`,
     },
 
     /**
-     * /pricing header + rate-card framing. The plans themselves live in
-     * `copy/plans.ts`; the per-feature matrix in `copy/pricingMatrix.ts`.
-     * Everything here is subject to the same rule as the FAQ: nothing above
-     * the free tier is purchasable, so nothing here may read as a checkout.
+     * /pricing. Only the free plan is real, so the page lists only the free
+     * plan and mentions paid plans once. The plan data lives in `copy/plans.ts`.
      */
     pricing: {
         title: 'Pricing | Vox Pop',
         description:
-            'The whole product is free for one person running one show. The rungs above it — Creator Pro, networks, carrier deployments — are listed, and none is purchasable yet.',
-        headline: 'Free for one show. Priced later for teams.',
+            "Vox Pop is free for one person running one show. It isn't a trial, and you don't need a credit card.",
+        headline: 'Free for one show',
         subheadline:
-            'Everything one person needs to run a show on Vox Pop costs nothing — and it isn’t a trial. Plans for a working show, for networks and for carriers are being designed and aren’t for sale yet. Here is what each will include.',
-        ratesTitle: 'The ladder',
-        ratesSubtitle:
-            'A rung is listed when its shape is decided, and priced when it can be bought.',
-        matrixTitle: 'Every plan, line by line',
-        matrixSubtitle:
-            'What each rung includes today, and what it is specced to include. A column without a rate is a plan that cannot be bought yet.',
+            "Everything Vox Pop does today is free for one person running one show. It isn't a trial, and you don't need a credit card.",
+        includedTitle: "What's included",
+        paidNote:
+            "Paid plans for bigger shows and teams are on the way. They aren't for sale yet, so there's nothing to compare here.",
+        networksNote: 'Running a network?',
+        networksLink: 'See Vox Pop for networks →',
     },
 
     growth: {
         hero: {
             badge: 'For networks and media companies',
-            headline: 'Downloads say how many.',
-            headlineFaded: 'Voices say who.',
+            headline: "Find out who's actually listening to your shows.",
             subheadline:
-                'Every rate card in podcasting is priced off downloads — the weakest number in advertising. A network on Vox Pop holds one verified list of the people who actually called in, across every show on the slate. That is a number a media kit cannot fake, and a list you own rather than rent.',
+                'Podcast ad rates are mostly priced on downloads, and buyers know how soft that number is. Vox Pop lets each of your shows collect voice replies from listeners who verify a phone number to send them. That gives you a count of real people you can put in front of an advertiser.',
             cta: 'Book a call',
-            secondaryCta: 'See it for one show',
+            secondaryCta: 'See how it works for one show',
         },
         valueProps: [
             {
                 status: 'IN PRODUCTION',
-                title: 'A number a media kit cannot fake',
+                title: 'A listener count advertisers can trust',
                 description:
-                    'Download counts are contested, and every network\'s are. The count of listeners who recorded a message is not: each one verified a phone number to do it. It is an audience figure a buyer has no reason to discount.',
+                    'Download numbers get questioned in every ad deal. A count of listeners who recorded a message and confirmed their phone number is much harder to argue with.',
             },
             {
                 status: 'IN DESIGN',
-                title: 'One list across the whole slate',
+                title: 'One listener list for the whole network',
                 description:
-                    'A network holding one phone-keyed list across its slate knows who listens to more than one show. No individual show can know that — a show only sees its own feed. It is the thing a network has and its shows do not, and the reason to hold the list at the network rather than per show.',
+                    "If the network holds the list instead of each show, you can see who listens to more than one of your shows. A single show can't see that from its own feed.",
             },
             {
                 status: 'IN DESIGN',
-                title: 'The list is the asset. The pipes are not built.',
+                title: 'Ad platform export',
                 description:
-                    'A verified phone list is what matched and lookalike audiences are built from. Exporting one and pushing it into an ad platform does not exist here yet. Worth stating plainly: the asset is the part that takes years to accumulate, and the export is the part that takes weeks to write.',
+                    "A verified phone list is what custom and lookalike audiences are built from. Sending the list to Meta or Google isn't built yet. The list itself is the part that takes time to build, so it's worth starting now.",
             },
         ],
         cta: {
-            headline: 'Every network has the same downloads problem.',
+            headline: 'Talk to us about your network',
             subheadline:
-                'Almost none of them have a list of the people behind the number. That is a conversation worth having before the next rate card.',
+                "We'll walk through how it would work across your shows, and be clear about what's built today and what's still planned.",
             ctaText: 'Book a call',
         },
     },
@@ -246,92 +152,83 @@ export const marketingCopy = {
     /**
      * MVNO / carrier segment page (`/mvno`).
      *
-     * Deliberately **not** linked from `SiteHeader` — the carrier deployment
+     * Deliberately **not** linked from `SiteHeader`: the carrier deployment
      * model is design-stage (`specs/future/telecom-identity.md`), so this is a
-     * direct-link page for sales outreach rather than site-wide positioning.
-     * Add a nav entry when the deployment story ships.
+     * direct-link page for sales outreach. Add a nav entry when the deployment
+     * story ships.
      *
-     * Copy discipline, per `docs/voice.md` § 5: status is carried by an explicit
-     * `status` mark rendered in the mono meta layer, NOT hedged inline in the
-     * prose. That is why each value prop and integration step now has a
-     * `status` field, and why the descriptions read as flat statements — the
-     * mark does the qualifying, so the sentence does not have to. `growth`
-     * above carries the same fields for the same reason.
-     *
-     * Scope widened 2026-08-23 from voicemail-only to the full ladder
-     * (voicemail → identity → loyalty → the account). The wedge is what is
-     * buildable; the ladder is why the meeting happens. Everything past rung 1
-     * is `specs/future/telecom-identity.md` and is marked IN DESIGN. Do not
-     * promote a rung to IN PRODUCTION without checking that spec first.
+     * Status is carried by each `status` mark (docs/voice.md § 5). Everything
+     * past voicemail is `specs/future/telecom-identity.md` and is marked IN
+     * DESIGN. Do not promote a step to IN PRODUCTION without checking that
+     * spec first.
      */
     mvno: {
         hero: {
             badge: 'For MVNOs and carriers',
-            headline: 'Everyone needs a phone plan. Everyone needs someone to vouch for who they are.',
-            headlineFaded: 'Those have been the same company all along.',
+            headline: "Give your subscribers voicemail they'll actually use.",
             subheadline:
-                'People cancel everything else before the phone bill. The company collecting it has matched the same name to the same number, every month, for years. Right now that runs a voicemail service.',
+                'Vox Pop runs voicemail as a service for MVNOs: custom greetings, transcripts, and an inbox instead of a dial-in menu. Longer term, the billing relationship you already have proves who each subscriber is, and that could become a verified-identity service.',
             cta: 'Book a call',
-            secondaryCta: 'See what runs today',
+            secondaryCta: 'See what works today',
         },
         valueProps: [
             {
                 status: 'IN PRODUCTION',
-                title: 'The one surface a reseller owns outright',
+                title: 'Voicemail is yours to change',
                 description:
-                    'Wholesale rates, coverage and handsets are set by the network being resold. Voicemail is not. It is a subscriber-facing surface under the reseller\'s control, and nothing about it has changed since the answering machine.',
+                    "You resell someone else's network, coverage and handsets, but voicemail is a service you control. It also hasn't changed much in decades, so there's a lot of room to make it better.",
             },
             {
                 status: 'IN DESIGN',
-                title: 'The proof already exists. It is not usable yet.',
+                title: 'Your subscribers are already verified',
                 description:
-                    'A subscriber proved who they were at activation and proves it again with every payment. That record sits in a billing system where nothing else can reach it. Vouching for someone is a service a carrier is already qualified to perform.',
+                    'Subscribers prove who they are when they activate and again every time they pay. Right now that sits in your billing system. It could back a service that vouches for them elsewhere.',
             },
             {
                 status: 'IN DESIGN',
-                title: 'What a vouched identity is worth',
+                title: 'What comes after voicemail',
                 description:
-                    'A rewards programme needs a surface subscribers open; voicemail that works is one. An account that charges to the phone bill needs an identity that holds; it is the same identity. Each step pays for the next.',
+                    'Voicemail people like gives them a reason to open your app, which makes room for things like a rewards program. A verified identity could also support payments billed to the phone account. Each step builds on the one before it.',
             },
         ],
         integration: {
-            title: 'What the integration looks like',
-            subtitle: 'Four steps, none of which change how calls reach the network.',
+            title: 'How the integration works',
+            subtitle: 'Four steps. None of them change how calls reach your network.',
             steps: [
                 {
                     number: '01',
                     status: 'IN PRODUCTION',
-                    title: 'Point voicemail at us',
+                    title: 'Forward voicemail to us',
                     description:
-                        'The switch forwards on busy, no-answer or unconditional — whatever it routes today. We answer as a terminating service. Origination, E911 and attestation stay where they are.',
+                        'Your switch forwards calls on busy, no answer or unconditional, the same way it does today. We pick up as a terminating service. Origination, E911 and attestation stay where they are.',
                 },
                 {
                     number: '02',
                     status: 'IN PRODUCTION',
                     title: 'Greet, record, transcribe',
                     description:
-                        'Subscribers record their own greeting, or take a branded one. Every message is transcribed, so voicemail becomes something read at a glance rather than dialled into.',
+                        'Subscribers record their own greeting or use a branded one. Every message is transcribed, so people can read their voicemail instead of dialing in to hear it.',
                 },
                 {
                     number: '03',
                     status: 'IN PRODUCTION',
-                    title: 'Messages land in an inbox',
+                    title: 'Messages arrive in an inbox',
                     description:
-                        'Searchable, shareable, and answerable with a voice reply instead of a callback. Web today. A native subscriber app is not built yet.',
+                        "Subscribers can search and share messages, and answer with a voice reply instead of calling back. It's web-only for now. There's no native subscriber app yet.",
                 },
                 {
                     number: '04',
                     status: 'IN DESIGN',
                     title: 'Run it in your environment',
                     description:
-                        'A dedicated instance rather than shared infrastructure, so residency and retention stay under one policy. The deployment model is the part still being designed, and it is the conversation worth having.',
+                        "A dedicated instance instead of shared infrastructure, so data residency and retention follow your policies. This deployment model is still being designed, and we'd like your input on it.",
                 },
             ],
         },
         cta: {
-            headline: 'Voicemail is the last thing on the roadmap. It should be the first.',
+            headline: "Let's talk about your voicemail",
             subheadline:
-                'Every subscriber has it. Nobody enjoys it. It is already being paid for.',
+                "Every subscriber already has voicemail and you're already paying to run it. We can show you what it looks like when it's good.",
             ctaText: 'Book a call',
         },
     },

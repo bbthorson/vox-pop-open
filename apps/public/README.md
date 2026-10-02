@@ -41,19 +41,15 @@ public/_headers                        the same headers for PRERENDERED pages
 
 ### `src/copy/`, not `src/content/`
 
-The five copy modules (`landingCopy`, `helpCopy`, `plans`, `pricingMatrix`,
-`heroReplies`) are plain TypeScript, **deliberately not Astro content
+The three copy modules (`landingCopy`, `helpCopy`, `plans`) are plain TypeScript, **deliberately not Astro content
 collections**, and the directory is named to say so. It was `src/content/`
 until 2026-09-14, which invited the question on sight and carried a real trap:
 Astro still auto-generates a legacy collection (with a deprecation warning) for
 any *folder* under `src/content/`, so the first subdirectory anyone added would
 have produced a collection nobody declared.
 
-Collections do not fit these five:
+Collections do not fit these three:
 
-- `heroReplies` is imported by `HeroPlayer.tsx`, a `client:load` React island.
-  `getCollection` is async and build/server-only — a hydrated component cannot
-  call it.
 - `plans` is code, not data: four exported types, a private `f()` feature
   builder, and `getPlan` / `getIndividualPlans` / `getOrgPlans`. `PlanId` is a
   type other modules import.
@@ -61,7 +57,7 @@ Collections do not fit these five:
   the public host into copy at module scope. A collection entry is data loaded
   by a loader; it cannot read config.
 - Collections model *N entries of one shape*. `marketingCopy` is one nested
-  object and `PRICING_MATRIX` is sections-of-rows — neither is a collection.
+  object, which is not a collection.
 
 `helpCopy` is the only real candidate, and only if the articles are rewritten
 from nested `sections[].body[]` arrays into actual markdown. That is worth doing

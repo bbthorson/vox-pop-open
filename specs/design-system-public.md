@@ -162,14 +162,15 @@ Arvo still owns every heading. Rubik still owns body copy. Mono is the meta laye
 
 The reference set and the argument for each are in the Dial Tone study. In short: the **Directory** (dense ruled listings, dot leaders, rate tables, thumb index) is the architecture; the **Reply Log** is the apex hero (`ReplyLogHero.astro` — it began as the Rundown and was corrected to a log; the `replyLogHeroes` docblock in `copy/landingCopy.ts` records why); spec plates, station logs, running orders, channel strips and the polar pickup pattern are section-level devices. The **Cord** was tried on `/growth` and `/mvno` and removed — see the dot-vocabulary note below.
 
-The Directory treatment is for **tabular data**: `/pricing` (rate-card ladder + `RateMatrix.astro`) and the `/help*` contents listing. The homepage does not use it — it runs five beats (hear it · how it works · what comes back · try it and who owns what · free and questions) with one ruled plate, the ownership spec. Icon-in-a-tinted-square card grids are gone everywhere, per § 7.
+The Directory treatment is for **tabular data**: the `/help*` contents listing. `/pricing` lists only the free plan, in one ruled plate. The homepage does not use it: since 2026-10-02 it runs four short beats (hear it · how it works · try it · free and questions). Icon-in-a-tinted-square card grids are gone everywhere, per § 7.
 
 ### The dot vocabulary on the marketing surface
 
-The two-dot system reaches marketing pages **only as a working player**. The
-homepage hero (`HeroPlayer.tsx`) renders the same `AudioDot` the capture
-surface and the embed use — DotMark + ListenDot + HairlineRipple — playing
-real replies, so the vocabulary is learned by pressing it. There are no
+The two-dot system reaches marketing pages **only as a working control**. The
+homepage hero embeds the live widget (`DemoEmbed.astro`), so the dots a
+visitor sees are the real recorder and the vocabulary is learned by pressing
+it. (Until 2026-10-02 the hero was a player of three placeholder replies,
+removed to shorten the page.) There are no
 ornamental dots: the static `StringMark`/`CordRule` marks tried on 2026-09-01
 were removed the same week because a dot that cannot be pressed reads as
 decoration, and did not match the widget's dots anyway.
@@ -177,7 +178,7 @@ decoration, and did not match the widget's dots anyway.
 ### Product screenshots
 
 Allowed on the marketing surface as of 2026-09-01, and required on the
-homepage's "what comes back" beat: the inbox with transcripts, and a person
+homepage's "how it works" beat: the inbox with transcripts, and a person
 record. They are neither photography nor illustration (§ 7's ban is
 unchanged) — they are the product. Real UI, real-shaped data, `alt` text that
 says what the screen shows rather than that it is a screenshot.

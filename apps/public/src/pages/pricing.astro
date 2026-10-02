@@ -7,125 +7,60 @@ import { Container } from '@/components/layout/Container';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import FaqList from '@/components/features/landing/FaqList.astro';
-import RateMatrix from '@/components/features/landing/RateMatrix.astro';
 import { marketingCopy } from '@/copy/landingCopy';
-import { getIndividualPlans, getOrgPlans } from '@/copy/plans';
+import { getPlan } from '@/copy/plans';
 
 /**
- * The pricing page as a printed rate card — the Directory architecture the
- * rest of the marketing register uses, replacing the centred SaaS card grid
- * (gradient Pro card, monthly/annual toggle, "Save 20%") that survived the
- * refresh. The toggle advertised a discount on plans with no prices; the
- * whole page now says what `plans.ts` says: one rung is real, the rest are
- * listed and marked.
+ * The pricing page. Only the free plan can be used today, so the page lists
+ * that plan and nothing else; paid plans get one sentence until one of them
+ * can be bought. Cut down on 2026-10-02 from a four-rung ladder and a
+ * per-feature matrix of plans that were all marked "not yet available".
  */
 const { pricing, faq } = marketingCopy;
-const ladder = [...getIndividualPlans(), ...getOrgPlans()];
+const free = getPlan('free');
 ---
 
 <MarketingLayout title={pricing.title} description={pricing.description}>
-  <!-- Header — left-anchored like every other page in the register. -->
-  <Section className="pt-12 md:pt-20 pb-10 md:pb-14">
+  <Section className="pt-12 md:pt-20 pb-12 md:pb-16">
     <Container size="lg">
-      <p class="mb-4 font-mono text-2xs uppercase tracking-[0.16em] text-primary">Rates</p>
+      <p class="mb-4 font-mono text-2xs uppercase tracking-[0.16em] text-primary">Pricing</p>
       <h1 class="font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl lg:text-5xl" style="text-wrap: balance">
         {pricing.headline}
       </h1>
-      <div class="mt-6 border-t-2 border-ink-strong pt-5">
-        <p class="max-w-prose text-base leading-relaxed text-muted-foreground md:text-lg">
-          {pricing.subheadline}
-        </p>
-      </div>
-    </Container>
-  </Section>
+      <p class="mt-6 max-w-prose text-base leading-relaxed text-muted-foreground md:text-lg">
+        {pricing.subheadline}
+      </p>
 
-  <!-- The ladder — every rung, one row each, CTA only where one is real. -->
-  <Section variant="muted" border className="py-12 md:py-16">
-    <Container size="lg">
-      <div class="mb-8 border-b-2 border-ink-strong pb-3">
-        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">{pricing.ratesTitle}</h2>
-        <p class="mt-2 max-w-prose text-muted-foreground">{pricing.ratesSubtitle}</p>
+      <div class="mt-10 max-w-2xl rounded-plate border-2 border-ink-strong bg-surface-raised p-5 md:p-7">
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink-strong pb-2">
+          <h2 class="font-heading text-xl font-bold tracking-editorial text-foreground md:text-2xl">{free.name}</h2>
+          <span class="font-mono text-lg tabular-nums text-foreground">{free.price}</span>
+        </div>
+        <p class="mb-3 font-mono text-2xs uppercase tracking-meta text-ink-subtle">{pricing.includedTitle}</p>
+        <ul class="grid gap-x-8 sm:grid-cols-2" role="list">
+          {free.features.map((feature) => (
+            <li class="border-b border-border py-1.5 text-sm text-foreground">{feature.label}</li>
+          ))}
+        </ul>
+        <div class="mt-6">
+          <a href={free.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>Ask your first question</a>
+        </div>
       </div>
-      <div class="overflow-x-auto rounded-plate border border-rule bg-surface-raised">
-        <table class="w-full min-w-[560px] border-collapse text-sm">
-          <thead>
-            <tr class="border-b border-ink-strong text-ink-subtle">
-              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-meta md:px-5">Rung</th>
-              <th scope="col" class="w-full px-4 py-2 text-left text-2xs font-normal uppercase tracking-meta md:px-5">For</th>
-              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-meta md:px-5">Price</th>
-              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-meta md:px-5">State</th>
-              <th scope="col" class="px-4 py-2 text-left text-2xs font-normal uppercase tracking-meta md:px-5"><span class="sr-only">Action</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {ladder.map((plan) => (
-              <tr class="border-b border-border last:border-b-0">
-                <td class="whitespace-nowrap px-4 py-3 font-heading font-bold text-foreground md:px-5">{plan.name}</td>
-                <td class="px-4 py-3 text-muted-foreground md:px-5">{plan.tagline}</td>
-                <td class="whitespace-nowrap px-4 py-3 font-mono tabular-nums text-foreground md:px-5">{plan.price ?? '—'}</td>
-                <td class="px-4 py-3 md:px-5">
-                  <span class={cn(
-                    'inline-block whitespace-nowrap border px-1.5 py-0.5 font-mono text-2xs uppercase tracking-[0.1em]',
-                    plan.comingSoon ? 'border-accent-warm text-accent-warm' : 'border-primary text-primary',
-                  )}>{plan.comingSoon ? 'Not yet available' : 'Available'}</span>
-                </td>
-                <td class="whitespace-nowrap px-4 py-3 text-right md:px-5">
-                  {plan.ctaHref ? (
-                    <a href={plan.ctaHref} class="font-mono text-2xs uppercase tracking-meta text-primary transition-colors hover:text-foreground">
-                      {plan.cta} →
-                    </a>
-                  ) : (
-                    <span class="font-mono text-2xs uppercase tracking-meta text-ink-subtle/60">—</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p class="mt-4 max-w-prose font-mono text-2xs uppercase tracking-meta text-ink-subtle">
-        No card on the free tier · a dial-in number is bought separately, per number
+
+      <p class="mt-6 max-w-prose text-muted-foreground">{pricing.paidNote}</p>
+      <p class="mt-2 max-w-prose text-muted-foreground">
+        {pricing.networksNote}{' '}
+        <a href="/growth" class="text-primary transition-colors hover:text-foreground">{pricing.networksLink}</a>
       </p>
     </Container>
   </Section>
 
-  <!-- Every plan, line by line. -->
-  <Section border className="py-12 md:py-16">
-    <Container size="lg">
-      <div class="mb-8 border-b-2 border-ink-strong pb-3">
-        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">{pricing.matrixTitle}</h2>
-        <p class="mt-2 max-w-prose text-muted-foreground">{pricing.matrixSubtitle}</p>
-      </div>
-      <RateMatrix />
-    </Container>
-  </Section>
-
-  <!-- FAQ — same numbered listing as the apex. -->
   <Section variant="muted" border>
     <Container size="lg">
       <div class="mb-6 border-b-2 border-ink-strong pb-3">
-        <p class="mb-2 font-mono text-2xs uppercase tracking-[0.16em] text-primary">Asked often</p>
         <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">Questions</h2>
       </div>
       <FaqList faq={faq} />
-    </Container>
-  </Section>
-
-  <!-- Close on the one thing that can actually be done today. -->
-  <Section border className="py-14 md:py-20">
-    <Container size="lg">
-      <div class="border-t-2 border-ink-strong pt-6">
-        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">
-          The free tier is not a trial.
-        </h2>
-        <p class="mt-2 max-w-prose text-muted-foreground">
-          It is the product, for one person running one show. The paid rungs arrive when they can be bought honestly.
-        </p>
-        <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <a href={ladder[0]?.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>Get started</a>
-          <span class="font-mono text-2xs uppercase tracking-meta text-ink-subtle">Free · no card</span>
-        </div>
-      </div>
     </Container>
   </Section>
 </MarketingLayout>

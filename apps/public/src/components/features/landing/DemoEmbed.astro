@@ -2,7 +2,7 @@
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
 /**
- * The live embed on the landing hero — a real `<vox-pop-prompt>` widget
+ * The live embed in the landing hero — a real `<vox-pop-prompt>` widget
  * pointed at a demo prompt, so a visitor can try the product before signing up.
  *
  * Lost in the Astro migration (it was a `hasDemo` block in the old
@@ -59,7 +59,7 @@ const widgetSrc = `${APP_CONFIG.EMBED_BASE_URL}/${APP_CONFIG.WIDGET_SCRIPT}`;
         <vox-pop-prompt handle={demoHandle} prompt-id={demoPromptId} height="500px" />
       </div>
       <p class="text-xs text-muted-foreground mt-3 text-center">
-        This is a live {APP_CONFIG.NAME} embed. Try it!
+        This is the real widget. Press the mic to try it.
       </p>
     </div>
   )
