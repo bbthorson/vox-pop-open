@@ -1418,6 +1418,16 @@ promise/implementation gap is recorded rather than rediscovered.
    which agree against it. Both spellings entered the doc in the same commit,
    #805, so one was always a typo.)*
 
+   > **Route landed 2026-10-04: `GET /api/v1/exports/replies`**
+   > (`apps/vox-pop-api/src/adapters/inbound/rest/exports.ts`), built to the plan
+   > Brad approved the same day: a paginated manifest (25 per page, max 50) of
+   > per-reply download links over the same set as `/replies/feed`, status
+   > defaulting to `all`, filenames made unique with a short id, free on every
+   > plan, its own `export` rate-limit preset (10/min). **Still open:** personal
+   > API keys (the route accepts only a session JWT today, so Open Design
+   > Question #4 below is still the blocker for scripts), then the docs page and
+   > the step 3 copy change.
+
    **Delivery shape, 2026-09-13 (Brad): *"can potentially be an API only
    experience."*** Recorded as a leaning; it narrows this step usefully and
    changes step 3.

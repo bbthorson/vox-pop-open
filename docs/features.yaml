@@ -271,6 +271,22 @@
   paid: false
   ties_into: [enrichment.ai-metadata, crm.people]
 
+- id: inbox.bulk-export
+  name: Bulk audio export
+  description: Download the audio of every reply to your prompts through the API, named and as mp3.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/exports.ts
+    - apps/vox-pop-api/src/lib/reply-download.ts
+  status: building
+  paid: false
+  ties_into: [inbox.replies]
+  note: >-
+    API-only by design: a paginated manifest of download links, fetched by the
+    caller, so nothing zips or queues. Free on every plan because it is the
+    no-lock-in promise. Building until personal API keys land; today it needs
+    a session token. Audio only; listener-CRM export is a later addition.
+
 - id: dashboard.prompt-analytics
   name: Prompt analytics
   description: Per-prompt reply counts, engagement scoring, and sentiment breakdown.

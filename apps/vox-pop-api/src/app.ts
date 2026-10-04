@@ -24,6 +24,7 @@ import { audioUploadRoute } from './adapters/inbound/rest/audio-upload.js';
 import { audioUploadPendingRoute } from './adapters/inbound/rest/audio-upload-pending.js';
 import { promptsRoute } from './adapters/inbound/rest/prompts.js';
 import { repliesRoute } from './adapters/inbound/rest/replies.js';
+import { exportsRoute } from './adapters/inbound/rest/exports.js';
 import { mediaRoute } from './adapters/inbound/rest/media.js';
 import { repliesSystemRoute } from './adapters/inbound/rest/replies-system.js';
 import { peopleRoute } from './adapters/inbound/rest/people.js';
@@ -374,6 +375,10 @@ export function app(): OpenAPIHono {
     // download manager can carry one and cannot carry the other. See
     // `rest/media.ts`.
     a.route('/api/v1/media', mediaRoute);
+    // Bulk export (`GET /api/v1/exports/replies`) — a paginated manifest of
+    // download links over the same inbox set as `/replies/feed`. API-only: the
+    // caller fetches the files, so nothing here zips or queues. See `rest/exports.ts`.
+    a.route('/api/v1/exports', exportsRoute);
 
     // Create-reply on behalf of a caller with no Firebase bearer (apps/telephony's
     // IVR flow, system-auth) — unblocks telephony's repoint at this BFF (A5 part 1).

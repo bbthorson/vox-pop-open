@@ -1,8 +1,14 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { CreateReplyRequestSchema } from 'shared/api-codecs';
 import { httpsUrl } from 'shared/types/records';
-import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
-import { ComposedReplyViewSchema, composeRepliesForView, type ComposedReplyView } from '../../../lib/composed-reply-view.js';
+import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import {
+    ReplyFilterQuerySchema,
+    matchesReplyFilters,
+    readInboxPage,
+    toReplyFilterParams,
+} from '../../../lib/reply-feed.js';
+import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
@@ -10,9 +16,7 @@ import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
 import { resolvePendingEmbed, consumePendingUpload } from '../../../lib/pending-uploads.js';
 import { assertViewerOwnsThreadRoot, loadOwnedThreadContext, type OwnershipResult } from '../../../lib/reply-ownership.js';
 import { resolveReplierIdentities } from '../../../lib/reply-identity.js';
-import { buildRenditionDownloadUrl, isRenditionReady } from '../../../lib/audio-rendition.js';
-import { mintMediaToken, mediaDownloadUrl } from '../../../lib/media-token.js';
-import { buildAudioDownloadFilename, phoneLastFour } from 'shared/utils';
+import { replyDownloadFilename, resolveReplyDownload } from '../../../lib/reply-download.js';
 import { replyAppEnrichmentService } from '../../../lib/ports/bindings.js';
 import type { ReplyAppEnrichmentUpdate } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
 import type { Context } from 'hono';
@@ -172,85 +176,6 @@ const FeedResponseSchema = z.object({
     nextCursor: z.string().nullable(),
 });
 
-// ---------------------------------------------------------------------------
-// Shared app-layer reply filters (feed + search)
-// ---------------------------------------------------------------------------
-//
-// promptId / status / readStatus / date are app-layer enrichment the BFF owns —
-// NONE exist on Antiphony's `GET /posts` (its only params are kind / rootAuthor /
-// limit / cursor, verified against the live spec 2026-07-17). They can therefore
-// only be applied in-process, AFTER composition lifts the enrichment cluster.
-// The feed and search routes share BOTH the query schema and the predicate so
-// the two can't drift — the exact drift that shipped in F7 H (#732): the feed
-// silently dropped every filter (Zod strips unknown keys) while search honored
-// them, so the filter bar worked only while a search was typed.
-//
-// `order`/sort is deliberately absent: Antiphony has no order param, and forward
-// cursor pagination over a newest-first feed can't yield oldest-first without
-// draining the whole set — so it is not implementable at the BFF and the UI
-// control was removed pending Antiphony support (see tech-debt #9, archived to
-// docs/archive/tech-debt-resolved-2026H1.md).
-
-const ReplyFilterQuerySchema = z.object({
-    promptId: z.string().optional().openapi({
-        description: "Scope to one prompt — matches the reply's thread ROOT, not its direct parent",
-    }),
-    status: z.enum(['live', 'archived', 'all']).default('live').openapi({
-        description: 'Inbox status (default live — archived replies are hidden unless asked for)',
-    }),
-    readStatus: z.enum(['all', 'read', 'unread']).default('all').openapi({
-        description: 'Read-state filter (default all)',
-    }),
-    // `!v` — not `v === undefined`. A UI clearing a date picker sends the param as
-    // an EMPTY STRING, and `Date.parse('')` is NaN, so a strict check turns
-    // "I removed my date filter" into a 400. An empty bound is an absent bound.
-    dateFrom: z
-        .string()
-        .optional()
-        .refine((v) => !v || !Number.isNaN(Date.parse(v)), { message: 'Invalid dateFrom' }),
-    dateTo: z
-        .string()
-        .optional()
-        .refine((v) => !v || !Number.isNaN(Date.parse(v)), { message: 'Invalid dateTo' }),
-});
-
-// Derive the non-date filters straight from the schema so the predicate's types
-// can't drift from it; the dates arrive pre-parsed as epoch-ms bounds (null = open).
-type ReplyFilterParams = Pick<z.infer<typeof ReplyFilterQuerySchema>, 'promptId' | 'status' | 'readStatus'> & {
-    from: number | null;
-    to: number | null;
-};
-
-/**
- * The shared app-layer filter predicate for the feed and search routes. Text
- * (`q`) is deliberately NOT handled here — it's search-only; search calls this
- * AND its own transcript check. `promptId` matches the reply's thread ROOT
- * (`record.reply.root`), not its direct parent: a reply-to-a-reply still belongs
- * to the prompt that started the thread.
- */
-function matchesReplyFilters(r: ComposedReplyView, f: ReplyFilterParams): boolean {
-    if (f.status !== 'all' && r.status !== f.status) return false;
-    if (f.readStatus === 'read' && !r.isRead) return false;
-    if (f.readStatus === 'unread' && r.isRead) return false;
-    if (f.promptId) {
-        const rootUri = r.record.reply?.root?.uri;
-        if (!rootUri || postIdFromUri(rootUri) !== f.promptId) return false;
-    }
-    if (f.from !== null || f.to !== null) {
-        // `record.createdAt` is TYPED as a Date but arrives as a raw ISO STRING at
-        // runtime — `callAntiphonyJson` only `JSON.parse`s the upstream body and
-        // `composeReplyViews` spreads it through without the schema transform, so
-        // the value is never coerced. `new Date(...)` normalizes both shapes;
-        // calling `.getTime()` on the bare string would throw. A malformed date
-        // yields NaN, and NaN comparisons are always false, so a bad row passes
-        // the filter (lenient) rather than crashing the whole request.
-        const at = new Date(r.record.createdAt).getTime();
-        if (f.from !== null && at < f.from) return false;
-        if (f.to !== null && at > f.to) return false;
-    }
-    return true;
-}
-
 const feedRoute = createAppRoute({
     method: 'get',
     path: '/feed',
@@ -285,93 +210,20 @@ const feedRoute = createAppRoute({
     },
 });
 
-// How many upstream pages the fill loop will scan before giving up and handing
-// the client a cursor to continue from. Bounds worst-case latency when a filter
-// is highly selective (e.g. one archived reply buried deep in a live inbox).
-const MAX_FEED_UPSTREAM_PAGES = 5;
-
 app.openapi(feedRoute, async (c) => {
     const uid = c.get('viewerUid')!;
-    const { limit, cursor, promptId, status, readStatus, dateFrom, dateTo } = c.req.valid('query');
-    const effectiveLimit = limit ?? 50;
-    const filters: ReplyFilterParams = {
-        promptId,
-        status,
-        readStatus,
-        from: dateFrom ? Date.parse(dateFrom) : null,
-        to: dateTo ? Date.parse(dateTo) : null,
-    };
+    const query = c.req.valid('query');
 
-    // Antiphony has no app-layer filter params, so filtering happens AFTER the
-    // upstream read. A page of 20 can shrink to 2 (or 0 while more remain), so we
-    // fill server-side: pull upstream pages until we have `effectiveLimit`
-    // matches or the inbox is exhausted, capped so latency stays bounded. Fetch
-    // `effectiveLimit` per upstream page so the common no-filter case is a single
-    // round-trip (no regression from the pre-filter feed).
-    const matches: ComposedReplyView[] = [];
-    let upstreamCursor: string | undefined = cursor;
-    let lastExaminedId: string | null = null;
-    let upstreamExhausted = false;
-
-    for (let page = 0; page < MAX_FEED_UPSTREAM_PAGES && matches.length < effectiveLimit; page++) {
-        const qs = new URLSearchParams({ rootAuthor: uid, limit: String(effectiveLimit) });
-        if (upstreamCursor) qs.set('cursor', upstreamCursor);
-
-        const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
-            c,
-            'GET',
-            `/api/v1/posts?${qs.toString()}`,
-            { actingActor: uid },
-        );
-        if (!result.ok || !result.data) {
-            return c.json(
-                result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
-                narrowUpstreamStatus(result.status, [400, 401, 503] as const),
-            );
-        }
-
-        // The feed query is `rootAuthor=<viewer>`, so every reply's thread root is
-        // the viewer's own prompt — owner-tier by construction.
-        const composed = await composeRepliesForView(result.data.items, { isRootAuthor: true });
-
-        let examined = 0;
-        for (const r of composed) {
-            examined++;
-            // Antiphony's cursor is "the last reply id from the prior page", so a
-            // post id is a valid cursor. Track the last id we actually looked at
-            // (matched OR rejected) — resuming from here can neither skip a reply
-            // nor re-serve one.
-            lastExaminedId = postIdFromUri(r.uri);
-            if (matchesReplyFilters(r, filters)) {
-                matches.push(r);
-                if (matches.length >= effectiveLimit) break;
-            }
-        }
-
-        const wholePageConsumed = examined === composed.length;
-        // Exhaustion is only real when we drained the WHOLE page and upstream
-        // reports no more. If we stopped mid-page (limit hit), the page's tail is
-        // unread, so upstream is NOT exhausted from our position.
-        if (wholePageConsumed && result.data.nextCursor === null) {
-            upstreamExhausted = true;
-            break;
-        }
-        if (matches.length >= effectiveLimit) break;
-        upstreamCursor = result.data.nextCursor ?? undefined;
-        // Defensive: a non-exhausted page reporting no cursor would loop forever.
-        if (!upstreamCursor) {
-            upstreamExhausted = true;
-            break;
-        }
+    const page = await readInboxPage(c, uid, {
+        limit: query.limit ?? 50,
+        cursor: query.cursor,
+        filters: toReplyFilterParams(query),
+    });
+    if (!page.ok) {
+        return c.json(page.errorBody, narrowUpstreamStatus(page.status, [400, 401, 503] as const));
     }
-
-    // Cursor rule: null IFF the inbox is exhausted — the one signal that ends the
-    // client's infinite scroll. If the page cap tripped with matches still to
-    // find, upstream is NOT exhausted, so return the last examined id and let the
-    // client scroll on (the set stays complete, just unevenly paged).
-    const nextCursor = upstreamExhausted ? null : lastExaminedId;
     return c.json(
-        { success: true as const, data: { items: matches.slice(0, effectiveLimit), nextCursor } },
+        { success: true as const, data: { items: page.items, nextCursor: page.nextCursor } },
         200,
     );
 });
@@ -457,13 +309,7 @@ app.openapi(searchRoute, async (c) => {
     const composed = await composeRepliesForView(result.data.items, { isRootAuthor: true });
 
     const needle = q.toLowerCase();
-    const filters: ReplyFilterParams = {
-        promptId,
-        status,
-        readStatus,
-        from: dateFrom ? Date.parse(dateFrom) : null,
-        to: dateTo ? Date.parse(dateTo) : null,
-    };
+    const filters = toReplyFilterParams({ promptId, status, readStatus, dateFrom, dateTo });
 
     // Text match is search-only; every other filter is the shared predicate.
     const items = composed.filter(
@@ -808,45 +654,14 @@ app.openapi(downloadRoute, async (c) => {
     // The filename's three parts. `show` and `replier` are two profile reads
     // batched into one call; the prompt title comes free off the root.
     const identities = await resolveReplierIdentities([ctx.root.authorId, ctx.target.authorId]);
-    const owner = identities.get(ctx.root.authorId);
-    const replier = identities.get(ctx.target.authorId);
-    const replierLastFour = phoneLastFour(replier?.phoneNumber);
-    const filename = buildAudioDownloadFilename({
-        show: owner?.handle ?? owner?.displayName,
-        prompt: ctx.root.record.title ?? ctx.root.record.text,
-        // Phone repliers have no handle, so they go by the last four digits of
-        // their number — enough to tell two voicemails on one prompt apart.
-        // Never the full number: downloaded files get handed to editors and
-        // co-hosts, and the name travels with them. `||`, not `??`: a caller-ID
-        // identity is minted with `handle: ''`, which `??` would stop at.
-        replier: replier?.handle || replier?.displayName || (replierLastFour ? `caller ${replierLastFour}` : undefined),
+    const filename = replyDownloadFilename({
+        owner: identities.get(ctx.root.authorId),
+        promptTitle: ctx.root.record.title ?? ctx.root.record.text,
+        replier: identities.get(ctx.target.authorId),
     });
 
-    const renditionUrl = buildRenditionDownloadUrl(sourceUrl);
-    // Probing (rather than optimistically returning the URL) is what lets the
-    // fallback exist at all: Antiphony rejects sources it does not serve, and a
-    // link that 404s after the click has no recovery path in the UI.
-    // The HEAD also warms the cache, so the streaming route's GET is a cache hit
-    // rather than a second transcode — see `isRenditionReady` for why that is
-    // still true against Antiphony, and what it costs.
-    if (renditionUrl && (await isRenditionReady(renditionUrl))) {
-        // The rendition URL is NOT what the client gets. It goes to
-        // `/api/v1/media/{token}` on this service instead, which streams those
-        // same bytes and sets `Content-Disposition` — the header no upstream sets
-        // any more, carrying a filename only Vox Pop can compose. See
-        // `rest/media.ts` for that argument and `lib/media-token.ts` for the
-        // token's scope.
-        const token = await mintMediaToken({ postId, uid, filename });
-        return c.json(
-            { success: true as const, data: { url: mediaDownloadUrl(c, token), filename, format: 'mp3' as const } },
-            200,
-        );
-    }
-
-    // The safety net, unchanged: a webm blob named after its CID is a bad
-    // download, and a bad download beats a broken one. No token is minted —
-    // there is nothing for the media route to stream.
-    return c.json({ success: true as const, data: { url: sourceUrl, filename, format: 'original' as const } }, 200);
+    const { url, format } = await resolveReplyDownload(c, { postId, uid, sourceUrl, filename });
+    return c.json({ success: true as const, data: { url, filename, format } }, 200);
 });
 
 export { app as repliesRoute };

@@ -54,6 +54,8 @@ export const RATE_LIMITS = {
     burst: { bucket: 'burst', limit: 20, windowMs: 60 * 1000 } satisfies RateLimitOptions,
     /** Moderate operations: RSS imports (10 per min). */
     standard: { bucket: 'standard', limit: 10, windowMs: 60 * 1000 } satisfies RateLimitOptions,
+    /** Bulk export pages (10 per min): each page probes up to 50 renditions upstream. */
+    export: { bucket: 'export', limit: 10, windowMs: 60 * 1000 } satisfies RateLimitOptions,
 } as const;
 
 /**

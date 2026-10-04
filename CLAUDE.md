@@ -262,7 +262,8 @@ shape. Clients unwrap via `unwrapEnvelope()` in `packages/bff-client/envelope.ts
 Postgres-backed
 (`apps/vox-pop-api/src/adapters/outbound/postgres/rate-limit-store.ts`), shared
 presets: `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr),
-`sensitive` (5/hr), `burst` (20/min), `standard` (10/min).
+`sensitive` (5/hr), `burst` (20/min), `standard` (10/min), `export`
+(10/min).
 
 - **BFF:** `rateLimit(RATE_LIMITS.<preset>)` as Hono middleware per route.
 - **apps/web same-origin routes:** `rateLimit(req, RATE_LIMITS.<preset>)` around
