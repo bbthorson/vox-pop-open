@@ -16,6 +16,7 @@ import {
   Voicemail,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { Chip } from '@vox-pop/ui/components/ui/chip';
 import type { SettingsIconKey } from 'shared/types/settings';
 
 /**
@@ -79,16 +80,17 @@ export function HelpText({ children }: { children: React.ReactNode }) {
   return <p className="text-xs text-muted-foreground mt-1">{children}</p>;
 }
 
-/*
- * There is no `ComingSoon` badge here, unlike mobile's `primitives.tsx`.
+/**
+ * Marks a registered-but-unbuilt item (`comingSoon: true`). Mobile's
+ * `primitives.tsx` has the same badge.
  *
- * Nothing on web can render one: the only `comingSoon: true` descriptor is
- * `screening`, and its `platforms` is `['mobile']`, so `settingsItemsFor(…,
- * 'web')` never returns an item this could mark. The badge and the roadmap
- * group that used it were dead markup copied across from the mobile screen.
- * Bring both back together if a web-facing capability is ever registered
- * unbuilt.
+ * Web had dropped it while nothing web-facing was unbuilt. The organizations
+ * stub brought it back: its management rows are registered ahead of their
+ * screens so the section shows where it is going.
  */
+export function ComingSoonBadge() {
+  return <Chip>Soon</Chip>;
+}
 
 /**
  * The labelled field wrapper lives in `@vox-pop/ui` now, so onboarding and the

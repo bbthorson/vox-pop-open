@@ -64,8 +64,10 @@ function ChannelRow({ channel }: { channel: ChannelView }) {
 
     // Right-hand affordance, in priority order.
     let action: React.ReactNode = null;
+    // A coming-soon channel gets no right-hand action: its status pill already
+    // says "Soon", and repeating it on the right said it twice in one row.
     if (channel.state === 'coming-soon') {
-        action = <span className="text-xs text-muted-foreground">Soon</span>;
+        action = null;
     } else if (channel.gated) {
         action = (
             <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
@@ -91,7 +93,9 @@ function ChannelRow({ channel }: { channel: ChannelView }) {
                     <StatusPill channel={channel} />
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">{channel.description}</p>
-                {channel.dependsOn === 'bluesky-identity' && !channel.enabled && (
+                {/* Only for a channel someone could turn on today. On a
+                    coming-soon one this read as a step the user had missed. */}
+                {channel.dependsOn === 'bluesky-identity' && !channel.enabled && channel.state !== 'coming-soon' && (
                     <p className="text-2xs text-muted-foreground mt-0.5">
                         Needs a linked Bluesky identity (see Account &amp; security).
                     </p>

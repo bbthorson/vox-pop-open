@@ -86,7 +86,7 @@ narrower in a different place than the registry implied.
 | Active-org custom claim + membership verification | `POST /api/v1/users/switch-org` (`users-actions.ts`) |
 | Claims reaching the BFF | `c.get('viewerSession')` — `currentOrg`, `orgs` |
 | Org switcher in the dashboard header | `OrgContextSwitcher.tsx` (renders only at 2+ orgs) |
-| Read-only membership list in settings | `SettingsForm.tsx:810` |
+| Settings section: membership list + "Soon" rows for create, members, org profile (stub, 2026-10-04) | `/settings/organizations`, `OrganizationSettings.tsx` |
 | Public org profile route + page | `GET /organizations/slug/{slug}/profile`, `OrgPublicProfile.tsx` |
 
 Roles are `owner` / `admin` / `member` on membership docs at
@@ -114,7 +114,11 @@ So switching org today changes a label in the header and a React Query cache
 key. Everything else resolves identically.
 
 **There is also no create/manage UI at all** — not for the org, not for members,
-not for invites. Every route above is reachable only by API. Recorded in
+not for invites. `/settings/organizations` is where it will land: as of
+2026-10-04 it lists memberships and shows each management screen as a "Soon"
+row, registered `comingSoon` in `packages/shared/types/settings.ts`. It is linked
+from the settings hub only for someone already in an org, since orgs are not in
+launch scope. Every route above is reachable only by API. Recorded in
 [`docs/feature-gates.md`](../docs/feature-gates.md), which flags the same thing
 from the gating angle: the client gate has no surface to attach to. Any real
 rollout needs this UI; it is deliberately **not** in the phasing below, because

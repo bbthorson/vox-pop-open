@@ -2,8 +2,7 @@
 
 import React, { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
-import { AlertTriangle, Building2, CheckCircle, Globe, Loader2, Phone } from 'lucide-react';
+import { AlertTriangle, Bell, CheckCircle, Globe, Loader2, Phone } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
@@ -28,14 +27,6 @@ import {
   type SettingsItemDescriptor,
 } from 'shared/types/settings';
 import { Field, HelpText, SettingsGroup, SettingsRow } from './primitives';
-
-export interface OrgOption {
-  id: string;
-  name: string;
-  slug: string;
-  role: string;
-  avatarUrl?: string;
-}
 
 /**
  * Account & security — at `/settings/account`.
@@ -91,20 +82,9 @@ const GROUPS: readonly {
     id: 'channel-bluesky',
     itemIds: ['identity', 'two-factor'],
   },
-  {
-    title: 'Organizations',
-    description: 'Teams and communities you belong to. Membership shows on team pages, not your personal profile.',
-    itemIds: ['organizations'],
-  },
 ];
 
-export default function AccountSettings({
-  initialData,
-  organizations = [],
-}: {
-  initialData: ProfileView;
-  organizations?: OrgOption[];
-}) {
+export default function AccountSettings({ initialData }: { initialData: ProfileView }) {
   const section = getSettingsSection('account');
   const items = settingsItemsFor(section, 'web');
   const byId = new Map(items.map((i) => [i.id, i]));
@@ -128,12 +108,7 @@ export default function AccountSettings({
       {grouped.map((group) => (
         <SettingsGroup key={group.title} id={group.id} title={group.title} description={group.description}>
           {group.items.map((item) => (
-            <AccountItem
-              key={item.id}
-              item={item}
-              initialData={initialData}
-              organizations={organizations}
-            />
+            <AccountItem key={item.id} item={item} initialData={initialData} />
           ))}
         </SettingsGroup>
       ))}
@@ -141,12 +116,7 @@ export default function AccountSettings({
       {unplaced.length > 0 && (
         <SettingsGroup title="More" description="Registered in settings but not yet placed on this screen.">
           {unplaced.map((item) => (
-            <AccountItem
-              key={item.id}
-              item={item}
-              initialData={initialData}
-              organizations={organizations}
-            />
+            <AccountItem key={item.id} item={item} initialData={initialData} />
           ))}
         </SettingsGroup>
       )}
@@ -165,26 +135,16 @@ export default function AccountSettings({
  * registered item renders as its own label and blurb with an honest marker,
  * rather than vanishing because nobody remembered this file.
  */
-function AccountItem({
-  item,
-  initialData,
-  organizations,
-}: {
-  item: SettingsItemDescriptor;
-  initialData: ProfileView;
-  organizations: OrgOption[];
-}) {
+function AccountItem({ item, initialData }: { item: SettingsItemDescriptor; initialData: ProfileView }) {
   switch (item.id) {
     case 'email':
       return <EmailField item={item} initialData={initialData} />;
     case 'notifications':
-      return <SettingsRow label={item.label} blurb={item.blurb} right={<EnableNotificationsButton />} />;
+      return <SettingsRow icon={Bell} label={item.label} blurb={item.blurb} right={<EnableNotificationsButton />} />;
     case 'identity':
       return <BlueskyIdentityRow item={item} initialData={initialData} />;
     case 'two-factor':
       return <TwoFactorSection item={item} initialData={initialData} />;
-    case 'organizations':
-      return <OrganizationsList organizations={organizations} />;
     default:
       return (
         <SettingsRow
@@ -521,46 +481,6 @@ function TwoFactorSection({
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Organizations
-// ---------------------------------------------------------------------------
-
-/**
- * Renders an empty state rather than hiding, which is what the hand-written
- * version did. A registered item that renders nothing at all is indistinguishable
- * from one that got dropped — and "you're in no orgs" is a fact worth stating on
- * a screen whose hub row counts them.
- */
-function OrganizationsList({ organizations }: { organizations: OrgOption[] }) {
-  // No `item.label` here: the enclosing group is already headed
-  // "Organizations", so a row repeating it is the word twice in a row.
-  if (organizations.length === 0) {
-    return <HelpText>You’re not a member of any organizations yet.</HelpText>;
-  }
-
-  return (
-    <div className="space-y-4">
-      {organizations.map((org) => (
-        <div key={org.id} className="flex items-center gap-3">
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border border-border bg-secondary">
-            {org.avatarUrl ? (
-              <Image src={org.avatarUrl} alt={org.name} width={36} height={36} className="rounded-full object-cover" />
-            ) : (
-              <Building2 className="h-4 w-4 text-muted-foreground" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-foreground">{org.name}</p>
-            <p className="text-xs text-muted-foreground">
-              @{org.slug} &middot; {org.role}
-            </p>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

@@ -45,7 +45,12 @@ export default function SettingsHub({
 }) {
   const authAdapter = useAuthAdapter();
   const router = useRouter();
-  const sections = settingsSectionsFor('web');
+  // The organizations section is a stub until teams launch, so it is listed
+  // only for someone who already belongs to an org. The page itself stays
+  // reachable at `/settings/organizations` for everyone.
+  const sections = settingsSectionsFor('web').filter(
+    (section) => section.id !== 'organizations' || organizationCount > 0,
+  );
 
   const alerts: Partial<Record<SettingsSectionId, SectionAlert>> = {
     // The only genuinely blocking state on this surface: without a handle there
@@ -95,7 +100,7 @@ export default function SettingsHub({
                     {alert.message}
                   </p>
                 )}
-                {section.id === 'account' && organizationCount > 0 && (
+                {section.id === 'organizations' && organizationCount > 0 && (
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {organizationCount} {organizationCount === 1 ? 'organization' : 'organizations'}
                   </p>

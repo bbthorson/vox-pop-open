@@ -40,6 +40,14 @@ const SECTION_SCREENS: Record<
     profile: () => <ProfileSettingsScreen />,
     calls: (section) => <CallRoutingScreen section={section} />,
     account: (section) => <AccountSettingsScreen section={section} />,
+    // Web-only (`platforms: ['web']`), so the hub never links here — but a deep
+    // link written for web still resolves this segment, and the org list the
+    // app does have lives under Account. Say so rather than render nothing.
+    organizations: () => (
+        <Text className="p-8 text-center text-muted-foreground">
+            Your organizations are listed under Account &amp; security. Managing them happens on the web.
+        </Text>
+    ),
 };
 
 export default function SettingsSectionScreen() {

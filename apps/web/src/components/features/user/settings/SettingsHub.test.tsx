@@ -19,7 +19,7 @@ describe('SettingsHub', () => {
       render(<SettingsHub handle="testuser" organizationCount={0} />);
     });
 
-    for (const section of settingsSectionsFor('web')) {
+    for (const section of settingsSectionsFor('web').filter((s) => s.id !== 'organizations')) {
       expect(screen.getByTestId(`settings-section-${section.id}`)).toBeDefined();
       expect(screen.getByText(section.label)).toBeDefined();
     }
@@ -41,5 +41,12 @@ describe('SettingsHub', () => {
 
     expect(screen.queryByText('Set a handle to publish your profile')).toBeNull();
     expect(screen.getByText('2 organizations')).toBeDefined();
+  });
+
+  it('lists the organizations stub only for someone who belongs to an org', async () => {
+    await act(async () => {
+      render(<SettingsHub handle="testuser" organizationCount={0} />);
+    });
+    expect(screen.queryByTestId('settings-section-organizations')).toBeNull();
   });
 });

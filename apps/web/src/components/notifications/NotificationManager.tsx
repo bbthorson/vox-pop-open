@@ -120,7 +120,10 @@ export const EnableNotificationsButton: React.FC = () => {
   }
 
   return (
-    <Button onClick={requestPermission} variant="default" size="sm">
+    // Outline, like every other row action in settings ("Add phone", "Turn
+    // off"). The filled primary is kept for a screen's one submit, and a filled
+    // button in a row made this the loudest thing on Account & security.
+    <Button onClick={requestPermission} variant="outline" size="sm">
       <Bell className="mr-2 h-4 w-4" />
       Turn on
     </Button>

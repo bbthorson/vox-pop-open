@@ -59,10 +59,15 @@ describe('settings descriptors', () => {
     });
 
     it('filters sections and items by platform', () => {
-        // Both apps surface all three sections; the divergence is at item level
-        // (SIP is web-only, screening is mobile-only).
-        expect(settingsSectionsFor('web').map((s) => s.id)).toEqual(['profile', 'calls', 'account']);
+        // Both apps surface the three core sections; the org-management stub is
+        // web-only. Below that the divergence is at item level (SIP is web-only,
+        // screening is mobile-only, mobile keeps its org list under Account).
+        expect(settingsSectionsFor('web').map((s) => s.id)).toEqual(['profile', 'calls', 'account', 'organizations']);
         expect(settingsSectionsFor('mobile').map((s) => s.id)).toEqual(['profile', 'calls', 'account']);
+
+        const account = getSettingsSection('account');
+        expect(settingsItemsFor(account, 'mobile').map((i) => i.id)).toContain('organizations');
+        expect(settingsItemsFor(account, 'web').map((i) => i.id)).not.toContain('organizations');
 
         const calls = getSettingsSection('calls');
         expect(settingsItemsFor(calls, 'web').map((i) => i.id)).toContain('sip');

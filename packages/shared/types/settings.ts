@@ -56,7 +56,7 @@ export type SettingsIconKey = z.infer<typeof SettingsIconKeySchema>;
 // Descriptors
 // ---------------------------------------------------------------------------
 
-export const SettingsSectionIdSchema = z.enum(['profile', 'calls', 'account']);
+export const SettingsSectionIdSchema = z.enum(['profile', 'calls', 'account', 'organizations']);
 export type SettingsSectionId = z.infer<typeof SettingsSectionIdSchema>;
 
 /**
@@ -100,7 +100,8 @@ export interface SettingsSectionDescriptor {
  *
  * Three sections, matching the IA `specs/channels.md` § Settings IA settled on
  * (*Profile / Call routing / Account & security*) once Bluesky became the
- * required login and outbound distribution became a per-prompt share button.
+ * required login and outbound distribution became a per-prompt share button —
+ * plus a web-only *Organizations* stub where team management will land.
  *
  * Account actions (sign out, delete) are deliberately NOT sections: sign-out
  * lives on the hub footer where it's one tap from anywhere, and deletion sits
@@ -219,7 +220,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
     {
         id: 'account',
         label: 'Account & security',
-        blurb: 'Sign-in identity, two-factor, notifications, and your teams.',
+        blurb: 'Sign-in identity, two-factor, and notifications.',
         icon: 'shield-check',
         segment: 'account',
         platforms: ['web', 'mobile'],
@@ -227,7 +228,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
             {
                 id: 'email',
                 label: 'Email',
-                blurb: 'Private. Used for account recovery and org invites only.',
+                blurb: 'Private. Used for account recovery only.',
                 icon: 'mail',
                 comingSoon: false,
                 platforms: ['web', 'mobile'],
@@ -262,7 +263,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 blurb: 'Teams and communities you belong to.',
                 icon: 'building',
                 comingSoon: false,
-                platforms: ['web', 'mobile'],
+                // Web moved this to its own `organizations` section (below), which
+                // is where org management will grow. Mobile keeps the read-only
+                // list here: it is the consumer call-app and is not getting org
+                // management, so a whole section of "Soon" rows would be noise.
+                platforms: ['mobile'],
             },
             {
                 id: 'delete-account',
@@ -271,6 +276,56 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 icon: 'trash',
                 comingSoon: false,
                 platforms: ['web', 'mobile'],
+            },
+        ],
+    },
+    {
+        id: 'organizations',
+        label: 'Organizations',
+        blurb: 'Teams you belong to, and the people and prompts you share.',
+        icon: 'building',
+        segment: 'organizations',
+        // A STUB, on purpose. Orgs are not in launch scope (Brad, 2026-10-04):
+        // the container and its 13 routes work, but nothing is scoped by an org
+        // yet (`specs/organizations.md` § 2). This section exists so the
+        // management screens have a home to land in. Memberships are real;
+        // everything that changes an org is registered `comingSoon` until its
+        // screen is built.
+        platforms: ['web'],
+        items: [
+            {
+                id: 'memberships',
+                label: 'Your organizations',
+                blurb: 'Teams and communities you belong to, and your role in each.',
+                icon: 'building',
+                comingSoon: false,
+                platforms: ['web'],
+            },
+            {
+                id: 'create-organization',
+                label: 'Create an organization',
+                blurb: 'Start a team for a show, network, or newsroom.',
+                icon: 'building',
+                // `POST /organizations` works; the gate it needs is
+                // `organizations.create` in docs/features.yaml.
+                comingSoon: true,
+                platforms: ['web'],
+            },
+            {
+                id: 'members',
+                label: 'Members & invites',
+                blurb: 'Invite teammates by email and choose who can manage the team.',
+                icon: 'mail',
+                comingSoon: true,
+                platforms: ['web'],
+            },
+            {
+                id: 'organization-profile',
+                label: 'Organization profile',
+                blurb: 'The name, avatar, and description on your team’s public page.',
+                icon: 'globe',
+                comingSoon: true,
+                platforms: ['web'],
             },
         ],
     },

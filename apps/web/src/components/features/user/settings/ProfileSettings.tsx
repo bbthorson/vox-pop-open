@@ -215,7 +215,21 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
                 accept={AVATAR_MIME_TYPES.join(',')}
                 onChange={handleAvatarChange}
               />
-              <HelpText>Click the avatar to upload. Up to 5MB. Visible to everyone.</HelpText>
+              {/* A labelled button beside the avatar. "Click the avatar to
+                  upload" was the only cue before, and a hover overlay is no cue
+                  at all on a phone. */}
+              <div className="space-y-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => fileInputRef.current?.click()}
+                  data-testid="settings-avatar-upload-button"
+                >
+                  {displayAvatar ? 'Change photo' : 'Upload photo'}
+                </Button>
+                <HelpText>JPG, PNG, WebP or GIF, up to 5MB. Visible to everyone.</HelpText>
+              </div>
             </div>
           </Field>
 

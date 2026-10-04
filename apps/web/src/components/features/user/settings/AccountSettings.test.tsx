@@ -53,9 +53,9 @@ const baseProfile: ProfileView = {
   tier: 'free',
 } as ProfileView;
 
-function renderAccount(profile: Partial<ProfileView> = {}, organizations = []) {
+function renderAccount(profile: Partial<ProfileView> = {}) {
   return act(async () => {
-    render(<AccountSettings initialData={{ ...baseProfile, ...profile }} organizations={organizations} />);
+    render(<AccountSettings initialData={{ ...baseProfile, ...profile }} />);
   });
 }
 
@@ -170,28 +170,10 @@ describe('AccountSettings', () => {
     });
   });
 
-  describe('organizations', () => {
-    it('states the empty case rather than rendering nothing', async () => {
-      await renderAccount();
+  it('no longer lists organizations, which have their own section on web', async () => {
+    await renderAccount();
 
-      // A registered item that renders nothing is indistinguishable from one
-      // that got dropped.
-      expect(screen.getByText(/not a member of any organizations/i)).toBeDefined();
-    });
-
-    it('lists memberships when there are any', async () => {
-      await act(async () => {
-        render(
-          <AccountSettings
-            initialData={baseProfile}
-            organizations={[{ id: 'o1', name: 'Acme Pod', slug: 'acme', role: 'owner' }]}
-          />,
-        );
-      });
-
-      expect(screen.getByText('Acme Pod')).toBeDefined();
-      expect(screen.getByText('@acme · owner')).toBeDefined();
-    });
+    expect(screen.queryByText(/not a member of any organizations/i)).toBeNull();
   });
 
   it('keeps account deletion behind a confirm dialog', async () => {
