@@ -21,6 +21,8 @@ import { AudioDot, DOT_SIZE, EditorialMeta } from '@vox-pop/brand-ui';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
 import { summarizeReach, formatReplyRate } from '@/lib/prompt-reach';
+import { engagementState } from '@/lib/prompt-engagement';
+import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
 
 interface PromptDetailPanelProps {
     prompt: PromptView | null;
@@ -107,6 +109,15 @@ export function PromptDetailPanel({
     const totalSentimentCounted = breakdown
         ? breakdown.positive + breakdown.neutral + breakdown.negative
         : 0;
+    const scoring = engagementState(prompt);
+    // What the two AI sections say while there is no number to show. Never the
+    // pending copy for a gated account: nothing is coming for them.
+    const unscoredHint =
+        scoring === 'gated'
+            ? 'Not included in your plan'
+            : scoring === 'pending'
+              ? 'Scoring replies…'
+              : 'No scored replies yet';
 
     const handleToggleStatus = async () => {
         setIsUpdatingStatus(true);
@@ -235,7 +246,7 @@ export function PromptDetailPanel({
                         <Stat
                             label="Avg engagement"
                             value={avgScore != null ? `${avgScore.toFixed(1)} / 10` : null}
-                            hint={avgScore == null ? 'No enriched replies yet' : undefined}
+                            hint={avgScore == null ? unscoredHint : undefined}
                         />
                     </div>
                 </PaneSection>
@@ -246,9 +257,15 @@ export function PromptDetailPanel({
                             <SentimentStackedBar breakdown={breakdown} />
                             <SentimentLegend breakdown={breakdown} />
                         </div>
+                    ) : scoring === 'gated' ? (
+                        // The gate is at the enrichment, not here — this panel
+                        // only surfaces it. See `dashboard-prompt-analytics.md`.
+                        <FeatureUpsell feature="enrichment.ai-metadata" />
                     ) : (
                         <p className="text-sm text-muted-foreground">
-                            No sentiment data yet. Replies are scored when AI enrichment completes.
+                            {scoring === 'pending'
+                                ? 'No sentiment data yet. Replies are scored when AI enrichment completes.'
+                                : 'No sentiment data yet.'}
                         </p>
                     )}
                 </PaneSection>

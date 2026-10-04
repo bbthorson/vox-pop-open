@@ -196,21 +196,34 @@ export const PromptViewSchema = z.object({
         views: z.number().optional(),
         listens: z.number().optional(),
         /**
-         * Mean engagementScore (1–10) across this prompt's `status: 'live'`
-         * replies that completed AI enrichment. `null` when no such replies
-         * exist (0 would alias a valid bottom-of-range score). Derived in
-         * hydration from the prompt doc's `engagementScoreSum / Count`.
+         * Mean engagementScore (1–10) across this prompt's replies that
+         * completed AI enrichment, including ones the owner archived in the
+         * inbox (archiving is triage, not deletion). `null` when none are
+         * scored — 0 would alias a valid bottom-of-range score. Aggregated by
+         * the BFF on read from `reply_enrichments` (migration 0011), and only
+         * for the prompt's author; absent on every other read.
          */
         avgEngagementScore: z.number().nullable().optional(),
         /**
-         * Counts of `status: 'live'` AI-enriched replies grouped by sentiment.
-         * Keys lowercase by convention; source enum
-         * (`Positive | Neutral | Negative`) is mapped at the write site.
+         * Counts of the same scored replies grouped by sentiment. Keys
+         * lowercase by convention; the stored enum
+         * (`Positive | Neutral | Negative`) is mapped by the BFF's query.
          */
         sentimentBreakdown: z.object({
             positive: z.number(),
             neutral: z.number(),
             negative: z.number(),
+        }).optional(),
+        /**
+         * Where this prompt's replies are in AI enrichment, so the dashboard
+         * can tell "still scoring" (`pending`) from "your plan does not score
+         * replies" (`gated`) — two states that otherwise both look like an
+         * absent average. Present exactly when the two fields above are.
+         */
+        enrichment: z.object({
+            scored: z.number(),
+            pending: z.number(),
+            gated: z.number(),
         }).optional(),
     }).optional(),
     moderation: z.object({

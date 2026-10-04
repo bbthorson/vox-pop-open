@@ -469,6 +469,9 @@
               "listens": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "engagement": {
+                "$ref": "#/components/schemas/PromptEngagement"
               }
             },
             "required": [
@@ -1003,6 +1006,58 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "PromptEngagement": {
+        "type": "object",
+        "properties": {
+          "avgEngagementScore": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sentimentBreakdown": {
+            "type": "object",
+            "properties": {
+              "positive": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "neutral": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "negative": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "positive",
+              "neutral",
+              "negative"
+            ]
+          },
+          "scored": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pending": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gated": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "avgEngagementScore",
+          "sentimentBreakdown",
+          "scored",
+          "pending",
+          "gated"
         ]
       },
       "AntiphonyPostView": {

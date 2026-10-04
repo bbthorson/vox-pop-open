@@ -302,3 +302,117 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
         };
     },
 };
+
+// --- The prompt `analytics` rollup (F4) ------------------------------------
+//
+// Free functions rather than port methods, the same way `prompt-app-state.ts`
+// is: the hosted `ReplyAppEnrichmentService` is a per-reply seam, and this is a
+// per-PROMPT aggregate that only the BFF's prompt reads consume. Migration 0011
+// argues why it is a query on read rather than counters bumped on write.
+
+/**
+ * Record which prompt (thread root) a reply belongs to.
+ *
+ * An upsert, because `reply-creation.ts` calls it best-effort beside
+ * `enqueueReplyEnrichment`, which is not awaited — either write may land first.
+ * It touches only `root_post_id`, so it can never clobber the enrichment the
+ * other write is seeding.
+ */
+export async function setReplyRootPostId(postId: string, rootPostId: string): Promise<void> {
+    if (!postId.trim() || !rootPostId.trim()) return;
+    await getSql()`
+        INSERT INTO reply_enrichments (post_id, root_post_id)
+        VALUES (${postId}, ${rootPostId})
+        ON CONFLICT (post_id) DO UPDATE
+            SET root_post_id = EXCLUDED.root_post_id,
+                updated_at   = now()
+    `;
+}
+
+/** One prompt's aggregate over its scored replies. */
+export interface PromptEnrichmentRollup {
+    /** Mean `engagement_score` of `complete` replies; `null` when none are scored. */
+    avgEngagementScore: number | null;
+    sentimentBreakdown: { positive: number; neutral: number; negative: number };
+    /** Replies whose enrichment finished (`ai_status = 'complete'`). */
+    scored: number;
+    /** Replies still waiting on a transcript or a scorer (`'pending'`). */
+    pending: number;
+    /** Replies skipped because the prompt's owner is not on Creator Pro (`'gated'`). */
+    gated: number;
+}
+
+type RollupRow = {
+    root_post_id: string;
+    avg_engagement: number | null;
+    positive: number;
+    neutral: number;
+    negative: number;
+    scored: number;
+    pending: number;
+    gated: number;
+};
+
+/**
+ * The rollup for a page of prompts — one grouped query, never one per prompt.
+ *
+ * Every reply with a root counts, including ones the owner archived in the
+ * inbox: archiving is triage ("done with it"), not a statement that the reply
+ * did not happen. The sentiment values are the stored enum (`Positive` |
+ * `Neutral` | `Negative`); anything else is ignored rather than miscounted.
+ *
+ * Prompts with no rows are absent from the map. `::int` because `count()` is
+ * bigint and the driver returns bigint as a string; `::float8` for the same
+ * reason on `avg()`, which returns numeric.
+ */
+export async function getPromptEnrichmentRollups(
+    rootPostIds: string[],
+): Promise<Map<string, PromptEnrichmentRollup>> {
+    const result = new Map<string, PromptEnrichmentRollup>();
+    const uniqueIds = Array.from(new Set(rootPostIds.filter((id) => id && id.trim())));
+    if (uniqueIds.length === 0) return result;
+
+    const rows = (await getSql()`
+        SELECT
+            root_post_id,
+            (avg(engagement_score) FILTER (
+                WHERE ai_status = 'complete' AND engagement_score IS NOT NULL
+            ))::float8 AS avg_engagement,
+            count(*) FILTER (WHERE ai_status = 'complete' AND sentiment = 'Positive')::int AS positive,
+            count(*) FILTER (WHERE ai_status = 'complete' AND sentiment = 'Neutral')::int  AS neutral,
+            count(*) FILTER (WHERE ai_status = 'complete' AND sentiment = 'Negative')::int AS negative,
+            count(*) FILTER (WHERE ai_status = 'complete')::int AS scored,
+            count(*) FILTER (WHERE ai_status = 'pending')::int  AS pending,
+            count(*) FILTER (WHERE ai_status = 'gated')::int    AS gated
+        FROM reply_enrichments
+        WHERE root_post_id = ANY(${uniqueIds}::text[])
+        GROUP BY root_post_id
+    `) as RollupRow[];
+
+    for (const row of rows) {
+        result.set(row.root_post_id, {
+            avgEngagementScore: row.avg_engagement,
+            sentimentBreakdown: { positive: row.positive, neutral: row.neutral, negative: row.negative },
+            scored: row.scored,
+            pending: row.pending,
+            gated: row.gated,
+        });
+    }
+    return result;
+}
+
+/**
+ * Rows that predate migration 0011 and have no root yet — the backfill's work
+ * list. Ordered by `post_id` so a resumed run continues where it left off.
+ */
+export async function listReplyIdsMissingRoot(limit: number, after?: string): Promise<string[]> {
+    if (limit <= 0) return [];
+    const rows = (await getSql()`
+        SELECT post_id FROM reply_enrichments
+        WHERE root_post_id IS NULL
+          AND post_id > ${after ?? ''}
+        ORDER BY post_id
+        LIMIT ${limit}
+    `) as { post_id: string }[];
+    return rows.map((r) => r.post_id);
+}

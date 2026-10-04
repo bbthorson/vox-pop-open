@@ -19,10 +19,6 @@ export { PEOPLE_SORT_OPTIONS } from 'shared/types/people';
 // People and Replies blocks already follow: the option lists, the comparator,
 // the status rule and the match rule all live in
 // `@vox-pop/shared/types/prompts` now. Every existing import site keeps working.
-//
-// Note what is NOT here any more: `engagement`. It sorted on
-// `analytics.avgEngagementScore`, which no composed read populates, so every
-// prompt compared equal and the option did nothing. See that module's note.
 export type { PromptSortKey, PromptStatusFilter } from 'shared/types/prompts';
 export {
     DEFAULT_PROMPT_SORT,

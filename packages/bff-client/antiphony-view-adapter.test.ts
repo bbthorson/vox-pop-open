@@ -102,10 +102,52 @@ describe('promptSummaryToPromptView', () => {
         expect(promptSummaryToPromptView(archived).record.status).toBe('archived');
     });
 
-    it('leaves the F4 enrichment cluster empty', () => {
+    it('leaves analytics undefined when nothing was observed, and aiSummary always', () => {
         const view = promptSummaryToPromptView(promptWireFixture());
         expect(view.analytics).toBeUndefined();
         expect(view.aiSummary).toBeUndefined();
+    });
+
+    it('lifts the engagement rollup into analytics, beside reach', () => {
+        const wire = PromptSummaryWireSchema.parse({
+            ...promptWireFixture(),
+            views: 40,
+            engagement: {
+                avgEngagementScore: 7.25,
+                sentimentBreakdown: { positive: 3, neutral: 0, negative: 1 },
+                scored: 4,
+                pending: 2,
+                gated: 0,
+            },
+        });
+        const view = promptSummaryToPromptView(wire);
+
+        expect(() => PromptViewSchema.parse(view)).not.toThrow();
+        expect(view.analytics).toEqual({
+            views: 40,
+            listens: undefined,
+            avgEngagementScore: 7.25,
+            sentimentBreakdown: { positive: 3, neutral: 0, negative: 1 },
+            enrichment: { scored: 4, pending: 2, gated: 0 },
+        });
+    });
+
+    it('composes analytics from the rollup alone for a prompt reach never saw', () => {
+        const wire = PromptSummaryWireSchema.parse({
+            ...promptWireFixture(),
+            engagement: {
+                avgEngagementScore: null,
+                sentimentBreakdown: { positive: 0, neutral: 0, negative: 0 },
+                scored: 0,
+                pending: 0,
+                gated: 3,
+            },
+        });
+        const analytics = promptSummaryToPromptView(wire).analytics;
+
+        expect(analytics?.views).toBeUndefined();
+        expect(analytics?.avgEngagementScore).toBeNull();
+        expect(analytics?.enrichment?.gated).toBe(3);
     });
 
     it('falls back to body text when no title, empty audioUrl when no embed', () => {

@@ -18,12 +18,8 @@ describe('PROMPT_SORT_OPTIONS', () => {
         for (const o of PROMPT_SORT_OPTIONS) expect(o.label.length).toBeGreaterThan(0);
     });
 
-    it('does not offer an engagement sort', () => {
-        // It sorted on `analytics.avgEngagementScore`, which no composed read
-        // populates: every prompt compared equal, `sort` is stable, so the
-        // option left the list exactly as it found it. This test is the thing
-        // that should fail when the F4 rollup lands and it earns its place back.
-        expect(PROMPT_SORT_OPTIONS.map((o) => o.value)).not.toContain('engagement');
+    it('offers the engagement sort now that the rollup populates it', () => {
+        expect(PROMPT_SORT_OPTIONS.map((o) => o.value)).toContain('engagement');
     });
 
     it('defaults to an option that exists', () => {
@@ -33,6 +29,17 @@ describe('PROMPT_SORT_OPTIONS', () => {
 });
 
 describe('comparePromptsBy', () => {
+    it('sorts by engagement descending, with unscored prompts last', () => {
+        const base = { createdAtMs: 0, replyCount: 0 };
+        const sorted = [
+            { ...base, id: 'none' },
+            { ...base, id: 'low', avgEngagementScore: 1 },
+            { ...base, id: 'null', avgEngagementScore: null },
+            { ...base, id: 'high', avgEngagementScore: 8.5 },
+        ].sort((a, b) => comparePromptsBy('engagement', a, b));
+        expect(sorted.map((p) => p.id)).toEqual(['high', 'low', 'none', 'null']);
+    });
+
     const older = { createdAtMs: 1_000, lastReplyAtMs: 1_000, replyCount: 1 };
     const newer = { createdAtMs: 9_000, lastReplyAtMs: 9_000, replyCount: 5 };
 
@@ -110,7 +117,7 @@ describe('URL param parsing', () => {
         for (const o of PROMPT_STATUS_OPTIONS) expect(promptStatusFromParam(o.value)).toBe(o.value);
     });
 
-    it.each([null, undefined, '', 'engagement', 'deleted', '../../etc/passwd'])(
+    it.each([null, undefined, '', 'deleted', '../../etc/passwd'])(
         'falls back to the default for %s rather than throwing',
         (raw) => {
             // These come off a link. An unknown one is a list to render.

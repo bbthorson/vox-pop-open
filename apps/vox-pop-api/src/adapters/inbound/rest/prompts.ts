@@ -17,6 +17,7 @@ import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
 import {
     getPromptAppState,
     getPromptAppStates,
+    getPromptEnrichmentRollups,
     setPromptStatus,
 } from '../../../lib/ports/bindings.js';
 import {
@@ -268,9 +269,13 @@ app.openapi(listRoute, async (c) => {
     // Both joins are batched over the whole page — one app-state read and one
     // profile read, never one per item. Hydrating in the map below would be the
     // N+1 the hydration rule in CLAUDE.md names.
-    const [appStates, authors] = await Promise.all([
-        getPromptAppStates(items.map((item) => postIdFromUri(item.uri))),
+    const postIds = items.map((item) => postIdFromUri(item.uri));
+    // The engagement rollup is author-only, and this list is the viewer's own
+    // prompts by construction, so it composes on every item.
+    const [appStates, authors, rollups] = await Promise.all([
+        getPromptAppStates(postIds),
         resolvePromptAuthors(items.map((item) => item.authorId)),
+        getPromptEnrichmentRollups(postIds),
     ]);
     const composed = items.map((item) => {
         const state = appStates.get(postIdFromUri(item.uri));
@@ -285,6 +290,7 @@ app.openapi(listRoute, async (c) => {
             // the counters.
             views: state?.viewCount,
             listens: state?.listenCount,
+            engagement: rollups.get(postIdFromUri(item.uri)),
         };
     });
 
@@ -345,7 +351,13 @@ app.openapi(getByIdRoute, async (c) => {
         return c.json(errorEnvelope(c, 'Prompt not found'), 404);
     }
 
-    const state = await getPromptAppState(postId);
+    const isAuthor = result.data.viewer?.isAuthor === true;
+    // The engagement rollup is the author's alone (it is AI enrichment of
+    // replies addressed to them), so a public read never pays for the query.
+    const [state, rollups] = await Promise.all([
+        getPromptAppState(postId),
+        isAuthor ? getPromptEnrichmentRollups([postId]) : Promise.resolve(undefined),
+    ]);
 
     // An archived prompt is gone for everyone but its author. This read is what
     // the public capture page renders, so this 404 IS the "stop accepting
@@ -357,7 +369,7 @@ app.openapi(getByIdRoute, async (c) => {
     // does not lose a record they may need to ask about.
     if (
         (state.status === 'archived' || state.moderationHidden) &&
-        result.data.viewer?.isAuthor !== true
+        !isAuthor
     ) {
         return c.json(errorEnvelope(c, 'Prompt not found'), 404);
     }
@@ -378,6 +390,7 @@ app.openapi(getByIdRoute, async (c) => {
                 status: state.status,
                 views: state.viewCount,
                 listens: state.listenCount,
+                engagement: rollups?.get(postId),
             },
         },
         200,

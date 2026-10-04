@@ -4,7 +4,7 @@ import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { actingIdentity } from './acting-identity.js';
 import { notifyNewReply } from '../adapters/outbound/fcm/reply-notifications.js';
-import { getPromptAppState, incrementPromptReplyCount } from '../lib/ports/bindings.js';
+import { getPromptAppState, incrementPromptReplyCount, setReplyRootPostId } from '../lib/ports/bindings.js';
 import {
     loadUserProfile,
     recordPersonReply,
@@ -187,6 +187,14 @@ export async function createReplyOrchestrated(
     const rootPostId = postIdFromUri(reply.root.uri);
     incrementPromptReplyCount(rootPostId).catch((err) => {
         logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] prompt-app-state increment failed');
+    });
+
+    // Tie the reply's enrichment row to its prompt, so the prompt's `analytics`
+    // rollup (avg engagement, sentiment) can group by it. Best-effort for the
+    // same reason as the counter; a miss is repaired by
+    // `scripts/backfill-reply-roots.ts`.
+    setReplyRootPostId(postId, rootPostId).catch((err) => {
+        logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] reply root write failed');
     });
 
     // People projection (F5) — maintain the audience rollup here, at the one

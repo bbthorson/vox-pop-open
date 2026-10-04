@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-28
+last_validated: 2026-10-04
 ---
 
 # Prompt analytics
@@ -62,15 +62,24 @@ yet.
 
 Those two states must not render the same. "No sentiment data yet. Replies are
 scored when AI enrichment completes" is true of a pending reply and a lie to a
-free account, where nothing is coming. `PromptView.gated` carries the
-distinction — see [`enrichment-ai-metadata.md`](enrichment-ai-metadata.md) —
-and the panel renders an upsell for the gated case and the pending copy for the
-other.
+free account, where nothing is coming. `PromptView.analytics.enrichment`
+(`{ scored, pending, gated }`, counted from each reply's `aiStatus`) carries
+the distinction, `engagementState` in `apps/web/src/lib/prompt-engagement.ts`
+turns it into a state, and the panel renders the shared `FeatureUpsell` for the
+gated case and the pending copy only while replies are actually pending.
 
 ## Ties into
 
 `prompts.authoring` (the data it reports on), `enrichment.ai-metadata` (the
 source of its two paid metrics, and where they are gated).
+
+## How the numbers are made
+
+The BFF aggregates them on read from `reply_enrichments`, grouped by the reply's
+thread root (`root_post_id`, migration 0011), and sends them on the author's own
+prompt reads only. Every scored reply counts, including ones the owner archived
+in the inbox. Replies written before 0011 count once
+`apps/vox-pop-api/scripts/backfill-reply-roots.ts` has run.
 
 ## Current state
 

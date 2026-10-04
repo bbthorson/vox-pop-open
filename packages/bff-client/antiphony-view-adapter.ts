@@ -33,11 +33,10 @@ import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
  * reads yet — left `undefined` rather than faked, so those surfaces render their
  * empty state until F4 merges the enrichment layer.
  *
- * The one exception is `analytics.views`/`.listens`, which ARE composed as of
- * `specs/prompt-reach-analytics.md` phase 1. They were never part of F4: reach
- * is app-layer audience behaviour with no enrichment dependency, which is
- * exactly why it could ship first. `analytics.avgEngagementScore` and
- * `.sentimentBreakdown` remain undefined and are still F4's.
+ * The exceptions are a prompt's `analytics`: `views`/`.listens` (reach,
+ * `specs/prompt-reach-analytics.md` phase 1) and the F4 engagement rollup —
+ * `avgEngagementScore`, `sentimentBreakdown` and `enrichment` — which the BFF
+ * aggregates from its reply scores and sends on the author's reads only.
  */
 
 // ---------------------------------------------------------------------------
@@ -74,6 +73,24 @@ export const PromptSummaryWireSchema = AudioPostViewSchema.extend({
     // defaulted: absent means "never observed", not "seen zero times".
     views: z.number().int().min(0).optional(),
     listens: z.number().int().min(0).optional(),
+    /**
+     * The F4 engagement rollup — author reads only, absent everywhere else and
+     * for a prompt with no replies tied to it yet. Mirrors
+     * `PromptEngagementSchema` in the BFF's `antiphony-post-view.ts`.
+     */
+    engagement: z
+        .object({
+            avgEngagementScore: z.number().nullable(),
+            sentimentBreakdown: z.object({
+                positive: z.number().int().min(0),
+                neutral: z.number().int().min(0),
+                negative: z.number().int().min(0),
+            }),
+            scored: z.number().int().min(0),
+            pending: z.number().int().min(0),
+            gated: z.number().int().min(0),
+        })
+        .optional(),
 });
 type PromptSummaryWire = z.infer<typeof PromptSummaryWireSchema>;
 
@@ -181,19 +198,33 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
             status: v.status,
             waveformPeaks: normalizeWaveform(v.embed?.waveform),
         },
-        // Reach is composed (phase 1 of `specs/prompt-reach-analytics.md`);
-        // `avgEngagementScore` / `sentimentBreakdown` are NOT — they are the F4
-        // enrichment rollup and are still absent from these reads, along with
-        // moderation / aiSummary / aiLabels / tags.
+        // Reach (phase 1 of `specs/prompt-reach-analytics.md`) and the F4
+        // engagement rollup. Moderation / aiSummary / aiLabels / tags are still
+        // absent from these reads.
         //
-        // The whole `analytics` object stays undefined when neither counter has
-        // been observed, so a prompt that predates the counters renders "not
+        // The whole `analytics` object stays undefined when nothing has been
+        // observed, so a prompt that predates the counters renders "not
         // tracked" rather than a zero it never earned. `PromptDetailPanel`
         // discriminates the two with `replyCount` — see the spec's § 10.
-        analytics:
-            v.views === undefined && v.listens === undefined
-                ? undefined
-                : { views: v.views, listens: v.listens },
+        analytics: composeAnalytics(v),
+    };
+}
+
+function composeAnalytics(v: PromptSummaryWire): PromptView['analytics'] {
+    const { views, listens, engagement } = v;
+    if (views === undefined && listens === undefined && engagement === undefined) return undefined;
+    return {
+        views,
+        listens,
+        ...(engagement && {
+            avgEngagementScore: engagement.avgEngagementScore,
+            sentimentBreakdown: engagement.sentimentBreakdown,
+            enrichment: {
+                scored: engagement.scored,
+                pending: engagement.pending,
+                gated: engagement.gated,
+            },
+        }),
     };
 }
 

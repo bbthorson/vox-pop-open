@@ -275,15 +275,27 @@ describe('PromptListPanel', () => {
     });
 
     describe('sort options', () => {
-        it('does not offer a sort the data cannot back', async () => {
+        it('offers the engagement sort now that the F4 rollup backs it', () => {
             renderPanel([makePrompt({ id: 'a', title: 'Anything' })]);
 
-            // "Highest engagement" sorted on `analytics.avgEngagementScore`,
-            // which no composed read populates — every prompt compared equal, so
-            // the option silently did nothing. It comes back with the F4 rollup.
             fireEvent.click(screen.getByLabelText('Sort'));
-            expect(screen.queryByText('Highest engagement')).toBeNull();
-            expect(screen.getAllByText('Recent activity').length).toBeGreaterThan(0);
+            expect(screen.getAllByText('Highest engagement').length).toBeGreaterThan(0);
+        });
+
+        it('orders by engagement with unscored prompts last', () => {
+            renderPanel(
+                [
+                    makePrompt({ id: 'a', title: 'Unscored one' }),
+                    makePrompt({ id: 'b', title: 'Low scorer', avgEngagementScore: 3 }),
+                    makePrompt({ id: 'c', title: 'High scorer', avgEngagementScore: 9 }),
+                ],
+                { sortKey: 'engagement' },
+            );
+
+            const rows = screen.getAllByTestId('performance-row').map((row) => row.textContent ?? '');
+            expect(rows[0]).toContain('High scorer');
+            expect(rows[1]).toContain('Low scorer');
+            expect(rows[2]).toContain('Unscored one');
         });
     });
 });

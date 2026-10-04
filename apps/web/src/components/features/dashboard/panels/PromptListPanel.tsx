@@ -87,11 +87,13 @@ export function PromptListPanel({
                     lastReplyAtMs: tsMs(a.lastReplyAt),
                     createdAtMs: tsMs(a.record.createdAt),
                     replyCount: a.replyCount ?? 0,
+                    avgEngagementScore: a.analytics?.avgEngagementScore,
                 },
                 {
                     lastReplyAtMs: tsMs(b.lastReplyAt),
                     createdAtMs: tsMs(b.record.createdAt),
                     replyCount: b.replyCount ?? 0,
+                    avgEngagementScore: b.analytics?.avgEngagementScore,
                 },
             ),
         );

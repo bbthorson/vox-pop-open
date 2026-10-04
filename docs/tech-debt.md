@@ -218,7 +218,7 @@ if you're looking for one that used to be here.
 | — | **Signing in as a real AT-Proto identity locally showed seed data** | Observed 2026-08-10; cause **not** established | Reproduce and find which uid the session carried — the stub scopes by acting actor, so this should have shown *nothing*. See § Local dev identity vs. seed data |
 | — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
 | — | ~~**`otp_sessions` collection still exists in deployed Firestore**~~ | ✅ **Closed 2026-08-31** | Nothing to do: the **Firestore database itself was deleted** (#914), and the collection went with it. See § Orphaned `otp_sessions` collection |
-| — | **`PromptView.analytics` declares two fields nothing ever writes** | Opened 2026-09-13; source-verified | Populate the F4 rollup, or stop declaring it. The prompt performance panel renders its empty state for *every* account, paid or free, and the gated copy describes a split nobody has seen. See § The `analytics` rollup |
+| — | ~~**`PromptView.analytics` declares two fields nothing ever writes**~~ | Opened 2026-09-13 — ✅ **closed 2026-10-04** | Built: aggregated on read from `reply_enrichments` (migration 0011), author reads only, with a gated/pending split the panel renders. **One step left by hand:** run `scripts/backfill-reply-roots.ts` against production, or older replies stay out of the numbers. See § The `analytics` rollup |
 | — | **Prompt reach phases 2–4** (listens, the Analytics Engine trend, unfurls) | Phase 1 shipped 2026-09-06 | Parked by design, not blocked. See § Prompt reach phases 2–4 |
 | — | **Workers Builds: every branch push builds all five projects** | Opened 2026-09-13 · script landed 2026-09-24 | `scripts/workers-builds-config.mjs` now holds the per-app watch paths and diffs them against Cloudflare (`--apply` writes them); **run it with a token to actually close this row.** Still open by hand: deciding per project whether preview URLs earn a build. Also: `modified_on` is **not** a deploy signal — the version endpoints are. See § Workers Builds |
 | — | ~~**Code and config still assert App Hosting is live**~~ | Opened, widened and ✅ **closed 2026-09-13** | Done: 16 corrections across 9 files, zero behaviour change. The inventory is kept — it is what a retired architecture leaves behind. See § Code and config that assert a retired architecture |
@@ -1213,7 +1213,29 @@ spec § 8.
 Catalog row: `enrichment.social-video` (`status: shipped`) in
 [`docs/features.yaml`](features.yaml).
 
-### The `analytics` rollup is declared on every prompt and written by nothing — `[issue]`
+### The `analytics` rollup is declared on every prompt and written by nothing — ✅ closed 2026-10-04
+
+**Closed 2026-10-04 by building it.** `reply_enrichments` gained `root_post_id`
+(`apps/vox-pop-api/migrations/0011_reply_root_post_id.sql`), written by
+`reply-creation.ts` beside the `reply_count` bump, and the BFF's prompt reads
+aggregate it with one grouped query per page
+(`getPromptEnrichmentRollups` in
+`apps/vox-pop-api/src/adapters/outbound/postgres/reply-app-enrichment.ts`).
+Aggregated on read rather than counted on write, because a reply can be
+re-scored and a counter would double-count it; the migration argues it in full.
+Author reads only (`GET /prompts`, and `GET /prompts/{postId}` for the author).
+Replies archived in the inbox still count. The wire also carries
+`{ scored, pending, gated }`, so the panel shows the upsell to a gated account
+and the pending copy only when something is pending. "Highest engagement" is
+back as a sort.
+
+**Still to do by hand:** rows written before 0011 have no root and stay out of
+every rollup until `apps/vox-pop-api/scripts/backfill-reply-roots.ts` runs
+against production (dry run by default; `APPLY=1` writes). Org prompt lists
+don't compose the rollup yet; that waits on § Org-scoped prompts.
+
+The original write-up follows.
+
 
 Opened 2026-09-13 by the registry audit. Found by reading
 `specs/prompt-reach-analytics.md` § 1.2, which states the problem plainly and

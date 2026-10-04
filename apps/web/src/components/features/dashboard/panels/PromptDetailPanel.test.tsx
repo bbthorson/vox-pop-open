@@ -205,3 +205,63 @@ describe('PromptDetailPanel', () => {
         expect(screen.queryByText(/No replies yet/)).toBeNull();
     });
 });
+
+/**
+ * The engagement and sentiment sections — the F4 rollup. The point of these
+ * cases is that a gated account and a still-scoring one never get each other's
+ * copy (`docs/features/dashboard-prompt-analytics.md`).
+ */
+describe('PromptDetailPanel — engagement rollup', () => {
+    const renderWith = (analytics: PromptView['analytics']) =>
+        render(
+            <PromptDetailPanel
+                prompt={{ ...makePrompt(), analytics }}
+                replies={[]}
+                isLoadingReplies={false}
+                onBack={vi.fn()}
+            />,
+            { wrapper: Wrapper },
+        );
+
+    it('shows the average and the sentiment split once replies are scored', () => {
+        renderWith({
+            avgEngagementScore: 7.25,
+            sentimentBreakdown: { positive: 3, neutral: 0, negative: 1 },
+            enrichment: { scored: 4, pending: 0, gated: 0 },
+        });
+
+        expect(screen.getByText('7.3 / 10')).toBeDefined();
+        expect(screen.getByRole('img', { name: /3 positive, 0 neutral, 1 negative/ })).toBeDefined();
+    });
+
+    it('shows the upsell, not "scored when enrichment completes", when every reply is gated', () => {
+        renderWith({
+            avgEngagementScore: null,
+            sentimentBreakdown: { positive: 0, neutral: 0, negative: 0 },
+            enrichment: { scored: 0, pending: 0, gated: 4 },
+        });
+
+        expect(screen.getByText('Not included in your plan')).toBeDefined();
+        expect(screen.getByText('See plans →')).toBeDefined();
+        expect(screen.queryByText(/scored when AI enrichment completes/)).toBeNull();
+    });
+
+    it('promises scores only while replies are actually pending', () => {
+        renderWith({
+            avgEngagementScore: null,
+            sentimentBreakdown: { positive: 0, neutral: 0, negative: 0 },
+            enrichment: { scored: 0, pending: 2, gated: 0 },
+        });
+
+        expect(screen.getByText('Scoring replies…')).toBeDefined();
+        expect(screen.getByText(/scored when AI enrichment completes/)).toBeDefined();
+        expect(screen.queryByText('See plans →')).toBeNull();
+    });
+
+    it('makes no promise when there is no rollup at all', () => {
+        renderWith(undefined);
+
+        expect(screen.getByText('No scored replies yet')).toBeDefined();
+        expect(screen.getByText('No sentiment data yet.')).toBeDefined();
+    });
+});

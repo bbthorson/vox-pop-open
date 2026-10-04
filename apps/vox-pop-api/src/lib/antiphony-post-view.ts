@@ -56,6 +56,25 @@ export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
 // `.extend()` of a registered schema renders as `allOf: [{$ref AntiphonyPostView}, {…}]`,
 // so the base is referenced rather than copied and the "prompt summary IS a post
 // view, plus app state" relationship survives into the document.
+/** See `AntiphonyPromptSummarySchema.engagement`. */
+export const PromptEngagementSchema = z
+    .object({
+        /** Mean 1–10 score of scored replies; `null` when none are scored. */
+        avgEngagementScore: z.number().nullable(),
+        sentimentBreakdown: z.object({
+            positive: z.number().int().min(0),
+            neutral: z.number().int().min(0),
+            negative: z.number().int().min(0),
+        }),
+        /** Replies whose enrichment completed. */
+        scored: z.number().int().min(0),
+        /** Replies still waiting on a transcript or the scorer. */
+        pending: z.number().int().min(0),
+        /** Replies not scored because the owner is not on Creator Pro. */
+        gated: z.number().int().min(0),
+    })
+    .openapi('PromptEngagement');
+
 export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
     /**
      * The flat `authorId` hydrated to a Vox Pop identity — always the basic,
@@ -85,4 +104,15 @@ export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
      */
     views: z.number().int().min(0).optional(),
     listens: z.number().int().min(0).optional(),
+    /**
+     * The prompt `analytics` rollup (F4): its replies' AI scores, aggregated on
+     * read from `reply_enrichments` (migration 0011). App-layer judgement about
+     * the audio, not a fact about it, so composed here rather than upstream.
+     *
+     * **Author-only.** Composed on `GET /prompts` (the viewer's own list) and on
+     * `GET /prompts/{postId}` when the viewer is the author; absent on every
+     * public read. Absent also means "no reply has been tied to this prompt
+     * yet", which a prompt with no replies genuinely is.
+     */
+    engagement: PromptEngagementSchema.optional(),
 }).openapi('AntiphonyPromptSummary');

@@ -17,25 +17,22 @@
 
 // ── Sort ─────────────────────────────────────────────────────────────────────
 
-export type PromptSortKey = 'lastReply' | 'created' | 'replies';
+export type PromptSortKey = 'lastReply' | 'created' | 'replies' | 'engagement';
 
 /**
  * Ordering choices for a prompt list.
  *
- * **There is deliberately no "Highest engagement".** It shipped in the original
- * list and sorted on `PromptView.analytics.avgEngagementScore`, which no read
- * has ever populated — `antiphony-view-adapter.ts` composes `analytics` from the
- * reach counters alone, and the engagement rollup is the separate F4 work. Every
- * prompt therefore compared equal, and since `Array.prototype.sort` is stable,
- * choosing it left the list in whatever order it was already in: a control that
- * did nothing, with no way for the user to tell.
- *
- * Add it back in the same commit that starts populating the field, not before.
+ * "Highest engagement" was removed once because it sorted on
+ * `analytics.avgEngagementScore` before any read populated it: every prompt
+ * compared equal and the control silently did nothing. It came back with the
+ * F4 rollup, which the BFF now composes on the owner's own prompt list.
+ * Prompts with no score sort last, not as zero.
  */
 export const PROMPT_SORT_OPTIONS: readonly { value: PromptSortKey; label: string }[] = [
     { value: 'lastReply', label: 'Recent activity' },
     { value: 'created', label: 'Newest' },
     { value: 'replies', label: 'Most replies' },
+    { value: 'engagement', label: 'Highest engagement' },
 ];
 
 export const DEFAULT_PROMPT_SORT: PromptSortKey = 'lastReply';
@@ -47,6 +44,8 @@ export interface PromptSortFields {
     /** Epoch ms the prompt was created. */
     createdAtMs: number;
     replyCount: number;
+    /** Mean 1–10 engagement score; null/undefined when no reply is scored. */
+    avgEngagementScore?: number | null;
 }
 
 /** Comparator for {@link PROMPT_SORT_OPTIONS}. Descending in every direction. */
@@ -60,6 +59,10 @@ export function comparePromptsBy(
             return b.replyCount - a.replyCount;
         case 'lastReply':
             return (b.lastReplyAtMs ?? 0) - (a.lastReplyAtMs ?? 0);
+        case 'engagement':
+            // Unscored sorts below every score, including 1.0 — "no data" is
+            // not "the worst".
+            return (b.avgEngagementScore ?? -1) - (a.avgEngagementScore ?? -1);
         case 'created':
         default:
             return b.createdAtMs - a.createdAtMs;

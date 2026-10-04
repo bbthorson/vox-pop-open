@@ -45,6 +45,10 @@ model; it is an unfinished one.
 
 ### 1.2 The whole `analytics` block is dead, not just these two fields
 
+> **Resolved 2026-10-04.** The engagement half now ships too: see
+> `docs/tech-debt.md` § The `analytics` rollup. What follows is the state this
+> spec was written against.
+
 This is the part worth knowing before scoping. `packages/bff-client/antiphony-view-adapter.ts:137`
 composes every prompt read and says:
 

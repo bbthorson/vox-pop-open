@@ -30,7 +30,12 @@ import type { PromptAppState, PromptStatus, ReachKind } from './prompt-app-state
 import type { VoicemailRouting } from './voicemail-routing.js';
 
 // Wave 2 — enrichment and CRM. See the Wave 2 section below.
-import { postgresReplyAppEnrichmentDependencies } from '../../adapters/outbound/postgres/reply-app-enrichment.js';
+import {
+    postgresReplyAppEnrichmentDependencies,
+    getPromptEnrichmentRollups as postgresGetPromptEnrichmentRollups,
+    setReplyRootPostId as postgresSetReplyRootPostId,
+    type PromptEnrichmentRollup,
+} from '../../adapters/outbound/postgres/reply-app-enrichment.js';
 import { postgresPersonEnrichmentsDependencies } from '../../adapters/outbound/postgres/person-enrichments-dependencies.js';
 import { postgresCallForwardingDependencies } from '../../adapters/outbound/postgres/call-forwarding-dependencies.js';
 import * as postgresPeople from '../../adapters/outbound/postgres/people-projection.js';
@@ -437,6 +442,19 @@ const replyAppEnrichmentDependencies: ReplyAppEnrichmentDependencies = {
     countPipeline: (...args) =>
         postgresReplyAppEnrichmentDependencies.countPipeline(...args),
 };
+
+export type { PromptEnrichmentRollup };
+
+/**
+ * The prompt `analytics` rollup (F4) — per-prompt aggregates of the reply
+ * scores above, grouped by thread root. Migration 0011 has the reasoning.
+ */
+export const setReplyRootPostId = (postId: string, rootPostId: string): Promise<void> =>
+    postgresSetReplyRootPostId(postId, rootPostId);
+
+export const getPromptEnrichmentRollups = (
+    rootPostIds: string[],
+): Promise<Map<string, PromptEnrichmentRollup>> => postgresGetPromptEnrichmentRollups(rootPostIds);
 
 /** Per-viewer CRM about a person: label, notes, tags, and the alias set. */
 const personEnrichmentsDependencies: PersonEnrichmentsDependencies = {

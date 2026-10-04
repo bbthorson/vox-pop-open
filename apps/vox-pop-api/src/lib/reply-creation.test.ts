@@ -25,6 +25,7 @@ vi.mock('../adapters/outbound/fcm/reply-notifications.js', () => ({
 vi.mock('./ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('./ports/bindings.js')>()),
     incrementPromptReplyCount: vi.fn(),
+    setReplyRootPostId: vi.fn(),
     recordPersonReply: vi.fn(),
     getPromptAppState: vi.fn(),
 }));
@@ -38,7 +39,9 @@ process.env.LOG_LEVEL = 'silent';
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/postgres/user-profile-read.js');
 const { notifyNewReply } = await import('../adapters/outbound/fcm/reply-notifications.js');
-const { incrementPromptReplyCount, recordPersonReply, getPromptAppState } = await import('./ports/bindings.js');
+const { incrementPromptReplyCount, setReplyRootPostId, recordPersonReply, getPromptAppState } = await import(
+    './ports/bindings.js'
+);
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
 const { resolveReplyRefs, createReplyOrchestrated } = await import('./reply-creation.js');
 
@@ -110,6 +113,7 @@ describe('createReplyOrchestrated', () => {
         vi.mocked(loadUserProfile).mockResolvedValue(null);
         vi.mocked(notifyNewReply).mockResolvedValue(undefined);
         vi.mocked(incrementPromptReplyCount).mockResolvedValue(undefined);
+        vi.mocked(setReplyRootPostId).mockResolvedValue(undefined);
         vi.mocked(enqueueReplyEnrichment).mockResolvedValue(undefined);
         // The default for a replier: no linked AT Proto identity, ever.
         vi.mocked(getLinkedDid).mockResolvedValue(null);
@@ -293,6 +297,21 @@ describe('createReplyOrchestrated', () => {
         // parent.uri's last segment is "r1" — must NOT be what's incremented.
         await vi.waitFor(() => expect(incrementPromptReplyCount).toHaveBeenCalledWith('p1'));
         expect(incrementPromptReplyCount).not.toHaveBeenCalledWith('r1');
+    });
+
+    it('ties the new reply to the THREAD ROOT for the analytics rollup', async () => {
+        const parent = replyView(); // parent is itself a reply; root is the prompt "p1"
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-nested' } });
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'u-2',
+            parentPostId: 'r1',
+            text: 'jumping in on the reply, not the prompt',
+        });
+
+        await vi.waitFor(() => expect(setReplyRootPostId).toHaveBeenCalledWith('r-nested', 'p1'));
     });
 
     // ---- People projection (F5). Maintained here because this orchestrator is

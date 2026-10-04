@@ -34,6 +34,7 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     getPromptAppState: vi.fn(),
     getPromptAppStates: vi.fn(),
+    getPromptEnrichmentRollups: vi.fn(),
     setPromptStatus: vi.fn(),
     // Author hydration reads through here too (`lib/prompt-author.ts`). Mocked
     // at the same seam as the app-state reads rather than at `prompt-author.ts`,
@@ -67,7 +68,14 @@ const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await import('../../../lib/idempotency.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
-const { getPromptAppState, getPromptAppStates, setPromptStatus, loadUserProfiles, loadUserProfile } = await import('../../../lib/ports/bindings.js');
+const {
+    getPromptAppState,
+    getPromptAppStates,
+    getPromptEnrichmentRollups,
+    setPromptStatus,
+    loadUserProfiles,
+    loadUserProfile,
+} = await import('../../../lib/ports/bindings.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 const { getLinkedDid } = await import('../../outbound/postgres/user-profile-read.js');
 
@@ -92,6 +100,7 @@ beforeEach(() => {
     vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
     vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, status: 'live' });
     vi.mocked(getPromptAppStates).mockResolvedValue(new Map());
+    vi.mocked(getPromptEnrichmentRollups).mockResolvedValue(new Map());
     // The author row every prompt fixture below belongs to. `loadUserProfiles`
     // returns the FULL profile (PII included); asserting the composed output
     // has only the basic fields is what pins the stripping.
@@ -345,6 +354,15 @@ describe('POST /api/v1/prompts — denoise gate', () => {
     });
 });
 
+/** A prompt's engagement rollup, as `getPromptEnrichmentRollups` returns it. */
+const ROLLUP = {
+    avgEngagementScore: 6.5,
+    sentimentBreakdown: { positive: 2, neutral: 1, negative: 1 },
+    scored: 4,
+    pending: 1,
+    gated: 0,
+};
+
 describe('GET /api/v1/prompts', () => {
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/prompts', { method: 'GET' });
@@ -377,6 +395,24 @@ describe('GET /api/v1/prompts', () => {
             expect.objectContaining({ actingActor: 'u-1' }),
         );
         expect(getPromptAppStates).toHaveBeenCalledWith(['p1']);
+    });
+
+    it('composes the engagement rollup onto each of the viewer\'s prompts in one batched read', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { items: [fakePost(), fakePost({ uri: 'at://author-1/dev.antiphony.audio.post/p2' })], nextCursor: null },
+        });
+        vi.mocked(getPromptEnrichmentRollups).mockResolvedValue(new Map([['p1', ROLLUP]]));
+
+        const res = await app().request('/api/v1/prompts', getInit());
+
+        const body = await res.json();
+        expect(body.data.items[0].engagement).toEqual(ROLLUP);
+        // No reply tied to p2 yet: absent, not a zeroed rollup.
+        expect(body.data.items[1]).not.toHaveProperty('engagement');
+        expect(getPromptEnrichmentRollups).toHaveBeenCalledTimes(1);
+        expect(getPromptEnrichmentRollups).toHaveBeenCalledWith(['p1', 'p2']);
     });
 
     it('forwards a caller-supplied limit and cursor', async () => {
@@ -456,6 +492,31 @@ describe('GET /api/v1/prompts/:postId', () => {
             expect.objectContaining({ actingActor: 'u-1' }),
         );
         expect(getPromptAppState).toHaveBeenCalledWith('p1');
+    });
+
+    it('composes the engagement rollup for the prompt\'s author', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+        vi.mocked(getPromptEnrichmentRollups).mockResolvedValue(new Map([['p1', ROLLUP]]));
+
+        const res = await app().request('/api/v1/prompts/p1', getInit());
+
+        expect((await res.json()).data.engagement).toEqual(ROLLUP);
+        expect(getPromptEnrichmentRollups).toHaveBeenCalledWith(['p1']);
+    });
+
+    it('never reads or returns the engagement rollup for anyone but the author', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: fakePost({ viewer: { isAuthor: false, canReply: true } }),
+        });
+        vi.mocked(getPromptEnrichmentRollups).mockResolvedValue(new Map([['p1', ROLLUP]]));
+
+        const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).not.toHaveProperty('engagement');
+        expect(getPromptEnrichmentRollups).not.toHaveBeenCalled();
     });
 
     it('404s when the fetched post is a reply, not a prompt', async () => {
