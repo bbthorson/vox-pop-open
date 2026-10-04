@@ -42,6 +42,7 @@ const {
     renewSession,
     resetSessionCacheForTests,
     saveSession,
+    setAccountChangeHandler,
     subscribeToSession,
     updateSessionUser,
 } = await import('./session-store');
@@ -317,5 +318,42 @@ describe('session-store renewal', () => {
         fetchMock.mockResolvedValueOnce(refreshOk());
 
         expect(await getSessionToken()).toBe('jwt-renewed');
+    });
+
+    describe('account change handler', () => {
+        // The handler is what empties the local database when a different
+        // account signs in (db/account-scope.ts). It has to run before the new
+        // session is visible: a subscriber or the sync loop that saw the new
+        // token first could render or flush the previous account's data.
+        it('runs with the new uid before subscribers see the session', async () => {
+            const order: string[] = [];
+            setAccountChangeHandler((uid) => order.push(`handler:${uid}:${peekSession()?.user.uid ?? 'none'}`));
+            subscribeToSession((s) => order.push(`subscriber:${s?.user.uid}`));
+
+            await saveSession(session({ user: { uid: 'u2' } }));
+
+            expect(order).toEqual(['handler:u2:none', 'subscriber:u2']);
+        });
+
+        it('runs for the session restored on a cold start', async () => {
+            await saveSession(session());
+            resetSessionCacheForTests();
+            const seen: string[] = [];
+            setAccountChangeHandler((uid) => seen.push(uid));
+
+            await loadSession();
+
+            expect(seen).toEqual(['u1']);
+        });
+
+        it('fails the sign-in rather than exposing the session when it throws', async () => {
+            setAccountChangeHandler(() => {
+                throw new Error('could not empty the local database');
+            });
+
+            await expect(saveSession(session())).rejects.toThrow('could not empty');
+            expect(peekSession()).toBeNull();
+            expect(store.has(SESSION_KEY)).toBe(false);
+        });
     });
 });

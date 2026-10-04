@@ -1,3 +1,4 @@
+import type { NumberKind } from '@vox-pop/shared/types/records';
 import { DEDICATED_NUMBERS_ENABLED } from '@vox-pop/shared/types/channels';
 import { formatPhone, formatPhoneDisplay, toE164US } from '@vox-pop/web-auth/lib/phone-format';
 import * as Clipboard from 'expo-clipboard';
@@ -154,13 +155,13 @@ export function CallForwardingSetup() {
                 return;
             }
             if (info.carrier) toast.message(`Carrier: ${info.carrier}`);
-            await onSetup('free');
+            await onSetup('shared');
         } catch (err) {
             setError(message(err, 'Could not check that number.'));
         }
     }
 
-    async function onSetup(tier: 'free' | 'paid') {
+    async function onSetup(numberKind: NumberKind) {
         const e164 = toE164US(phone);
         if (!e164) {
             setError('Enter a 10-digit US phone number.');
@@ -171,7 +172,7 @@ export function CallForwardingSetup() {
         try {
             // The steps land in the instructions cache via the mutation's
             // onSuccess; the config now exists, so the derived step takes over.
-            await setup.mutateAsync({ e164, tier });
+            await setup.mutateAsync({ e164, numberKind });
             setPreConfigStep(null);
         } catch (err) {
             setError(message(err, 'Could not set up forwarding.'));
@@ -302,7 +303,7 @@ export function CallForwardingSetup() {
                     <Pressable
                         accessibilityRole="button"
                         className="rounded-xl border border-border p-4 active:bg-muted"
-                        onPress={() => void onSetup('free')}
+                        onPress={() => void onSetup('shared')}
                     >
                         <Text className="text-sm font-medium text-foreground">Free</Text>
                         <HelpText>
@@ -313,7 +314,7 @@ export function CallForwardingSetup() {
                     <Pressable
                         accessibilityRole="button"
                         className="rounded-xl border border-border p-4 active:bg-muted"
-                        onPress={() => void onSetup('paid')}
+                        onPress={() => void onSetup('dedicated')}
                     >
                         <Text className="text-sm font-medium text-foreground">
                             Dedicated number · ~$1.15/mo
@@ -406,7 +407,7 @@ export function CallForwardingSetup() {
                             <Text className="text-sm font-medium text-success">Forwarding active</Text>
                             <Text className="text-xs text-muted-foreground">
                                 {formatPhone(config.phoneNumber)} → {formatPhone(config.voxpopNumber)}
-                                {config.tier === 'paid' ? ' (dedicated)' : ''}
+                                {config.numberKind === 'dedicated' ? ' (dedicated)' : ''}
                             </Text>
                         </View>
                     </View>

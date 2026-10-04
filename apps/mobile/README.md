@@ -374,10 +374,9 @@ Then in `apps/mobile/.env`:
 EXPO_PUBLIC_API_URL=http://192.168.1.10:8091
 EXPO_PUBLIC_WEB_URL=http://192.168.1.10:3000
 EXPO_PUBLIC_USE_FIREBASE_EMULATOR=true
-# Only needed for /settings/calls — `dev:stack` does not start apps/telephony,
-# and the forwarding wizard places real Twilio calls, so point this at a running
-# telephony service (or leave it unset and expect the wizard to fail to load).
-EXPO_PUBLIC_TELEPHONY_URL=http://192.168.1.10:8081
+# Only needed for /settings/calls. `dev:stack` runs apps/telephony on :8092.
+# Setup works locally; the verification call needs real Twilio credentials.
+EXPO_PUBLIC_TELEPHONY_URL=http://192.168.1.10:8092
 ```
 
 **Use the LAN IP, not `localhost`.** On a phone `localhost` is the phone's own

@@ -50,7 +50,7 @@ pins `ASTRO_DEV_BACKGROUND=1`; see
 | Requirement | Why | Check |
 | :--- | :--- | :--- |
 | **Node 22** (see `.nvmrc`) | Node 25 can crash on ESM/CJS interop loader issues | `node -v` |
-| Free ports | 8091 (BFF), 3000 (web), 3002 (public) | `npm run doctor` |
+| Free ports | 8091 (BFF), 8092 (telephony), 3000 (web), 3002 (public) | `npm run doctor` |
 
 That is the whole list. A JDK and the Firebase CLI used to be here and are not
 any more — nothing in the local stack runs on the JVM.
@@ -66,6 +66,7 @@ any more — nothing in the local stack runs on the JVM.
 | Web (Next.js) | `3000` | `next dev` default |
 | Public (Astro) | `3002` | the capture surface + marketing site |
 | BFF (Hono) | `8091` | Originally chosen to dodge the Firestore emulator on 8080. That emulator is gone; the port stays, because several committed dev configs name it. |
+| Telephony (Hono) | `8092` | `apps/telephony`'s Node dev server (`src/index.ts`); production is `src/worker.ts`, which has no port. Not `8081`: that is Metro. `TWILIO_PHONE_NUMBER` is Twilio's test number, so shared-number setup completes, but the verification call needs real Twilio credentials and stays `pending`. |
 
 The database has no port at all: PGlite runs **inside** the BFF process.
 There is no server to start, no UI to open, and nothing to inspect it with but

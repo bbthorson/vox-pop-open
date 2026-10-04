@@ -1,5 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
-import { validateRequest } from 'twilio';
+// Default import, not `{ validateRequest }`: twilio is CommonJS, and Node's ESM
+// loader (the `tsx` dev server) cannot see its named exports.
+import twilio from 'twilio';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 import { parseBaseUrlList } from '../lib/config.js';
@@ -90,7 +92,7 @@ export const requireTwilioSignature = (): MiddlewareHandler => {
         // Accept if the signature is valid for ANY origin we answer on. Still
         // fail-closed: every candidate must produce a valid HMAC under our auth
         // token, so a forged request matches none of them.
-        if (!candidates.some((url) => validateRequest(authToken, signature, url, params))) {
+        if (!candidates.some((url) => twilio.validateRequest(authToken, signature, url, params))) {
             logger.warn(
                 { requestId: c.get('requestId'), method: c.req.method, candidates },
                 '[twilio-signature] signature validation failed for every candidate URL',

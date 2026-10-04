@@ -17,7 +17,7 @@ function configFixture(overrides: Partial<ForwardingConfig> = {}): ForwardingCon
         phoneNumber: '+15558675309',
         lineType: 'mobile',
         carrier: 'Verizon',
-        tier: 'free',
+        numberKind: 'shared',
         voxpopNumber: '+12628103616',
         verificationStatus: 'pending',
         verificationAttempts: 0,
@@ -28,8 +28,18 @@ function configFixture(overrides: Partial<ForwardingConfig> = {}): ForwardingCon
 }
 
 describe('ForwardingConfigSchema', () => {
+    it('reads a response from a telephony deploy that predates the rename', () => {
+        const { numberKind: _omit, ...rest } = configFixture();
+        expect(ForwardingConfigSchema.parse({ ...rest, tier: 'paid' })).toMatchObject({
+            numberKind: 'dedicated',
+        });
+        expect(ForwardingConfigSchema.parse({ ...rest, tier: 'free' })).toMatchObject({
+            numberKind: 'shared',
+        });
+    });
+
     it('parses the telephony config payload', () => {
-        expect(ForwardingConfigSchema.parse(configFixture())).toMatchObject({ tier: 'free' });
+        expect(ForwardingConfigSchema.parse(configFixture())).toMatchObject({ numberKind: 'shared' });
     });
 
     it('drops the timestamp fields rather than parsing them', () => {

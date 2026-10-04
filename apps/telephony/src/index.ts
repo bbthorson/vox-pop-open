@@ -21,8 +21,10 @@ import { app as createApp } from './app.js';
 const app = createApp();
 
 /** Local dev entry: bind to `PORT`. (Cloud Run and App Hosting, which used to
- *  inject it, are both retired — the deployed artifact is `worker.ts`.) */
-const port = Number(process.env.PORT) || 8080;
+ *  inject it, are both retired — the deployed artifact is `worker.ts`.)
+ *  Defaults to 8092, beside the BFF's 8091 — NOT 8081, which is Metro's, and
+ *  where the mobile client used to point by mistake. */
+const port = Number(process.env.PORT) || 8092;
 
 serve(
     {

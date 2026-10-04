@@ -30,7 +30,7 @@ import { unwrapEnvelope } from './envelope';
 
 // Strip trailing slash so paths like `/users/me/...` don't yield double-slash
 // URLs against an env-configured host that ends in `/`.
-const HOST = (process.env.EXPO_PUBLIC_TELEPHONY_URL || 'http://localhost:8081').replace(/\/$/, '');
+const HOST = (process.env.EXPO_PUBLIC_TELEPHONY_URL || 'http://localhost:8092').replace(/\/$/, '');
 
 // Bound mobile requests so a wedged telephony backend doesn't hang React Query
 // indefinitely on a flaky connection.

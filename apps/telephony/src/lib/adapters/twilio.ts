@@ -1,4 +1,8 @@
-import { twiml } from 'twilio';
+// Default import, not `{ twiml }`: twilio is CommonJS, and Node's ESM loader
+// (the `tsx` dev server) cannot see its named exports. esbuild could, which is
+// how the Worker build hid this.
+import twilio from 'twilio';
+import type { twiml } from 'twilio';
 import type { IvrAction, IvrResponse } from '../types';
 
 type TwimlTarget = twiml.VoiceResponse | ReturnType<twiml.VoiceResponse['gather']>;
@@ -50,7 +54,7 @@ function applyAction(target: TwimlTarget, action: IvrAction): void {
 }
 
 export function ivrResponseToTwiml(actions: IvrResponse): string {
-    const response = new twiml.VoiceResponse();
+    const response = new twilio.twiml.VoiceResponse();
     for (const action of actions) {
         applyAction(response, action);
     }

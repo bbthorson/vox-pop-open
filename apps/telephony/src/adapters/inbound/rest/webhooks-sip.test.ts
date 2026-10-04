@@ -140,7 +140,7 @@ describe('POST /webhooks/sip/verify-callback', () => {
     it('marks verified on free-tier ForwardedFrom match', async () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
             phoneNumber: '+15551234567',
-            tier: 'free',
+            numberKind: 'shared',
             voxpopNumber: '+15558881234',
         } as never);
 
@@ -152,10 +152,25 @@ describe('POST /webhooks/sip/verify-callback', () => {
         expect(forwardingMod.updateVerificationStatus).toHaveBeenCalledWith('u-1', 'verified');
     });
 
+    it('marks verified on a dedicated number when Called matches it', async () => {
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
+            phoneNumber: '+15551234567',
+            numberKind: 'dedicated',
+            voxpopNumber: '+15558881234',
+        } as never);
+
+        const res = await signedPost('/webhooks/sip/verify-callback?uid=u-1', {
+            Called: '+15558881234',
+        });
+
+        expect(res.status).toBe(200);
+        expect(forwardingMod.updateVerificationStatus).toHaveBeenCalledWith('u-1', 'verified');
+    });
+
     it('marks failed when ForwardedFrom does not match', async () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
             phoneNumber: '+15551234567',
-            tier: 'free',
+            numberKind: 'shared',
             voxpopNumber: '+15558881234',
         } as never);
 

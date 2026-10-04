@@ -117,6 +117,22 @@ describe('findUidByDedicatedNumber', () => {
         expect(await deps.findUidByDedicatedNumber('+15550002222')).toBe('u-1');
     });
 
+    it('finds a dedicated number written after the rename (numberKind only)', async () => {
+        await seedConfig({
+            ownerId: 'u-1',
+            settings: { voxpopNumber: '+15550002222', numberKind: 'dedicated' },
+        });
+        expect(await deps.findUidByDedicatedNumber('+15550002222')).toBe('u-1');
+    });
+
+    it('ignores a shared-number config (numberKind only)', async () => {
+        await seedConfig({
+            ownerId: 'u-1',
+            settings: { voxpopNumber: '+15550002222', numberKind: 'shared' },
+        });
+        expect(await deps.findUidByDedicatedNumber('+15550002222')).toBeNull();
+    });
+
     it('ignores a free-tier config', async () => {
         await seedConfig({
             ownerId: 'u-1',

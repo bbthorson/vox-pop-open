@@ -1,3 +1,4 @@
+import type { NumberKind } from '@vox-pop/shared/types/records';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { applyExtensionChange } from '@vox-pop/shared/types/voicemail';
 import { useAuth } from '@/auth/AuthContext';
@@ -113,8 +114,8 @@ export function useSetupForwarding() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: ({ e164, tier }: { e164: string; tier: 'free' | 'paid' }) =>
-            forwarding.setupForwarding(e164, tier),
+        mutationFn: ({ e164, numberKind }: { e164: string; numberKind: NumberKind }) =>
+            forwarding.setupForwarding(e164, numberKind),
         onSuccess: (result) => {
             queryClient.setQueryData(queryKeys.callRouting.instructions(), result.instructions);
             // Scoped to the config, so the seed above isn't immediately

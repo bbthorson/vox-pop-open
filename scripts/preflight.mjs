@@ -68,6 +68,7 @@ function checkNode() {
 // churn for every committed dev config that names it.
 const PORTS = [
     { port: 8091, who: 'BFF (vox-pop-api)' },
+    { port: 8092, who: 'telephony (apps/telephony)' },
     { port: 3000, who: 'web (next dev)' },
     {
         port: 3002,

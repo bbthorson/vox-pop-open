@@ -40,7 +40,7 @@ const sampleConfig = {
     phoneNumber: '+15551234567',
     lineType: 'mobile',
     carrier: 'verizon',
-    tier: 'free',
+    numberKind: 'shared',
     voxpopNumber: '+15558881234',
     twilioNumberSid: null,
     verificationStatus: 'pending',
@@ -147,7 +147,7 @@ describe('GET /users/me/call-forwarding/instructions', () => {
 
 describe('POST /users/me/call-forwarding', () => {
     // No `uid` — it is resolved from the bearer, never accepted from the client.
-    const body = { phoneNumber: '+15551234567', tier: 'free' };
+    const body = { phoneNumber: '+15551234567', numberKind: 'shared' };
 
     it('returns 401 without bearer', async () => {
         const res = await app().request('/users/me/call-forwarding', {
@@ -188,7 +188,7 @@ describe('POST /users/me/call-forwarding', () => {
             'user-token',
             'u-1',
             '+15551234567',
-            'free',
+            'shared',
         );
     });
 
@@ -196,7 +196,7 @@ describe('POST /users/me/call-forwarding', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ phoneNumber: 'invalid', tier: 'free' }),
+            body: JSON.stringify({ phoneNumber: 'invalid', numberKind: 'shared' }),
         });
         expect(res.status).toBe(400);
     });
@@ -214,7 +214,7 @@ describe('POST /users/me/call-forwarding', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'free' }),
+            body: JSON.stringify({ phoneNumber: '+15551234567', numberKind: 'shared' }),
         });
 
         expect(res.status).toBe(200);
@@ -228,7 +228,7 @@ describe('POST /users/me/call-forwarding', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'paid' }),
+            body: JSON.stringify({ phoneNumber: '+15551234567', numberKind: 'dedicated' }),
         });
 
         expect(res.status).toBe(503);
@@ -246,7 +246,7 @@ describe('POST /users/me/call-forwarding', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'paid' }),
+            body: JSON.stringify({ phoneNumber: '+15551234567', numberKind: 'dedicated' }),
         });
 
         expect(res.status).toBe(200);
@@ -254,12 +254,37 @@ describe('POST /users/me/call-forwarding', () => {
             'user-token',
             'u-1',
             '+15551234567',
-            'paid',
+            'dedicated',
         );
         vi.unstubAllEnvs();
     });
 
-    // The free tier must stay unaffected by the provisioning kill-switch.
+    // `tier` is the old name for `numberKind`. Clients deployed before the
+    // rename still send it, and its 'paid' must still mean a dedicated number —
+    // and so still meet the kill-switch.
+    it('reads a legacy tier: paid body as a dedicated request', async () => {
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'paid' }),
+        });
+
+        expect(res.status).toBe(503);
+        expect(forwardingMod.setupForwarding).not.toHaveBeenCalled();
+    });
+
+    it('rejects a body with neither numberKind nor tier', async () => {
+        const res = await app().request('/users/me/call-forwarding', {
+            method: 'POST',
+            headers: { ...bearer, ...json },
+            body: JSON.stringify({ phoneNumber: '+15551234567' }),
+        });
+
+        expect(res.status).toBe(400);
+        expect(forwardingMod.setupForwarding).not.toHaveBeenCalled();
+    });
+
+    // The shared number must stay unaffected by the provisioning kill-switch.
     it('still allows free tier while provisioning is disabled', async () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
         vi.mocked(forwardingMod.setupForwarding).mockResolvedValue({
@@ -270,7 +295,7 @@ describe('POST /users/me/call-forwarding', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'free' }),
+            body: JSON.stringify({ phoneNumber: '+15551234567', numberKind: 'shared' }),
         });
 
         expect(res.status).toBe(200);
@@ -288,7 +313,7 @@ describe('POST /users/me/call-forwarding', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ uid: 'victim', phoneNumber: '+15551234567', tier: 'free' }),
+            body: JSON.stringify({ uid: 'victim', phoneNumber: '+15551234567', numberKind: 'shared' }),
         });
 
         expect(res.status).toBe(200);
@@ -296,7 +321,7 @@ describe('POST /users/me/call-forwarding', () => {
             'user-token',
             'u-1',
             '+15551234567',
-            'free',
+            'shared',
         );
     });
 });
@@ -444,7 +469,7 @@ describe('Creator Pro gate on phone ingress', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'free' }),
+            body: JSON.stringify({ phoneNumber: '+15551234567', numberKind: 'shared' }),
         });
 
         expect(res.status).toBe(403);
@@ -462,7 +487,7 @@ describe('Creator Pro gate on phone ingress', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'free' }),
+            body: JSON.stringify({ phoneNumber: '+15551234567', numberKind: 'shared' }),
         });
 
         const { error } = await res.json();
@@ -481,7 +506,7 @@ describe('Creator Pro gate on phone ingress', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'paid' }),
+            body: JSON.stringify({ phoneNumber: '+15551234567', numberKind: 'dedicated' }),
         });
 
         expect(res.status).toBe(403);
@@ -489,9 +514,9 @@ describe('Creator Pro gate on phone ingress', () => {
     });
 
     // The gate runs before the body is even parsed, so nothing about the
-    // request shape can talk its way past it. In particular the `tier` field in
-    // the body is the RECORD tier (shared vs dedicated) — sending 'paid' there
-    // must not be mistaken for holding a paid plan.
+    // request shape can talk its way past it. In particular the legacy `tier`
+    // field in the body is the old name for `numberKind` (shared vs dedicated) —
+    // sending 'paid' there must not be mistaken for holding a paid plan.
     it('cannot be bypassed by claiming a tier in the body', async () => {
         vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(freeViewer);
 
@@ -520,7 +545,7 @@ describe('Creator Pro gate on phone ingress', () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
-            body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'free' }),
+            body: JSON.stringify({ phoneNumber: '+15551234567', numberKind: 'shared' }),
         });
 
         expect(res.status).toBe(403);

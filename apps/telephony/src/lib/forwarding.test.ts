@@ -67,12 +67,24 @@ describe('getForwardingConfig', () => {
         });
         expect(config).toMatchObject({
             phoneNumber: '+15551234567',
+            // The fixture row predates the rename and carries only `tier`.
+            numberKind: 'shared',
             tier: 'free',
             voxpopNumber: '+15558881234',
             verificationStatus: 'pending',
             verificationAttempts: 0,
             enabled: false,
         });
+    });
+
+    it('reads numberKind from a row written after the rename', async () => {
+        const rec = mkRecord();
+        rec.settings = { ...rec.settings, numberKind: 'dedicated', tier: undefined } as never;
+        vi.mocked(apiRequest).mockResolvedValue({ success: true, data: rec });
+
+        const config = await getForwardingConfig({ mode: 'user', bearer: 'tok' });
+
+        expect(config).toMatchObject({ numberKind: 'dedicated', tier: 'paid' });
     });
 
     it('system mode reads via the system ingestion endpoint with ownerId', async () => {
@@ -93,12 +105,12 @@ describe('getForwardingConfig', () => {
     });
 });
 
-describe('setupForwarding (free tier)', () => {
+describe('setupForwarding (shared number)', () => {
     it('PUTs the config envelope with settings + enabled:false', async () => {
         vi.mocked(apiRequest).mockResolvedValue({ success: true, data: mkRecord() });
         process.env.TWILIO_PHONE_NUMBER = '+15558881234';
 
-        const { config, instructions } = await setupForwarding('tok', 'u-1', '+15551234567', 'free');
+        const { config, instructions } = await setupForwarding('tok', 'u-1', '+15551234567', 'shared');
 
         // System-auth with an explicit ownerId, NOT the user's bearer.
         //
@@ -116,7 +128,13 @@ describe('setupForwarding (free tier)', () => {
                 auth: { mode: 'system' },
                 body: expect.objectContaining({
                     ownerId: 'u-1',
-                    settings: expect.objectContaining({ phoneNumber: '+15551234567', tier: 'free' }),
+                    // Both names, until the follow-up migration: the BFF's unique index on
+                    // dedicated numbers is still scoped on `tier`.
+                    settings: expect.objectContaining({
+                        phoneNumber: '+15551234567',
+                        numberKind: 'shared',
+                        tier: 'free',
+                    }),
                 }),
             }),
         );

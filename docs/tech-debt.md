@@ -214,8 +214,8 @@ if you're looking for one that used to be here.
 | **Drift #8** | `apps/web` reaches Firestore directly in 3 dev/test-only routes | Opened 2026-08-09 — ✅ **closed 2026-08-15** | Done: `dev-login` + `e2e-login` provision through `POST /api/v1/system/dev/users`, `seed` and the admin module are deleted, and the ESLint ban lost all four exemptions. See § Drift #8 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | **Next 15 → 16** — ~~`sharp` reaches deployed `apps/web`~~ | Opened 2026-08-08; **reachability closed 2026-08-31** by the Cloudflare cutover | No longer security-motivated: `sharp` is not in the Worker bundle, so libvips never decodes an avatar. Ordinary version currency, still ~1 day. See § Next 15 → 16 |
-| — | **Mobile call forwarding is unreachable in local dev** — its base URL is Metro's port | Opened 2026-08-10; source-verified, not yet fixed | Move `apps/telephony` off `8080`, repoint `EXPO_PUBLIC_TELEPHONY_URL`, add it to `dev:stack`. See § Mobile telephony ports |
-| — | **Signing in as a real AT-Proto identity locally showed seed data** | Observed 2026-08-10; cause **not** established | Reproduce and find which uid the session carried — the stub scopes by acting actor, so this should have shown *nothing*. See § Local dev identity vs. seed data |
+| — | ~~**Mobile call forwarding is unreachable in local dev** — its base URL is Metro's port~~ | Opened 2026-08-10 — ✅ **closed 2026-10-04** | Done: telephony runs on `:8092` in `dev:stack`, and mobile and web both point at it. See § Mobile telephony ports |
+| — | ~~**Signing in as a real AT-Proto identity locally showed seed data**~~ | Observed 2026-08-10 — ✅ **fixed 2026-10-04** | Cause found in the source: mobile's local database was not tied to an account. It now empties when a different uid signs in (`apps/mobile/src/db/account-scope.ts`). Not reproduced on a device. See § Local dev identity vs. seed data |
 | — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
 | — | ~~**`otp_sessions` collection still exists in deployed Firestore**~~ | ✅ **Closed 2026-08-31** | Nothing to do: the **Firestore database itself was deleted** (#914), and the collection went with it. See § Orphaned `otp_sessions` collection |
 | — | ~~**`PromptView.analytics` declares two fields nothing ever writes**~~ | Opened 2026-09-13 — ✅ **closed 2026-10-04** | Built: aggregated on read from `reply_enrichments` (migration 0011), author reads only, with a gated/pending split the panel renders. **One step left by hand:** run `scripts/backfill-reply-roots.ts` against production, or older replies stay out of the numbers. See § The `analytics` rollup |
@@ -1696,7 +1696,19 @@ Both fixed 2026-07-26. The lesson worth keeping: a mocked proxy client tests the
 request, never the contract. Where a route's whole job is to relay, the mock
 asserts nothing about whether the other end exists.
 
-### Mobile telephony ports — call forwarding is unreachable in local dev — `[issue]`
+### ~~Mobile telephony ports — call forwarding is unreachable in local dev~~ — ✅ **DONE 2026-10-04**
+
+> **Closed.** `apps/telephony` defaults to `:8092` (beside the BFF's `:8091`),
+> `dev:stack` starts it, and both clients point at it: mobile's `.env.example`
+> and the fallback in `telephony-client.ts`, and `NEXT_PUBLIC_TELEPHONY_BASE_URL`
+> in `apps/web/.env.development`. The web half was missed below: with that var
+> unset, the dashboard's call-routing settings called its own origin. Starting
+> the dev server also turned up that it **did not boot at all**: two named imports
+> from the CommonJS `twilio` package worked under the Worker's esbuild bundle and
+> failed under Node's ESM loader. Both are default imports now. The verification
+> call still needs real Twilio credentials, so a local config stays `pending`.
+> The history below is kept for the reasoning.
+
 
 Found 2026-08-10 running `apps/mobile` on a physical Pixel against `dev:stack`.
 Source-verified, **not** reproduced at runtime — the screen was never opened,
@@ -1798,7 +1810,23 @@ ever run — there was nothing left to run it against.
 Remaining on GCP after #914, all deliberate: FCM, the Firebase project that hosts
 it, Secret Manager, and one storage bucket.
 
-### Local dev identity vs. seed data — a real handle showed `devtester`'s data — `[issue]`
+### ~~Local dev identity vs. seed data — a real handle showed `devtester`'s data~~ — ✅ **FIXED 2026-10-04**
+
+> **Cause: none of the three below. It was the phone.** `inbox_cache` has no
+> owner column and is merge-only, and sign-out cleared the session and nothing
+> else, so the next account on the device rendered `devtester`'s cached
+> voicemails while the stub (correctly) returned nothing new. The same gap let
+> the `outbox` flush one account's queued edits under the next account's token,
+> which made it a real privacy bug and not a dev-only one.
+>
+> **Fix:** `apps/mobile/src/db/account-scope.ts` records which uid the local
+> data belongs to and empties every per-account table, plus the React Query
+> cache, before a different uid's session becomes visible. Sign-out keeps the
+> data, so the same person signing back in loses nothing. An install from before
+> the fix is adopted by the first uid it sees rather than wiped, so a phone
+> already showing someone else's data needs one reinstall. Found by reading the
+> source; not reproduced on a device. The stub was left alone, as advised below.
+
 
 Observed 2026-08-10 on a physical Pixel against `dev:stack`: signing in with a
 **real Bluesky handle** produced an app populated with `devtester`'s seeded
@@ -2194,7 +2222,24 @@ a time and a `--backfill` flag on the script would do. The moment Stripe can
 flip the field without a human, this stops being cosmetic. The first paying
 customer is also the first person to notice.
 
-### `CallForwardingConfig.tier` → `numberKind` — `[issue]`
+### `CallForwardingConfig.tier` → `numberKind` — `[issue]` — part 1 of 2 done 2026-10-04
+
+> **Part 1 shipped (code only, no data change).** `numberKind: 'shared' |
+> 'dedicated'` is the field. Telephony writes both names and reads either
+> (`numberKindOf` in `packages/shared/types/records.ts`), its setup route
+> accepts either in the body, the BFF's `findUidByDedicatedNumber` matches
+> either, and web and mobile send and render `numberKind`. Both names are kept
+> because the BFF and telephony Workers deploy as separate jobs.
+>
+> **Part 2, still open:** a migration that rewrites every telephony row's
+> `settings` (`paid` → `dedicated`, anything else → `shared`, `tier` dropped)
+> and re-scopes `connector_configs_telephony_voxpop_key` to `numberKind =
+> 'dedicated'`, in one transaction; then delete the legacy reads and writes,
+> `grant-tier.mjs`'s `--tier paid` rejection, and the `system-users.test.ts`
+> case. Rehearse it on a Neon branch first: record the per-`tier` row counts,
+> migrate, confirm the counts and that each verified dedicated number still
+> resolves. Merge only after part 1 is live on both Workers.
+
 
 Three unrelated fields are named `tier`:
 

@@ -2,15 +2,27 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { disableDevice as disablePushDevice, hasStoredToken } from '@/services/push';
 import { API_URL } from '@/config/app';
+import { getDb } from '@/db';
+import { claimLocalData } from '@/db/account-scope';
+import { queryClient } from '@/lib/query-client';
 import {
     clearSession,
     loadSession,
     peekRefreshToken,
     peekSession,
+    setAccountChangeHandler,
     subscribeToSession,
     updateSessionUser,
     type SessionUser,
 } from './session-store';
+
+// Registered at import, so it is in place before `AuthProvider`'s first
+// `loadSession()`. A different account's session empties the local database
+// and the in-memory query cache before anything can render or sync from them;
+// see `db/account-scope.ts` for why.
+setAccountChangeHandler((uid) => {
+    if (claimLocalData(getDb(), uid) === 'wiped') queryClient.clear();
+});
 
 /**
  * Session lifecycle for the app.

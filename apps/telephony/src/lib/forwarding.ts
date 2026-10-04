@@ -2,7 +2,7 @@ import { lookupLineType } from './lookup.js';
 import { getForwardingInstructions, type ForwardingInstructions } from './carrier-codes.js';
 import { provisionDedicatedNumber, releaseDedicatedNumber } from './twilio-numbers.js';
 import { apiRequest, ApiClientError, withQuery } from './api-client.js';
-import type { CallForwardingConfig, ConnectorConfigRecord } from 'shared/types/records';
+import { legacyTierFor, numberKindOf, type CallForwardingConfig, type ConnectorConfigRecord, type NumberKind } from 'shared/types/records';
 
 /**
  * Call-forwarding orchestration for the telephony tier. Persists canonical
@@ -70,7 +70,10 @@ function toCallForwardingConfig(rec: ConnectorConfigRecord): CallForwardingConfi
         phoneNumber: s.phoneNumber as string,
         lineType: (s.lineType as string | null) ?? null,
         carrier: (s.carrier as string | null) ?? null,
-        tier: s.tier as 'free' | 'paid',
+        // Rows written before the rename carry only `tier`; `numberKindOf` reads
+        // either. `tier` is still returned for clients that predate the rename.
+        numberKind: numberKindOf(s),
+        tier: legacyTierFor(numberKindOf(s)),
         voxpopNumber: s.voxpopNumber as string,
         twilioNumberSid: (s.twilioNumberSid as string | null) ?? null,
         verificationStatus: (d.verificationStatus as CallForwardingConfig['verificationStatus']) ?? 'pending',
@@ -179,14 +182,14 @@ export async function setupForwarding(
     bearer: string,
     uid: string,
     phoneNumber: string,
-    tier: 'free' | 'paid',
+    numberKind: NumberKind,
 ): Promise<{ config: CallForwardingConfig; instructions: ForwardingInstructions }> {
     const lineInfo = await lookupLineType(phoneNumber);
 
     let voxpopNumber: string;
     let twilioNumberSid: string | null = null;
 
-    if (tier === 'paid') {
+    if (numberKind === 'dedicated') {
         const provisioned = await provisionDedicatedNumber(uid);
         voxpopNumber = provisioned.phoneNumber;
         twilioNumberSid = provisioned.sid;
@@ -206,7 +209,11 @@ export async function setupForwarding(
                 phoneNumber,
                 lineType: lineInfo.lineType,
                 carrier: lineInfo.carrier,
-                tier,
+                numberKind,
+                // Written alongside `numberKind` until the follow-up migration:
+                // the BFF's unique index on dedicated numbers is still scoped on
+                // `tier`, and a BFF that predates the rename reads only `tier`.
+                tier: legacyTierFor(numberKind),
                 voxpopNumber,
                 twilioNumberSid,
             },
@@ -226,7 +233,7 @@ export async function removeForwarding(bearer: string, uid: string): Promise<voi
     const config = await getForwardingConfig({ mode: 'user', bearer });
     if (!config) return;
 
-    if (config.tier === 'paid' && config.twilioNumberSid) {
+    if (config.numberKind === 'dedicated' && config.twilioNumberSid) {
         // The uid is passed through so Twilio's own record of who the number
         // belongs to can be checked before it is released — see
         // `releaseDedicatedNumber`. Belt and braces now that `twilioNumberSid`

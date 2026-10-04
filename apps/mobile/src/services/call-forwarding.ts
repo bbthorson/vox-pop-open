@@ -1,3 +1,4 @@
+import { legacyTierFor, type NumberKind } from '@vox-pop/shared/types/records';
 import { ApiError } from '@/lib/api-error';
 import { telephonyClient } from '@/lib/telephony-client';
 import {
@@ -78,18 +79,20 @@ export async function lookupPhone(e164: string): Promise<PhoneLookup> {
 /**
  * Create the forwarding config and get back the carrier-specific steps.
  *
- * `tier: 'paid'` provisions a real, billable Twilio number — see
+ * `numberKind: 'dedicated'` provisions a real, billable Twilio number — see
  * `DEDICATED_NUMBERS_ENABLED` in `@vox-pop/shared/types/channels` for the
  * kill-switch that is currently keeping that path closed on both clients and on
  * the service.
  */
 export async function setupForwarding(
     e164: string,
-    tier: 'free' | 'paid',
+    numberKind: NumberKind,
 ): Promise<ForwardingSetup> {
     const data = await telephonyClient.postData<unknown>('/users/me/call-forwarding', {
         phoneNumber: e164,
-        tier,
+        numberKind,
+        // The old name, for a telephony deploy that predates the rename.
+        tier: legacyTierFor(numberKind),
     });
     return ForwardingSetupSchema.parse(data);
 }

@@ -517,6 +517,36 @@ export const SipEnrichmentSchema = z.object({
 });
 export type SipEnrichment = z.infer<typeof SipEnrichmentSchema>;
 
+/** Shared vs. dedicated forwarding number. See `CallForwardingConfigSchema`. */
+export const NumberKindSchema = z.enum(['shared', 'dedicated']);
+export type NumberKind = z.infer<typeof NumberKindSchema>;
+
+/** The legacy `tier` value for a number kind. Transitional; see `CallForwardingConfigSchema.tier`. */
+export function legacyTierFor(kind: NumberKind): 'free' | 'paid' {
+    return kind === 'dedicated' ? 'paid' : 'free';
+}
+
+/**
+ * The number kind a forwarding config or request carries, under either name.
+ * `numberKind` wins; a legacy `tier: 'paid'` is dedicated; anything else,
+ * including neither, is shared — the only kind that buys nothing. Transitional.
+ */
+export function numberKindOf(value: { numberKind?: unknown; tier?: unknown }): NumberKind {
+    const parsed = NumberKindSchema.safeParse(value.numberKind);
+    if (parsed.success) return parsed.data;
+    return value.tier === 'paid' ? 'dedicated' : 'shared';
+}
+
+/**
+ * Fill `numberKind` from a legacy `tier` on a payload that may predate the
+ * rename, for `z.preprocess` ahead of a schema that requires it. Transitional.
+ */
+export function withNumberKind(value: unknown): unknown {
+    if (typeof value !== 'object' || value === null) return value;
+    const record = value as Record<string, unknown>;
+    return { ...record, numberKind: numberKindOf(record) };
+}
+
 /**
  * Call forwarding configuration stored in `users/{uid}/private_data/call_forwarding`.
  * Tracks the user's PSTN forwarding setup for routing missed calls to VoxPop IVR.
@@ -528,8 +558,20 @@ export const CallForwardingConfigSchema = z.object({
     lineType: z.string().nullable(),
     /** Carrier name from Twilio Lookup v2 */
     carrier: z.string().nullable(),
-    /** free = shared Twilio number (ForwardedFrom routing), paid = dedicated number */
-    tier: z.enum(['free', 'paid']),
+    /**
+     * Which number calls forward to: `shared` is the one Twilio number every
+     * user shares (routed on ForwardedFrom), `dedicated` is a number bought for
+     * this user (routed on the called number).
+     */
+    numberKind: NumberKindSchema,
+    /**
+     * @deprecated The old name for `numberKind` (`free` = shared, `paid` =
+     * dedicated), which read like a plan and was confused with
+     * `UserRecord.tier`. Still written and returned while deployed clients and
+     * the stored rows move over; removed by the follow-up migration. Read
+     * `numberKind`, or {@link withNumberKind} for a payload that may predate it.
+     */
+    tier: z.enum(['free', 'paid']).optional(),
     /** The VoxPop Twilio number calls forward to (E.164) */
     voxpopNumber: z.string(),
     /** Twilio Phone Number SID (paid tier only) */

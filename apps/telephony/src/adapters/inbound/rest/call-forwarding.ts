@@ -15,6 +15,7 @@ import { isAllowedDestination } from '../../../lib/geo-permissions.js';
 import { getTelephonyBaseUrl } from '../../../lib/config.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { NumberKindSchema, numberKindOf } from 'shared/types/records';
 
 /**
  * User-facing call-forwarding routes mounted at
@@ -65,10 +66,20 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 const MAX_VERIFICATION_ATTEMPTS = 5;
 
-const SetupSchema = z.object({
-    phoneNumber: z.string().regex(/^\+?\d{10,15}$/, 'Invalid phone number'),
-    tier: z.enum(['free', 'paid']),
-});
+// `numberKind` is the field; `tier` is its old name, still accepted from clients
+// deployed before the rename. One of the two is required, and `numberKind` wins
+// when both arrive. The legacy branch goes with the follow-up migration.
+const SetupSchema = z
+    .object({
+        phoneNumber: z.string().regex(/^\+?\d{10,15}$/, 'Invalid phone number'),
+        numberKind: NumberKindSchema.optional(),
+        tier: z.enum(['free', 'paid']).optional(),
+    })
+    .refine((body) => body.numberKind !== undefined || body.tier !== undefined, {
+        message: 'numberKind is required',
+        path: ['numberKind'],
+    })
+    .transform(({ phoneNumber, ...kind }) => ({ phoneNumber, numberKind: numberKindOf(kind) }));
 
 /**
  * Kill-switch for paid-tier provisioning, default OFF.
@@ -175,7 +186,7 @@ app.post('/', requireUserBearer(), requireVerifiedUser(), requireCreatorPro('tel
     // The message no longer offers the shared number as a fallback: that path
     // is Creator Pro too now, so a caller who reaches this line already holds
     // the plan and the only thing standing in their way is the kill-switch.
-    if (parsed.data.tier === 'paid' && !dedicatedNumbersEnabled()) {
+    if (parsed.data.numberKind === 'dedicated' && !dedicatedNumbersEnabled()) {
         return c.json(
             errorEnvelope(
                 c,
@@ -197,7 +208,7 @@ app.post('/', requireUserBearer(), requireVerifiedUser(), requireCreatorPro('tel
         bearer,
         uid,
         parsed.data.phoneNumber,
-        parsed.data.tier,
+        parsed.data.numberKind,
     );
 
     return c.json({ success: true, data: result });

@@ -17,6 +17,7 @@ import { toE164US } from '@vox-pop/web-auth/lib/phone-format';
 // one of them. The enforcing half is still TELEPHONY_DEDICATED_NUMBERS_ENABLED
 // on the service; see the constant's doc comment for the gcloud command.
 import { DEDICATED_NUMBERS_ENABLED } from 'shared/types/channels';
+import { legacyTierFor, numberKindOf, type NumberKind } from 'shared/types/records';
 
 type WizardStep = 'idle' | 'phone-input' | 'tier-select' | 'instructions' | 'verifying' | 'verified' | 'failed';
 
@@ -24,7 +25,10 @@ interface ForwardingConfig {
     phoneNumber: string;
     lineType: string | null;
     carrier: string | null;
-    tier: 'free' | 'paid';
+    /** Shared vs. dedicated number. Absent from a telephony deploy that predates the rename. */
+    numberKind?: NumberKind;
+    /** The old name for `numberKind`. Read both through `numberKindOf`. */
+    tier?: 'free' | 'paid';
     voxpopNumber: string;
     verificationStatus: string;
     verificationAttempts: number;
@@ -201,7 +205,7 @@ export default function CallForwardingSetup() {
         }
     }, [phone, api]);
 
-    const handleSetupForwarding = useCallback(async (tier: 'free' | 'paid') => {
+    const handleSetupForwarding = useCallback(async (numberKind: NumberKind) => {
         const e164 = toE164US(phone);
         if (!e164) {
             setError('Please enter a valid phone number.');
@@ -213,7 +217,9 @@ export default function CallForwardingSetup() {
         try {
             const res = await api.post<{ data: SetupResponse }>('/users/me/call-forwarding', {
                 phoneNumber: e164,
-                tier,
+                numberKind,
+                // The old name, for a telephony deploy that predates the rename.
+                tier: legacyTierFor(numberKind),
             });
             setConfig(res.data.config);
             setInstructions(res.data.instructions);
@@ -381,7 +387,7 @@ export default function CallForwardingSetup() {
 
                     <div className="grid gap-3 sm:grid-cols-2">
                         <button
-                            onClick={() => handleSetupForwarding('free')}
+                            onClick={() => handleSetupForwarding('shared')}
                             disabled={loading}
                             className="p-4 rounded-lg border border-border hover:border-primary/50 text-left transition-colors"
                         >
@@ -392,7 +398,7 @@ export default function CallForwardingSetup() {
                         </button>
 
                         <button
-                            onClick={() => handleSetupForwarding('paid')}
+                            onClick={() => handleSetupForwarding('dedicated')}
                             disabled={loading || !DEDICATED_NUMBERS_ENABLED}
                             aria-disabled={!DEDICATED_NUMBERS_ENABLED}
                             title={
@@ -498,7 +504,7 @@ export default function CallForwardingSetup() {
                             <p className="text-sm font-medium text-success">Forwarding Active</p>
                             <p className="text-xs text-muted-foreground">
                                 {config.phoneNumber} &rarr; {config.voxpopNumber}
-                                {config.tier === 'paid' && ' (dedicated)'}
+                                {numberKindOf(config) === 'dedicated' && ' (dedicated)'}
                             </p>
                         </div>
                     </div>
@@ -534,7 +540,7 @@ export default function CallForwardingSetup() {
                         {/* Hidden rather than greyed while provisioning is off: this
                             one deletes the working config before it navigates, so an
                             inert-looking button would still be destructive. */}
-                        {DEDICATED_NUMBERS_ENABLED && config?.tier === 'free' && (
+                        {DEDICATED_NUMBERS_ENABLED && config && numberKindOf(config) === 'shared' && (
                             <Button size="sm" variant="outline" onClick={async () => {
                                 await handleRemove();
                                 setStep('tier-select');

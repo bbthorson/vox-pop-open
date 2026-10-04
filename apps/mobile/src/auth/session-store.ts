@@ -125,6 +125,22 @@ let cached: Session | null = null;
 let loaded = false;
 const listeners = new Set<Listener>();
 
+/**
+ * Called with the uid of every session about to become current, before any
+ * subscriber or token reader can see it. `AuthContext` registers one that
+ * empties the local database when the uid changes (`db/account-scope.ts`).
+ *
+ * Registered rather than imported so this module stays free of op-sqlite and
+ * testable with AsyncStorage alone. A throw fails the sign-in: showing the
+ * previous account's data is worse than a failed sign-in.
+ */
+type AccountChangeHandler = (uid: string) => void;
+let accountChangeHandler: AccountChangeHandler | null = null;
+
+export function setAccountChangeHandler(handler: AccountChangeHandler | null): void {
+    accountChangeHandler = handler;
+}
+
 function emit(): void {
     for (const listener of listeners) listener(cached);
 }
@@ -154,6 +170,7 @@ export async function loadSession(): Promise<Session | null> {
         if (raw) {
             const parsed = PersistedSessionSchema.safeParse(JSON.parse(raw));
             if (parsed.success) {
+                accountChangeHandler?.(parsed.data.user.uid);
                 cached = parsed.data;
             } else {
                 // A half-written or older-shaped blob. Signing the user out
@@ -174,6 +191,7 @@ export async function loadSession(): Promise<Session | null> {
 
 /** Persist a session and notify subscribers. Called at the end of sign-in. */
 export async function saveSession(session: Session): Promise<void> {
+    accountChangeHandler?.(session.user.uid);
     cached = session;
     loaded = true;
     await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session));
@@ -353,4 +371,5 @@ export function resetSessionCacheForTests(): void {
     loaded = false;
     renewal = null;
     listeners.clear();
+    accountChangeHandler = null;
 }

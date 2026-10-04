@@ -133,9 +133,9 @@ app.post('/verify-callback', requireTwilioSignature(), async (c) => {
         }
 
         let verified = false;
-        if (config.tier === 'paid' && called && called === config.voxpopNumber) {
+        if (config.numberKind === 'dedicated' && called && called === config.voxpopNumber) {
             verified = true;
-        } else if (config.tier === 'free' && forwardedFrom && forwardedFrom === config.phoneNumber) {
+        } else if (config.numberKind === 'shared' && forwardedFrom && forwardedFrom === config.phoneNumber) {
             verified = true;
         }
 
