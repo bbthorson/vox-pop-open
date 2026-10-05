@@ -210,11 +210,23 @@ describe('requireAuth() audience gate', () => {
         expect(res.status).toBe(403);
     });
 
+    it('refuses an api-key token by default', async () => {
+        // The third tier (2026-10): a token exchanged for a personal API key.
+        // "Refused everywhere unless a route names it" is the decision, so a
+        // leaked key reaches the export route and nothing added after it.
+        sessionOf('api');
+        const res = await routeWith().request('/thing', withToken);
+        expect(res.status).toBe(403);
+
+        const optedIn = await routeWith({ audiences: ['creator', 'api'] }).request('/thing', withToken);
+        expect(optedIn.status).toBe(200);
+    });
+
     it('covers every audience the wire contract defines', () => {
-        // If a third tier is ever added to SESSION_AUDIENCES, this fails and
+        // If another tier is ever added to SESSION_AUDIENCES, this fails and
         // whoever added it has to decide what the default does with it —
         // rather than it silently inheriting "refused everywhere".
-        expect(Object.keys(SESSION_AUDIENCES).sort()).toEqual(['creator', 'responder']);
+        expect(Object.keys(SESSION_AUDIENCES).sort()).toEqual(['api', 'creator', 'responder']);
     });
 });
 

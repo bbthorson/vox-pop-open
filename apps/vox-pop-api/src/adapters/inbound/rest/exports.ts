@@ -95,8 +95,12 @@ const exportRepliesRoute = createAppRoute({
         'five minutes after the page is served (`download.expiresAt`). If one lapses, request the same cursor ' +
         'again for fresh links. `original` links are the stored blob, served when no mp3 rendition is available.\n\n' +
         'Filenames follow the single download (`show-prompt-replier.mp3`) plus a short id, so no two files in an ' +
-        'export collide. Accepts the feed filters `promptId` / `status` (default `all`) / `dateFrom` / `dateTo`.',
-    middleware: [requireAuth(), rateLimit(RATE_LIMITS.export)] as const,
+        'export collide. Accepts the feed filters `promptId` / `status` (default `all`) / `dateFrom` / `dateTo`.\n\n' +
+        '**From a script:** make a key in Settings (or `POST /api/v1/users/me/api-keys`), exchange it at ' +
+        '`POST /api/v1/auth/token`, and send the returned `accessToken` as a Bearer token.',
+    // The one route that accepts `api` tokens (exchanged for a personal key at
+    // `POST /auth/token`): scripts are who this route is for.
+    middleware: [requireAuth({ audiences: ['creator', 'api'] }), rateLimit(RATE_LIMITS.export)] as const,
     request: { query: ExportQuerySchema },
     responses: {
         200: jsonResponse(ExportRepliesResponseSchema, 'One page of the export manifest'),

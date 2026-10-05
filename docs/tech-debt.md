@@ -1447,10 +1447,15 @@ promise/implementation gap is recorded rather than rediscovered.
    > Brad approved the same day: a paginated manifest (25 per page, max 50) of
    > per-reply download links over the same set as `/replies/feed`, status
    > defaulting to `all`, filenames made unique with a short id, free on every
-   > plan, its own `export` rate-limit preset (10/min). **Still open:** personal
-   > API keys (the route accepts only a session JWT today, so Open Design
-   > Question #4 below is still the blocker for scripts), then the docs page and
-   > the step 3 copy change.
+   > plan, its own `export` rate-limit preset (10/min).
+   >
+   > **Personal API keys landed the same day**, which answers Open Design
+   > Question #4 as *direct on the BFF*: a `vpk_` key (Settings → Account &
+   > security, stored as a sha256 in `api_keys`) is exchanged at
+   > `POST /api/v1/auth/token` for a 15-minute session JWT with a third
+   > audience, `api`. `requireAuth()` stays creator-only by default, so that
+   > token reaches the export route and nothing else. **Still open:** the docs
+   > page and the step 3 copy change.
 
    **Delivery shape, 2026-09-13 (Brad): *"can potentially be an API only
    experience."*** Recorded as a leaning; it narrows this step usefully and
@@ -2427,7 +2432,7 @@ made; don't open an issue.
 | 1 | **Read-path latency** — Two Firestore reads per record (canonical + enrichment). Worth measuring before optimizing. | `specs/data-separation.md` § 13 |
 | 2 | ~~**Identity-merge deployable threshold** — When does `apps/relationships/` earn its own service?~~ **Answered 2026-07-25:** it doesn't. The extracted service was never deployed and folded into the BFF; CRM meets none of the § 5 extraction heuristics. | `specs/data-separation.md` § Where it lives |
 | 3 | **Embed widget Phase 2–4** — Snippet generator, OAuth popup, AT Proto sign-in. When do these get prioritized? | `specs/drafts/embed-widget-carve-out.md` |
-| 4 | **API gateway** — Programmatic POST access: direct on the BFF or build `apps/api-gateway/`? | `specs/data-separation.md` § 13 |
+| 4 | **API gateway** — Programmatic POST access: direct on the BFF or build `apps/api-gateway/`? *Answered for reads 2026-10-04: direct on the BFF, via personal API keys and the `api` session audience (§ Data export). A gateway earns its place only once third parties call us.* | `specs/data-separation.md` § 13 |
 | 5 | **Partial enrichment failure** — Serve `partial-with-null` or `500` when a tier-2 enrichment read fails? | `specs/data-separation.md` § 13 |
 | 6 | **Auth adapter swap mid-session** — Can the adapter change while a session is live? | `specs/auth-architecture.md` § Future Work |
 | 7 | **Route consolidation** — Move `/settings` + `/prompts/new` from `(focus)` into `/dashboard/*`? Semantically cleaner, BUT any shift MUST preserve the 2026-06-04 hard auth boundary — **whose stated reason is now void, and which is worth keeping anyway (re-read 2026-09-13).** "Heavy Firebase SDK off anonymous routes" stopped being the argument at identity phase 1: `AuthenticatedProviders` no longer injects a Firebase adapter, and the `firebase/auth` chunk is gone from the path. `firebase/app` + `firebase/messaging` do survive, for FCM — but only behind `NotificationManager`, which is already inside the authenticated group, so moving routes *into* `(dashboard)` cannot drag them onto an anonymous route. The boundary's surviving justification is the ordinary one (an unauthenticated route should not mount authenticated providers at all), which is weaker than the bundle-weight argument it replaces. **Re-derive it before citing it.** Don't move `/onboard` (pre-auth route). *(2026-07-26: `/prompts/new` now exits into `/?tab=prompts&promptId=…`, so the create flow already terminates inside the dashboard — the seam is only on the way in. Still not a reason to move it; the auth boundary is the whole point of the group.)* | this doc + `docs/README.md` |

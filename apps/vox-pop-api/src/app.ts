@@ -14,6 +14,8 @@ import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
 import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
 import { usersMeRoute } from './adapters/inbound/rest/users-me.js';
 import { usersAvatarRoute } from './adapters/inbound/rest/users-avatar.js';
+import { usersApiKeysRoute } from './adapters/inbound/rest/users-api-keys.js';
+import { authTokenRoute } from './adapters/inbound/rest/auth-token.js';
 import { devAvatarsRoute } from './adapters/inbound/rest/dev-avatars.js';
 import { usersPublicRoute } from './adapters/inbound/rest/users-public.js';
 import { resolveRoute } from './adapters/inbound/rest/resolve.js';
@@ -283,6 +285,9 @@ export function app(): OpenAPIHono {
     // browser's `firebase/storage` write, whose `storage.rules` clause required a
     // live Firebase auth session and so blocked identity phase 1.
     a.route('/api/v1/users/me/avatar', usersAvatarRoute);
+    // Personal API keys (`users/me/api-keys`) — create/list/revoke from settings.
+    // Creator-session only, so an api-audience token can never mint more keys.
+    a.route('/api/v1/users/me/api-keys', usersApiKeysRoute);
 
     // Serves the in-memory dev avatar store. Mounted unconditionally and gated
     // inside the handler on `VOXPOP_USE_EMULATOR`, so it 404s in every deployed
@@ -317,6 +322,9 @@ export function app(): OpenAPIHono {
     // apps/mobile. Authenticated by the refresh token, not by system-auth; see
     // the route's file header on why that is not the same as unauthenticated.
     a.route('/api/v1/auth/session', authSessionRoute);
+    // API-key exchange (`/api/v1/auth/token`) — a personal key in, a 15-minute
+    // api-audience session JWT out. The key is the authentication; see the file.
+    a.route('/api/v1/auth/token', authTokenRoute);
 
     // Public handle resolution (`/resolve/:handle`) — F7 G3, Stance A. Resolves
     // the user half natively + composes the org half on the OrganizationService.

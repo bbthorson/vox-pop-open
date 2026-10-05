@@ -7,6 +7,7 @@ import {
   Bell,
   Building2,
   Globe,
+  KeyRound,
   Link as LinkIcon,
   Mail,
   PhoneForwarded,
@@ -46,6 +47,7 @@ export const SETTINGS_ICONS: Record<SettingsIconKey, LucideIcon> = {
   link: LinkIcon,
   mail: Mail,
   trash: Trash2,
+  key: KeyRound,
 };
 
 /**

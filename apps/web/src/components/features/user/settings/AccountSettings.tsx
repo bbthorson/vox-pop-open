@@ -27,6 +27,7 @@ import {
   type SettingsItemDescriptor,
 } from 'shared/types/settings';
 import { Field, HelpText, SettingsGroup, SettingsRow } from './primitives';
+import ApiKeysPanel from './ApiKeysPanel';
 
 /**
  * Account & security — at `/settings/account`.
@@ -81,6 +82,11 @@ const GROUPS: readonly {
     description: 'The identity you sign in with, plus an optional second factor.',
     id: 'channel-bluesky',
     itemIds: ['identity', 'two-factor'],
+  },  {
+    title: 'Developer',
+    description: 'Programmatic access for your own scripts.',
+    id: 'api-keys',
+    itemIds: ['api-keys'],
   },
 ];
 
@@ -145,6 +151,8 @@ function AccountItem({ item, initialData }: { item: SettingsItemDescriptor; init
       return <BlueskyIdentityRow item={item} initialData={initialData} />;
     case 'two-factor':
       return <TwoFactorSection item={item} initialData={initialData} />;
+    case 'api-keys':
+      return <ApiKeysPanel item={item} />;
     default:
       return (
         <SettingsRow

@@ -50,6 +50,10 @@ export const SESSION_JWT_AUDIENCE = 'vox-pop-web';
  *   - **responder** — apps/public, where a phone-verified visitor answers a
  *     prompt. It can read its own profile and post replies; it can never reach a
  *     creator's inbox.
+ *   - **api** — a creator's own scripts, holding a token exchanged for a
+ *     personal API key (`POST /api/v1/auth/token`). Accepted only by routes
+ *     that opt in, which today means the bulk export and nothing else, so a
+ *     leaked key can read audio and cannot post, edit or reach settings.
  *
  * ## The literal values are a wire contract — do not edit them
  *
@@ -64,6 +68,7 @@ export const SESSION_JWT_AUDIENCE = 'vox-pop-web';
 export const SESSION_AUDIENCES = {
     creator: 'vox-pop-web',
     responder: 'vox-pop-responder',
+    api: 'vox-pop-api',
 } as const;
 
 /** Audience *name* — the argument callers pass. Never the wire value. */
@@ -254,6 +259,13 @@ export const SESSION_POLICY: Record<SessionAudience, SessionPolicy> = {
         accessTtlSeconds: RESPONDER_SESSION_JWT_TTL_SECONDS,
         refreshTtlSeconds: null,
     },
+    // No refresh: the API key IS the long-lived credential, and a script swaps
+    // it again when the access token expires. Revoking the key therefore ends
+    // access within one access TTL.
+    api: {
+        accessTtlSeconds: SESSION_JWT_TTL_SECONDS,
+        refreshTtlSeconds: null,
+    },
 };
 
 /**
@@ -266,6 +278,17 @@ export const SESSION_POLICY: Record<SessionAudience, SessionPolicy> = {
  * credential, and must never authenticate an API call.
  */
 export const REFRESH_TOKEN_PREFIX = 'vpr_';
+
+/**
+ * Prefix on every personal API key.
+ *
+ * Like {@link REFRESH_TOKEN_PREFIX}, it makes a key recognisable in a log, a
+ * bug report or a secret scanner, and lets the exchange route reject the wrong
+ * credential class before touching the database. A key is never an access
+ * credential either: it is only ever exchanged for an `api`-audience session
+ * JWT, so the verifier on every request stays JWT-only.
+ */
+export const API_KEY_PREFIX = 'vpk_';
 
 /**
  * How long a just-rotated refresh token keeps working: 30 seconds.

@@ -81,9 +81,11 @@ describe('the DDL', () => {
             // (0004): handles and the three organization* tables — 0005 adds
             // only constraints, which is why it contributes no row here. Phase
             // 4 (0006): idempotency_keys, pending_uploads, rate_limits. The
-            // admin console (0009): admin_audit.
+            // admin console (0009): admin_audit. Personal API keys (0012):
+            // api_keys.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
+                'api_keys',
                 'atproto_handoff_codes',
                 'atproto_oauth_sessions',
                 'atproto_oauth_states',
@@ -136,7 +138,10 @@ describe('the DDL', () => {
                  WHERE c.contype = 'f' AND ref.relname = 'users'
                  ORDER BY c.conname`,
             );
+            // `api_keys` (0012) declares its constraint inline, being newer
+            // than the backfill that made the others deferred.
             expect(rows.map((r) => r.conname)).toEqual([
+                'api_keys_uid_fkey',
                 'atproto_handoff_codes_uid_fkey',
                 'connector_configs_owner_id_fkey',
                 'fcm_tokens_uid_fkey',

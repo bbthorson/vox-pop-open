@@ -49,6 +49,7 @@ export const SettingsIconKeySchema = z.enum([
     'link',
     'mail',
     'trash',
+    'key',
 ]);
 export type SettingsIconKey = z.infer<typeof SettingsIconKeySchema>;
 
@@ -268,6 +269,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 // list here: it is the consumer call-app and is not getting org
                 // management, so a whole section of "Soon" rows would be noise.
                 platforms: ['mobile'],
+            },
+            {
+                id: 'api-keys',
+                label: 'API keys',
+                blurb: 'Let your own scripts export your replies’ audio.',
+                icon: 'key',
+                comingSoon: false,
+                // Scripts are a desktop concern; the call-app has nowhere to paste a key.
+                platforms: ['web'],
             },
             {
                 id: 'delete-account',

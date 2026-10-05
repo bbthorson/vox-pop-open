@@ -49,6 +49,7 @@ import type { PersonRollup } from './people-projection.js';
 
 // Wave 3 — auth state. See the Wave 3 section below.
 import * as postgresRefreshTokens from '../../adapters/outbound/postgres/refresh-tokens.js';
+import * as postgresApiKeys from '../../adapters/outbound/postgres/api-keys.js';
 import * as postgresAtproto from '../../adapters/outbound/postgres/atproto-oauth-store.js';
 
 // Wave 4 — identity and organizations. See the Wave 4 section below.
@@ -857,3 +858,25 @@ export const listAdminUserOrgs = (uid: string): Promise<AdminOrgMembershipRow[]>
 
 export { classifyUserQuery } from '../../adapters/outbound/postgres/admin-user-directory.js';
 export type { AdminUserRow, AdminOrgMembershipRow };
+
+// ===========================================================================
+// Personal API keys (`migrations/0012_api_keys.sql`)
+// ===========================================================================
+//
+// Exchanged at `POST /api/v1/auth/token` for an `api`-audience session JWT; see
+// `adapters/outbound/postgres/api-keys.ts` for why a key never authenticates a
+// request by itself.
+
+export const createApiKey = (
+    ...args: Parameters<typeof postgresApiKeys.createApiKey>
+): ReturnType<typeof postgresApiKeys.createApiKey> => postgresApiKeys.createApiKey(...args);
+
+export const listApiKeys = (uid: string): ReturnType<typeof postgresApiKeys.listApiKeys> =>
+    postgresApiKeys.listApiKeys(uid);
+
+export const revokeApiKey = (uid: string, id: string): Promise<boolean> => postgresApiKeys.revokeApiKey(uid, id);
+
+export const redeemApiKey = (key: string): ReturnType<typeof postgresApiKeys.redeemApiKey> =>
+    postgresApiKeys.redeemApiKey(key);
+
+export type { ApiKeySummary } from '../../adapters/outbound/postgres/api-keys.js';

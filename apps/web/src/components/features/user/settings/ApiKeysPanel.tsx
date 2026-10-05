@@ -1,0 +1,176 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { Copy, KeyRound, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { Button } from '@vox-pop/ui/components/ui/button';
+import { Input } from '@vox-pop/ui/components/ui/input';
+import type { SettingsItemDescriptor } from 'shared/types/settings';
+import { HelpText, SettingsRow } from './primitives';
+
+/** `GET /api/v1/users/me/api-keys` item. Dates are ISO strings on the wire. */
+export interface ApiKeyView {
+  id: string;
+  name: string;
+  hint: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+const API_KEYS_PATH = '/users/me/api-keys';
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+/**
+ * API keys — the `api-keys` item in Account & security.
+ *
+ * A key lets a creator's own script call the bulk export
+ * (`GET /api/v1/exports/replies`): the script swaps it at
+ * `POST /api/v1/auth/token` for a 15-minute token that only the export accepts.
+ *
+ * The secret is shown once, right after creation, because only its hash is
+ * stored. Everything after that is the name, the last four characters, and
+ * when it was last used, which is what a creator needs to spot a key they
+ * forgot about and revoke it.
+ */
+export default function ApiKeysPanel({ item }: { item: SettingsItemDescriptor }) {
+  const authenticatedApi = useAuthenticatedApi();
+  const [keys, setKeys] = useState<ApiKeyView[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [name, setName] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [revealed, setRevealed] = useState<{ name: string; key: string } | null>(null);
+  const [revoking, setRevoking] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const { items } = await authenticatedApi.getData<{ items: ApiKeyView[] }>(API_KEYS_PATH);
+      setKeys(items);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  }, [authenticatedApi]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const create = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setCreating(true);
+    try {
+      const created = await authenticatedApi.postData<ApiKeyView & { key: string }>(API_KEYS_PATH, { name: trimmed });
+      setRevealed({ name: created.name, key: created.key });
+      setName('');
+      await load();
+    } catch (err) {
+      toast.error((err as Error).message || 'Couldn’t create the key.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const revoke = async (key: ApiKeyView) => {
+    if (!window.confirm(`Revoke “${key.name}”? Scripts using it will stop working within 15 minutes.`)) return;
+    setRevoking(key.id);
+    try {
+      await authenticatedApi.deleteData(`${API_KEYS_PATH}/${encodeURIComponent(key.id)}`);
+      toast.success('Key revoked.');
+      await load();
+    } catch (err) {
+      toast.error((err as Error).message || 'Couldn’t revoke the key.');
+    } finally {
+      setRevoking(null);
+    }
+  };
+
+  const copy = async (key: string) => {
+    try {
+      await navigator.clipboard.writeText(key);
+      toast.success('Copied.');
+    } catch {
+      toast.error('Couldn’t copy. Select the key and copy it by hand.');
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <SettingsRow icon={KeyRound} label={item.label} blurb={item.blurb} />
+
+      {revealed && (
+        <div className="space-y-2 rounded-md border border-border bg-secondary p-3">
+          <p className="text-sm font-medium text-foreground">Copy “{revealed.name}” now. You won’t see it again.</p>
+          <div className="flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 text-xs">{revealed.key}</code>
+            <Button type="button" size="sm" variant="outline" onClick={() => copy(revealed.key)}>
+              <Copy className="mr-1 h-3.5 w-3.5" /> Copy
+            </Button>
+          </div>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setRevealed(null)}>
+            Done
+          </Button>
+        </div>
+      )}
+
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void create();
+        }}
+      >
+        <Input
+          aria-label="Key name"
+          placeholder="Name it, e.g. Export script"
+          maxLength={64}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <Button type="submit" size="sm" disabled={creating || !name.trim()}>
+          {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Create key'}
+        </Button>
+      </form>
+
+      {loadError && <HelpText>Couldn’t load your keys. Refresh to try again.</HelpText>}
+      {keys && keys.length === 0 && <HelpText>No keys yet.</HelpText>}
+      {keys && keys.length > 0 && (
+        <ul className="space-y-3">
+          {keys.map((k) => (
+            <li key={k.id} className={`flex items-center justify-between gap-3 ${k.revokedAt ? 'opacity-60' : ''}`}>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-foreground">
+                  {k.name} <span className="font-mono text-xs text-muted-foreground">…{k.hint}</span>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Created {formatDate(k.createdAt)} ·{' '}
+                  {k.revokedAt
+                    ? `revoked ${formatDate(k.revokedAt)}`
+                    : k.lastUsedAt
+                      ? `last used ${formatDate(k.lastUsedAt)}`
+                      : 'never used'}
+                </p>
+              </div>
+              {!k.revokedAt && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={revoking === k.id}
+                  onClick={() => revoke(k)}
+                >
+                  Revoke
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

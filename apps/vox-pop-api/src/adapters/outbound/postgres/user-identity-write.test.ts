@@ -291,8 +291,18 @@ describe('setUserDisabled', () => {
             `INSERT INTO refresh_tokens (token_hash, uid, family_id, audience, ttl_seconds, expires_at)
              VALUES ('h', 'u-1', 'f', 'creator', 300, now() + interval '1 day')`,
         );
+        await harness.db.query(
+            `INSERT INTO api_keys (id, uid, name, key_hash, key_hint) VALUES ('k1', 'u-1', 'script', 'kh', 'abcd')`,
+        );
 
         expect(await write.setUserDisabled('u-1', true)).toBe(true);
+
+        // A personal API key is a long-lived credential, so it ends with the sessions.
+        const keys = await harness.db.query<{ revoked: boolean }>(
+            'SELECT revoked_at IS NOT NULL AS revoked FROM api_keys WHERE id = $1',
+            ['k1'],
+        );
+        expect(keys.rows[0]!.revoked).toBe(true);
 
         expect(await status('u-1')).toBe('disabled');
         expect(await auth.isUserDisabled('u-1')).toBe(true);

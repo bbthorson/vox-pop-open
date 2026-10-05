@@ -322,6 +322,12 @@ export async function isUserDisabled(uid: string): Promise<boolean> {
  */
 export async function revokeUserSessions(uid: string): Promise<void> {
     await getSql()`DELETE FROM refresh_tokens WHERE uid = ${uid}`;
+    // Personal API keys are long-lived credentials too, so they end with the
+    // sessions. Revoked rather than deleted, so the settings list still shows
+    // them, marked revoked, if the account is re-enabled. An api token already
+    // minted from one lives out its 15 minutes, the same window a creator
+    // access token has.
+    await getSql()`UPDATE api_keys SET revoked_at = now() WHERE uid = ${uid} AND revoked_at IS NULL`;
 }
 
 /**
