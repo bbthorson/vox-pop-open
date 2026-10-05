@@ -27,7 +27,6 @@ export const ChannelTypeSchema = z.enum([
     // inbound
     'web-capture',
     'phone',
-    'bluesky-replies',
     // outbound
     'bluesky-publishing',
     'phone-voicemail',
@@ -138,23 +137,12 @@ export const CHANNEL_DESCRIPTORS: readonly ChannelDescriptor[] = [
         // addresses of this one channel, not separate channels — both deliver a
         // voice reply to the same inbox over the same telephony substrate.
         label: 'Phone',
-        description: 'Forward calls — or point a VoIP softphone (SIP) — at your Vox Pop inbox.',
+        description: 'Forward calls — or point a VoIP softphone (SIP) — at your Vox Pop inbox, and set what callers hear.',
         alwaysOn: false,
         configurable: true,
         gated: false,
         dependsOn: null,
         comingSoon: false,
-    },
-    {
-        type: 'bluesky-replies',
-        direction: 'inbound',
-        label: 'Bluesky replies',
-        description: 'Pull replies and mentions from Bluesky into your inbox.',
-        alwaysOn: false,
-        configurable: false,
-        gated: false,
-        dependsOn: 'bluesky-identity',
-        comingSoon: true,
     },
     // ── Outbound ─────────────────────────────────────────────────────────
     {

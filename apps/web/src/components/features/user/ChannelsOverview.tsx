@@ -50,25 +50,33 @@ const STATE_PRESENTATION: Record<ChannelState, { dot: string; label: string }> =
 
 function StatusPill({ channel }: { channel: ChannelView }) {
     const base = STATE_PRESENTATION[channel.state];
-    const label = channel.statusDetail || base.label;
     return (
-        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="inline-flex flex-shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
             <span className={`h-2 w-2 rounded-full ${base.dot}`} aria-hidden />
-            {label}
+            {base.label}
         </span>
     );
 }
 
+/**
+ * `statusDetail` is free text from the connector (a verification failure reason,
+ * or whatever wrote the config — a seed script's note included), so it is only
+ * shown where it is actionable, and on its own wrapping line. Inside the pill it
+ * had no width limit and squeezed the channel label down to "Ph…" on a phone.
+ */
+function actionableDetail(channel: ChannelView): string | null {
+    if (channel.state !== 'error' && channel.state !== 'pending') return null;
+    return channel.statusDetail || null;
+}
+
 function ChannelRow({ channel }: { channel: ChannelView }) {
     const href = CONFIGURE_HREFS[channel.type];
+    const detail = actionableDetail(channel);
 
-    // Right-hand affordance, in priority order.
+    // Right-hand affordance. Below `sm` it drops under the text instead of
+    // competing with it for a 300px-wide row.
     let action: React.ReactNode = null;
-    // A coming-soon channel gets no right-hand action: its status pill already
-    // says "Soon", and repeating it on the right said it twice in one row.
-    if (channel.state === 'coming-soon') {
-        action = null;
-    } else if (channel.gated) {
+    if (channel.gated) {
         action = (
             <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
                 <Lock className="h-3 w-3" /> Creator Pro
@@ -86,20 +94,14 @@ function ChannelRow({ channel }: { channel: ChannelView }) {
     }
 
     return (
-        <div className="flex items-center justify-between gap-3 py-2.5">
+        <div className="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
             <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                    <p className="text-sm font-medium text-foreground truncate">{channel.label}</p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <p className="text-sm font-medium text-foreground">{channel.label}</p>
                     <StatusPill channel={channel} />
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">{channel.description}</p>
-                {/* Only for a channel someone could turn on today. On a
-                    coming-soon one this read as a step the user had missed. */}
-                {channel.dependsOn === 'bluesky-identity' && !channel.enabled && channel.state !== 'coming-soon' && (
-                    <p className="text-2xs text-muted-foreground mt-0.5">
-                        Needs a linked Bluesky identity (see Account &amp; security).
-                    </p>
-                )}
+                {detail && <p className="text-xs text-warning mt-0.5 break-words">{detail}</p>}
             </div>
             {action && <div className="flex-shrink-0">{action}</div>}
         </div>
@@ -112,15 +114,15 @@ function ChannelSection({ title, description, channels }: {
     channels: ChannelView[];
 }) {
     return (
-        <div className="space-y-4">
+        <section className="space-y-3">
             <div>
                 <h2 className="text-sm font-semibold text-foreground">{title}</h2>
                 <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
             </div>
-            <div className="rounded-xl border border-border bg-card/50 px-5 divide-y divide-border">
+            <div className="rounded-xl border border-border bg-card/50 px-4 sm:px-5 divide-y divide-border">
                 {channels.map((c) => <ChannelRow key={c.type} channel={c} />)}
             </div>
-        </div>
+        </section>
     );
 }
 
@@ -165,8 +167,8 @@ export default function ChannelsOverview() {
     return (
         <div className="space-y-6">
             <ChannelSection
-                title="Inbound status"
-                description="Where replies can reach your inbox right now."
+                title="Inbound channels"
+                description="Where replies can reach your inbox."
                 channels={data.inbound}
             />
         </div>

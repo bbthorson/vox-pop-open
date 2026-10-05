@@ -48,7 +48,9 @@ export default function SettingsHub({
 }) {
   const authAdapter = useAuthAdapter();
   const router = useRouter();
-  const sections = settingsSectionsFor('web');
+  // Call routing is the phone channel's own settings (the phone row above links
+  // to it), so it is not repeated as a second row here. Its page still exists.
+  const sections = settingsSectionsFor('web').filter((s) => s.id !== 'calls');
 
   const alerts: Partial<Record<SettingsSectionId, SectionAlert>> = {
     // The only genuinely blocking state on this surface: without a handle there
@@ -76,7 +78,9 @@ export default function SettingsHub({
 
       <ChannelsOverview />
 
-      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card/50">
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-foreground">Settings</h2>
+        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card/50">
         {sections.map((section) => {
           const Icon = SETTINGS_ICONS[section.icon];
           const alert = alerts[section.id];
@@ -116,7 +120,8 @@ export default function SettingsHub({
             </Link>
           );
         })}
-      </div>
+        </div>
+      </section>
 
       <Button
         onClick={handleLogout}

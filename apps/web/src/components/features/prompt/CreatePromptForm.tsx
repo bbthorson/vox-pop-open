@@ -113,7 +113,7 @@ export default function CreatePromptForm({
 
   const [isRecording, setIsRecording] = React.useState(false);
   const [recordPhase, setRecordPhase] = React.useState<RecordPhase>('idle');
-  // Explicit gate: the detail form only reveals after the user taps Send/Accept
+  // Explicit gate: the detail form only reveals after the user taps Accept
   // in the dot review phase, not automatically on recording stop. This keeps
   // the dot-first flow intentional — record → preview → commit → fill title.
   const [formVisible, setFormVisible] = React.useState(false);
@@ -249,6 +249,7 @@ export default function CreatePromptForm({
             onRecordingComplete={(blob) => setAudioBlob(blob)}
             onAccept={() => setFormVisible(true)}
             acceptLabel="Continue to publishing"
+            acceptIcon="continue"
             onDiscard={() => {
               setAudioBlob(null);
               setFormVisible(false);

@@ -49,7 +49,8 @@ test.describe('Dashboard Smoke Test (via data-testid)', () => {
     // The hub is a list of section rows, not a single stacked form. Sign-out
     // lives here so it's one tap from anywhere.
     await expect(page.getByTestId('settings-section-profile')).toBeVisible();
-    await expect(page.getByTestId('settings-section-calls')).toBeVisible();
+    // Call routing is reached from the phone channel row, not a hub row.
+    await expect(page.getByTestId('settings-section-calls')).toHaveCount(0);
     await expect(page.getByTestId('settings-section-account')).toBeVisible();
     await expect(page.getByTestId('settings-logout-button')).toBeVisible();
 

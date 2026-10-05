@@ -98,7 +98,7 @@ describe('GET /api/v1/users/me/channels', () => {
 
         // Grouping by direction. SIP is folded into `phone` (an ingress
         // address, not its own channel); `phone-voicemail` is the outbound face.
-        expect(Object.keys(inbound).sort()).toEqual(['bluesky-replies', 'phone', 'web-capture']);
+        expect(Object.keys(inbound).sort()).toEqual(['phone', 'web-capture']);
         expect(Object.keys(outbound).sort()).toEqual(['bluesky-publishing', 'embed', 'phone-voicemail', 'sms-invites']);
 
         // Always-on
@@ -115,7 +115,6 @@ describe('GET /api/v1/users/me/channels', () => {
         });
 
         // Coming soon
-        expect(inbound['bluesky-replies'].state).toBe('coming-soon');
         expect(outbound['sms-invites']).toMatchObject({ state: 'coming-soon', gated: true });
     });
 

@@ -14,15 +14,18 @@ vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
 }));
 
 describe('SettingsHub', () => {
-  it('renders one row per web section, driven by the shared registry', async () => {
+  it('renders one row per web section except call routing, driven by the shared registry', async () => {
     await act(async () => {
       render(<SettingsHub handle="testuser" organizationCount={0} organizationsUnlocked={false} />);
     });
 
-    for (const section of settingsSectionsFor('web')) {
+    // Call routing is the phone channel's settings, reached from its Configure
+    // link, so the hub deliberately has no row for it.
+    for (const section of settingsSectionsFor('web').filter((s) => s.id !== 'calls')) {
       expect(screen.getByTestId(`settings-section-${section.id}`)).toBeDefined();
       expect(screen.getByText(section.label)).toBeDefined();
     }
+    expect(screen.queryByTestId('settings-section-calls')).toBeNull();
     expect(screen.getByTestId('settings-logout-button')).toBeDefined();
   });
 

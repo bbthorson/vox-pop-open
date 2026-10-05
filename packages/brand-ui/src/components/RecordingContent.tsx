@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Mic, Square, Play, Pause, Send, X } from 'lucide-react';
+import { Mic, Square, Play, Pause, Send, ArrowRight, X } from 'lucide-react';
 import { useAudioRecorder } from '@antiphony/capture-kit';
 import { recorderErrorMessage } from '../recorder-copy';
 import { useContainerSize } from '../hooks/use-container-size';
@@ -53,6 +53,12 @@ interface RecordingContentProps {
     onAccept?: () => void;
     /** Aria-label for the accept button. */
     acceptLabel?: string;
+    /**
+     * Glyph on the accept button. `send` reads as the final step; use `continue`
+     * when accepting only advances to a further step (e.g. a publish form), so
+     * the button doesn't promise more than it does.
+     */
+    acceptIcon?: 'send' | 'continue';
     /** Size/shape class for the dot (e.g. `w-full h-full`). */
     dotClassName?: string;
     /** Dot color tone. Defaults to the canonical coral. */
@@ -92,6 +98,7 @@ export function RecordingContent({
     onRecordingSecondsChange,
     onAccept,
     acceptLabel = 'Accept recording',
+    acceptIcon = 'send',
     dotClassName,
     dotTone = 'primary',
     maxDurationMs,
@@ -373,7 +380,7 @@ export function RecordingContent({
                         transition={{ duration: 0.18 }}
                         aria-label={acceptLabel}
                     >
-                        <Send className="h-6 w-6" />
+                        {acceptIcon === 'continue' ? <ArrowRight className="h-6 w-6" /> : <Send className="h-6 w-6" />}
                     </m.button>
                 )}
             </AnimatePresence>
