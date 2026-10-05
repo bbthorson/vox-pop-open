@@ -290,7 +290,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
         // yet (`specs/organizations.md` § 2). This section exists so the
         // management screens have a home to land in. Memberships are real;
         // everything that changes an org is registered `comingSoon` until its
-        // screen is built.
+        // screen is built. Listed for everyone (Brad, 2026-10-04); the page is
+        // locked behind Creator Pro unless the viewer already belongs to an org.
         platforms: ['web'],
         items: [
             {

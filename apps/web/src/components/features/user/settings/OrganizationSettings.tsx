@@ -8,6 +8,7 @@ import {
   settingsItemsFor,
   type SettingsItemDescriptor,
 } from 'shared/types/settings';
+import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
 import { ComingSoonBadge, HelpText, SETTINGS_ICONS, SettingsGroup, SettingsRow } from './primitives';
 
 export interface OrgOption {
@@ -28,25 +29,44 @@ export interface OrgOption {
  * every management item is registered `comingSoon` in `SETTINGS_SECTIONS`, so
  * it renders muted with a "Soon" badge until its screen exists.
  *
+ * The page is listed for everyone but only active on Creator Pro, or for
+ * someone already in an org (`organizations-access.ts`). Locked, it leads with
+ * the shared `FeatureUpsell` and hides the memberships list, which is empty for
+ * anyone it would be hidden from anyway.
+ *
  * Building one of those screens means flipping its descriptor to
  * `comingSoon: false` and adding a `case` in `OrganizationItem`. Creating an org
  * also owes the `organizations.create` gate in `docs/features.yaml`.
  */
-export default function OrganizationSettings({ organizations }: { organizations: OrgOption[] }) {
+export default function OrganizationSettings({
+  organizations,
+  unlocked,
+}: {
+  organizations: OrgOption[];
+  /** Creator Pro, or already in an org — `organizationsUnlocked()`. */
+  unlocked: boolean;
+}) {
   const items = settingsItemsFor(getSettingsSection('organizations'), 'web');
   const built = items.filter((i) => !i.comingSoon);
   const planned = items.filter((i) => i.comingSoon);
 
   return (
     <div className="space-y-6">
-      {built.map((item) => (
+      {/* Locked: the shared upsell leads, and the rest of the page stays
+          visible but inactive, so a free account can see what it would get. */}
+      {!unlocked && <FeatureUpsell feature="organizations.create" />}
+
+      {unlocked && built.map((item) => (
         <SettingsGroup key={item.id} title={item.label} description={item.blurb}>
           <OrganizationItem item={item} organizations={organizations} />
         </SettingsGroup>
       ))}
 
       {planned.length > 0 && (
-        <SettingsGroup title="Managing a team" description="On the way. Teams aren’t open to everyone yet.">
+        <SettingsGroup
+          title="Managing a team"
+          description={unlocked ? 'On the way. Teams aren’t open to everyone yet.' : 'Included with Creator Pro.'}
+        >
           {planned.map((item) => (
             <SettingsRow
               key={item.id}

@@ -16,10 +16,10 @@ vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
 describe('SettingsHub', () => {
   it('renders one row per web section, driven by the shared registry', async () => {
     await act(async () => {
-      render(<SettingsHub handle="testuser" organizationCount={0} />);
+      render(<SettingsHub handle="testuser" organizationCount={0} organizationsUnlocked={false} />);
     });
 
-    for (const section of settingsSectionsFor('web').filter((s) => s.id !== 'organizations')) {
+    for (const section of settingsSectionsFor('web')) {
       expect(screen.getByTestId(`settings-section-${section.id}`)).toBeDefined();
       expect(screen.getByText(section.label)).toBeDefined();
     }
@@ -28,7 +28,7 @@ describe('SettingsHub', () => {
 
   it('flags a missing handle on the profile row', async () => {
     await act(async () => {
-      render(<SettingsHub handle={null} organizationCount={0} />);
+      render(<SettingsHub handle={null} organizationCount={0} organizationsUnlocked={false} />);
     });
 
     expect(screen.getByText('Set a handle to publish your profile')).toBeDefined();
@@ -36,17 +36,25 @@ describe('SettingsHub', () => {
 
   it('does not flag anything when the profile is complete', async () => {
     await act(async () => {
-      render(<SettingsHub handle="testuser" organizationCount={2} />);
+      render(<SettingsHub handle="testuser" organizationCount={2} organizationsUnlocked />);
     });
 
     expect(screen.queryByText('Set a handle to publish your profile')).toBeNull();
     expect(screen.getByText('2 organizations')).toBeDefined();
   });
 
-  it('lists the organizations stub only for someone who belongs to an org', async () => {
+  it('lists Organizations for everyone, marked Creator Pro when locked', async () => {
     await act(async () => {
-      render(<SettingsHub handle="testuser" organizationCount={0} />);
+      render(<SettingsHub handle="testuser" organizationCount={0} organizationsUnlocked={false} />);
     });
-    expect(screen.queryByTestId('settings-section-organizations')).toBeNull();
+    expect(screen.getByTestId('settings-section-organizations')).toBeDefined();
+    expect(screen.getByText('Creator Pro')).toBeDefined();
+  });
+
+  it('drops the Creator Pro marker once unlocked', async () => {
+    await act(async () => {
+      render(<SettingsHub handle="testuser" organizationCount={1} organizationsUnlocked />);
+    });
+    expect(screen.queryByText('Creator Pro')).toBeNull();
   });
 });

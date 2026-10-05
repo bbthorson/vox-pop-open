@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ChevronRight, LogOut } from 'lucide-react';
+import { AlertCircle, ChevronRight, Lock, LogOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthAdapter } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { Button } from '@vox-pop/ui/components/ui/button';
@@ -39,18 +39,16 @@ type SectionAlert = { message: string } | null;
 export default function SettingsHub({
   handle,
   organizationCount,
+  organizationsUnlocked,
 }: {
   handle: string | null;
   organizationCount: number;
+  /** Creator Pro, or already in an org — see `organizationsUnlocked()`. */
+  organizationsUnlocked: boolean;
 }) {
   const authAdapter = useAuthAdapter();
   const router = useRouter();
-  // The organizations section is a stub until teams launch, so it is listed
-  // only for someone who already belongs to an org. The page itself stays
-  // reachable at `/settings/organizations` for everyone.
-  const sections = settingsSectionsFor('web').filter(
-    (section) => section.id !== 'organizations' || organizationCount > 0,
-  );
+  const sections = settingsSectionsFor('web');
 
   const alerts: Partial<Record<SettingsSectionId, SectionAlert>> = {
     // The only genuinely blocking state on this surface: without a handle there
@@ -103,6 +101,14 @@ export default function SettingsHub({
                 {section.id === 'organizations' && organizationCount > 0 && (
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {organizationCount} {organizationCount === 1 ? 'organization' : 'organizations'}
+                  </p>
+                )}
+                {/* Listed for everyone, so say up front when it's a paid page
+                    rather than letting the tap find out. */}
+                {section.id === 'organizations' && !organizationsUnlocked && (
+                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                    <Lock className="h-3 w-3 flex-shrink-0" aria-hidden />
+                    Creator Pro
                   </p>
                 )}
               </div>

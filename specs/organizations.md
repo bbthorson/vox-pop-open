@@ -116,9 +116,9 @@ key. Everything else resolves identically.
 **There is also no create/manage UI at all** — not for the org, not for members,
 not for invites. `/settings/organizations` is where it will land: as of
 2026-10-04 it lists memberships and shows each management screen as a "Soon"
-row, registered `comingSoon` in `packages/shared/types/settings.ts`. It is linked
-from the settings hub only for someone already in an org, since orgs are not in
-launch scope. Every route above is reachable only by API. Recorded in
+row, registered `comingSoon` in `packages/shared/types/settings.ts`. It is listed
+on the settings hub for everyone, but only active on Creator Pro or for someone
+already in an org; otherwise it leads with the `organizations.create` upsell. Every route above is reachable only by API. Recorded in
 [`docs/feature-gates.md`](../docs/feature-gates.md), which flags the same thing
 from the gating angle: the client gate has no surface to attach to. Any real
 rollout needs this UI; it is deliberately **not** in the phasing below, because

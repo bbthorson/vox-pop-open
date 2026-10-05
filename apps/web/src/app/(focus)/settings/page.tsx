@@ -3,6 +3,7 @@ import { requireSession } from '@/lib/auth/require-session';
 import { requireProfile } from '@/lib/auth/require-profile';
 import SettingsHub from '@/components/features/user/settings/SettingsHub';
 import FocusCard from '@/components/layout/FocusCard';
+import { organizationsUnlocked } from '@/components/features/user/settings/organizations-access';
 
 /**
  * Settings hub — the list of sections, replacing the single stacked scroll that
@@ -31,7 +32,11 @@ export default async function SettingsPage() {
     // inside the hub, so it matches the section pages instead of FocusCard's
     // centered display treatment.
     <FocusCard size="compact">
-      <SettingsHub handle={profile.handle || null} organizationCount={userOrgs.length} />
+      <SettingsHub
+        handle={profile.handle || null}
+        organizationCount={userOrgs.length}
+        organizationsUnlocked={organizationsUnlocked(profile.tier, userOrgs.length)}
+      />
     </FocusCard>
   );
 }
