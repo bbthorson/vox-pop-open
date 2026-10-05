@@ -213,7 +213,7 @@ if you're looking for one that used to be here.
 | — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**, re-confirmed 2026-09-13: spaces not adopted, and **prompts stay public** (stated invariant) | Phases 1–2 of `specs/organizations.md`: write the app-tier org→post index, then read it. Orgs scope the *relationship data*, not the posts. See § Org-scoped prompts |
 | **Drift #8** | `apps/web` reaches Firestore directly in 3 dev/test-only routes | Opened 2026-08-09 — ✅ **closed 2026-08-15** | Done: `dev-login` + `e2e-login` provision through `POST /api/v1/system/dev/users`, `seed` and the admin module are deleted, and the ESLint ban lost all four exemptions. See § Drift #8 |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
-| — | **Next 15 → 16** — ~~`sharp` reaches deployed `apps/web`~~ | Opened 2026-08-08; **reachability closed 2026-08-31** by the Cloudflare cutover | No longer security-motivated: `sharp` is not in the Worker bundle, so libvips never decodes an avatar. Ordinary version currency, still ~1 day. See § Next 15 → 16 |
+| — | ~~**Next 15 → 16**~~ | Opened 2026-08-08 — ✅ **done 2026-10-04** | All six Next-family lines on 16.3.8 with `@opennextjs/cloudflare` 1.20.8, still building with webpack. Three follow-ups remain: Turbopack, `middleware.ts` → `proxy.ts`, and 14 React Compiler lint findings held at warn. See § Next 15 → 16 |
 | — | ~~**Mobile call forwarding is unreachable in local dev** — its base URL is Metro's port~~ | Opened 2026-08-10 — ✅ **closed 2026-10-04** | Done: telephony runs on `:8092` in `dev:stack`, and mobile and web both point at it. See § Mobile telephony ports |
 | — | ~~**Signing in as a real AT-Proto identity locally showed seed data**~~ | Observed 2026-08-10 — ✅ **fixed 2026-10-04** | Cause found in the source: mobile's local database was not tied to an account. It now empties when a different uid signs in (`apps/mobile/src/db/account-scope.ts`). Not reproduced on a device. See § Local dev identity vs. seed data |
 | — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
@@ -781,7 +781,31 @@ optional tidy-up earlier the same day and done immediately after; write-up in
 
 ## Deferred Migrations
 
-### Next 15 → 16 — the last two reachable `apps/web` audit findings — `[issue]`
+### ~~Next 15 → 16~~ — ✅ **DONE 2026-10-04**
+
+> **Upgraded in one change.** `next`, `@next/env`, `@next/bundle-analyzer`,
+> `@next/eslint-plugin-next` and `eslint-config-next` in `apps/web`, plus `next`
+> in `packages/bff-client` (whose peer range is now `^15 || ^16`), all moved to
+> 16.3.8, with `@opennextjs/cloudflare` 1.20.8, whose floor is 16.3.8. Nothing
+> else changed on purpose. What it took:
+>
+> - **`--webpack` on `dev`, `build` and `build:cf`.** Next 16 builds with
+>   Turbopack by default and refuses a custom `webpack()` hook, which
+>   `next.config.mjs` uses to pin `jose` to its WebCrypto build. The Worker
+>   bundle still carries `jose/dist/webapi`.
+> - **ESLint.** `eslint-config-next` 16 is flat-config only, so
+>   `apps/web/eslint.config.mjs` imports it directly instead of through
+>   `FlatCompat`. It brings `eslint-plugin-react-hooks` 7, whose React Compiler
+>   rules flag 14 existing patterns. Those rules are set to `warn`.
+> - **`generate-sw.js`'s env** was checked: the service worker generated under
+>   `@next/env` 16 is byte-identical to the one from 15.
+>
+> **Follow-ups, each its own change:** Turbopack builds (needs a
+> `turbopack.resolveAlias` for the `jose` pin, plus a check of OpenNext's
+> Turbopack output); the `middleware.ts` → `proxy.ts` rename, which `next build`
+> now warns about; and fixing the 14 react-hooks findings, then raising those
+> rules back to `error`. The history below is kept for the reasoning.
+
 
 Opened 2026-08-08 by the dependency triage in
 [`docs/security-audit-2026-08.md`](security-audit-2026-08.md). Two `npm audit`

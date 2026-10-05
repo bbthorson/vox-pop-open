@@ -1,13 +1,8 @@
-import { FlatCompat } from "@eslint/eslintrc";
-import js from "@eslint/js";
+// eslint-config-next 16 ships flat config only, so it is imported directly
+// rather than through `FlatCompat`, which this file used under Next 15.
+import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
 import { baseConfig } from "../../eslint-config/base.mjs";
 import voxPop from "../../eslint-rules/index.mjs";
-
-const compat = new FlatCompat({
-    baseDirectory: import.meta.dirname,
-    recommendedConfig: js.configs.recommended,
-    allConfig: js.configs.all,
-});
 
 const config = [
     {
@@ -22,7 +17,22 @@ const config = [
         // .gitignore.
         ignores: ["dist/", "functions/", "**/functions/**", ".next/", ".open-next/", "node_modules/", "coverage/", ".firebase/", "next-env.d.ts", "e2e/", "scripts/", "playwright-report/", "test-results/", "public/sw.js"],
     },
-    ...compat.extends("next/core-web-vitals"),
+    ...nextCoreWebVitals,
+    {
+        // eslint-config-next 16 brings eslint-plugin-react-hooks 7, whose
+        // React Compiler rules flag 14 existing patterns (a ref written during
+        // render, setState in an effect, …). None of them is new code, and the
+        // Next upgrade is meant to change nothing else, so they report as
+        // warnings rather than failing lint. Fixing them and raising these back
+        // to errors is its own change: docs/tech-debt.md § Next 15 → 16.
+        rules: {
+            "react-hooks/refs": "warn",
+            "react-hooks/set-state-in-effect": "warn",
+            "react-hooks/immutability": "warn",
+            "react-hooks/preserve-manual-memoization": "warn",
+            "react-hooks/incompatible-library": "warn",
+        },
+    },
     ...baseConfig,
     {
         // `src/sw-template.js` is the SOURCE of the generated `public/sw.js`
