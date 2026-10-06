@@ -355,6 +355,7 @@
   surfaces:
     - apps/vox-pop-api/src/adapters/inbound/rest/screening.ts
     - packages/hosted/services/screening.ts
+    - apps/mobile/src/components/settings/ScreeningAllowlistScreen.tsx
   status: shipped
   paid: false
   ties_into: [crm.people, mobile.capture-all-calling]

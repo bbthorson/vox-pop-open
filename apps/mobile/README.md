@@ -281,7 +281,17 @@ local→server id re-keying), the screening allowlist UI at `/settings/screening
 exceptions, offline via the outbox), and the `expo-contacts` import behind the
 address book's **Import** button (`services/contact-import.ts`; the dedupe and
 never-overwrite rules are in the tested `lib/contact-import.ts`, and numbers are
-put in E.164 by `lib/phone.ts`).
+put in E.164 by `lib/phone.ts`). The contacts permission strings in `app.json` say
+only what this does today — names on voicemails, contacts stay on the phone — and
+need updating when hashing or allowlist seeding ships. Changing them needs a
+fresh `npm run prebuild`.
+
+**Address-book actions.** Long-press a contact row for its secondary actions:
+send to the Attic (or restore), and *Always ring through* / *Send calls to
+voicemail* for that number (`screening.setActionForNumber` — one rule per number,
+updated in place). Swipe-to-archive is not built: it needs a
+`GestureHandlerRootView` at the app root that nothing mounts today, and a gesture
+is not something to ship unverified.
 
 **Not yet wired (see spec § 10):** on-device **hashing** of numbers
 (`contacts.phone_hash` stays null — it belongs with the Phase 2 discovery

@@ -32,8 +32,8 @@ podcasters. It captures high-quality audio responses from their audience.
     package *calls*.
 *   **Frontend (Mobile):** `apps/mobile` — Expo consumer call-app (async
     voicemail + self-grooming contacts CRM) on a local-first op-sqlite core.
-    Sync flush and pull, all three tabs, recording, playback, push, settings and
-    prompt sharing are wired. See `apps/mobile/README.md` § What is built vs.
+    Sync flush and pull, all three tabs, recording, playback, push, settings,
+    prompt sharing, the screening allowlist and the contacts import are wired. See `apps/mobile/README.md` § What is built vs.
     TODO for the open items.
 *   **Backend services:** **Neon Postgres** (app data), **Cloudflare R2**
     (blobs), **FCM** (push). No Firebase — `firebase-admin` is banned by ESLint

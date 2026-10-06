@@ -1,6 +1,6 @@
 ---
 status: design
-last_validated: 2026-08-13
+last_validated: 2026-10-06
 ---
 
 # Capture-all calling
@@ -49,8 +49,11 @@ out).
 
 ## Current state
 
-Not built. `apps/mobile` is a Phase-0 greenfield scaffold — sync flush/pull,
-contact import, and audio playback aren't wired yet.
+Not built. The groundwork it needs now exists in `apps/mobile` — sync flush/pull,
+playback, the contact import and the screening allowlist UI
+(`/settings/screening`) are all wired — but nothing forwards unconditionally or
+acts on a rule at call time; telephony's evaluation of the allowlist is this
+feature.
 
 Ungated because there is nothing to gate, **not** because it is waiting for a
 sweep: the consolidation pass ran on 2026-08-13 and closed. A tier check on a

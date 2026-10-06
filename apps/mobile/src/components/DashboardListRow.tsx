@@ -7,6 +7,12 @@ export interface DashboardListRowProps {
     isSelected?: boolean;
     /** Press handler. Omit for a non-interactive row. */
     onSelect?: () => void;
+    /**
+     * Long-press handler — the touch idiom for a row's secondary actions (open
+     * an `ActionSheet`). Needs `onSelect` too: a row with no primary action
+     * renders as a plain `View`, which cannot be pressed at all.
+     */
+    onLongPress?: () => void;
     /** Left content slot (avatar, icon, unread dot). */
     leftSlot?: React.ReactNode;
     /** Primary title line. Text-like — it is rendered inside a `<Text>`. */
@@ -61,6 +67,7 @@ export interface DashboardListRowProps {
 export function DashboardListRow({
     isSelected = false,
     onSelect,
+    onLongPress,
     leftSlot,
     title,
     titleBadges,
@@ -142,6 +149,7 @@ export function DashboardListRow({
         <Pressable
             accessibilityRole="button"
             onPress={onSelect}
+            onLongPress={onLongPress}
             testID={testID}
             // `active:` — not Pressable's `style={({pressed}) => …}` callback.
             // react-native-css reads `className` only when it is a string

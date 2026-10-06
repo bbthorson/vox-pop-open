@@ -78,6 +78,41 @@ export function upsertRule(rule: ScreeningRow): void {
     enqueue('screening', 'upsert', rule.id, rule);
 }
 
+/**
+ * Make `e164` ring through (`allow`) or go to voicemail (`screen`), keeping at
+ * most one rule per number.
+ *
+ * An existing rule is updated in place — same id, same `created_at` — rather
+ * than shadowed by a newer one: the BFF would store both, and which wins at call
+ * time is nobody's idea of a feature. Any expiry on the old rule is cleared, since
+ * a deliberate "screen this caller" from a contact is not meant to lapse.
+ */
+export function setActionForNumber(
+    ownerId: string,
+    e164: string,
+    label: string | null,
+    action: ScreeningRow['action'],
+    id: string,
+    now = Date.now(),
+): void {
+    const { rows } = getDb().executeSync(
+        `SELECT * FROM screening_cache WHERE e164 = ? ORDER BY created_at DESC LIMIT 1`,
+        [e164],
+    );
+    const existing = rows?.[0] as unknown as ScreeningRow | undefined;
+    upsertRule({
+        id: existing?.id ?? id,
+        owner_id: existing?.owner_id ?? ownerId,
+        e164,
+        label: label ?? existing?.label ?? null,
+        action,
+        source: existing?.source ?? 'manual',
+        expires_at: null,
+        created_at: existing?.created_at ?? now,
+        updated_at: now,
+    });
+}
+
 /** Remove a rule locally and queue the delete for the BFF. */
 export function removeRule(id: string): void {
     getDb().executeSync(`DELETE FROM screening_cache WHERE id = ?`, [id]);

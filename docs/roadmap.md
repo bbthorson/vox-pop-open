@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-23
+last_validated: 2026-10-06
 ---
 
 # Vox Pop Roadmap
@@ -49,8 +49,9 @@ extraction (which appears in pricing copy but has no implementation).
 ### Mobile App — "phone + contacts replacement"
 > **Status (2026-09):** The greenfield rebuild is **largely built** in `apps/mobile` — the op-sqlite
 > core, the sync engine (flush and pull), all three tabs, recording, playback, push, settings and
-> prompt sharing. Still open: `expo-contacts` import, the screening allowlist UI and its sync
-> branch, and the CRM bulk pull. The authoritative list is `apps/mobile/README.md`
+> prompt sharing, the screening allowlist UI (`/settings/screening`) with its sync branch, and the
+> `expo-contacts` import (2026-10-06). Long-press actions in the address book (Attic, ring-through / voicemail per number) landed with it. Still open: the CRM bulk pull, on-device number hashing
+> (arrives with the Phase 2 discovery RPC) and libphonenumber-grade parsing. The authoritative list is `apps/mobile/README.md`
 > § What is built vs. TODO. Not yet shipped to a store.
 >
 > **Strategy (2026-06):** The mobile app becomes
@@ -68,11 +69,11 @@ CRM that grooms itself instead of rotting into a junk drawer.
 
 **Phased plan (see the spec for detail):**
 - **Phase 0 (greenfield):** New Expo CNG app + op-sqlite local-first contacts core; device-contacts
-  import; lifecycle + the "Attic" (archived = hidden-but-searchable); hybrid sync engine
+  import *(built, 2026-10-06)*; lifecycle + the "Attic" (archived = hidden-but-searchable); hybrid sync engine
   (outbox + delta pull, LWW).
 - **Phase 1 (call-killer core):** Port the audio/reply/recording keepers; rewrite *missed* calls only
   (reuse conditional forwarding → IVR → reply → inbox); **screening allowlist** UI (model shipped
-  2026-06-06); inbox reframed as voicemail; relationship-score + cadence display.
+  2026-06-06; mobile UI built 2026-10-06); inbox reframed as voicemail; relationship-score + cadence display.
 - **Phase 2 (relationships-service work):** Extend `PersonEnrichmentRecord` (lifecycle / score / cadence /
   last-interaction); bulk list/delta endpoint; **contact sync** + an **opt-in, hashed discovery
   directory** (`phone→uid`, enrolled at phone verification — separate consent).

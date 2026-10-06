@@ -16,7 +16,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.voxpop.mobile",
       "infoPlist": {
-        "NSContactsUsageDescription": "Vox Pop imports your address book on-device to seed your allowlist (who rings through) and to put names on your voicemails. Numbers are normalized and hashed locally before anything leaves your phone.",
+        "NSContactsUsageDescription": "Vox Pop reads your address book to put names on your voicemails. Your contacts stay on this phone.",
         "NSMicrophoneUsageDescription": "Vox Pop records the audio prompts you publish and the voice replies you send."
       }
     },
@@ -75,7 +75,7 @@
       [
         "expo-contacts",
         {
-          "contactsPermission": "Vox Pop imports your address book on-device to seed your allowlist and name inbound voicemails. Numbers are hashed locally before anything is uploaded."
+          "contactsPermission": "Vox Pop reads your address book to put names on your voicemails. Your contacts stay on this phone."
         }
       ]
     ],

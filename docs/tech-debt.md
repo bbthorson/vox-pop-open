@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-13
+last_validated: 2026-10-06
 ---
 
 # Tech Debt and Architecture Drift
@@ -2573,7 +2573,8 @@ ecosystem, and nothing will remind you except this entry.
 **When the `apps/mobile` build is finalised** (see `apps/mobile/README.md`
 § What is built vs. TODO — `expo-contacts` import, the screening allowlist, and
 the sync engine's `screening` flush branch were the open items when this was
-written):
+written; **all three are now built (2026-10-06)**, so this trigger is live —
+what remains in the README is the Phase 2 work, which does not block it):
 
 1. Decide the target SDK — staying on 55 is a legitimate answer.
 2. `cd apps/mobile && npx expo install --fix`, which raises the whole ecosystem
@@ -2595,7 +2596,26 @@ applied to an app whose build is not finished.
 It had already happened twice by the time this was written, both through PRs
 reviewed for something else entirely.
 
-#### The two packages already off-SDK
+#### Progress — 2026-10-06: aligned within SDK 55, not moved off it
+
+Every `expo-*` / `react-native-*` range in `apps/mobile/package.json` now matches
+`expo/bundledNativeModules.json` for the installed SDK 55 — which is what
+`expo install --check` compares against, read offline because `api.expo.dev` was
+denied by the session's network policy. That fixed `expo-web-browser`
+(`~57.0.2` → `~55.0.18`) and swept the dozen patch-behind packages. `tsc`,
+`eslint` and all 484 mobile tests pass; **nothing was run on a device.**
+
+Still open, and deliberately not done blind:
+
+1. **`react` 19.3.0 vs the SDK's 19.2.0** — the monorepo decision below.
+2. **Moving to SDK 56/57** (`latest` on npm is 57). That is a React Native
+   upgrade and a native rebuild, and `expo install --fix` needs `api.expo.dev`.
+3. **The dependabot hold stays.** Step 4 below is for after (1) and (2) are
+   settled and a device build has been run, not before.
+
+#### The two packages already off-SDK (as found 2026-09-15)
+
+The first row below is fixed as of 2026-10-06; the `react` row is not.
 
 `npx expo install --check` in `apps/mobile` is the authority here. As of
 2026-09-15 it reports:

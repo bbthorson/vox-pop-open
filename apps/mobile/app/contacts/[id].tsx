@@ -43,9 +43,11 @@ import { Pressable, ScrollView, Text, View } from '@/tw';
  * shows the field is simply which one owns it. `use-contact-annotations.ts` has
  * the storage table and the reasoning.
  *
+ * The address-book row's long-press sheet writes the ScreeningRule ("screen this
+ * caller"); this screen does not repeat it.
+ *
  * TODO(phase-0/1): editable raw fields (name/number) rather than a read view;
- * relationship-score + cadence display; a "screen this caller" action that
- * writes a ScreeningRule.
+ * relationship-score + cadence display.
  */
 export default function ContactDetail() {
     const { id } = useLocalSearchParams<{ id: string }>();
