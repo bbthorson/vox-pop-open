@@ -1,6 +1,7 @@
 import type { MergedPerson } from '@vox-pop/shared/types/people';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { toast } from '@/components/Toast';
 import type { InboxRow } from '@/db';
@@ -45,18 +46,52 @@ export function usePeople() {
     // start would otherwise fire before Firebase has restored the user, 401, and
     // burn both retries. See the note in `use-inbox.ts`.
     const { user } = useAuth();
+    const queryClient = useQueryClient();
 
     const query = useQuery<MergedPerson[]>({
         queryKey: queryKeys.people.list(),
         queryFn: () => people.fetchPeople(),
         enabled: user != null,
+        // Nothing else refreshes this entry. The inbox is kept current by the
+        // sync engine's pulls into SQLite; the roster has no table (see
+        // `services/people.ts`), so it is only as fresh as its last fetch. Opt
+        // in to the foreground refetch (`focusManager` in `lib/query-client.ts`).
+        refetchOnWindowFocus: true,
     });
+
+    // Bumped every time the screen gains focus, to re-read the address book.
+    // The join's inputs are the roster AND the local `contacts` table, but only
+    // the roster is a dependency React can see — and structural sharing hands
+    // back the same array when a refetch finds nothing new. Without this, an
+    // import or a rename on the address-book screen never reached this list.
+    const [contactsEpoch, setContactsEpoch] = useState(0);
+
+    // Tabs stay mounted, so `useQuery`'s refetch-on-mount fires once per
+    // session, not once per visit. Returning to the tab (or backing out of the
+    // address book) is the moment the user expects a current list: re-join the
+    // contacts, and refetch the roster if it has gone stale. `stale: true`
+    // keeps tab-hopping inside `staleTime` from costing a request each time.
+    useFocusEffect(
+        useCallback(() => {
+            setContactsEpoch((epoch) => epoch + 1);
+            if (user == null) return;
+            void queryClient.refetchQueries({
+                queryKey: queryKeys.people.list(),
+                exact: true,
+                stale: true,
+            });
+        }, [queryClient, user]),
+    );
 
     const persons = query.data ?? EMPTY_PEOPLE;
     // `listContactsForJoin` is two synchronous JSI reads, so re-running it
-    // whenever the roster changes is cheaper than any cache we could build
-    // around it.
-    const rows = useMemo(() => toPersonRows(persons, people.listContactsForJoin()), [persons]);
+    // whenever the roster changes (or the screen refocuses) is cheaper than any
+    // cache we could build around it.
+    const rows = useMemo(
+        () => toPersonRows(persons, people.listContactsForJoin()),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `contactsEpoch` is the re-read signal, not an input
+        [persons, contactsEpoch],
+    );
 
     return { ...query, rows };
 }

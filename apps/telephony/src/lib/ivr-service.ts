@@ -5,6 +5,7 @@ import { apiRequest, ApiClientError, withQuery } from './api-client.js';
 import { fetchTwilioRecording, RECORDING_MIME_TYPE } from './twilio-recording.js';
 import { isTwilioPlayable } from './playable-audio.js';
 import { buildRenditionUrl } from './config.js';
+import type { Defer } from './after-response.js';
 import { ANONYMOUS_REPLIER_UID } from 'shared/types/records';
 import { REPLY_MAX_DURATION_SECONDS } from 'shared/types/audio-limits';
 import type {
@@ -312,7 +313,7 @@ export class IvrService {
         // title is a poor substitute for hearing the owner ask the question,
         // but it is a substitute — a minute of noise is not.
         const audioAction = routing.default.audioUrl
-            ? await this.resolvePromptAudio(routing.default.audioUrl)
+            ? await this.resolvePromptAudio(routing.default.audioUrl, ctx.defer)
             : null;
 
         if (audioAction) {
@@ -382,7 +383,7 @@ export class IvrService {
      * on a live call. Nothing about this method changed at the cutover; only the
      * URL `buildRenditionUrl` returns did.
      */
-    private async resolvePromptAudio(audioUrl: string): Promise<IvrAction | null> {
+    private async resolvePromptAudio(audioUrl: string, defer?: Defer): Promise<IvrAction | null> {
         if (await isTwilioPlayable(audioUrl)) {
             return { type: 'play', url: audioUrl };
         }
@@ -406,7 +407,11 @@ export class IvrService {
             return { type: 'play', url: renditionUrl };
         }
 
-        void fetch(renditionUrl, { method: 'HEAD' }).catch(() => {});
+        // Through `defer`, not a bare `void`: a floating fetch is cut off when
+        // the TwiML response returns, so the cache never warmed and every call
+        // stayed degraded rather than just the first.
+        const warm = fetch(renditionUrl, { method: 'HEAD' }).catch(() => {});
+        defer?.(warm);
         logger.warn('[IVR] rendition not ready; warming cache and speaking title this call');
         return null;
     }
@@ -483,7 +488,11 @@ export class IvrService {
         // number of its choosing. Twilio would have carried on sending them.
         if (!isExistingUser && isFirstSight && ctx.callerPhoneNumber) {
             const recipientName = await this.resolveRecipientName(ctx.promptOwnerUid);
-            sendCallerInviteSms(ctx.callerPhoneNumber, recipientName).catch(() => {});
+            // `isFirstSight` has already been spent, so an invite that is cut
+            // off when the response returns is never retried. `defer` keeps the
+            // Worker alive until Twilio has accepted it.
+            const invite = sendCallerInviteSms(ctx.callerPhoneNumber, recipientName).catch(() => {});
+            ctx.defer?.(invite);
         }
 
         return [

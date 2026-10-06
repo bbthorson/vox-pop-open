@@ -3,6 +3,7 @@ import type { AudioEmbed, ReplyRef, StrongRef } from 'shared/types/audio';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { actingIdentity } from './acting-identity.js';
+import { runAfterResponse } from './after-response.js';
 import { notifyNewReply } from '../adapters/outbound/fcm/reply-notifications.js';
 import { getPromptAppState, incrementPromptReplyCount, setReplyRootPostId } from '../lib/ports/bindings.js';
 import {
@@ -166,44 +167,61 @@ export async function createReplyOrchestrated(
 
     const postId = createResult.data.postId;
 
-    // Best-effort follow-ups from here on — never block or fail the response.
+    // Best-effort follow-ups from here on — never block or fail the response,
+    // but each is registered with `runAfterResponse` so the Worker does not
+    // tear it down once the response is sent (see `lib/after-response.ts`).
     // The immediate parent's author is always the correct recipient: in a
     // 2-participant thread you're always answering whoever sent the message
     // you're replying to, regardless of thread depth.
     const recipientUid = parentView.authorId;
     if (recipientUid && recipientUid !== authorUid) {
-        notifyRecipientBestEffort(recipientUid, authorUid, postId).catch((err) => {
-            logger.error({ err, requestId, recipientUid, postId }, '[reply-creation] notification failed');
-        });
+        runAfterResponse(
+            c,
+            notifyRecipientBestEffort(recipientUid, authorUid, postId).catch((err) => {
+                logger.error({ err, requestId, recipientUid, postId }, '[reply-creation] notification failed');
+            }),
+        );
     }
 
-    enqueueReplyEnrichment({ postId, parentUri: parentView.uri, authorId: authorUid }).catch((err) => {
-        logger.error({ err, requestId, postId }, '[reply-creation] enrichment enqueue failed');
-    });
+    runAfterResponse(
+        c,
+        enqueueReplyEnrichment({ postId, parentUri: parentView.uri, authorId: authorUid }).catch((err) => {
+            logger.error({ err, requestId, postId }, '[reply-creation] enrichment enqueue failed');
+        }),
+    );
 
     // Bump the THREAD ROOT's reply count (F2, "read composition") — a
     // reply-to-a-reply still counts toward the original prompt's engagement.
     // `reply.root` is already resolved above; no extra Antiphony call needed.
     const rootPostId = postIdFromUri(reply.root.uri);
-    incrementPromptReplyCount(rootPostId).catch((err) => {
-        logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] prompt-app-state increment failed');
-    });
+    runAfterResponse(
+        c,
+        incrementPromptReplyCount(rootPostId).catch((err) => {
+            logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] prompt-app-state increment failed');
+        }),
+    );
 
     // Tie the reply's enrichment row to its prompt, so the prompt's `analytics`
     // rollup (avg engagement, sentiment) can group by it. Best-effort for the
     // same reason as the counter; a miss is repaired by
     // `scripts/backfill-reply-roots.ts`.
-    setReplyRootPostId(postId, rootPostId).catch((err) => {
-        logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] reply root write failed');
-    });
+    runAfterResponse(
+        c,
+        setReplyRootPostId(postId, rootPostId).catch((err) => {
+            logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] reply root write failed');
+        }),
+    );
 
     // People projection (F5) — maintain the audience rollup here, at the one
     // place every reply passes through exactly once. Replaces the `trackNewReplier`
     // Cloud Function, which fired on `replies/{replyId}` writes that no longer
     // happen now that replies are Antiphony posts.
-    recordAudienceReplyBestEffort(c, { parentView, reply, authorUid }).catch((err) => {
-        logger.error({ err, requestId, postId }, '[reply-creation] people projection failed');
-    });
+    runAfterResponse(
+        c,
+        recordAudienceReplyBestEffort(c, { parentView, reply, authorUid }).catch((err) => {
+            logger.error({ err, requestId, postId }, '[reply-creation] people projection failed');
+        }),
+    );
 
     return createResult;
 }

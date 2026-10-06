@@ -1,3 +1,5 @@
+import type { Defer } from './after-response.js';
+
 /**
  * Provider-agnostic IVR instruction types.
  *
@@ -59,6 +61,12 @@ export interface IncomingCallContext {
     forwardedFrom?: string;     // ForwardedFrom header — originating phone for free tier routing
     calledNumber?: string;      // Called — the Twilio number that received the call (paid tier routing)
     callerPhoneNumber?: string; // From — caller's phone number (E.164)
+    /**
+     * Registers best-effort work that must outlive the response (the rendition
+     * cache warm). Optional so tests and callers without a runtime context can
+     * omit it; see `lib/after-response.ts`.
+     */
+    defer?: Defer;
 }
 
 export interface DigitInputContext {
@@ -86,4 +94,9 @@ export interface RecordingCompleteContext {
     recordingSid?: string;
     callerAddress: string;  // raw SIP URI or phone number
     callerPhoneNumber?: string; // E.164 phone number if available (for SMS invite)
+    /**
+     * Registers best-effort work that must outlive the response (the caller
+     * invite SMS). See `lib/after-response.ts`.
+     */
+    defer?: Defer;
 }

@@ -59,9 +59,14 @@ export function usePushNotifications(): void {
      * `is_unread` over the cached feed rows (`useUnreadCount`). Invalidating
      * the inbox subtree refetches whatever feed queries are mounted, which
      * writes the new row into SQLite and moves the badge.
+     *
+     * The roster moves too — the caller's reply count and last-reply date, or a
+     * whole new person — and unlike the inbox nothing else refreshes it, so the
+     * Relationships tab would otherwise sit on the pre-voicemail list.
      */
     const refreshInbox = useCallback(() => {
         void queryClient.invalidateQueries({ queryKey: queryKeys.inbox.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.people.list() });
     }, [queryClient]);
 
     /**

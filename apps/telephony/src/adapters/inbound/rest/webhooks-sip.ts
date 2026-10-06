@@ -6,6 +6,7 @@ import { serializeIvrResponse } from '../../../lib/adapters/index.js';
 import { getForwardingConfig, updateVerificationStatus } from '../../../lib/forwarding.js';
 import type { IvrResponse, IncomingCallContext, DigitInputContext, RecordingCompleteContext } from '../../../lib/types.js';
 import { logger } from '../../../lib/logger.js';
+import { deferFor } from '../../../lib/after-response.js';
 
 /**
  * SIP webhook routes mounted at `/webhooks/sip/*`. Twilio calls these
@@ -51,6 +52,7 @@ app.post('/', requireTwilioSignature(), async (c) => {
         forwardedFrom: params.get('ForwardedFrom') ?? undefined,
         calledNumber: params.get('Called') ?? undefined,
         callerPhoneNumber: params.get('From') ?? undefined,
+        defer: deferFor(c),
     };
 
     try {
@@ -96,6 +98,7 @@ app.post('/record', requireTwilioSignature(), rateLimit(TELEPHONY_RATE_LIMITS.ca
         recordingSid: params.get('RecordingSid') ?? undefined,
         callerAddress: params.get('From') ?? '',
         callerPhoneNumber: params.get('From') ?? undefined,
+        defer: deferFor(c),
     };
 
     try {

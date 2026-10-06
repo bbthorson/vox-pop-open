@@ -169,9 +169,10 @@ describe('handleIncomingCall', () => {
         vi.mocked(isTwilioPlayable).mockResolvedValue(false);
         const warm = vi.fn().mockResolvedValue({ ok: true });
         vi.stubGlobal('fetch', warm);
+        const defer = vi.fn();
 
         try {
-            const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop' });
+            const actions = await ivr.handleIncomingCall({ toAddress: 'sip:alice@voxpop', defer });
             const gather = actions.find((a) => a.type === 'gather');
             const children = gather?.type === 'gather' ? gather.actions : [];
 
@@ -183,6 +184,9 @@ describe('handleIncomingCall', () => {
                 expect.stringContaining('format=mp3'),
                 expect.objectContaining({ method: 'HEAD' }),
             );
+            // Handed to `waitUntil`, or the Worker cuts the warm off with the
+            // response and the cache never fills.
+            expect(defer).toHaveBeenCalledWith(expect.any(Promise));
         } finally {
             delete process.env.ANTIPHONY_RENDITIONS;
             vi.unstubAllGlobals();
@@ -415,6 +419,12 @@ describe('handleRecordingComplete', () => {
     it('SMS-invites a caller who is not already a Vox Pop user', async () => {
         await ivr.handleRecordingComplete(ctx);
         expect(sendCallerInviteSms).toHaveBeenCalledWith('+15551234567', 'Alice');
+    });
+
+    it('keeps the invite alive past the response, since first sight is already spent', async () => {
+        const defer = vi.fn();
+        await ivr.handleRecordingComplete({ ...ctx, defer });
+        expect(defer).toHaveBeenCalledWith(expect.any(Promise));
     });
 
     it('does NOT invite a caller we have seen before', async () => {
