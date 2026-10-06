@@ -7,6 +7,7 @@ import { HairlineRipple } from './HairlineRipple';
 import { useContainerSize } from '../hooks/use-container-size';
 import { buttonScalePrimary, iconSwap } from '../motion';
 import { playbackIconSize, playGlyphOffset } from '../dot-metrics';
+import { setAudioSessionType } from '../utils/audio-session';
 
 /**
  * Lockscreen / hardware-media-key metadata. Optional — pass it (e.g. from the
@@ -173,6 +174,7 @@ export function ListenDot({
     // advancing). A rejection here is the same benign/blocked split as the
     // button path, so it goes through the same classifier.
     if (autoPlay) {
+      setAudioSessionType('playback');
       audio.play().then(
         () => setIsPlaying(true),
         (err: unknown) => {
@@ -261,6 +263,9 @@ export function ListenDot({
       // `play()` rejects for autoplay policy, a failed fetch, or a decode
       // error. Unhandled, that surfaced as a dead button plus a console-only
       // rejection; the caller gets a retryable error state instead.
+      // Before play(), not after: on iOS a page that has used the mic is left
+      // in a category that obeys the ringer switch. See audio-session.ts.
+      setAudioSessionType('playback');
       try {
         await audio.play();
       } catch (err) {
@@ -296,6 +301,7 @@ export function ListenDot({
         navigator.mediaSession.setActionHandler('play', () => {
           const current = audioRef.current;
           if (!current) return;
+          setAudioSessionType('playback');
           // Same rejection risk as the button path; resolve before claiming
           // "playing", or the lockscreen lies about a stalled track.
           current.play().then(

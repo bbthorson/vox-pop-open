@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Mic, Square, Play, Pause, Send, ArrowRight, X } from 'lucide-react';
 import { useAudioRecorder } from '@antiphony/capture-kit';
+import { setAudioSessionType } from '../utils/audio-session';
 import { recorderErrorMessage } from '../recorder-copy';
 import { useContainerSize } from '../hooks/use-container-size';
 import { HairlineRipple } from './HairlineRipple';
@@ -203,6 +204,8 @@ export function RecordingContent({
         // the record-complete effect the instant the phase flips — see
         // ReplyDot's handleTapToRecord for the same note.
         reset();
+        // Undo ListenDot's `playback` category, which does not permit capture.
+        setAudioSessionType('play-and-record');
         start();
         updatePhase('recording');
     };
@@ -235,6 +238,7 @@ export function RecordingContent({
             audioPlaybackRef.current.onended = () => setIsPlayingBack(false);
         }
 
+        setAudioSessionType('playback');
         audioPlaybackRef.current.play().catch(console.error);
         setIsPlayingBack(true);
     };

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Mic, Square, Send, X, Loader2 } from 'lucide-react';
 import { useAudioRecorder } from '@antiphony/capture-kit';
+import { setAudioSessionType } from '../utils/audio-session';
 import { recorderErrorMessage } from '../recorder-copy';
 import { useContainerSize } from '../hooks/use-container-size';
 import { HairlineRipple } from './HairlineRipple';
@@ -289,6 +290,8 @@ export function ReplyDot({
         // first, flipping to `recording` would immediately satisfy
         // `recorded && phase === 'recording'` and jump straight to review.
         reset();
+        // Undo ListenDot's `playback` category, which does not permit capture.
+        setAudioSessionType('play-and-record');
         start();
         setPhase('recording');
     };
