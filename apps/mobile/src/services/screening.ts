@@ -29,6 +29,12 @@ export function listActive(now = Date.now()): ScreeningRow[] {
     return (rows ?? []) as unknown as ScreeningRow[];
 }
 
+/** Every cached rule, expired ones included, newest first — the management screen's view. */
+export function listAll(): ScreeningRow[] {
+    const { rows } = getDb().executeSync(`SELECT * FROM screening_cache ORDER BY created_at DESC`);
+    return (rows ?? []) as unknown as ScreeningRow[];
+}
+
 /** The allowlist decision for a number, from the local cache (Phase-2 hot path). */
 export function decideFor(e164: string, now = Date.now()): 'allow' | 'screen' | null {
     const { rows } = getDb().executeSync(

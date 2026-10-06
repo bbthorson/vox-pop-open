@@ -64,8 +64,8 @@ describe('CallRoutingSettings', () => {
   it('has no "On the roadmap" group — nothing web-facing is registered unbuilt', async () => {
     await renderScreen();
 
-    // `screening` is the only `comingSoon` descriptor and it is mobile-only, so
-    // the group this screen used to carry could never render. If a web-facing
+    // No descriptor is `comingSoon` any more (screening, the last one, shipped
+    // on mobile), so the group this screen used to carry could never render. If a web-facing
     // capability is ever registered unbuilt, this is the test to change.
     expect(screen.queryByText('On the roadmap')).toBeNull();
   });

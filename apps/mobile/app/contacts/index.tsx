@@ -1,15 +1,19 @@
 import { Stack, useRouter } from 'expo-router';
-import { BookUser, Search as SearchIcon } from 'lucide-react-native';
+import { BookUser, Download, Search as SearchIcon } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList } from 'react-native';
+import { Button } from '@/components/Button';
 import { Avatar } from '@/components/Avatar';
 import { DashboardListRow } from '@/components/DashboardListRow';
 import { EmptyState } from '@/components/EmptyState';
 import { PanelHeader } from '@/components/PanelHeader';
 import { PanelSearchInput } from '@/components/PanelSearchInput';
 import { StatusBadge } from '@/components/StatusBadge';
+import { toast } from '@/components/Toast';
 import type { ContactRow } from '@/db';
+import { summarizeImport } from '@/lib/contact-import';
 import * as contacts from '@/services/contacts';
+import { importDeviceContacts } from '@/services/contact-import';
 import { Text, View } from '@/tw';
 
 /**
@@ -39,19 +43,45 @@ import { Text, View } from '@/tw';
  * Reads are synchronous from local SQLite — op-sqlite is JSI, so this costs
  * nothing on the render path and needs no query.
  *
- * TODO(phase-0): the `expo-contacts` import entry point (§ 7), swipe-to-archive,
- * and reconnect surfacing (relationship-score/cadence — "who to reconnect
+ * The import button reads the OS address book into this table
+ * (`services/contact-import.ts`). It only ever adds: a re-import never overwrites
+ * a name or note you have edited here.
+ *
+ * TODO(phase-0): swipe-to-archive, and reconnect surfacing (relationship-score/cadence — "who to reconnect
  * with"), which arrives with the § 7 schema extension that computes the score.
  */
 export default function AddressBookScreen() {
     const router = useRouter();
     const [query, setQuery] = useState('');
+    // Bumped after an import so the memoised read below runs again; the rows
+    // come from synchronous SQLite and nothing else would invalidate it.
+    const [version, setVersion] = useState(0);
+    const [importing, setImporting] = useState(false);
+
+    const onImport = useCallback(async () => {
+        setImporting(true);
+        try {
+            const outcome = await importDeviceContacts();
+            if (outcome.status === 'denied') {
+                toast.error('Allow contacts access in Settings to import your address book.');
+            } else {
+                toast.success(summarizeImport(outcome.plan));
+                setVersion((v) => v + 1);
+            }
+        } catch (err) {
+            console.warn('[contacts] import failed', err);
+            toast.error('Could not import your contacts. Try again.');
+        } finally {
+            setImporting(false);
+        }
+    }, []);
 
     // `search` spans the Attic on purpose (§ 5) — an archived contact stays
     // findable without cluttering the list. `listMain` excludes it.
     const rows = useMemo<ContactRow[]>(
         () => (query.trim() ? contacts.search(query) : contacts.listMain()),
-        [query],
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the invalidation signal
+        [query, version],
     );
 
     const renderItem = useCallback(
@@ -98,6 +128,19 @@ export default function AddressBookScreen() {
                         accessibilityLabel="Search contacts, including the Attic"
                     />
                 }
+                right={
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => void onImport()}
+                        isLoading={importing}
+                        icon={<Download size={16} />}
+                        accessibilityLabel="Import contacts from this device"
+                        testID="import-contacts"
+                    >
+                        Import
+                    </Button>
+                }
             />
             <FlatList
                 data={rows}
@@ -110,8 +153,9 @@ export default function AddressBookScreen() {
                         description={
                             query
                                 ? 'Search covers the Attic too, so an archived contact would have shown up here.'
-                                : 'Import your address book to seed your allowlist and put names on incoming voicemails.'
+                                : 'Import your address book to put names on incoming voicemails.'
                         }
+                        action={query ? undefined : { label: 'Import contacts', onPress: () => void onImport() }}
                     />
                 }
                 // No pull-to-refresh: there is nothing to refresh against. This

@@ -185,7 +185,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 // Mobile-only for now: screening is a call-killer feature of the
                 // consumer app (specs/future/mobile-app.md § 6), not a creator
                 // dashboard concern.
-                comingSoon: true,
+                comingSoon: false,
                 platforms: ['mobile'],
             },
             {

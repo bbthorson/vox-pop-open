@@ -481,7 +481,7 @@ Design captured here; code is a later round.
   kept in the sense that matters: it is still the mechanism, just behind Settings rather than at
   the front door.)*
 - op-sqlite schema + FTS5 (§ 4); sync engine (outbox write-behind + pull/reconcile).
-- `expo-contacts` import → local contacts; contact list + detail (the "contacts app").
+- `expo-contacts` import → local contacts; contact list + detail (the "contacts app"). *(Built — see `apps/mobile/README.md`; hashing deferred to Phase 2.)*
 - Lifecycle + Attic (main list hides archived; search includes it).
 
 **Phase 1 — Call-killer core (recover keepers + screening)**
@@ -495,7 +495,7 @@ Design captured here; code is a later round.
   default prompt; manage keypad extensions (the extension menu needs ≥2 live prompts to mean
   anything — a product fact, not a tier gate; see § 2.0 on the one-live-prompt limit being under
   review).
-- Screening allowlist UI against `ScreeningRuleRecord` + time-boxed exceptions (§ 6).
+- Screening allowlist UI against `ScreeningRuleRecord` + time-boxed exceptions (§ 6). *(Built.)*
 - Inbox reframed as voicemail; relationship-score + cadence display.
 
 **Phase 2 — Relationships-service work + contact sync** (the "maybe parts of identity" piece)

@@ -275,12 +275,21 @@ search-including-Attic / lifecycle), voicemail playback and download, the
 recording composer, push notifications, all three settings sections, and prompt
 sharing.
 
-**Not yet wired (see spec § 10):** the sync engine's `screening` flush branch
-(landmarked with its backend), `expo-contacts` import + on-device
-normalize/hash, and the screening allowlist UI — all three are consumer-app
-features with no apps/web counterpart, so none of them is a parity gap. Editing
-your email is the one thing the dashboard does that this app does not; the
-Account screen says so on the row rather than hiding it.
+**Also built:** the sync engine's `screening` flush branch (PATCH-then-POST with
+local→server id re-keying), the screening allowlist UI at `/settings/screening`
+(reached from Call routing; add / flip allow↔screen / delete, time-boxed
+exceptions, offline via the outbox), and the `expo-contacts` import behind the
+address book's **Import** button (`services/contact-import.ts`; the dedupe and
+never-overwrite rules are in the tested `lib/contact-import.ts`, and numbers are
+put in E.164 by `lib/phone.ts`).
+
+**Not yet wired (see spec § 10):** on-device **hashing** of numbers
+(`contacts.phone_hash` stays null — it belongs with the Phase 2 discovery
+`importContacts` RPC that consumes it), and `libphonenumber`-grade parsing:
+`lib/phone.ts` handles `+`, `00` and the home calling code and returns null for
+anything else, so an import defaults to US/Canada national numbers. Editing your
+email is the one thing the dashboard does that this app does not; the Account
+screen says so on the row rather than hiding it.
 
 **Relationships.** The tab reads the BFF's audience rollup (`GET /people` +
 `/people/merge-map`), with per-person notes, tags, the viewer's own label, an

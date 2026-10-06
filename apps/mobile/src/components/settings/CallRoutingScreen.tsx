@@ -2,7 +2,8 @@ import {
     settingsItemsFor,
     type SettingsSectionDescriptor,
 } from '@vox-pop/shared/types/settings';
-import { AlertCircle, CheckCircle, Voicemail } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { AlertCircle, CheckCircle, ChevronRight, Voicemail } from 'lucide-react-native';
 import React from 'react';
 import { SETTINGS_ICONS } from '@/components/settings-icons';
 import { SheetPicker, type PickerOption } from '@/components/SheetPicker';
@@ -17,7 +18,7 @@ import {
     voicemailPromptChoices,
     type VoicemailTarget,
 } from '@/services/voicemail-wire';
-import { ScrollView, Text, View } from '@/tw';
+import { Pressable, ScrollView, Text, View } from '@/tw';
 import { CallForwardingSetup } from './CallForwardingSetup';
 import { KeypadExtensions } from './KeypadExtensions';
 import { ComingSoon, Field, SettingsGroup, SettingsRow } from './primitives';
@@ -31,9 +32,10 @@ import { ComingSoon, Field, SettingsGroup, SettingsRow } from './primitives';
  *
  * - **No SIP address.** `platforms: ['web']` — it is a string you paste into a
  *   softphone config, which is not a thing you do on a handset.
- * - **Screening appears here**, as a roadmap row: `platforms: ['mobile']`,
- *   because screening is a call-killer feature of the consumer app rather than
- *   a creator-dashboard concern (`specs/future/mobile-app.md` § 6).
+ * - **Screening appears here**, as a link to `/settings/screening`:
+ *   `platforms: ['mobile']`, because screening is a call-killer feature of the
+ *   consumer app rather than a creator-dashboard concern
+ *   (`specs/future/mobile-app.md` § 6).
  *
  * Web also leads with a `ChannelsOverview` status strip whose "Configure ›"
  * links anchor down the page. That strip is a navigation aid for a long
@@ -42,7 +44,10 @@ import { ComingSoon, Field, SettingsGroup, SettingsRow } from './primitives';
  * below it.
  */
 export function CallRoutingScreen({ section }: { section: SettingsSectionDescriptor }) {
+    const colors = useThemeColors();
+    const router = useRouter();
     const items = settingsItemsFor(section, 'mobile');
+    const screeningItem = items.find((i) => i.id === 'screening' && !i.comingSoon);
 
     // Roadmap rows come straight from the registry, so an unbuilt capability
     // shows up on web and mobile with the same wording and is never hand-listed
@@ -77,6 +82,23 @@ export function CallRoutingScreen({ section }: { section: SettingsSectionDescrip
             >
                 <CallForwardingSetup />
             </SettingsGroup>
+
+            {screeningItem ? (
+                <SettingsGroup title="Screening" description={screeningItem.blurb}>
+                    <Pressable
+                        onPress={() => router.push('/settings/screening')}
+                        accessibilityRole="button"
+                        accessibilityLabel="Open the screening allowlist"
+                        testID="open-screening"
+                    >
+                        <SettingsRow
+                            icon={SETTINGS_ICONS[screeningItem.icon]}
+                            label={screeningItem.label}
+                            right={<ChevronRight size={18} color={colors.mutedForeground} />}
+                        />
+                    </Pressable>
+                </SettingsGroup>
+            ) : null}
 
             {comingSoon.length > 0 ? (
                 <SettingsGroup title="On the roadmap" description="Registered but not built yet.">
