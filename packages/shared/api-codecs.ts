@@ -399,6 +399,13 @@ export type AdminUpstreamHealth = z.infer<typeof AdminUpstreamHealthSchema>;
 export const AdminPipelineCountsSchema = z.object({
   pending: z.number().int().min(0),
   stuck: z.number().int().min(0),
+  /**
+   * Pending replies whose latest attempt failed and will be retried.
+   * Optional only because the BFF and web deploy separately: a web build that
+   * required it would fail to parse an older BFF's overview and lose the whole
+   * screen. The console hides the tile until the count arrives.
+   */
+  retrying: z.number().int().min(0).optional(),
   scoredRecently: z.number().int().min(0),
   errors: z.number().int().min(0),
   gated: z.number().int().min(0),

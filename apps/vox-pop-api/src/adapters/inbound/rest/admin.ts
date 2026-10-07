@@ -191,7 +191,7 @@ async function parseBody<S extends z.ZodType>(
  * The row is written **before** the action, and a failed write refuses it with
  * a 503: an unattributable admin mutation is worse than one that did not
  * happen, and for the ops actions here "did not happen" is the only way to keep
- * that promise — a sweep's Gemini spend cannot be undone after the fact.
+ * that promise — a sweep's model spend cannot be undone after the fact.
  *
  * The outcome is filled in afterwards. If *that* write fails the action has
  * already happened, so the response still reports it; the row stays with a

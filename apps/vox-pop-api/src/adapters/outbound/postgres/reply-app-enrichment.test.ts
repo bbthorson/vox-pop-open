@@ -250,3 +250,38 @@ describe('schema drift on a point read', () => {
         expect(await deps.getEnrichment('post-1')).toBeNull();
     });
 });
+
+describe('countPipeline', () => {
+    const window = {
+        stuckBefore: new Date('2026-10-01T09:00:00.000Z'),
+        scoredSince: new Date('2026-10-01T00:00:00.000Z'),
+    };
+    const fresh = new Date('2026-10-01T10:00:00.000Z');
+
+    it('counts a pending reply whose last attempt failed as retrying, not as stuck', async () => {
+        // The shape a failing scorer leaves behind: re-attempted every pass, so
+        // never old enough to be "stuck", with the failure reason recorded.
+        await deps.setEnrichment('failing', { aiStatus: 'pending', aiAttemptedAt: fresh, aiError: 'Retrying: scoring failed' });
+        await deps.setEnrichment('waiting', { aiStatus: 'pending', aiAttemptedAt: fresh });
+        await deps.setEnrichment('old', { aiStatus: 'pending', aiAttemptedAt: new Date('2026-09-01T00:00:00.000Z') });
+        // A terminal record carrying an aiError is not "retrying".
+        await deps.setEnrichment('gated', { aiStatus: 'gated', aiAttemptedAt: fresh, aiError: 'AI enrichment requires Creator Pro' });
+
+        expect(await deps.countPipeline(window)).toEqual({
+            pending: 3,
+            stuck: 1,
+            retrying: 1,
+            scoredRecently: 0,
+            errors: 0,
+            gated: 1,
+        });
+    });
+
+    it('stops counting a reply as retrying once its next attempt clears the reason', async () => {
+        await deps.setEnrichment('p', { aiStatus: 'pending', aiAttemptedAt: fresh, aiError: 'Retrying: scoring failed' });
+        await deps.setEnrichment('p', { aiAttemptedAt: fresh, aiError: null });
+
+        expect((await deps.countPipeline(window)).retrying).toBe(0);
+        expect((await deps.getEnrichment('p'))?.aiError).toBeUndefined();
+    });
+});

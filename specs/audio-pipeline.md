@@ -2,7 +2,7 @@
 
 ---
 status: active
-last_validated: 2026-08-11
+last_validated: 2026-10-07
 ---
 
 ## Overview
@@ -117,41 +117,44 @@ opted into transcription terminates with `aiError`, because there is nothing to 
 
 Transcription is available on every tier.
 
-## 4. AI Scoring (Workers AI, Gemini fallback)
+## 4. AI Scoring (Clef on Workers AI)
 
 **Service:** [`apps/vox-pop-api/src/lib/reply-scorer.ts`](../apps/vox-pop-api/src/lib/reply-scorer.ts)
-**Provider:** Cloudflare Workers AI through the Worker's `AI` binding when it is bound; Gemini when only `GEMINI_API_KEY` is set. `REPLY_SCORER` (`workers-ai` | `gemini`) forces one.
-**Model:** `@cf/google/gemma-4-26b-a4b-it` (override `WORKERS_AI_MODEL`); Gemini fallback `gemini-3.1-flash-lite` (override `GEMINI_MODEL`)
-**API:** `env.AI.run()` in JSON mode; Google GenAI SDK (`@google/genai`) for the fallback
+**Provider:** Cloudflare Workers AI through the Worker's `AI` binding. There is no fallback provider; without the binding nothing is scored and replies stay `pending`.
+**Model:** Cloudflare's Clef decision model, `@cf/cloudflare/clef-flash` by default (`CLEF_MODEL=clef` selects the 27B `@cf/cloudflare/clef`)
+**API:** `env.AI.run()` with a `state` (the transcript) and typed `questions`; Clef returns a probability per option, never free text
 **Input:** the transcript **text** — the scorer signature is `score(transcript: string)`. No audio is downloaded, decoded, or sent to the model.
 
 ### How It Works
 1. `runReplyEnrichment` reads the post and checks `embed.processing.transcribe === 'ready'`
 2. Flattens `embed.transcript` to plain text
-3. Sends that text to the active scorer with a structured JSON prompt requesting:
-   - **Sentiment:** Positive / Negative / Neutral
-   - **Energy Level:** High / Low / Neutral
-   - **Engagement Score:** 1–10, clamped
-   - **Tags:** array of descriptive labels
-   - **Summary:** brief text summary, length-capped
-4. Parses the response and writes the fields to the reply app-enrichment record
-5. Writes `summary` → `aiSummary`
+3. Asks Clef three questions about that text:
+   - **Sentiment** (`choice`): Positive / Negative / Neutral
+   - **Energy Level** (`choice`): High / Low / Neutral
+   - **Engagement Score** (`score`): a 10-level rubric; the weighted level index 0–9 maps to 1–10
+4. Writes the three fields to the reply app-enrichment record
+
+**Tags and summaries are not produced.** Clef is a decision model and cannot write text.
+`aiSummary` and `aiLabels` stay in the record (replies scored before 2026-10-07 still carry
+them) but nothing writes new ones; bringing them back means adding a generative step beside
+Clef.
 
 `transcription` is deliberately **not** written back: it is the fallback slot for when
 Antiphony transcription is off, and `composeReplyViews` reads Antiphony-first, so copying
 it would create two sources of truth.
 
 ### Failure Handling
-A transient Gemini failure leaves the enrichment **retryable** on purpose — the sweep
-picks it up again rather than burning the reply. Every scored field is `.optional().catch()`
-in the response schema, so a partial or malformed model response degrades to missing
-fields instead of failing the whole enrichment.
+A transient model failure leaves the enrichment **retryable** on purpose — the sweep
+picks it up again rather than burning the reply. Each answer is parsed on its own, so one
+missing or malformed answer costs that field rather than the whole enrichment; only a
+response with no usable answer at all is treated as a failure.
 
-### Ungated today
-Every field above is computed for every reply regardless of the author's plan. The
-`creator_pro` gate on the premium metadata is **planned, not built** — see
-[`docs/features/enrichment-ai-metadata.md`](../docs/features/enrichment-ai-metadata.md),
-which also holds the open decision about *where* it attaches.
+### Gated to Creator Pro
+Scoring runs only when the **prompt author** is on `creator_pro`; for anyone else the
+record moves to `aiStatus: 'gated'` and the model is never called. The check sits in
+`runReplyEnrichment`, immediately before the model call — see
+[`docs/features/enrichment-ai-metadata.md`](../docs/features/enrichment-ai-metadata.md).
+Transcription is not gated.
 
 ## 5. Waveform Generation — Antiphony
 
@@ -229,11 +232,8 @@ Tier-2 derived state owned by Vox Pop, lifted into the reply view for the author
 
 | Var | Service | Required For |
 |--------|---------|--------------|
-| `AI` (binding) | `apps/vox-pop-api` (Worker) | AI scoring via Workers AI. Declared in `wrangler.jsonc`; no secret needed |
-| `WORKERS_AI_MODEL` | `apps/vox-pop-api` (Worker) | Optional model override (default `@cf/google/gemma-4-26b-a4b-it`) |
-| `REPLY_SCORER` | `apps/vox-pop-api` (Worker) | Optional: `workers-ai` or `gemini` to force a provider |
-| `GEMINI_API_KEY` | `apps/vox-pop-api` (Worker) | Fallback AI scoring. With neither this nor the binding, enrichment is skipped, not failed |
-| `GEMINI_MODEL` | `apps/vox-pop-api` (Worker) | Optional Gemini model override (default `gemini-3.1-flash-lite`) |
+| `AI` (binding) | `apps/vox-pop-api` (Worker) | AI scoring via Clef on Workers AI. Declared in `wrangler.jsonc`; no secret needed. Without it, enrichment is skipped, not failed |
+| `CLEF_MODEL` | `apps/vox-pop-api` (Worker) | Optional: `clef-flash` (default) or `clef` |
 
 `ELEVENLABS_API_KEY` is **no longer a runtime secret** — it went with the voice-isolation
 service in 2026-07. It survives only in `functions/scripts/test-voice-isolation.ts`, a

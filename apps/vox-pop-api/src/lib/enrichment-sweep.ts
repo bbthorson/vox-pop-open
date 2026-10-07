@@ -46,7 +46,7 @@ export const SWEEP_BATCH_SIZE = 100;
 
 /**
  * Enrichment attempts in flight at once. Each is one Antiphony GET plus (when
- * the transcript is ready) one Gemini call, so this is the knob that trades
+ * the transcript is ready) one Clef call, so this is the knob that trades
  * pass duration against upstream pressure. Deliberately modest — the sweep is
  * background work and must never be the reason a user-facing Antiphony read
  * gets rate-limited.
@@ -72,7 +72,7 @@ interface SweepResult {
     unavailable: number;
     /** Attempt failed; retryable, stays in the queue. */
     errors: number;
-    /** Scoring is not configured (no `AI` binding, no `GEMINI_API_KEY`) — nothing was written. */
+    /** Scoring is not configured (no `AI` binding) — nothing was written. */
     notConfigured: number;
     /**
      * Skipped because the prompt author isn't on `creator_pro`. Terminal for
@@ -128,7 +128,7 @@ interface SweepOptions extends RunOptions {
  *
  * `listByAiStatus` is a plain query, not a claim. If a pass outruns the schedule
  * interval, the next one selects the same records and scores them twice —
- * duplicate Gemini spend, and the later write wins with a possibly different
+ * duplicate scoring spend, and the later write wins with a possibly different
  * score for the same transcript.
  *
  * Accepted for now, deliberately: the Cloud Scheduler job's attempt deadline
@@ -207,7 +207,7 @@ export async function runEnrichmentSweep(opts: SweepOptions = {}): Promise<Sweep
     result.durationMs = Date.now() - startedAt;
 
     // `notConfigured` on a full batch means the deployment is missing
-    // a scorer (the `AI` binding or GEMINI_API_KEY) and every pass is burning a query for nothing —
+    // a scorer (the `AI` binding) and every pass is burning a query for nothing —
     // worth a loud line, since the symptom is otherwise just "nothing gets
     // scored", which looks identical to "no replies yet".
     if (result.notConfigured > 0) {

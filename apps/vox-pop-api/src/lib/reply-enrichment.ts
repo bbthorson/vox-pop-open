@@ -137,6 +137,32 @@ function transcriptText(post: AntiphonyPostView): string {
     return (t.text ?? t.segments.map((s) => s.text).join(' ')).trim();
 }
 
+/** Longest failure reason stored; a model error can carry a whole response body. */
+const MAX_AI_ERROR_LENGTH = 300;
+
+/**
+ * Record why a retryable attempt failed, and report it. `aiStatus` stays
+ * `pending` — the sweep retries it — but the reason is now visible.
+ *
+ * Before this, a retryable failure wrote nothing, so a reply whose scoring
+ * failed on every pass was indistinguishable from one waiting on a transcript:
+ * the admin console showed it as "awaiting enrichment", and because the sweep
+ * re-stamps `aiAttemptedAt` each pass it never aged into "stuck" either. That
+ * is how a scorer that failed every call went unnoticed (2026-10).
+ *
+ * The write is best-effort: failing to record the reason must not turn a
+ * retryable outcome into a thrown one.
+ */
+async function recordRetryable(postId: string, reason: string): Promise<EnrichmentOutcome> {
+    const aiError = `Retrying: ${reason}`.slice(0, MAX_AI_ERROR_LENGTH);
+    try {
+        await replyAppEnrichmentService.update(postId, { aiError });
+    } catch (err) {
+        logger.error({ err, postId }, '[reply-enrichment] could not record the failure reason');
+    }
+    return { status: 'error', message: reason };
+}
+
 /**
  * Read a post's current state, and if its transcript has landed, score it and
  * write the AI cluster to `enrichments/replies/items/{postId}`.
@@ -153,7 +179,7 @@ export async function runReplyEnrichment(
     // sweep pick these up rather than finding them wrongly marked terminal.
     const scorer = opts.scorer ?? activeReplyScorer();
     if (!scorer) {
-        logger.warn({ postId }, '[reply-enrichment] no scorer configured (AI binding or GEMINI_API_KEY); skipping');
+        logger.warn({ postId }, '[reply-enrichment] no scorer configured (Workers AI binding not bound); skipping');
         return { status: 'not-configured' };
     }
 
@@ -168,7 +194,12 @@ export async function runReplyEnrichment(
     // dies mid-call — otherwise one reply that reliably breaks would sit at the
     // head of the queue and starve every reply behind it. Cost is one write per
     // attempt, which is the price of a fair queue.
-    await replyAppEnrichmentService.update(postId, { aiAttemptedAt: new Date() });
+    //
+    // The same write clears the previous attempt's failure reason, so a
+    // `pending` record's `aiError` always describes the LATEST attempt: set
+    // means "the last try failed and will be retried", which is what the admin
+    // console's "Retrying after failure" count and the Ops queue read.
+    await replyAppEnrichmentService.update(postId, { aiAttemptedAt: new Date(), aiError: null });
 
     const result = await callAntiphonyJson<unknown>(null, 'GET', `/api/v1/posts/${postId}`);
     if (!result.ok) {
@@ -178,13 +209,13 @@ export async function runReplyEnrichment(
         // retryable error rather than special-cased, so a deleted post costs a
         // few wasted sweep passes instead of a race dropping a real enrichment.
         logger.error({ postId, status: result.status, message }, '[reply-enrichment] post read failed');
-        return { status: 'error', message };
+        return recordRetryable(postId, `post read failed (Antiphony ${result.status}): ${message}`);
     }
 
     const parsed = AntiphonyPostViewSchema.safeParse(result.data);
     if (!parsed.success) {
         logger.error({ postId, err: parsed.error }, '[reply-enrichment] post view failed validation');
-        return { status: 'error', message: 'post view failed validation' };
+        return recordRetryable(postId, 'post view failed validation');
     }
     const post = parsed.data;
 
@@ -226,7 +257,7 @@ export async function runReplyEnrichment(
         // `ready` with no text is a contradiction — treat it as upstream weirdness
         // worth retrying rather than scoring an empty string into a real record.
         logger.error({ postId }, '[reply-enrichment] transcribe=ready but transcript is empty');
-        return { status: 'error', message: 'transcript ready but empty' };
+        return recordRetryable(postId, 'transcript ready but empty');
     }
 
     // ---- The tier gate (`enrichment.ai-metadata`) --------------------------
@@ -272,15 +303,17 @@ export async function runReplyEnrichment(
         score = await scorer.score(transcript);
     } catch (err) {
         logger.error({ err, postId }, '[reply-enrichment] scoring failed');
-        // Left retryable on purpose: a transient Gemini failure shouldn't
+        // Left retryable on purpose: a transient model failure shouldn't
         // permanently mark a perfectly good reply as unscoreable.
-        return { status: 'error', message: 'scoring failed' };
+        const detail = err instanceof Error ? err.message : String(err);
+        return recordRetryable(postId, `scoring failed: ${detail}`);
     }
 
+    // `aiSummary` and `aiLabels` are not written: the Clef scorer produces
+    // decisions, not text (see `reply-scorer.ts`). A re-score leaves any summary
+    // an older scorer wrote in place rather than clearing it.
     await replyAppEnrichmentService.update(postId, {
         aiStatus: 'complete',
-        aiSummary: score.summary || undefined,
-        aiLabels: score.tags.length > 0 ? score.tags : undefined,
         sentiment: score.sentiment,
         energyLevel: score.energyLevel,
         engagementScore: score.engagementScore,

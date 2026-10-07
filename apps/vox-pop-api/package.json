@@ -17,13 +17,13 @@
     "migrate:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" tsx scripts/migrate.ts",
     "fix:reply-count:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" GOOGLE_CLOUD_PROJECT=vox-pop-simple tsx scripts/fix-reply-count.ts",
     "backfill:reply-roots:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" tsx scripts/backfill-reply-roots.ts",
+    "backfill:reply-followups:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" tsx scripts/backfill-reply-followups.ts",
     "migrate:avatars": "tsx scripts/migrate-avatars-to-r2.ts",
     "migrate:avatars:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" tsx scripts/migrate-avatars-to-r2.ts",
     "openapi": "tsx scripts/emit-openapi.ts",
     "openapi:check": "tsx scripts/emit-openapi.ts && git diff --exit-code -- openapi.json"
   },
   "dependencies": {
-    "@google/genai": "^2.24.0",
     "@hono/node-server": "^2.1.1",
     "@hono/zod-openapi": "^1.6.3",
     "@neondatabase/serverless": "^1.1.0",

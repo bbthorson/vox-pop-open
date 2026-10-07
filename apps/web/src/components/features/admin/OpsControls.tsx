@@ -135,7 +135,7 @@ function describeOutcome(result: AdminReenrichResult): string {
         case 'already-complete':
             return 'Already complete. Tick "Re-score even if already complete" to run it again.';
         case 'not-configured':
-            return 'Scoring is not configured on this deployment (Workers AI binding or GEMINI_API_KEY).';
+            return 'Scoring is not configured on this deployment (the Workers AI binding is not bound).';
         case 'gated':
             return 'Skipped: the prompt owner is not on Creator Pro.';
         case 'error':

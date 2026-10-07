@@ -232,6 +232,7 @@ describe('admin surface authorization matrix', () => {
                 vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
                     pending: 0,
                     stuck: 0,
+                    retrying: 0,
                     scoredRecently: 0,
                     errors: 0,
                     gated: 0,
@@ -363,6 +364,7 @@ describe('GET /api/v1/admin/overview', () => {
         vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
             pending: 12,
             stuck: 3,
+            retrying: 2,
             scoredRecently: 40,
             errors: 1,
             gated: 5,
@@ -377,6 +379,7 @@ describe('GET /api/v1/admin/overview', () => {
         expect(data.pipeline).toEqual({
             pending: 12,
             stuck: 3,
+            retrying: 2,
             scoredRecently: 40,
             errors: 1,
             gated: 5,
@@ -398,6 +401,7 @@ describe('GET /api/v1/admin/overview', () => {
         vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
             pending: 0,
             stuck: 0,
+            retrying: 0,
             scoredRecently: 0,
             errors: 0,
             gated: 0,

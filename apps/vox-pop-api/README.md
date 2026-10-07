@@ -26,7 +26,6 @@ The BFF acts as a client composition hub, session authority, and proxy layer:
 | `ANTIPHONY_SERVICE_TOKEN` | — | Secret passed to Antiphony in `X-Antiphony-Service-Auth` for service-to-service calls. |
 | `ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3002` | CORS-allowlist origin URLs for browser clients. |
 | `SESSION_JWT_PRIVATE_KEY` | *(ephemeral key in dev)* | Ed25519 private JWK used to sign session tokens. |
-| `GEMINI_API_KEY` | — | Google Gemini API key for transcription and AI analysis. |
 
 ---
 

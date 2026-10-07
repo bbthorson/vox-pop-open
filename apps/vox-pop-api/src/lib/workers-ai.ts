@@ -9,8 +9,8 @@
  * back with `workersAi()`.
  *
  * Under the Node dev entry (`index.ts`) nothing calls `bindWorkersAi`, so
- * `workersAi()` is `undefined` and scoring falls back to Gemini when a key is
- * set, or is skipped when not — the same "unconfigured" path as before.
+ * `workersAi()` is `undefined` and scoring is skipped — replies stay `pending`
+ * for a deployment that can score them.
  */
 
 /**

@@ -32,8 +32,6 @@
  *     export condition.
  *   - **`twilio`** was proven on workerd under `nodejs_compat` by
  *     `apps/telephony` against real traffic.
- *   - **`@google/genai`** resolves its `browser` export condition here, which
- *     is a `fetch`-based build with no Node dependencies.
  *
  * ## Why there is no `env` plumbing
  *

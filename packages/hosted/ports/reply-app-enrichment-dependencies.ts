@@ -12,14 +12,21 @@ import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
  * Clearing is what makes read-state and triage reversible: `readAt: null` is
  * "mark unread", and without it marking a reply read is a one-way door (a
  * misclick permanently drains the Unread view). Only the fields the record
- * schema declares nullable can be cleared — today `readAt` and `status`.
+ * schema declares nullable can be cleared — today `readAt` and `status` — plus
+ * `aiError`, which this type widens on its own: the enrichment pipeline clears
+ * the last attempt's failure reason at the start of each new attempt, so a
+ * `pending` record's `aiError` always describes the latest one. Widened here
+ * rather than in the record schema, because nothing ever stores or reads a null
+ * `aiError` — the views built from the record keep their plain `string`.
  *
  * A binding is expected to *remove* the key rather than store a literal null;
  * the Firebase one maps null to `FieldValue.delete()`. Storing null would also
  * read back correctly (the schema admits it), but leaves the doc carrying dead
  * keys forever.
  */
-export type ReplyAppEnrichmentUpdate = Partial<Omit<ReplyAppEnrichmentRecord, 'id'>>;
+export type ReplyAppEnrichmentUpdate = Partial<Omit<ReplyAppEnrichmentRecord, 'id' | 'aiError'>> & {
+    aiError?: string | null;
+};
 
 /**
  * Storage port for `ReplyAppEnrichmentRecord` (Stream 4 F4) at
@@ -112,6 +119,13 @@ export interface ReplyEnrichmentPipelineCounts {
      * the record needs a real `scoredAt`.
      */
     scoredRecently: number;
+    /**
+     * Of `pending`, those whose latest attempt FAILED (an `aiError` is set) —
+     * the model call threw, or the post could not be read. The sweep retries
+     * them, so they never age into `stuck`; without this count a scorer that
+     * fails every time looks exactly like a queue waiting on transcripts.
+     */
+    retrying: number;
     /** Terminal-for-now failures: `aiStatus === 'error'`. */
     errors: number;
     /** Skipped because the prompt author is not on `creator_pro`. */

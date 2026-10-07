@@ -66,8 +66,6 @@ const scorer = {
         sentiment: 'Positive',
         energyLevel: 'High',
         engagementScore: 8,
-        tags: ['fan-mail'],
-        summary: 'A kind note.',
     }),
 };
 
@@ -91,7 +89,18 @@ beforeEach(() => {
  * still fails the test rather than slipping through a narrower check.
  */
 function expectOnlyAttemptStamp() {
-    expect(update.mock.calls).toEqual([['p1', { aiAttemptedAt: expect.any(Date) }]]);
+    expect(update.mock.calls).toEqual([['p1', { aiAttemptedAt: expect.any(Date), aiError: null }]]);
+}
+
+/**
+ * A retryable failure: the attempt stamp, then the reason — and nothing else.
+ * No `aiStatus` (the reply must stay `pending` for the sweep) and no score.
+ */
+function expectRetryableReason(reason: RegExp) {
+    expect(update.mock.calls).toEqual([
+        ['p1', { aiAttemptedAt: expect.any(Date), aiError: null }],
+        ['p1', { aiError: expect.stringMatching(reason) }],
+    ]);
 }
 
 describe('runReplyEnrichment', () => {
@@ -107,8 +116,10 @@ describe('runReplyEnrichment', () => {
             sentiment: 'Positive',
             energyLevel: 'High',
             engagementScore: 8,
-            aiLabels: ['fan-mail'],
         }));
+        // The Clef scorer writes no text; nothing should claim a summary or tags.
+        expect(update.mock.calls.at(-1)![1]).not.toHaveProperty('aiSummary');
+        expect(update.mock.calls.at(-1)![1]).not.toHaveProperty('aiLabels');
     });
 
     it('never writes the transcript into the fallback slot', async () => {
@@ -154,7 +165,7 @@ describe('runReplyEnrichment', () => {
 
         await runReplyEnrichment('p1', { scorer });
 
-        expect(update).toHaveBeenCalledWith('p1', { aiAttemptedAt: expect.any(Date) });
+        expect(update).toHaveBeenCalledWith('p1', { aiAttemptedAt: expect.any(Date), aiError: null });
     });
 
     it('records a terminal dead end when Antiphony fails the stage', async () => {
@@ -215,9 +226,11 @@ describe('runReplyEnrichment', () => {
         const failing = { score: vi.fn().mockRejectedValue(new Error('503')) };
 
         expect(await runReplyEnrichment('p1', { scorer: failing })).toMatchObject({ status: 'error' });
-        // Crucially NOT marked complete/error in the record — a transient Gemini
-        // outage must not permanently mark a good reply as unscoreable.
-        expectOnlyAttemptStamp();
+        // Crucially NOT marked complete/error in the record — a transient model
+        // outage must not permanently mark a good reply as unscoreable. The
+        // reason IS recorded, so the admin console can tell this apart from a
+        // reply still waiting on its transcript.
+        expectRetryableReason(/^Retrying: scoring failed: 503$/);
     });
 
     it('stays retryable when the upstream read fails', async () => {
@@ -227,7 +240,7 @@ describe('runReplyEnrichment', () => {
         });
 
         expect(await runReplyEnrichment('p1', { scorer })).toMatchObject({ status: 'error' });
-        expectOnlyAttemptStamp();
+        expectRetryableReason(/^Retrying: post read failed \(Antiphony 502\): Upstream service unavailable$/);
     });
 
     it('treats ready-but-empty as retryable rather than scoring an empty string', async () => {
@@ -235,7 +248,27 @@ describe('runReplyEnrichment', () => {
 
         expect(await runReplyEnrichment('p1', { scorer })).toMatchObject({ status: 'error' });
         expect(scorer.score).not.toHaveBeenCalled();
-        expectOnlyAttemptStamp();
+        expectRetryableReason(/^Retrying: transcript ready but empty$/);
+    });
+
+    it('caps a long failure reason', async () => {
+        const failing = { score: vi.fn().mockRejectedValue(new Error('x'.repeat(5_000))) };
+        okPost(postView({ stage: 'ready', transcript: { segments: [], text: 'hello' } }));
+
+        await runReplyEnrichment('p1', { scorer: failing });
+
+        expect(update.mock.calls.at(-1)![1].aiError.length).toBe(300);
+    });
+
+    it('stays retryable even when recording the reason fails', async () => {
+        okPost(postView({ stage: 'ready', transcript: { segments: [], text: 'hello' } }));
+        update.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('db down'));
+        const failing = { score: vi.fn().mockRejectedValue(new Error('503')) };
+
+        expect(await runReplyEnrichment('p1', { scorer: failing })).toEqual({
+            status: 'error',
+            message: 'scoring failed: 503',
+        });
     });
 
     it('runs without a Hono context', async () => {

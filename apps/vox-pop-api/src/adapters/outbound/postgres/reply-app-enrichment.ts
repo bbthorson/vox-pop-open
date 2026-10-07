@@ -43,6 +43,7 @@ type EnrichmentRow = {
 type PipelineCountRow = {
     pending: number;
     stuck: number;
+    retrying: number;
     scored_recently: number;
     errors: number;
     gated: number;
@@ -267,8 +268,8 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
     },
 
     async countPipeline(window: PipelineCountWindow): Promise<ReplyEnrichmentPipelineCounts> {
-        // One statement with FILTER clauses rather than five round trips: the
-        // planner scans `reply_enrichments` once and produces all five counters
+        // One statement with FILTER clauses rather than six round trips: the
+        // planner scans `reply_enrichments` once and produces all six counters
         // from that scan.
         //
         // `::int` because Postgres `count()` is bigint, which the driver hands
@@ -281,6 +282,9 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
                     WHERE ai_status = 'pending' AND ai_attempted_at < ${window.stuckBefore}
                 )::int AS stuck,
                 count(*) FILTER (
+                    WHERE ai_status = 'pending' AND ai_error IS NOT NULL
+                )::int AS retrying,
+                count(*) FILTER (
                     WHERE ai_status = 'complete' AND ai_attempted_at >= ${window.scoredSince}
                 )::int AS scored_recently,
                 count(*) FILTER (WHERE ai_status = 'error')::int AS errors,
@@ -291,11 +295,12 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
         // An aggregate with no GROUP BY always returns exactly one row, even
         // over an empty table. The guard is for the impossible case rather than
         // an expected one — better a zeroed band than a crashed console.
-        if (!row) return { pending: 0, stuck: 0, scoredRecently: 0, errors: 0, gated: 0 };
+        if (!row) return { pending: 0, stuck: 0, retrying: 0, scoredRecently: 0, errors: 0, gated: 0 };
 
         return {
             pending: row.pending,
             stuck: row.stuck,
+            retrying: row.retrying,
             scoredRecently: row.scored_recently,
             errors: row.errors,
             gated: row.gated,

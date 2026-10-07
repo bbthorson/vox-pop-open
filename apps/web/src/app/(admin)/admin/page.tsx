@@ -15,7 +15,12 @@ import { cn } from '@vox-pop/ui/lib/utils';
  * The pipeline band is what justifies the whole screen. `examined: 100,
  * scored: 0` on every sweep pass is the shape of a stuck pipeline, and
  * `enrichment-sweep.ts` already says that should be visible without a log dive.
- * The "stuck > 1h" tile is that sentence rendered.
+ * Two tiles render that sentence, for its two causes: "stuck" is a reply the
+ * sweep has stopped reaching, and "retrying after failure" is one it reaches
+ * every pass and fails on. The second is the one that matters when the model
+ * itself is broken — the sweep re-stamps every attempt, so those replies never
+ * age into "stuck" (2026-10: a scorer failed every call and this screen showed
+ * nothing but "awaiting enrichment").
  */
 
 export const dynamic = 'force-dynamic';
@@ -95,12 +100,22 @@ function PipelineBand({ overview }: { overview: AdminOverview }) {
     }
 
     return (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Tile
                 label="Awaiting enrichment"
                 value={pipeline.pending}
-                hint="Queued, transcript not ready yet"
+                hint="Queued for scoring; includes the two below"
             />
+            {/* Absent only from a BFF older than this console (see
+                `AdminPipelineCountsSchema`). */}
+            {pipeline.retrying !== undefined && (
+                <Tile
+                    label="Retrying after failure"
+                    value={pipeline.retrying}
+                    hint="Last attempt failed; reasons on the Ops screen"
+                    alarm
+                />
+            )}
             <Tile
                 label={`Stuck > ${windows.stuckAfterMinutes / 60}h`}
                 value={pipeline.stuck}

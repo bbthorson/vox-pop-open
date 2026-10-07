@@ -32,7 +32,7 @@ const QUEUES: Record<AdminEnrichmentQueueStatus, { label: string; explain: strin
     pending: {
         label: 'Pending',
         explain:
-            'Waiting on a transcript. The scheduled sweep retries these, least recently attempted first; this list is in that order.',
+            'Queued for scoring. Most are waiting on a transcript; a reply whose last attempt failed shows the reason under it (scoring or the Antiphony read). The scheduled sweep retries all of them, least recently attempted first; this list is in that order.',
     },
     gated: {
         label: 'Gated',

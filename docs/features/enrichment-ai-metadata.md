@@ -1,15 +1,17 @@
 ---
 status: active
-last_validated: 2026-09-28
+last_validated: 2026-10-07
 ---
 
 # AI response summaries & insights
 
-Per-reply derived metadata: sentiment, energy level, engagement score, tags, and
-an AI summary. Generated from the reply's transcript by Cloudflare Workers AI
-(`@cf/google/gemma-4-26b-a4b-it`, overridable via `WORKERS_AI_MODEL`), with
-Gemini (`gemini-3.1-flash-lite`, `GEMINI_MODEL`) as the fallback when only
-`GEMINI_API_KEY` is configured.
+Per-reply derived metadata: sentiment, energy level and engagement score.
+Generated from the reply's transcript by Cloudflare's Clef decision model on
+Workers AI (`@cf/cloudflare/clef-flash`, `CLEF_MODEL=clef` for the larger one).
+
+Tags and the AI summary were dropped on 2026-10-07 when scoring moved to Clef,
+which answers typed questions but cannot write text. Replies scored earlier keep
+theirs; nothing writes new ones until a generative step is added back.
 
 **Catalog entry:** `enrichment.ai-metadata` · **Creator Pro (intended)** · rationale: `compute_cost`
 

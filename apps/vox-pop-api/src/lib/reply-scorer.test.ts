@@ -1,18 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-    activeReplyScorer,
-    geminiReplyScorer,
-    scoringConfigured,
-    workersAiReplyScorer,
-} from './reply-scorer.js';
+import { activeReplyScorer, clefReplyScorer, scoringConfigured } from './reply-scorer.js';
 import { bindWorkersAi, setWorkersAiForTest } from './workers-ai.js';
 
-const scoreJson = {
-    sentiment: 'Positive',
-    energyLevel: 'High',
-    engagementScore: 14,
-    tags: ['music', 'music', ''],
-    summary: 'Loved the episode',
+const clefOutput = {
+    model: 'clef-flash',
+    answers: {
+        sentiment: { type: 'choice', choice: 'Positive', confidence: 0.9, probabilities: { Positive: 0.9 } },
+        energyLevel: { type: 'choice', choice: 'High', confidence: 0.7, probabilities: { High: 0.7 } },
+        engagement: { type: 'score', score: 6.6, confidence: 0.6, probabilities: {} },
+    },
 };
 
 function fakeAi(output: unknown) {
@@ -21,9 +17,7 @@ function fakeAi(output: unknown) {
 
 beforeEach(() => {
     setWorkersAiForTest(undefined);
-    vi.stubEnv('GEMINI_API_KEY', '');
-    vi.stubEnv('REPLY_SCORER', '');
-    vi.stubEnv('WORKERS_AI_MODEL', '');
+    vi.stubEnv('CLEF_MODEL', '');
 });
 
 afterEach(() => {
@@ -32,98 +26,93 @@ afterEach(() => {
 });
 
 describe('activeReplyScorer', () => {
-    it('is undefined when nothing is configured', () => {
+    it('is undefined when the AI binding is not bound', () => {
         expect(activeReplyScorer()).toBeUndefined();
         expect(scoringConfigured()).toBe(false);
     });
 
-    it('prefers the Workers AI binding when it is bound', () => {
-        vi.stubEnv('GEMINI_API_KEY', 'key');
-        setWorkersAiForTest(fakeAi({}));
-        expect(activeReplyScorer()).toBe(workersAiReplyScorer);
+    it('is the Clef scorer once the binding is bound', () => {
+        bindWorkersAi({ AI: fakeAi({}) });
+        expect(activeReplyScorer()).toBe(clefReplyScorer);
     });
 
-    it('falls back to Gemini when only its key is set', () => {
-        vi.stubEnv('GEMINI_API_KEY', 'key');
-        expect(activeReplyScorer()).toBe(geminiReplyScorer);
-    });
-
-    it('honours an explicit REPLY_SCORER and never silently swaps providers', () => {
-        vi.stubEnv('REPLY_SCORER', 'gemini');
-        setWorkersAiForTest(fakeAi({}));
-        expect(activeReplyScorer()).toBeUndefined();
-
-        vi.stubEnv('GEMINI_API_KEY', 'key');
-        expect(activeReplyScorer()).toBe(geminiReplyScorer);
-    });
-
-    it('disables scoring for an unknown REPLY_SCORER', () => {
-        vi.stubEnv('REPLY_SCORER', 'gpt');
-        setWorkersAiForTest(fakeAi({}));
-        expect(activeReplyScorer()).toBeUndefined();
-    });
-});
-
-describe('bindWorkersAi', () => {
     it('ignores an env without a usable AI binding', () => {
         bindWorkersAi(undefined);
         bindWorkersAi({ AI: 'nope' });
         expect(activeReplyScorer()).toBeUndefined();
     });
-
-    it('binds env.AI', () => {
-        bindWorkersAi({ AI: fakeAi({}) });
-        expect(activeReplyScorer()).toBe(workersAiReplyScorer);
-    });
 });
 
-describe('workersAiReplyScorer', () => {
+describe('clefReplyScorer', () => {
     it('throws rather than scoring when the binding is missing', async () => {
-        await expect(workersAiReplyScorer.score('hi')).rejects.toThrow(/not bound/);
+        await expect(clefReplyScorer.score('hi')).rejects.toThrow(/not bound/);
     });
 
-    it('sends the transcript to the default model in JSON mode', async () => {
-        const ai = fakeAi({ response: JSON.stringify(scoreJson) });
+    it('asks clef-flash the three questions about the transcript', async () => {
+        const ai = fakeAi(clefOutput);
         setWorkersAiForTest(ai);
 
-        await workersAiReplyScorer.score('hello there');
+        await clefReplyScorer.score('hello there');
 
         const [model, inputs] = ai.run.mock.calls[0];
-        expect(model).toBe('@cf/google/gemma-4-26b-a4b-it');
-        expect(inputs.response_format).toEqual({ type: 'json_object' });
-        expect(inputs.messages[0].content).toContain('<transcript>\nhello there\n</transcript>');
+        expect(model).toBe('@cf/cloudflare/clef-flash');
+        expect(inputs.model).toBe('clef-flash');
+        expect(inputs.state).toBe('hello there');
+        expect(Object.keys(inputs.questions)).toEqual(['sentiment', 'energyLevel', 'engagement']);
+        expect(inputs.questions.engagement.criteria).toHaveLength(10);
     });
 
-    it('uses WORKERS_AI_MODEL when set', async () => {
-        vi.stubEnv('WORKERS_AI_MODEL', '@cf/zai-org/glm-4.7-flash');
-        const ai = fakeAi({ response: JSON.stringify(scoreJson) });
+    it('uses CLEF_MODEL when it names a Clef variant, and ignores anything else', async () => {
+        const ai = fakeAi(clefOutput);
         setWorkersAiForTest(ai);
-        await workersAiReplyScorer.score('x');
-        expect(ai.run.mock.calls[0][0]).toBe('@cf/zai-org/glm-4.7-flash');
+
+        vi.stubEnv('CLEF_MODEL', 'clef');
+        await clefReplyScorer.score('x');
+        expect(ai.run.mock.calls[0].slice(0, 1)).toEqual(['@cf/cloudflare/clef']);
+        expect(ai.run.mock.calls[0][1].model).toBe('clef');
+
+        vi.stubEnv('CLEF_MODEL', '@cf/google/gemma-4-26b-a4b-it');
+        await clefReplyScorer.score('x');
+        expect(ai.run.mock.calls[1][0]).toBe('@cf/cloudflare/clef-flash');
     });
 
-    it.each([
-        ['a JSON string in `response`', { response: JSON.stringify(scoreJson) }],
-        ['an object in `response`', { response: scoreJson }],
-        ['OpenAI-style choices', { choices: [{ message: { content: JSON.stringify(scoreJson) } }] }],
-    ])('sanitizes %s', async (_label, output) => {
-        setWorkersAiForTest(fakeAi(output));
-        expect(await workersAiReplyScorer.score('x')).toEqual({
+    it('maps the answers onto the record fields, engagement index 0..9 → 1..10', async () => {
+        setWorkersAiForTest(fakeAi(clefOutput));
+        expect(await clefReplyScorer.score('x')).toEqual({
             sentiment: 'Positive',
             energyLevel: 'High',
-            engagementScore: 10,
-            tags: ['music'],
-            summary: 'Loved the episode',
+            engagementScore: 8,
         });
     });
 
-    it('throws on an unrecognised output shape', async () => {
-        setWorkersAiForTest(fakeAi({ result: 'nope' }));
-        await expect(workersAiReplyScorer.score('x')).rejects.toThrow(/Workers AI/);
+    it('clamps engagement to 1..10', async () => {
+        const at = (score: number) => ({
+            answers: { ...clefOutput.answers, engagement: { type: 'score', score } },
+        });
+        setWorkersAiForTest(fakeAi(at(-3)));
+        expect((await clefReplyScorer.score('x')).engagementScore).toBe(1);
+        setWorkersAiForTest(fakeAi(at(42)));
+        expect((await clefReplyScorer.score('x')).engagementScore).toBe(10);
     });
 
-    it('throws on non-JSON text', async () => {
-        setWorkersAiForTest(fakeAi({ response: 'not json' }));
-        await expect(workersAiReplyScorer.score('x')).rejects.toThrow(/Invalid response format/);
+    it('drops one malformed answer without losing the others', async () => {
+        setWorkersAiForTest(
+            fakeAi({ answers: { ...clefOutput.answers, sentiment: { type: 'choice', choice: 'Ecstatic' } } }),
+        );
+        expect(await clefReplyScorer.score('x')).toEqual({
+            sentiment: undefined,
+            energyLevel: 'High',
+            engagementScore: 8,
+        });
+    });
+
+    it('throws when no answer is usable, so the reply stays retryable', async () => {
+        setWorkersAiForTest(fakeAi({ answers: { sentiment: null, energyLevel: 1, engagement: 'x' } }));
+        await expect(clefReplyScorer.score('x')).rejects.toThrow(/No usable answers/);
+    });
+
+    it('throws on an unrecognised output shape', async () => {
+        setWorkersAiForTest(fakeAi({ response: '{"sentiment":"Positive"}' }));
+        await expect(clefReplyScorer.score('x')).rejects.toThrow(/Clef/);
     });
 });
