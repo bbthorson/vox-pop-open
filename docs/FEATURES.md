@@ -87,8 +87,9 @@ no catalog entry:
 
 - **AI enrichment moved, and shrank.** It used to run as a Firestore `onWrite` trigger in
   `functions/`; it now runs in the Hono BFF (`apps/vox-pop-api`), pulling enrichment state
-  from Antiphony with a reconciliation sweep, using `gemini-3.1-flash-lite`
-  (overridable via `GEMINI_MODEL`). It also got narrower: the BFF **scores a transcript**,
+  from Antiphony with a reconciliation sweep, on Cloudflare's Clef decision model via the
+  Workers AI `AI` binding (`@cf/cloudflare/clef-flash`, `CLEF_MODEL=clef` for the larger
+  one; it replaced Gemini on 2026-10-07). It also got narrower: the BFF **scores a transcript**,
   it does not transcribe. Transcription and waveform derivation are Antiphony's.
   `functions/` was deleted outright on 2026-08-15, and the audio-rendition endpoint that
   outlived it — later `apps/audio-rendition` — moved to Antiphony and was deleted from this

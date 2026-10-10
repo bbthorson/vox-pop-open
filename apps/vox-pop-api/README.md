@@ -7,11 +7,11 @@ A lightweight [Hono](https://hono.dev) application serving as the Backend-for-Fr
 ## Purpose & Boundaries
 
 The BFF acts as a client composition hub, session authority, and proxy layer:
-1. **Composes Client Views**: Aggregates canonical posts and profiles fetched from the Antiphony platform (`api.antiphony.dev`) with local app-enrichments (CRM notes, screening rules, user activity, tags).
+1. **Composes Client Views**: Aggregates canonical posts and profiles fetched from the Antiphony platform (`api.antiphony.dev`) with local app-enrichments (CRM notes, screening rules, user activity, AI scores).
 2. **PII Isolation Seam**: Phone-OTP authentication and responder contact numbers are managed strictly in the BFF datastore and session layer and never sent upstream to Antiphony.
 3. **Session Authority**: Issues and verifies Ed25519 session JWTs and rotating refresh tokens for browser and native clients.
 4. **App Data Store**: Persists app data in Neon Postgres (or in-process PGlite locally) and staged audio in Cloudflare R2.
-5. **AI Enrichment**: Executes asynchronous transcription, summarization, and scoring against Gemini.
+5. **AI Enrichment**: Scores reply transcripts (sentiment, energy, engagement) with Cloudflare's Clef decision model through the Workers AI `AI` binding (`@cf/cloudflare/clef-flash`; `CLEF_MODEL=clef` for the larger model). It does not transcribe — transcripts come from Antiphony (`embed.transcript`).
 
 ---
 

@@ -16,7 +16,7 @@ See [FEATURES.md](docs/FEATURES.md) for the per-feature openness map.
 ### Platform & Connectors
 
 - **Platform (the hub)** — Consumed via the externalized Antiphony platform service (`api.antiphony.dev`). Handles canonical posts, profiles, and basic AT Protocol lexicon records.
-- **BFF Gateway** — `apps/vox-pop-api/`. Composes views by fetching canonical posts from Antiphony and joining them with local app-enrichments (transcripts, sentiment, CRM notes, screening rules) stored in Postgres / Neon and Cloudflare R2.
+- **BFF Gateway** — `apps/vox-pop-api/`. Composes views by fetching canonical posts from Antiphony and joining them with local app-enrichments (sentiment/energy/engagement scores, CRM notes, screening rules) stored in Postgres / Neon and Cloudflare R2. Transcripts are Antiphony's: the BFF reads them off the post (`embed.transcript`) rather than producing them.
 - **Connectors / clients** — Ingress doors: `apps/telephony` (Twilio phone door), `apps/embed` (Vite widget). Egress readers: `apps/web` (dashboard), `apps/public` (audience prompt pages), `apps/mobile` (Expo).
 
 ---
@@ -37,7 +37,7 @@ apps/vox-pop-api (Hono BFF Gateway) ──HTTP──► api.antiphony.dev (Antip
    ├─ Accesses App-Enrichments & CRM                └─ Signed Storage CDN URLs
    ├─ Integrates apps/telephony (Twilio)
    ├─ Session JWT authority & refresh token rotation
-   └─ Async AI Enrichment (Gemini)
+   └─ AI reply scoring (Clef on Workers AI)
                    │
                    ▼
          Postgres (Neon / local PGlite) + Cloudflare R2
@@ -53,7 +53,7 @@ apps/vox-pop-api (Hono BFF Gateway) ──HTTP──► api.antiphony.dev (Antip
 - **Embed Widget:** Vite SPA on Cloudflare Pages/Workers (`apps/embed`) + React primitives (`packages/brand-ui`).
 - **Telephony Connector:** Hono on Cloudflare Workers (`apps/telephony`).
 - **Mobile Client:** React Native / Expo with offline op-sqlite store (`apps/mobile`).
-- **AI Enrichment:** Google Gemini Flash (`apps/vox-pop-api`).
+- **AI Enrichment:** Cloudflare's Clef decision model on Workers AI via the BFF's `AI` binding (`@cf/cloudflare/clef-flash`; `CLEF_MODEL=clef` for the larger one) — sentiment, energy and engagement scores from the Antiphony transcript (`apps/vox-pop-api/src/lib/reply-scorer.ts`). Transcription itself runs on Antiphony.
 - **Contracts & Validation:** Zod schemas and codecs in `@vox-pop/shared` (`packages/shared`).
 - **Domain Services:** `@vox-pop/hosted` (`packages/hosted`).
 - **Testing:** Vitest (unit + integration with in-memory PGlite), Playwright (E2E).

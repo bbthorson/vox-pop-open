@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-03
+last_validated: 2026-10-09
 ---
 
 # Frontend Patterns
@@ -53,12 +53,12 @@ return (
 ```
 
 **Cache key alignment:** Hydration keys must match the client-side `useQuery` keys exactly. The dashboard uses:
-- `['people-list']` — people list
+- `['people-list', currentOrg ?? null]` — people list
 - `['prompt', promptId]` — single prompt
 - `['replies', promptId, showArchived]` — replies for a prompt (note the `showArchived` boolean)
-- `['prompts', searchQuery]` — infinite query populated by Firestore `onSnapshot`
+- `['prompts', searchQuery]` — infinite query; the server seeds `['prompts', '']` and the hook fetches from the BFF for anything else (search)
 
-Both `/dashboard/prompts` and `/dashboard/people` use this pattern.
+The dashboard page (`apps/web/src/app/(dashboard)/page.tsx`) seeds all of these.
 
 ### Authenticated data hooks: `useAuthedQuery` / `useAuthedInfiniteQuery`
 
@@ -69,7 +69,7 @@ All dashboard data hooks (`use-reply-feed`, `use-reply-search`,
 
 - **Auth gating** — `enabled` is AND-ed with `useAuthState().status === 'signed-in'`,
   so a query never fires while auth is still `hydrating` (which would send an
-  unauthenticated request → core-api `401` → a stale empty result that doesn't
+  unauthenticated request → BFF `401` → a stale empty result that doesn't
   self-heal). When auth resolves, the query runs automatically.
 - **Hydrating-aware loading** — they expose `isAuthHydrating` so panels render a
   loading state during the auth window instead of a spurious empty state; a
@@ -84,19 +84,19 @@ The dashboard uses a hybrid client-side navigation model that avoids Next.js ser
 
 ### URL State
 
-All navigation state lives in URL search params on `/dashboard`:
+All navigation state lives in URL search params on the dashboard root, `/` (legacy `/dashboard` paths redirect there via `apps/web/next.config.mjs`):
 
 | Param | Purpose | Example |
 |-------|---------|---------|
 | `promptId` | Selected prompt (shows reply list) | `?promptId=abc123` |
 | `replyId` | Selected reply (shows detail panel) | `?promptId=abc123&replyId=xyz` |
-| `tab` | Active tab (omitted = replies) | `?tab=people` |
+| `tab` | Active tab: `inbox` (default), `prompts`, `relationships` | `?tab=prompts` |
 | `person` | Selected contact on the Relationships tab | `?tab=relationships&person=handle` |
 
 ### Navigation Rules
 
 1. **Prompt/reply/person selection uses `window.history.pushState`** — creates history entries for back/forward without triggering server component re-render.
-2. **Tab switching uses `window.history.replaceState`** — sets the `tab` param (stripped for the default `replies` tab) and **clears the `replyId`/`person` selection params** so a tab tap always lands on that tab's list, never a stale detail pane.
+2. **Tab switching uses `window.history.replaceState`** — sets the `tab` param and **clears the `replyId`/`person` selection params** so a tab tap always lands on that tab's list, never a stale detail pane.
 3. **Browser back/forward** — a `popstate` listener reads the URL and syncs React state.
 4. **Server component renders on initial load and full refresh** — reads params from `searchParams`, fetches data, and hydrates React Query cache.
 5. **Prompt list items** use `<Link>` with `onClick` interceptor — regular clicks are client-side, right-click/new-tab still works via the `href`.
@@ -104,7 +104,7 @@ All navigation state lives in URL search params on `/dashboard`:
 
 ### Why Not Next.js `router.push`?
 
-`router.push`/`router.replace` re-execute the page server component, which refetches all data. Since the dashboard already has real-time Firestore listeners and React Query cache, a server re-render is wasteful and causes visible loading flicker.
+`router.push`/`router.replace` re-execute the page server component, which refetches all data. Since the dashboard already holds the data in the React Query cache, a server re-render is wasteful and causes visible loading flicker.
 
 ### Mobile List ↔ Detail Layout (`WorkspaceLayout`)
 
@@ -285,12 +285,10 @@ Currently dynamically imported: `ReplyDetailPanel`, `PersonSignalsPanel`, `Perso
 
 ## Server-Side Data Deduplication
 
-Use `getCachedUserByUid` (React `cache()` wrapper) instead of `userService.getUserDataByUid` in server components. This deduplicates the Firestore read when both the layout (auth check) and page (data fetch) need the same user profile:
+Use `serverProxy.users.getCachedUserByUid` (a React `cache()` wrapper, `packages/bff-client/server-proxy.ts`) instead of `getUserDataByUid` in server components. This deduplicates the BFF call when both the layout (auth check) and page (data fetch) need the same user profile:
 
 ```typescript
-import { getCachedUserByUid } from '@/services/users';
-
-const user = await getCachedUserByUid(userId);
+const user = await serverProxy.users.getCachedUserByUid(userId);
 ```
 
 ## Bundle Analysis
@@ -303,7 +301,7 @@ The app installs as a PWA. Three moving parts:
 
 1. **Manifest** (`apps/web/public/manifest.json`) — `name`, icons, `start_url`, `theme_color`, and `shortcuts` (Dashboard at `/dashboard/prompts`, New Prompt at `/prompts/new`). Shortcuts surface on installed-app long-press (Android) and 3D-touch (iOS).
 
-2. **Service worker** (`apps/web/src/sw-template.js`, generated to `apps/web/public/sw.js`) — handles offline page fallback, static asset caching, and FCM background push notifications. Regenerated on every `npm run dev` / `npm run build` by `apps/web/src/scripts/generate-sw.js`, which substitutes `NEXT_PUBLIC_FIREBASE_*` env vars into the template. The FCM init is guarded by a config-presence check (`hasFirebaseConfig`) so dev environments without Firebase env vars don't break SW evaluation — without this guard, `firebase.initializeApp({apiKey: "", ...})` throws and the SW silently fails to register, killing installability.
+2. **Service worker** (`apps/web/src/sw-template.js`, generated to `apps/web/public/sw.js`) — handles offline page fallback, static asset caching, and FCM background push notifications. Regenerated on every `npm run dev` / `npm run build` by `apps/web/src/scripts/generate-sw.js`, which substitutes `NEXT_PUBLIC_FIREBASE_*` env vars into the template. (This is FCM *web push* only — the Firebase Messaging compat script loaded from gstatic inside the service worker. It is the one Firebase client surface left; there is no Firebase Auth, Firestore or Storage.) The FCM init is guarded by a config-presence check (`hasFirebaseConfig`) so dev environments without Firebase env vars don't break SW evaluation — without this guard, `firebase.initializeApp({apiKey: "", ...})` throws and the SW silently fails to register, killing installability.
 
 3. **Registration** (`apps/web/src/components/ServiceWorkerRegister.tsx`, mounted in `ClientProviders`) — checks `document.readyState === "complete"` and calls the handler directly if so; otherwise attaches a `load` listener with `{ once: true }`. Without the readyState branch, the listener attaches *after* `load` already fired and SW never registers in production — don't "simplify" this back to a bare `addEventListener("load", ...)`.
 

@@ -19,8 +19,10 @@ agent/contributor working guide see [`../CLAUDE.md`](../CLAUDE.md).
 | [`archive/tech-debt-resolved-2026H1.md`](archive/tech-debt-resolved-2026H1.md) | Resolved tech-debt entries with their diagnosis narratives, indexed by item number (#1–#15, Drift #2/#4/#5/#6). Code comments cite these numbers. |
 | [`archive/apps-web-cloudflare-cutover.md`](archive/apps-web-cloudflare-cutover.md) | Executed cutover runbook for migrating `apps/web` to Cloudflare Workers (completed 2026-08-15). |
 | [`archive/mobile-identity-cutover.md`](archive/mobile-identity-cutover.md) | Executed memo removing Firebase client SDK from `apps/mobile` (completed 2026-08-09). |
+| [`archive/tech-debt-resolved-2026H2.md`](archive/tech-debt-resolved-2026H2.md) | Tech-debt entries resolved in 2026-H2 (Drift #7–#10, Next 16, Astro 7, the Gemini → Clef move, …) with their narratives. |
+| [`archive/url-migration.md`](archive/url-migration.md) | Archived registry of hardcoded prod URLs from the `voxpop.audio` cutover (finished). Current hosts: `beta-smoke-test.md` § Hosts. |
 | [`local-dev.md`](local-dev.md) | Running the full stack locally (`npm run dev:stack` — PGlite + web + public + seed) and troubleshooting. |
-| [`beta-smoke-test.md`](beta-smoke-test.md) | ~10-min manual post-deploy pass over the core journeys — catches domain/config drift. |
+| [`beta-smoke-test.md`](beta-smoke-test.md) | ~10-min manual post-deploy pass over the core journeys — catches domain/config drift. Also holds the current production **hosts** table. |
 | [`features.yaml`](features.yaml) | **The product feature catalog** — every feature: what it is, where it lives, whether it's paid, what it ties into. Machine-checked against the tree by `packages/shared/types/features.test.ts`. |
 | [`features/`](features/) | One doc per gated feature — the long-form "why it's paid, where the gate is, what's still missing". |
 | [`feature-gates.md`](feature-gates.md) | Gating **policy**: what earns a gate, how one gets built, and the three-way `tier` naming collision. The registry itself is `features.yaml`. |
@@ -35,7 +37,6 @@ agent/contributor working guide see [`../CLAUDE.md`](../CLAUDE.md).
 | [`listener-reply-flow.md`](listener-reply-flow.md) | Frictionless voice response and phone verification flow for listeners. |
 | [`decisions/`](decisions/) | Architecture decision records (e.g. `client-caller-split.md`). |
 | [`testing/`](testing/) | Testing playbooks (e.g. `e2e-master-account.md`). |
-| [`url-migration.md`](url-migration.md) | Registry of hardcoded prod URLs (append a row when a PR adds one). |
 
 ---
 
@@ -49,9 +50,13 @@ future change can preserve it.
 `/settings`, `/prompts/new`, and `/onboard` live in the `(focus)` route group,
 **separate** from `(dashboard)`. This is a **hard auth boundary** (recorded
 decision, 2026-06-04, in [`tech-debt.md`](tech-debt.md) § Recorded decisions):
-the split keeps the heavy Firebase client SDK off anonymous/public routes and
-fixed an auth-boundary mismatch where sheet overlays sat above the auth
-boundary.
+an unauthenticated route should not mount the authenticated providers at all,
+and the split fixed an auth-boundary mismatch where sheet overlays sat above the
+auth boundary. (The decision's original reason — keeping the Firebase Auth SDK
+off anonymous routes — is void since identity phase 1 removed Firebase Auth;
+the only Firebase left in the browser is FCM messaging, inside the
+authenticated group. See `tech-debt.md` open question 7 before citing the
+boundary as a bundle-weight argument.)
 
 ### 2. Search & Filtering Architecture Split (per dashboard tab)
 

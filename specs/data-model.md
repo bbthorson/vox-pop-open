@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-03
+last_validated: 2026-10-09
 ---
 
 # Vox Pop Data Model
@@ -19,9 +19,24 @@ Vox Pop separates **Canonical Storage** (open-core, Tier-1 records managed by An
    - Audio and pre-computed waveforms are stored within the standard `embed: dev.antiphony.embed.audio` object.
    - Timed transcripts are platform-enrichment records (`dev.antiphony.audio.transcript`) referencing the post URI, lifted into the view at read time.
 
-2. **App-Specific Enrichment**:
-   - Product-specific derived data (Vox Pop summary, sentiment, social video, CRM notes) lives in the local `vox-pop-simple` Firestore database under namespaced collections (e.g., `enrichments/replies/items/{postId}`).
-   - These are keyed by the post's `at://` URI.
+2. **App-Specific Enrichment and app data**:
+   - Product-specific derived data and app state live in Vox Pop's **Postgres** database — Neon in
+     production, in-process PGlite locally (`apps/vox-pop-api/src/lib/pglite-driver.ts`). The schema
+     is the numbered migrations in `apps/vox-pop-api/migrations/`; the Neon-wired stores are in
+     `apps/vox-pop-api/src/adapters/outbound/postgres/`.
+   - Per-post / per-reply enrichment is keyed by the **Antiphony post id**: `reply_enrichments`
+     (AI scores — sentiment, energy, engagement — plus notes, `ai_status`, and legacy summary/tags)
+     and `prompt_app_state` (reply count, last reply, status).
+   - CRM state is per viewer: `people` (the owner's repliers rollup) and `person_enrichments`
+     (notes, labels, merge aliases).
+   - Account and app state: `users`, `handles`, `organizations` / `organization_members` /
+     `organization_invites`, `connector_configs`, `screening_rules`, `voicemail_extensions`,
+     `fcm_tokens`, `api_keys`, plus auth and infrastructure tables (`refresh_tokens`,
+     `atproto_oauth_*`, `idempotency_keys`, `rate_limits`, `pending_uploads`, `admin_audit`).
+   - Blobs: canonical audio is Antiphony's; the only bytes held here are staged uploads and
+     avatars in Cloudflare R2 (`apps/vox-pop-api/src/adapters/outbound/r2/`).
+   - There is no Firestore: app data moved to Postgres in August 2026
+     (`specs/future/cloudflare-migration.md` § 5 has the Firestore → table mapping).
 
 3. **Client-Facing Views (`AudioPostView`)**:
    - The BFF (`apps/vox-pop-api`) retrieves post records from Antiphony over HTTP, fetches local app-enrichments, and merges them to produce a unified presentation shape.

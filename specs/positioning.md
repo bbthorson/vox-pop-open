@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-23
+last_validated: 2026-10-09
 ---
 
 # Spec: Positioning — three levels, four buyers
@@ -131,7 +131,7 @@ should not drift. All four rungs already exist in
 | Level | Plan (`id`) | Shown as | Today |
 | --- | --- | --- | --- |
 | User — hobby | Hobby (`free`) · $0 | a price | **Live.** Unlimited prompts and replies, widget, SMS verification, transcription, basic CRM, playback and raw download, public profile. |
-| User — working operation | Creator Pro (`creator_pro`) | Coming Soon | Not purchasable. SMS reply-back, denoising, AI summaries and sentiment, CSV export, custom branding. |
+| User — working operation | Creator Pro (`creator_pro`) | Coming Soon | Not purchasable. SMS reply-back, denoising, AI scoring (sentiment, energy, engagement), CSV export, custom branding. |
 | Space — managed | Business & Networks (`business`) | Coming Soon | Not purchasable. Team members, shared inbox, org branding, roles — all unbuilt; `orgs` is a container with nothing scoped by it. |
 | PDS — hosted | Enterprise & Telecoms (`enterprise`) | Coming Soon | Not purchasable. Tagline already reads "dedicated tenant infrastructure for carriers & enterprise self-hosters". |
 
@@ -163,13 +163,20 @@ run. Both are supported.
 Enrichment is the paid rung, but **transcription stays free**. It is how a
 hundred replies get skimmed instead of played, and gating it would make the free
 tier unusable rather than merely limited. The paid line sits above it:
-sentiment, summaries, quote extraction, analytics.
+sentiment, energy and engagement scoring, analytics.
+
+Summaries and quote extraction are no longer produced: scoring moved to
+Cloudflare's Clef model on 2026-10-07, which cannot write text (see
+[`docs/features/enrichment-ai-metadata.md`](../docs/features/enrichment-ai-metadata.md)).
+`plans.ts` still advertises *AI response summaries & quotes* on Creator Pro,
+which is harmless while the tier is Coming Soon but must be corrected before it
+ships.
 
 `plans.ts` already splits exactly here — `basicTranscriptions` free,
 `aiSummaries` in Creator Pro. Keep that line where it is.
 
-**Nothing above transcription runs on a free reply.** Sentiment, summaries and
-quote extraction are not computed and quietly withheld; they are not computed.
+**Nothing above transcription runs on a free reply.** The scores are not
+computed and quietly withheld; they are not computed.
 That matters for cost and it matters for the claim: the free tier is the whole
 product minus enrichment, not a crippled version of an enriched one.
 
@@ -282,7 +289,7 @@ promised the future. If a cap ships, that line changes with it.
 ## 8. Open questions
 
 1. **Does a live-prompt cap happen at all?** § 7 lays out three ways forward.
-   It reverses `prompts.live-limit`, which was killed on purpose two weeks ago
+   It reverses `prompts.live-limit`, which was killed on purpose on 2026-08-09
    for having no cost story, so it needs a deliberate answer rather than a
    quiet reintroduction.
 

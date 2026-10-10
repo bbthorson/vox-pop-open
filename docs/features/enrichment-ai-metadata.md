@@ -1,9 +1,9 @@
 ---
 status: active
-last_validated: 2026-10-07
+last_validated: 2026-10-09
 ---
 
-# AI response summaries & insights
+# AI reply scoring
 
 Per-reply derived metadata: sentiment, energy level and engagement score.
 Generated from the reply's transcript by Cloudflare's Clef decision model on
@@ -20,7 +20,7 @@ theirs; nothing writes new ones until a generative step is added back.
 - Scored in [`reply-scorer.ts`](../../apps/vox-pop-api/src/lib/reply-scorer.ts),
   driven by [`reply-enrichment.ts`](../../apps/vox-pop-api/src/lib/reply-enrichment.ts)
 - Reconciled by [`enrichment-sweep.ts`](../../apps/vox-pop-api/src/lib/enrichment-sweep.ts)
-- Stored tier-2 at `enrichments/replies/items/{postId}`
+- Stored tier-2 in the Postgres `reply_enrichments` table, keyed by the Antiphony post id
 - Surfaced to the creator in
   [`ReplyListItem.tsx`](../../apps/web/src/components/features/dashboard/ReplyListItem.tsx),
   composed by [`composed-reply-view.ts`](../../apps/vox-pop-api/src/lib/composed-reply-view.ts)

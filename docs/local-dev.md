@@ -419,7 +419,7 @@ vox-pop-api --update-secrets=…`.
 - `devpro` (uid `dev-pro-user-001`) — the same, at **tier `creator_pro`**.
 - `janereplies` (uid `seed-user-jane`) — a second person, so the Relationships tab has a non-self replier.
 - 3 prompts; 3 replies on the "embarrassing" prompt (2 from devtester, 1 from Jane).
-- **Reply transcriptions live in the enrichment namespace** (`enrichments/replies/items/{id}`).
+- **Reply transcriptions are seeded into the reply enrichment record** (the `transcription` fallback field in the `reply_enrichments` table), since there is no Antiphony transcript locally.
 
 This makes reply search verifiable locally: search `guitar` → 1 match, `pineapple` → 1 match.
 

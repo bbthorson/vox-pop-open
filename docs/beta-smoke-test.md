@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-03
+last_validated: 2026-10-09
 ---
 
 # Beta smoke test
@@ -15,84 +15,100 @@ test stays green.
 Target: ~10 minutes. You need a second device (or an incognito window + phone)
 to exercise the responder side.
 
-## Domains (voxpop.audio; mid-cutover — see docs/url-migration.md)
+## Hosts
 
-Old `*.voxpop.phonicfactory.com` origins stay live in parallel until logs show
-no traffic; test the `voxpop.audio` origins that have finished DNS/SSL cutover.
+Every surface is a Cloudflare Worker. The `prompts.` subdomain is retired —
+apps/public serves the apex, and share links point there
+(`PUBLIC_BASE_URL` in `packages/bff-client/config/app.ts`).
 
-| Surface | Host |
-| :--- | :--- |
-| Inbox / dashboard (`apps/web`) | `inbox.voxpop.audio` |
-| Public capture (`apps/public`) | `prompts.voxpop.audio` |
-| API (BFF) | `api.voxpop.audio` |
-| Embed widget (`apps/embed`) | `embed.voxpop.audio` |
-| Marketing | apex `voxpop.audio` |
+| Surface | App | Host |
+| :--- | :--- | :--- |
+| Marketing + public capture (profiles, prompt pages, oEmbed) | `apps/public` | apex `voxpop.audio` |
+| Inbox / dashboard | `apps/web` | `inbox.voxpop.audio` |
+| API (BFF) | `apps/vox-pop-api` | `api.voxpop.audio` |
+| Embed widget (`widget.js` + iframe) | `apps/embed` | `embed.voxpop.audio` |
+| Telephony (Twilio webhooks, call forwarding) | `apps/telephony` | `telephony.voxpop.audio` |
+| Audio (canonical blobs, `embed.url`) | Antiphony (separate repo) | `api.antiphony.dev` |
 
 ## A. Config / domain drift (the silent killers) — check first
 
-These have each broken production at least once. With dashboard devtools open,
-there should be **no 403s** from `*.googleapis.com` on the login page.
-
 - [ ] `https://inbox.voxpop.audio/api/v1/atproto/client-metadata.json`
-      → `client_id`, `client_uri`, `redirect_uris` all on **`inbox.`** (not `app.`).
-- [ ] Login page console: **no** `firebaseinstallations` / `identitytoolkit` /
-      `analytics` **403 "Requests from referer … are blocked"** (→ API-key HTTP
-      referrer allowlist missing the host).
-- [ ] Firebase Auth → Authorized domains includes `inbox.` + `prompts.`.
-- [ ] Storage bucket CORS (`gsutil cors get gs://vox-pop-simple.firebasestorage.app`)
-      includes `inbox.` + `prompts.`.
-- [ ] core-api `ALLOWED_ORIGINS` includes `inbox.` + `prompts.`.
+      → `client_id`, `client_uri`, `redirect_uris` all on **`inbox.`**. The
+      `client_id` derives from `NEXT_PUBLIC_BASE_URL` in `apps/web/.env.production`;
+      a mismatch makes the PDS reject login.
+- [ ] Dashboard devtools console: no CSP violations for `api.voxpop.audio`,
+      `api.antiphony.dev` (`media-src` — audio) or `telephony.voxpop.audio`.
+      These come from `NEXT_PUBLIC_*` values that are **build-time** inlines,
+      so fixing one needs an apps/web redeploy.
+- [ ] Dashboard console: no `firebaseinstallations` / FCM
+      **403 "Requests from referer … are blocked"**. Firebase is used **only for
+      FCM web push** now; a 403 there means the browser API key's HTTP-referrer
+      allowlist is missing the host.
+- [ ] The BFF's `ALLOWED_ORIGINS` (`apps/vox-pop-api/wrangler.jsonc`) includes
+      the apex, `inbox.` and `embed.` — a missing origin shows up as a CORS
+      "Failed to fetch", not a 4xx.
 
-## B. Auth (Bluesky)
+## B. Auth (AT Protocol)
 
-- [ ] On `inbox.voxpop.audio/login`, "Sign in with Bluesky" → enter
-      handle → redirects to the PDS → authorize → lands on `/dashboard` (no
+- [ ] On `inbox.voxpop.audio/login`, enter a Bluesky / ATmosphere handle →
+      redirects to the PDS → authorize → lands on the dashboard at `/` (no
       `?error=atproto_…` bounce).
-- [ ] Reload `/dashboard` — session sticks (no redirect back to `/login`).
+- [ ] Reload — the session sticks (no redirect back to `/login`).
 
 ## C. Create → capture → inbox (the core loop)
 
 - [ ] `/prompts/new`: record a prompt, publish. It lands on the **Prompts** tab
       with that prompt's detail pane open, leading with the "Share this prompt"
-      callout — not on the Replies inbox.
+      callout.
 - [ ] Refresh there: the callout is **gone** (`?share=1` is one-shot) but the
       prompt stays selected.
-- [ ] **Share** from the callout (or the pane's share action) → the share dialog
-      opens; its link opens on **`prompts.`** and renders the prompt (not a
-      404 / not the inbox host).
-- [ ] On a **second device / incognito**, open that link, record a reply, submit
-      (audio uploads, success state shows).
-- [ ] Back in the inbox **Replies** tab: the reply appears.
-- [ ] Within a few minutes the reply gets **transcription + summary** (AI
-      enrichment via `functions/`); sentiment shows on the Performance tab.
+- [ ] **Share** from the callout → the share dialog's link opens on the apex
+      **`voxpop.audio/@handle/promptId`** and renders the prompt (not a 404,
+      not the inbox host).
+- [ ] On a **second device / incognito**, open that link, record a reply,
+      submit. The phone-OTP sheet appears; the SMS code (Twilio Verify via the
+      BFF) arrives and verifies; the success state shows.
+- [ ] Back in the inbox: the reply appears.
+- [ ] Within a few minutes the reply shows a **transcript** (produced by
+      Antiphony, read off `embed.transcript`). On a `creator_pro` account it
+      also gets **sentiment / energy / engagement** scores — Clef on Workers AI,
+      run by the BFF's enrichment sweep every 30 minutes; there are no AI
+      summaries or tags. On a free account the insights slot shows the upsell
+      instead (`aiStatus: 'gated'`).
 
 ## D. Share surfaces
 
-- [ ] **Embed Code** from the share menu → paste the snippet into a scratch HTML
-      file, open it: the `<script>` loads (from `prompts.`) and the widget iframe
-      **renders the prompt** (not a 404).
-- [ ] The public URL shown in **Settings** matches what **Copy Link** produces
-      (both the live host, same `@handle/promptId`).
+- [ ] **Embed code** from the share menu → paste the snippet into a scratch HTML
+      file, open it: `widget.js` loads from **`embed.voxpop.audio`** and the
+      widget **renders the prompt**. Record in the widget: it uploads
+      anonymously and redirects the top frame to the prompt page with
+      `?pending=…` for phone verification.
+- [ ] The public URL shown in **Settings** matches what **Copy link** produces
+      (both on the apex, same `@handle/promptId`).
 
 ## E. Settings / channels
 
-- [ ] `/settings` loads; the live profile preview renders; the Inbound/Outbound
-      **Channels** overview renders without error.
+- [ ] `/settings` loads; the live profile preview renders; the
+      **Channels** overview renders without error (call forwarding reaches
+      `telephony.voxpop.audio`).
 - [ ] Push notifications prompt works (optional per device).
 
 ## When something fails
 
-The fix is almost always a **config**, not code — see the recurring culprits:
+The fix is almost always **config**, not code:
 
-- API-key HTTP referrers: Google Cloud Console → Credentials → the browser key.
-- Auth authorized domains: Firebase Console → Auth → Settings.
-- Blob CORS: an R2 bucket setting in the Cloudflare dashboard. (Was a
-  `gcloud storage buckets update --cors-file=cors.json` against the Firebase
-  Storage bucket until that bucket was retired; the file is gone.)
-- Per-app origins: `apphosting.*.yaml` (`NEXT_PUBLIC_BASE_URL`,
-  `NEXT_PUBLIC_PUBLIC_BASE_URL`, `CORE_API_BASE_URL`, `ALLOWED_ORIGINS`). These are
-  **build-time** — they require a **redeploy**, not just a config edit.
+- **Build-time origins** (`NEXT_PUBLIC_*`): `apps/web/.env.production`, and the
+  equivalent `.env.production` in `apps/public` / `apps/embed`. Inlined at build,
+  so they need a **redeploy** of that app.
+- **Runtime vars**: each app's `wrangler.jsonc` `vars` (e.g. the BFF's
+  `ALLOWED_ORIGINS`, `ANTIPHONY_API_BASE_URL`). Secrets via
+  `npx wrangler secret put … --name <worker>`; the list is in each
+  `wrangler.jsonc`'s secrets comment.
+- **FCM browser key referrers**: Google Cloud Console → Credentials → the
+  browser API key (the one remaining Google-side setting the web app depends on).
+- **Blob CORS**: R2 bucket settings in the Cloudflare dashboard.
+- **Audio**: Antiphony serves it; a playback failure with no network request is
+  the inbox CSP `media-src` (above), one with a 4xx is Antiphony's side.
 
-Keep this list in lockstep with `specs/apps-public-split.md` (the domain map) and
-the phase-7 `voxpop.com` cutover (when the public host flips to the apex, update
-section "Domains" + the `NEXT_PUBLIC_PUBLIC_BASE_URL` expectations).
+Keep this list in lockstep with `packages/bff-client/config/app.ts` (the host
+defaults) and the `vars` in each app's `wrangler.jsonc`.

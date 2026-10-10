@@ -98,7 +98,7 @@ export const APP_CONFIG = {
      * Canonical developer / open-core docs site. The open core graduated to the
      * standalone Antiphony repo, which owns its own docs (docs.antiphony.dev) —
      * Vox Pop no longer hosts a docs surface (`docs.voxpop.*` was dropped in the
-     * voxpop.audio cutover, see docs/url-migration.md). apps/web is an example
+     * voxpop.audio cutover, see docs/archive/url-migration.md). apps/web is an example
      * app on that core, so developer-facing doc links point at Antiphony's docs.
      * Override via NEXT_PUBLIC_DOCS_URL.
      */
@@ -107,7 +107,7 @@ export const APP_CONFIG = {
      * Canonical marketing site (apps/marketing static export, served at the
      * apex voxpop.audio on Cloudflare Pages). apps/web no longer hosts marketing pages
      * — the (marketing) route group was removed in the apex→marketing cutover
-     * (docs/url-migration.md). Cross-links from the app shell (footer/header
+     * (docs/archive/url-migration.md). Cross-links from the app shell (footer/header
      * For Creators/Networks/Pricing/Help/Open + legal Privacy/Terms) point
      * here. The `*.web.app` default stays valid as a fallback override.
      */

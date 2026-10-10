@@ -1,15 +1,23 @@
 ---
-status: active
-last_validated: 2026-09-03
+status: archive
+archived: 2026-10-09
 ---
 
 # Production URL migration registry
+
+> **Archived 2026-10-09.** The `voxpop.audio` cutover this registry tracked is
+> finished, and much of what it lists is gone: Cloud Run, Firebase/App Hosting,
+> `cors.json`, `apps/marketing`, `functions/`, and the `prompts.` subdomain
+> (apps/public now serves the apex). Every app is a Cloudflare Worker; the
+> current host table is in [`docs/beta-smoke-test.md`](../beta-smoke-test.md)
+> § Hosts, and the host defaults live in `packages/bff-client/config/app.ts`.
+> Kept for the history of where hostnames were hardcoded.
 
 A registry of every place a production hostname is hardcoded, so the
 brand-domain migration onto **`voxpop.audio`** has a checklist instead of a
 grep party.
 
-Pattern modelled on [`docs/feature-gates.md`](./feature-gates.md): an
+Pattern modelled on [`docs/feature-gates.md`](../feature-gates.md): an
 append-only list, edited as new touch-points land. Update this file
 whenever a PR adds a new hardcoded production URL.
 

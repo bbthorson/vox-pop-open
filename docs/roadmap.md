@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-06
+last_validated: 2026-10-09
 ---
 
 # Vox Pop Roadmap
@@ -19,30 +19,33 @@ This document outlines the long-term plans and future features for Vox Pop.
 ## Future Features
 
 ### AI Enrichment
-> **Status (2026-09):** Scoring shipped in the BFF; transcription belongs to Antiphony.
-> Sentiment, energy level, engagement score, tags, and summaries are produced by
-> `apps/vox-pop-api/src/lib/reply-scorer.ts` using `gemini-3.1-flash-lite`
-> (configurable via `GEMINI_MODEL`). The scorer takes the **transcript text** as input —
-> Gemini is never handed audio. Transcription itself runs on the Antiphony platform and is
-> read off the post at `embed.transcript`. See [`specs/audio-pipeline.md`](../specs/audio-pipeline.md).
+> **Status (2026-10):** Scoring shipped in the BFF on Cloudflare Workers AI; transcription
+> belongs to Antiphony. Sentiment, energy level and engagement score are produced by
+> `apps/vox-pop-api/src/lib/reply-scorer.ts` with Cloudflare's **Clef** decision model through
+> the BFF's `AI` binding (`@cf/cloudflare/clef-flash` by default, `CLEF_MODEL=clef` for the
+> larger model). The scorer takes the **transcript text** as input — no model is handed audio.
+> Transcription runs on the Antiphony platform and is read off the post at `embed.transcript`.
+> See [`specs/audio-pipeline.md`](../specs/audio-pipeline.md).
 >
-> **Next (decided 2026-09-13):** move scoring from Gemini to Cloudflare Workers AI, as a second
-> `ReplyScorer` behind the existing port, and add model and cost dimensions to the admin pipeline
-> tile. Unbuilt; see [`docs/tech-debt.md`](./tech-debt.md) § Gemini → Cloudflare's model selector.
+> The move off Gemini (decided 2026-09-13) shipped in #1043 on 2026-10-07, together with the
+> admin ops view of scoring failures (`GET /api/v1/admin/ops/replies`). Clef answers typed
+> questions and cannot write text, so **tags and per-reply summaries are no longer produced**;
+> older replies keep theirs. The history is in
+> [`docs/archive/tech-debt-resolved-2026H2.md`](./archive/tech-debt-resolved-2026H2.md).
 
 Explore further AI enhancements for both creators and listeners.
 
 **Current Capabilities:**
 - **Transcription:** Automatic, on the Antiphony platform. Available on every tier.
-- **Summarization:** Per-reply AI summary from the transcript. Cross-reply summarization is still exploratory.
 - **Sentiment Analysis:** Sentiment (Positive / Negative / Neutral) and energy level (High / Low / Neutral).
 - **Engagement Scoring:** Reply engagement on a 1–10 scale.
 
-**Still exploratory:** BYO Gemini API key, prompt suggestions for creators, and key-quote
+**Still exploratory:** bringing back summaries and tags (a generative step beside Clef, not a
+replacement for it), cross-reply summarization, prompt suggestions for creators, and key-quote
 extraction (which appears in pricing copy but has no implementation).
 
 **Implementation & Cost Management:**
-- **Model Configuration:** `gemini-3.1-flash-lite` by default, overridable via `GEMINI_MODEL`. With `GEMINI_API_KEY` unset, enrichment is skipped rather than failed.
+- **Model Configuration:** `clef-flash` by default, `CLEF_MODEL=clef` without a code change. No provider API key — the model runs inside Cloudflare. Without an `AI` binding (the Node dev entry), scoring is skipped and replies stay `pending` rather than failing.
 - **Account Gating:** Built (2026-08-13). Transcription is free on every tier; the AI metadata (`enrichment.ai-metadata`) is `creator_pro`, enforced ingest-side in `apps/vox-pop-api/src/lib/reply-enrichment.ts` so the model call never happens for a free account. See [`docs/feature-gates.md`](./feature-gates.md) and [`docs/features/enrichment-ai-metadata.md`](./features/enrichment-ai-metadata.md).
 
 

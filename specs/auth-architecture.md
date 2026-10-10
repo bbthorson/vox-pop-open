@@ -1,30 +1,37 @@
 ---
 status: active
-last_validated: 2026-08-22
+last_validated: 2026-10-09
 ---
 
 # Authentication Architecture
 
-> **Status (2026-06-02): Finalization complete.** The client-side auth
-> surface has been rebuilt against a typed port + adapter pattern and the
-> migration is **done end-to-end**. The canonical contract lives at
-> [`packages/web-auth/ports/auth-port.ts`](../packages/web-auth/ports/auth-port.ts)
-> (PR #517); the `FirebaseAuthAdapter` + `StubAuthAdapter`, the
-> root-mounted `AuthAdapterScope`, the `Result`/`AuthError` message
-> catalog, and reCAPTCHA-on-the-port all landed (Steps 2–7). The design
-> doc that drove this work was folded into this doc — its rationale into
-> [Background](#background-why-the-typed-auth-port-exists), its
-> forward-looking parts into [Future Work](#future-work). This is the
-> single canonical client-side auth reference.
+> **Current state (validated 2026-10-09).** There is no Firebase anywhere in
+> the auth path. The BFF (`apps/vox-pop-api`) is the only session issuer: it
+> signs Ed25519 session JWTs and rotating refresh tokens
+> (`apps/vox-pop-api/src/lib/auth/session-jwt.ts`), and phone OTP is **Twilio
+> Verify behind the BFF** (`/api/v1/auth/otp/{send,verify}`,
+> `apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts`).
 >
-> **Legacy provider retired.** The old `FirebaseAuthProvider` + `useAuth()`
-> context is **gone**: every consumer now reads the port via
-> `useAuthState()` / `useAuthAdapter()` / `useAuthenticatedApi()`, magic
-> link was dropped (phone-OTP only), and the per-layout provider was
-> removed — fully closing the cross-route-group remount race. The
-> `auth-finalization-plan.md` workplan that sequenced this was retired on
-> completion (its reasoning is in git history).
+> - **Creators** sign in to the dashboard with **AT Protocol OAuth only**
+>   (`BlueskyLoginWidget`). Phone/SMS is not a sign-in method for creators; a
+>   number can be *linked* to an existing account from Settings.
+> - **Repliers** verify by phone OTP on apps/public and hold a short-lived
+>   responder-audience session JWT.
+> - Client code talks to one contract, `AuthPort`
+>   ([`packages/web-auth/ports/auth-port.ts`](../packages/web-auth/ports/auth-port.ts)),
+>   implemented by exactly three adapters in `packages/web-auth/lib/auth/`:
+>   `session-token-adapter.ts`, `http-otp-adapter.ts`, `stub-adapter.ts`
+>   (see [Core Components](#core-components)). There is no
+>   `FirebaseAuthAdapter`, no reCAPTCHA, and no `DidAuthAdapter` class — DID
+>   login is a `signIn({ method: 'did-oauth' })` on the session-token path.
 >
+> **History, briefly.** The port + adapter pattern landed in 2026-06 (PR #517)
+> with a `FirebaseAuthAdapter`; identity phase 2 (2026-08-08) replaced Firebase
+> sessions with BFF-issued JWTs, and the credential collapse (2026-08-12,
+> [`archive/auth-credential-collapse.md`](archive/auth-credential-collapse.md))
+> left one credential per audience. Sections below that still name Firebase do
+> so as history and say so.
+
 > **See also** (sibling tier-1 / tier-2 docs):
 >
 > - [`specs/data-separation.md`](data-separation.md) § people enrichment —
@@ -53,7 +60,7 @@ last_validated: 2026-08-22
 
 ## Overview
 
-All client-side authentication flows are centralized through a single `AuthService` abstraction layer. This ensures consistent behavior across the web app, embeddable widget, and future mobile app.
+All client-side authentication flows go through the `AuthPort` contract (`packages/web-auth/ports/auth-port.ts`), so surfaces differ only in which adapter is in scope. apps/mobile does not use the web port; it holds its own session JWT + refresh pair against the same BFF.
 
 ## Identity & Lite Users
 
@@ -66,7 +73,7 @@ All client-side authentication flows are centralized through a single `AuthServi
 
 | User Type | Method | Phone Collection | When |
 |:---|:---|:---|:---|
-| **Creator** (dashboard) | Phone OTP (email magic link removed 2026-06) | Required (it *is* the auth) | Before first action |
+| **Creator** (dashboard) | AT Protocol OAuth (Bluesky or any ATmosphere account); magic link removed 2026-06, phone sign-in removed with Firebase | Optional — linked from Settings, never a sign-in method | Before first action |
 | **Replier** (new) | Phone OTP | ✅ Required (it *is* the auth) | Before first reply |
 | **Replier** (returning, has phone) | Skip OTP | Already collected | Automatic |
 | **Replier** (authenticated via email, no phone) | Already auth'd | Prompted to add phone | Before reply |
@@ -136,50 +143,46 @@ one is in scope is the whole story of a surface's auth posture:
 operations go through the port; token handling is a transport concern
 (`useAuthenticatedApi()`).
 
-### LoginWidget (`components/features/user/LoginWidget.tsx`)
+### Creator sign-in (`components/features/user/LoginCard.tsx` → `BlueskyLoginWidget.tsx`)
 
-Phone-OTP-only login UI. The former email magic-link path (the "Use email instead" toggle, the verify-on-mount effect, and the `emailSent` step) was **removed 2026-06** as part of the `useAuth` → port migration.
+AT Protocol only. The creator enters a handle; `authAdapter.signIn({ method: 'did-oauth' })`
+starts the OAuth redirect (`/api/v1/atproto/authorize-login` → PDS →
+`/api/v1/atproto/callback`), and the callback completes the login server-side
+(`apps/web/src/lib/auth/server-login.ts`), setting the `__session` cookie. The phone-first
+`LoginWidget` it replaced was deleted with Firebase phone auth.
 
-**Post-login redirect:** After successful OTP or magic link verification, the widget uses `window.location.href` (full page navigation) — **not** `router.push()`. This is critical because `router.push` does a client-side RSC fetch that can race with cookie availability, especially in PWA standalone mode, causing a redirect loop where the server-side dashboard layout rejects the not-yet-available `__session` cookie.
+**Redirect validation:** the `?redirect=` query parameter only accepts relative paths.
+Absolute URLs are rejected to prevent open redirects.
 
-**Redirect validation:** The `?redirect=` query parameter only accepts relative paths (`/dashboard`, `/onboard`). Absolute URLs are rejected to prevent open redirects.
-
-**Redirect decision tree:**
-- Existing user with handle → `/dashboard` (or valid `?redirect=` param)
-- Existing user without handle → `/onboard`
-- New user → inline replier info form → `/dashboard`
+**Post-login routing** is `getRedirectPath` (`apps/web/src/lib/navigation.ts`): a user with
+a handle goes to `/` (the dashboard), one without to `/onboard`.
 
 ### Auth page shell (`AuthPageLayout`)
 
-The three public auth entry pages share one minimalist shell so they stop hand-rolling divergent centered-card chrome:
+The public auth entry pages share one minimalist shell so they stop hand-rolling divergent centered-card chrome:
 
-- `/login` — `LoginWidget` (phone OTP + Bluesky OAuth + dev-login button)
-- `/dev-login` — emulator custom-token bypass (a single "Login as Dev User" button)
-- `/complete-atproto-login` — stateless AT-Proto OAuth callback (spinner → redirect)
+- `/login` — `LoginCard` (AT Protocol OAuth)
+- `/dev-login` — local-dev bypass (signs in as a seeded fixture via `POST /api/auth/dev-login`)
 
-All three live in `(auth)` (they must not require a session; the `(public)` group was deleted from `apps/web` during the apps/public split slim-down) and render inside `components/layout/AuthPageLayout.tsx` (a thin wrapper over `FocusCard` + the skip link). `useLayoutVariant` classifies all three as `isLogin` (off the `PUBLIC_STATIC_ROUTES` list, not just `/login`), so `AppLayout` pins them to one viewport (`h-dvh`, no footer) consistently.
+Both live in `(auth)` (they must not require a session; the `(public)` group was deleted from `apps/web` during the apps/public split slim-down) and render inside `components/layout/AuthPageLayout.tsx` (a thin wrapper over `FocusCard` + the skip link). `useLayoutVariant` classifies them as `isLogin` (off the `PUBLIC_STATIC_ROUTES` list, not just `/login`), so `AppLayout` pins them to one viewport (`h-dvh`, no footer) consistently.
 
-> **Shared phone-OTP flow:** the phone-OTP state machine (validate → reCAPTCHA → `signIn` → confirmation handle → `confirmSignIn` → resend cooldown) lives in `usePhoneOtpFlow()` (`apps/web/src/components/auth/use-phone-otp-flow.ts`), and the country-selector + phone field in `<PhoneInput>` (`apps/web/src/components/auth/PhoneInput.tsx` — `variant="default"` for the dashboard `<Input>` look, `variant="plain"` for `AuthGate`'s bottom-sheet theme). Both `LoginWidget` and the public-prompt `AuthGate` consume them; each keeps only its own post-success orchestration (LoginWidget: session + profile lookup + redirect/popup/replier-info; AuthGate: `createSession` + `onAuthenticated`). `sendOtp`/`verifyOtp` return discriminated results so the hook owns no navigation. The shared `formatPhone`/`formatPhoneDisplay` helpers live in `apps/web/src/lib/phone-format.ts`. There is no mobile client today (`apps/mobile` was removed 2026-06); the rebuild designs auth fresh rather than sharing these components — see `docs/tech-debt.md` § "Mobile CRM/`people` + phone-OTP sharing".
+> **Shared phone-OTP flow:** the phone-OTP state machine (validate → `signIn` → confirmation handle → `confirmSignIn` → resend cooldown) lives in `usePhoneOtpFlow()` (`packages/web-auth/components/auth/use-phone-otp-flow.ts`), and the country-selector + phone field in `<PhoneInput>` (`packages/web-auth/components/auth/PhoneInput.tsx` — `variant="default"` for the dashboard `<Input>` look, `variant="plain"` for `AuthGate`'s bottom-sheet theme). The consumers are the public-prompt `AuthGate` (apps/public) and adding a number to an existing account from Settings; each keeps only its own post-success orchestration. `sendOtp`/`verifyOtp` return discriminated results so the hook owns no navigation. The shared `formatPhone`/`formatPhoneDisplay` helpers live in `packages/web-auth/lib/phone-format.ts`. The rebuilt `apps/mobile` designs its own phone UI (`apps/mobile/src/components/LinkPhoneCard.tsx`) against the same BFF endpoints rather than sharing these web components.
 
 ### Embed Flow (pending-upload redirect)
 
-The embed iframe does not authenticate in place. `ReplyDot` with `isEmbed={true}` skips the auth dance entirely: on submit, it POSTs the recorded blob to `POST /api/v1/uploads/pending` (anonymous) and navigates the top frame to `voxpop.com/@handle/promptId?pending=<id>`. All auth + reply creation runs on our origin from there. See "Embedded Widget Auth" below for the full protocol.
+The embed iframe does not authenticate in place. `ReplyDot` with `isEmbed={true}` skips the auth dance entirely: on submit, it POSTs the recorded blob to `POST /api/v1/audio/upload-pending` (anonymous) and navigates the top frame to `voxpop.audio/@handle/promptId?pending=<id>`. All auth + reply creation runs on our origin from there. See "Embedded Widget Auth" below for the full protocol.
 
 ### FirebaseAuthProvider (retired)
 
-The former `components/auth/FirebaseAuthProvider.tsx` React context (which
-exposed `user` / `authService` / `authenticatedApi` / `logout` via
-`useAuth()`) has been **removed**. Its responsibilities now split across the
-`AuthPort` surface: auth state via `useAuthState()`, actions
-(`getToken` / `signIn` / `getRecaptchaVerifier`) via `useAuthAdapter()`, and
-the authenticated HTTP client via `useAuthenticatedApi()` — all backed by the
-module-singleton `FirebaseAuthAdapter` (see `AuthAdapterScope` below).
+The former `FirebaseAuthProvider` React context and its `useAuth()` hook were
+removed in 2026-06. Auth state is read via `useAuthState()`, actions via
+`useAuthAdapter()`, and the authenticated HTTP client via `useAuthenticatedApi()`.
 
-### AuthAdapterScope (`components/auth/auth-adapter-scope.tsx`)
+### AuthAdapterScope (`packages/web-auth/components/auth/auth-adapter-scope.tsx`)
 
 The root-persistent provider for the `AuthPort`. It holds the *current* adapter, read via `useAuthAdapter(): AuthPort` (the action-half: `getToken`/`signIn`/…). State is read via `useAuthState(): AuthState` — a `useSyncExternalStore`-based hook that snapshots `signed-out` on the server/initial-hydration pass (matching the stub the server renders with), so Phase-C consumers migrating their `user`/`loading` reads don't hit SSR↔client hydration mismatches.
 
-- **Root mount** (`app/layout.tsx`): an `<AuthAdapterScope>` defaulting to the Firebase-free `stubAuthAdapter`. Because it lives at the root, it survives cross-route-group navigation — unlike the per-route-group `AuthenticatedProviders` mounts, whose unmount/remount was the race that amplified Bug 3.
+- **Root mount** (`app/layout.tsx`): an `<AuthAdapterScope>` defaulting to `stubAuthAdapter`. Because it lives at the root, it survives cross-route-group navigation — unlike the per-route-group `AuthenticatedProviders` mounts, whose unmount/remount was the race that amplified Bug 3.
 - **Per-layout injection**: `AuthenticatedProviders` overrides the scope with the session-token adapter. It used to inject `getFirebaseAuthAdapter()` from a `firebase-adapter-instance.ts` module singleton, needed because `onAuthStateChanged` state had to survive a scope remount. The session-token adapter reads a cookie instead, so there is no subscription to preserve and no Firebase chunk to keep out of the bundle.
 
 **End state:** the legacy `FirebaseAuthProvider` has been **retired**. Every
@@ -249,9 +252,9 @@ instance is theatre — so this is gated on where the key lives, not on the SQL.
 
 ## Phone OTP Verification (On-Site)
 
-The on-site flow uses `confirmationResult.confirm(code)` as a single atomic operation. This handles both new phone numbers (creates an account) and existing ones (signs into the existing account) without branching logic.
+The on-site flow is `POST /api/v1/auth/otp/send` then `POST /api/v1/auth/otp/verify`; Twilio Verify owns the code lifecycle. A verify for a new number provisions the user and one for a known number signs into it, in one server-side step, so the client does not branch.
 
-**OTP autofill:** The OTP `<Input>` in `LoginWidget.tsx` declares `autoComplete="one-time-code"` and `inputMode="numeric"`. iOS Safari surfaces the incoming SMS code as a one-tap suggestion above the keyboard; Android Chrome benefits from the same hint. Full WebOTP API integration (Chrome-on-Android auto-fill without a tap) is **not** yet wired — it needs the outgoing SMS body to end with the `@yourdomain.com #123456` origin signature. That body is ours to set now: OTP send is the BFF's `/api/v1/auth/otp/send` over Twilio, not a Firebase phone-auth template, so this is a message-format change rather than a provider-configuration one.
+**OTP autofill:** The OTP input (`apps/public/src/components/public/OtpInput.tsx`) should declare `autoComplete="one-time-code"` and `inputMode="numeric"`. iOS Safari surfaces the incoming SMS code as a one-tap suggestion above the keyboard; Android Chrome benefits from the same hint. Full WebOTP API integration (Chrome-on-Android auto-fill without a tap) is **not** yet wired — it needs the outgoing SMS body to end with the `@yourdomain.com #123456` origin signature. That body is ours to set now: OTP send is the BFF's `/api/v1/auth/otp/send` over Twilio, not a Firebase phone-auth template, so this is a message-format change rather than a provider-configuration one.
 
 **`claim-replies` endpoint:** Still available at `POST /users/claim-replies` for migrating replies from embed flows or other scenarios where replies may be submitted under a temporary UID.
 
@@ -557,7 +560,7 @@ place; do not restore this.
 
 ## Cross-Origin Topology
 
-The frontend surfaces (`inbox.voxpop.audio`, `prompts.voxpop.audio`) route their calls to the Hono BFF (`api.voxpop.audio`). The BFF acts as the single gateway that maps auth sessions and forwards PII-free requests to the externalized Antiphony service (`api.antiphony.dev`).
+The frontend surfaces (`inbox.voxpop.audio`, and apps/public at `voxpop.audio`) route their calls to the Hono BFF (`api.voxpop.audio`). The BFF acts as the single gateway that maps auth sessions and forwards PII-free requests to the externalized Antiphony service (`api.antiphony.dev`).
 
 ### Tokens & Identity in Flight
 
@@ -566,17 +569,17 @@ The frontend surfaces (`inbox.voxpop.audio`, `prompts.voxpop.audio`) route their
 | Session JWT (`__session`) | BFF, Ed25519-signed (host-only on `inbox.voxpop.audio`, `SameSite=lax`, **readable**) | Dashboard RSC session checks; forwarded by `serverProxy`; read by browser JS for its own Bearer header | 15 min, refreshed by middleware or `POST /api/v1/auth/session/refresh` |
 | Responder JWT | BFF `POST /api/v1/auth/otp/verify` | apps/public browser calls to the BFF | 12h, no renewal — re-verify by OTP |
 | Native session JWT + refresh token | BFF `POST /api/v1/system/auth/session` with `client: 'native'` | **apps/mobile** — bearer on its calls, refresh token in the body of its own renewals | access 15 min; refresh family **30d idle**, sliding, revocable |
-| `ANTIPHONY_SERVICE_TOKEN` | Stored in Secret Manager (shared secret) | BFF-to-Antiphony HTTP request auth (`Authorization: Bearer <token>`) | Permanent (static credential pair) |
+| `ANTIPHONY_SERVICE_TOKEN` | A Worker secret on the BFF (`wrangler secret put`; shared secret) | BFF-to-Antiphony HTTP request auth (`Authorization: Bearer <token>`) | Permanent (static credential pair) |
 
 ### The BFF ↔ Antiphony Bridge
 
 The BFF acts as an identity seam that prevents user PII from crossing over to the Antiphony core platform:
 
-1. **Client to BFF**: The client hits `api.voxpop.audio` with a Vox Pop session JWT (creator or responder audience) — **the only credential the BFF accepts**, from every client, since collapse phase 4. `sessionVerifier` verifies it in-process against the cached key ring, with no I/O, and resolves the caller's Firebase User ID (`uid`).
+1. **Client to BFF**: The client hits `api.voxpop.audio` with a Vox Pop session JWT (creator or responder audience) — **the only credential the BFF accepts**, from every client, since collapse phase 4. `sessionVerifier` verifies it in-process against the cached key ring, with no I/O, and resolves the caller's opaque user id (`uid`).
 2. **BFF to Antiphony**: The BFF calls `api.antiphony.dev` over HTTP. It authorizes the request using a static service token:
    - `Authorization: Bearer <ANTIPHONY_SERVICE_TOKEN>`
    It passes the user's PII-free identity via custom headers:
-   - `X-Antiphony-Acting-Actor: <uid>` (the Firebase User ID)
+   - `X-Antiphony-Acting-Actor: <uid>` (the opaque Vox Pop uid; historically a Firebase Auth uid)
    - `X-Antiphony-Acting-Actor-Did: <did>` (optional, if the user has completed AT-Protocol OAuth handle linking)
 3. **Antiphony Verification**: Antiphony maps the service token to the `originAppId` (`vox-pop`) and verifies that the acting user is permitted to perform the action. The canonical post record is written with the anonymous actor ID and `originAppId` tenancy attribution.
 
@@ -588,38 +591,38 @@ The BFF acts as an identity seam that prevents user PII from crossing over to th
 | **Web client** (browser) | `Authorization: Bearer <session JWT>` to BFF | Read from the readable `__session` cookie — the same one RSC verifies (collapse phase 4); no client SDK since identity phase 1. Renews itself via `POST /api/v1/auth/session/refresh`, single-flighted. |
 | **Public capture** (apps/public) | `Authorization: Bearer <responder JWT>` to BFF | 12-hour responder-audience token in `localStorage`; **no refresh token** — a responder session covers a sitting, and expiry means re-verify by OTP (collapse phase 3). |
 | **Mobile** (Expo native) | `Authorization: Bearer <session JWT>` to BFF | Bearer-only; no cookies. CORS does not apply to native fetches. Obtained by redeeming the AT-Proto handoff code (identity phase 4). Renews itself against `POST /api/v1/auth/session/refresh` through a **single-flight mutex** — concurrent redemptions on resume would read as theft and burn the family. Its refresh family lives 30 days idle, not the browser's 5 (collapse phase 3c). |
-| **Embed** (third-party iframe) | Anonymous upload, then redirect to public capture | Capture runs on `prompts.voxpop.audio` where the user authenticates top-frame. |
+| **Embed** (third-party iframe) | Anonymous upload, then redirect to public capture | Capture runs on apps/public (`voxpop.audio`) where the user authenticates top-frame. |
 | **Self-hosters** | Pluggable auth in Hono BFF | Self-hosters deploy their own BFF and configure their own `ANTIPHONY_SERVICE_TOKEN` mapped on their Antiphony core instance. |
 
 ## Embedded Widget Auth — pending-upload + top-frame redirect
 
-The embeddable widget **never authenticates inside the iframe**. Recording happens in the iframe; everything after handoff runs on the public capture surface (`prompts.voxpop.audio`) as the top-level page.
+The embeddable widget **never authenticates inside the iframe**. Recording happens in the iframe; everything after handoff runs on the public capture surface (apps/public at the apex, `voxpop.audio`) as the top-level page.
 
 1. Widget renders in an iframe on a third-party site (served from `embed.voxpop.audio`).
 2. User records audio — no auth required.
 3. On "Accept", iframe POSTs the blob to the BFF's pending upload endpoint. This endpoint is unauthenticated but rate-limited and capped.
-4. Server stores the audio in the storage bucket and registers a pending upload ID.
-5. Iframe navigates the top frame to `prompts.voxpop.audio/@handle/promptId?pending={pendingId}`.
+4. The BFF stages the audio in R2 and registers a pending upload row (`pending_uploads`).
+5. Iframe navigates the top frame to `voxpop.audio/@handle/promptId?pending={pendingId}`.
 6. Top-frame prompt page reads `?pending=...` and prompts the user to verify their phone number or DID.
-7. User completes auth directly on `prompts.voxpop.audio` (no popup, no postMessage).
-8. Post-auth, the page calls `POST /api/v1/posts` with `{pendingUploadId}` to create the reply post.
+7. User completes auth directly on `voxpop.audio` (no popup, no postMessage).
+8. Post-auth, the page calls `POST /api/v1/replies` with `{ parentPostId, pendingUploadId }` to create the reply post.
 
 ### Why not popup/postMessage?
 
 Earlier iterations used a popup flow (`?mode=popup`) with `window.opener.postMessage`. That approach was removed because:
 
 - Popup blockers are aggressive on mobile and in some desktop configurations.
-- Safari ITP partitions 3rd-party cookies, breaking Firebase session cookies cross-origin.
-- reCAPTCHA's domain-key check refuses to render cleanly in cross-origin iframes.
+- Safari ITP partitions 3rd-party cookies, breaking session cookies cross-origin (the original failure was with Firebase session cookies).
+- reCAPTCHA (used at the time) refused to render cleanly in cross-origin iframes.
 - The multi-window state model (token via postMessage, merged state via context) was complex and race-prone.
 
-Pending-upload + redirect sidesteps all of these: the only cross-origin surface is a single unauthenticated POST; auth state lives only on `voxpop.com` as top-level.
+Pending-upload + redirect sidesteps all of these: the only cross-origin surface is a single unauthenticated POST; auth state lives only on `voxpop.audio` as top-level.
 
-### Abuse surface on `POST /api/v1/uploads/pending`
+### Abuse surface on `POST /api/v1/audio/upload-pending`
 
 - Unauthenticated — rate-limited by IP (`RATE_LIMITS.sensitive`, 5/hr).
-- Content-type allowlist matches `/uploads/audio`; no reason to be more permissive for anonymous.
-- `promptId` must resolve to a live prompt; random POSTs fail before storage write.
+- MIME allowlist and size bounds match the authenticated `/audio/upload` (shared `lib/audio-validation.ts`), plus a size floor for zero-length recordings.
+- `promptId` (an Antiphony post id) must resolve to a real post; random POSTs fail before storage write.
 - Pending records bound to `promptId` at write time; binding later refuses a mismatch.
 - 10-minute TTL caps how long any upload occupies storage.
 - `ipHash` (SHA-256, truncated) is retained for forensics without storing the raw IP.
@@ -628,7 +631,9 @@ Accepted risk: anyone with a `?pending=...` URL can bind the upload to their own
 
 ### TTL cleanup
 
-The `pending_uploads.expiresAt` field is a Firestore Timestamp — add a TTL policy on that field via the Firebase console or `firestore.indexes.json` so Firestore auto-deletes expired docs. Orphaned storage objects are swept by a small scheduled function (Phase 4 follow-up, tracked separately).
+`pending_uploads` rows carry an expiry; the BFF's TTL sweep
+(`apps/vox-pop-api/src/lib/ttl-sweep.ts`, on the Worker's cron) deletes expired rows
+together with their staged R2 objects.
 
 ## Client-Side Token Handling
 
@@ -639,10 +644,10 @@ Token handling is a **transport concern, not a component concern**. Two API clie
 | Client | Import | Auth | Retry | Use For |
 |--------|--------|------|-------|---------|
 | `api` | `@/lib/api/client` | None | No | Public endpoints, embed flows, dev/internal routes |
-| `authenticatedApi` | `useAuth()` context | Auto Bearer | 401 → refresh + retry | All authenticated API calls |
+| `authenticatedApi` | `useAuthenticatedApi()` | Auto Bearer | 401 → refresh + retry | All authenticated API calls |
 
 ```
-  Component Layer (ReplyDot, LoginWidget, etc.)
+  Component Layer (ReplyDot, AuthGate, etc.)
          │
     ┌────┼──────────────┐
     │    │              │
@@ -657,13 +662,13 @@ authenticatedApi   api    serverProxy
 ### Rules
 
 - **Never manually construct `Authorization: Bearer` headers in components.** Use `authenticatedApi`.
-- **Always use `authService.currentUser`** (not React state `user`) for token retrieval in async paths. The `authenticatedApi` handles this internally.
+- **Read live state from the port** (`authPort.getState()`), not a React state snapshot, in async paths. The `authenticatedApi` handles this internally.
 - **`api` stays auth-agnostic** — it is the future XRPC transport layer. No auth assumptions.
 - For cases that need a raw token string (e.g., postMessage to popup windows), use `authenticatedApi.getToken()`.
 
 ### TokenProvider Interface
 
-`authenticatedApi` is decoupled from Firebase via a `TokenProvider` interface:
+`authenticatedApi` is decoupled from any auth provider via a `TokenProvider` interface:
 
 ```typescript
 interface TokenProvider {
@@ -671,33 +676,29 @@ interface TokenProvider {
 }
 ```
 
-The authenticated HTTP client is obtained via `useAuthenticatedApi()`, whose `TokenProvider` is backed by the `FirebaseAuthAdapter`'s `getToken`. When migrating to DID-based auth (AT Protocol), implement a new `AuthPort` adapter (and/or `TokenProvider`) that returns DID credentials — no consumer code changes needed.
+The authenticated HTTP client is obtained via `useAuthenticatedApi()`, whose `TokenProvider` is backed by the in-scope adapter's `getToken` (the session JWT on apps/web, the responder JWT on apps/public).
 
 ### Typed Errors: `Result<T, AuthError>` + the message catalog
 
 The legacy `getToken(): Promise<string | null>` overloads a silent `null` across four distinct meanings (not signed in / hydrating / refresh failed / lost mid-call). The canonical `AuthPort` (`packages/web-auth/ports/auth-port.ts`) replaces it with `getToken(): Promise<Result<string, AuthError>>` — failure is part of the signature, and every variant is a typed `AuthError` discriminated by `code`.
 
-User-facing copy for those errors has a single source of truth: **`apps/web/src/lib/auth/auth-error-messages.ts`**. `describeAuthError(error: AuthError) → { message, recovery }` switches exhaustively on `code` (and on `which` for `invalid-credential`). The `never`-assignment in its `default` branch is a **compile-time canary**: adding a new `AuthError` variant without a copy + recovery mapping fails the build. The `recovery` hint (`'sign-in' | 'refresh' | 'wait' | 'contact-support'`) lets a surface pick the right affordance. This collapses the previously-fragmented inline strings ("Authentication not ready", "Session expired…", etc.) into one map.
+User-facing copy for those errors has a single source of truth: **`packages/web-auth/lib/auth/auth-error-messages.ts`**. `describeAuthError(error: AuthError) → { message, recovery }` switches exhaustively on `code` (and on `which` for `invalid-credential`). The `never`-assignment in its `default` branch is a **compile-time canary**: adding a new `AuthError` variant without a copy + recovery mapping fails the build. The `recovery` hint (`'sign-in' | 'refresh' | 'wait' | 'contact-support'`) lets a surface pick the right affordance. This collapses the previously-fragmented inline strings ("Authentication not ready", "Session expired…", etc.) into one map.
 
 **Status:**
 - ✅ Contract (`AuthPort`, `Result`, `AuthError`) — `packages/web-auth/ports/auth-port.ts`.
-- ✅ Adapters returning `Result` — `firebase-adapter.ts`, `stub-adapter.ts`.
+- ✅ Adapters returning `Result` — `session-token-adapter.ts`, `http-otp-adapter.ts`, `stub-adapter.ts`.
 - ✅ Message catalog — `auth-error-messages.ts`; apps/web consumers (`AuthGate`, the dashboard error boundary) source their auth copy from it.
 - ✅ All call sites read the `Result`-returning `getToken` from the injected adapter (via `useAuthAdapter()` / `useAuthenticatedApi()`); the legacy `Promise<string | null>` provider shape is gone.
 
 > **brand-ui boundary:** the portable `ReplyDot` (`packages/brand-ui`) keeps its own inline strings — that package takes no `@vox-pop/core`/apps-web dependency (see `packages/brand-ui/src/ports.ts`), so it can't (and shouldn't) consume this catalog.
 
-## reCAPTCHA Initialization
+## reCAPTCHA (removed)
 
-reCAPTCHA is an **`AuthPort` responsibility**, not a public-page concern (Step 7 of the auth finalization). Any surface that needs phone-OTP acquires the verifier through `auth.getRecaptchaVerifier()` (where `auth = useAuthAdapter()`); the adapter owns lazy initialization + caching:
-
-- `FirebaseAuthAdapter.getRecaptchaVerifier()` renders the invisible verifier on first call and caches it (idempotent). It returns the verifier through a `Proxy` that forwards the full Firebase `ApplicationVerifier` surface (including `type: 'recaptcha'`, required by `signInWithPhoneNumber`) while intercepting `clear()` to invalidate the cache so the next call re-renders a fresh one.
-- `PublicPrompt` (editorial) warms it on mount via a fire-and-forget `auth.getRecaptchaVerifier()` so the Google script (~200KB) loads in the background while the user listens/records.
-- `AuthGate` calls the same idempotent `getRecaptchaVerifier()` when the user submits their phone number, then `auth.signIn({ method: 'firebase-phone', ... })`. Because acquisition is lazy + cached on the adapter, there's **no preload race** — the sheet opening immediately on a `?pending=` embed handoff (Bug 1) just triggers on-demand init.
-
-This replaced the old `TwoDotsAuthContext.recaptchaRef`/`recaptchaReady` plumbing (now removed) and the standalone `initRecaptchaVerifier` calls in `AuthGate`/`PublicPrompt`. `lib/auth/recaptcha-init.ts` remains as an adapter-internal helper (used only by `firebase-adapter-instance.ts`). The embed iframe still never initializes reCAPTCHA — auth happens on our top-level domain after the pending-upload redirect.
-
-> **All phone surfaces are on the port.** `LoginWidget`, `SettingsForm`, and the settings link-phone page now acquire the verifier via `authAdapter.getRecaptchaVerifier()` too — the eager mount-time `RecaptchaVerifier` + `#recaptcha-container` were removed. No surface constructs `RecaptchaVerifier` directly anymore.
+There is no reCAPTCHA on any surface. It was an `AuthPort` responsibility
+(`getRecaptchaVerifier()`) while phone auth ran on Firebase, and left the port when
+Firebase phone auth was removed from apps/web and apps/mobile. Bot mitigation for
+`/api/v1/auth/otp/send` is server-side: rate limits plus optional Turnstile (see
+[Core Components](#core-components)).
 
 ## Country Code Support
 
@@ -715,7 +716,7 @@ plus an independent `VOXPOP_USE_EMULATOR` gate) and then mint through
 sameness is deliberate: e2e-login used to return a Firebase **custom token**,
 which nothing had been able to redeem since identity phase 2 removed the
 exchange, and a harness authenticating differently from production is how auth
-bugs stay invisible. See `docs/tech-debt.md` § Drift #8.
+bugs stay invisible. See `docs/archive/tech-debt-resolved-2026H2.md` § 8 (Firestore access in apps/web).
 
 ## Organizations & Auth Tiers
 
@@ -724,27 +725,26 @@ bugs stay invisible. See `docs/tech-debt.md` § Drift #8.
 | Account Type | Primary Auth | Email Required? | Org Context |
 |-------------|-------------|----------------|-------------|
 | Personal (replier) | Phone SMS OTP | No (optional for recovery) | None — `currentOrg: null` |
-| Personal (creator) | Phone SMS OTP | No (optional) | None — owns prompts directly |
+| Personal (creator) | AT Protocol OAuth | No (optional) | None — owns prompts directly |
 | Org member | Phone or Email | Only if org requires | `currentOrg: orgId` |
 | Org admin/owner | Phone or Email | Yes (billing, invites) | `currentOrg: orgId` |
 
 ### Content Ownership
 
-Prompts and replies stay as **root collections**. The `authorId` field is either a userId (personal) or an orgId (org-owned). When creating content in org context, `createdBy` tracks the user who created it.
-
-```typescript
-// Personal prompt: authorId = userId, createdBy = undefined
-// Org prompt: authorId = orgId, createdBy = userId
-```
-
-Firestore rules already check org membership via `exists(organizations/{authorId}/members/{uid})`.
+Prompts and replies are Antiphony posts. Org-scoped prompts are **not built**: the
+`orgId` post facet is never written or queryable (see `docs/tech-debt.md` § Org-scoped
+prompts). Today every prompt is owned by its creator's uid.
 
 ### Org Membership
 
-- **Source of truth**: `organizations/{orgId}/members/{userId}` subcollection
-- **Fast lookup**: `users/{userId}.orgMemberships` denormalized map (`{ orgId: role }`)
-- **Sync**: the BFF's `adapters/outbound/firebase/org-membership-sync.ts` rebuilds the map + custom claims inline on every membership write (`saveMember`, `updateMemberRole`, `deleteMember`, and org creation). This was the `onOrgMembershipChanged` Cloud Function until 2026-08-14; folding it in was Phase A step 2 of [`specs/future/cloudflare-migration.md`](future/cloudflare-migration.md). The sync is **best-effort** — it logs and swallows, exactly as the trigger did, so the claims are a cache and never the authority. Routes check `getMemberRole` against the member docs.
-- **Custom claims**: `{ currentOrg: "orgId" | null, orgs: { "orgId": "role" } }` on Firebase Auth token
+- **Source of truth**: the `organization_members` table in Postgres (`org_id`, `uid`, `role`),
+  read and written by `apps/vox-pop-api/src/adapters/outbound/postgres/organizations-dependencies.ts`.
+  Routes check the caller's role against it.
+- **No denormalized copy.** The Firestore-era `users.orgMemberships` map, the Firebase custom
+  claims and `org-membership-sync.ts` are gone: "every org this user belongs to" is one join.
+- **Session claim**: the session JWT can carry `currentOrg` (`SessionJwtClaims` in
+  `apps/vox-pop-api/src/lib/auth/session-jwt.ts`) as the active-org hint; it is a hint, not an
+  authorization.
 
 ### Org API Routes
 
@@ -818,7 +818,11 @@ reCAPTCHA as a port method.
 > (dropping magic link, AT-Proto login Phase I) shipped and are described
 > here.
 
-### `DidAuthAdapter` for AT-Proto login — ✅ shipped (PR #552, 2026-06-02)
+### `DidAuthAdapter` for AT-Proto login — ✅ shipped (PR #552, 2026-06-02), since folded away
+
+> **2026-10-09:** there is no `DidAuthAdapter` class today. AT-Proto login is the
+> `did-oauth` sign-in method on the session-token path, and the Firebase adapter it
+> coexisted with is deleted. The text below is the 2026-06 history.
 
 The `DidAuthAdapter` implements `AuthPort` (the "Step 8" the port was shaped
 for). Because consumers depend on the port (not on `FirebaseAuthAdapter`),

@@ -111,7 +111,7 @@ no repo changes, and are safe pre-launch. They do **not** trip the gate.
   remainder:** a deploy workflow + the `FIREBASE_SERVICE_ACCOUNT_VOX_POP_SIMPLE`
   secret (same posture as deploy-docs); no new site to create since it reuses
   `vox-pop-simple`. **The actual cutover — DONE 2026-06-19.** Triggered by the
-  apex→marketing DNS move (Option A in `docs/url-migration.md`): apps/web moved
+  apex→marketing DNS move (Option A in `docs/archive/url-migration.md`): apps/web moved
   to `app.voxpop.phonicfactory.com` (later re-pointed `app.`→`inbox.` by the
   apps/public split — see `specs/apps-public-split.md`), the apex serves
   `apps/marketing`. Removed

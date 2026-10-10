@@ -150,7 +150,7 @@ jobs:
 
         # Anything that is NOT prose. `docs/features.yaml` is deliberately not
         # prose — see the header.
-        CODE=$(echo "$CHANGED" | grep -vE '\.md$|^docs/ux-audit-2026-06/' || true)
+        CODE=$(echo "$CHANGED" | grep -vE '\.md$|^docs/archive/ux-audit-2026-06/' || true)
         if [ -z "$CODE" ]; then
           echo "code=false" >> "$GITHUB_OUTPUT"
           echo "::notice::Prose-only change — skipping lint, typecheck, tests and the generated-file checks. This job still reports success so it can be a required check."

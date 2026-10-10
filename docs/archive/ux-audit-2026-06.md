@@ -3,7 +3,7 @@
 Three-pass UX audit of the three client surfaces — **dashboard**, **public
 pages**, **embed** — with a dedicated deep-dive on the **authentication
 experience** across all three. One pass ran the full local stack and toured
-every surface in a real browser (screenshots in `docs/ux-audit-2026-06/`;
+every surface in a real browser (screenshots in `docs/archive/ux-audit-2026-06/`;
 the full 34-shot set lived in the ephemeral session container); two passes
 were code-level reviews against `specs/design-system.md`,
 `specs/design-system-public.md`, and `specs/auth-architecture.md`.

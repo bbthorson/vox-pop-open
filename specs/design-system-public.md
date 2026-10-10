@@ -1,16 +1,16 @@
 ---
 status: active
-last_validated: 2026-08-22
+last_validated: 2026-10-09
 ---
 
 # Spec: Editorial Register (Public Pages)
 
 <!-- Canonical editorial tokens. Values are HSL triplets consumed via hsl(var(--X))
-     in Tailwind. Dark "newsprint on espresso" variants live in apps/public/src/app/globals.css. -->
+     in Tailwind. Dark "newsprint on espresso" variants live in packages/design-tokens/src/tokens.css. -->
 ```yaml
 register: editorial
-scope: .theme-editorial            # Applied at apps/public root layout via PublicShell
-foundation: apps/public/src/app/globals.css
+scope: .theme-editorial            # Applied on <body> by apps/public's RootLayout.astro
+foundation: packages/design-tokens/src/tokens.css   # imported by apps/public/src/styles/globals.css
 colors:
   primary: "12 86% 44%"            # Brand coral #d13610 — the canonical value in tokens.css (the 55% previously quoted here was the pre-recolor orange)
   accentWarm: "20 75% 55%"         # Terracotta — reply dot
@@ -18,7 +18,7 @@ colors:
   foreground: "20 20% 14%"         # Warm ink
   inkStrong: "20 25% 12%"
   inkMuted: "25 14% 32%"
-  inkSubtle: "25 14% 55%"
+  inkSubtle: "25 14% 42%"         # darkened from 55% for WCAG AA on the 12px meta labels
   surfaceRaised: "0 0% 100%"
   surfaceSunken: "30 25% 94%"
   rule: "28 18% 78%"
@@ -31,20 +31,20 @@ maxWidth:
   editorial: 72rem
 ```
 
-The editorial register is the warm-paper visual system that styles the whole `apps/public` app — public creator pages `/@handle` and `/@handle/promptId`. It shares the workspace token foundation defined in `apps/public/src/app/globals.css` but overrides a narrow slice via a `.theme-editorial` class. The dashboard (`apps/web`) never uses this register.
+The editorial register is the warm-paper visual system that styles the whole `apps/public` app — public creator pages `/@handle` and `/@handle/promptId`. It shares the workspace token foundation defined in `packages/design-tokens/src/tokens.css` (imported by `apps/public/src/styles/globals.css`) but overrides a narrow slice via a `.theme-editorial` class. The dashboard (`apps/web`) never uses this register.
 
 Pair with `specs/design-system.md` — that doc governs the workspace register.
 
 ## 1. Register scope
 
-- Applied at the `apps/public` root layout via its dedicated `PublicShell` wrapper (`apps/public/src/components/layout/PublicShell.tsx`) — the whole public app is editorial.
+- Applied on `<body>` by the `apps/public` root layout (`apps/public/src/layouts/RootLayout.astro`), and again by the React `PublicShell` wrapper (`apps/public/src/components/layout/PublicShell.tsx`) on the capture surface — the whole public app is editorial.
 - Never present in `apps/web` (dashboard, `/login`, `/onboard`, `/settings`, or any authenticated surface).
 - Light mode: warm paper (`--background: 34 36% 97%`) + warm ink (`20 20% 14%`).
 - Dark mode: "newsprint on espresso" (`--background: 24 14% 9%`) + warm off-white ink.
 
 ## 2. Tokens
 
-Defined in `apps/public/src/app/globals.css` under `.theme-editorial` and `.dark .theme-editorial`. Tailwind utilities map them:
+Defined in `packages/design-tokens/src/tokens.css` under `.theme-editorial` and `.dark .theme-editorial`. Tailwind utilities map them:
 
 | Concept           | CSS var               | Tailwind class                               |
 | ----------------- | --------------------- | -------------------------------------------- |
@@ -67,12 +67,12 @@ Two fonts, no custom sizes outside the primitives.
 - **Arvo** (`--font-arvo`, `font-heading` / `font-serif`) — all headings, display copy, small-caps meta tags, `PanelHeader` titles on workspace.
 - **Rubik** (`--font-rubik`, `font-sans`) — body copy, form UI, navigation labels.
 
-Use the typography primitives in `components/public/typography.tsx` instead of freestyling:
+Use the typography primitives in `packages/brand-ui/src/components/typography.tsx` (exported from `@vox-pop/brand-ui`) instead of freestyling:
 
 - `EditorialDisplay` — fluid 32–44px serif hero. Tight `tracking-editorial`. Max `max-w-prose` (62ch).
 - `EditorialTitle` — fluid 22–28px serif section title.
 - `EditorialLede` — larger body text for descriptions and bios. Muted ink ramp.
-- `EditorialMeta` — small-caps Arvo label, `tracking-[0.12em]`. Used for "FEATURED", author tags, reply counts, etc.
+- `EditorialMeta` — small-caps Arvo label, `tracking-meta` (0.12em); Courier Prime under `.register-marketing`. Used for "FEATURED", author tags, reply counts, etc.
 
 Width containers: `max-w-prose` (62ch) for text, `max-w-editorial` (72rem) for page-level content rails.
 
@@ -107,18 +107,22 @@ An `orbit` variant (asymmetric diagonal arrangement with a curved arc) shipped a
 
 Editorial-only components in `apps/public/src/components/public/`:
 
-- `PublicPrompt.tsx` — editorial prompt page: hero + DotPair + inline share + AuthGateSheet. Embed and card modes render optimized responsive layouts built on these same modular primitives.
+- `PublicPrompt.tsx` — editorial prompt page: hero + DotPair + inline share + AuthGateSheet. The in-app `?mode=embed` branch was removed; the chrome-less embed is the standalone `apps/embed` bundle.
 - `PublicProfile.tsx` — editorial creator storefront: two-column on md+, identity rail + prompt stream.
 - `EditorialPromptCard.tsx` — profile-list card. `featured` (display scale) + `compact` (list tier) variants.
 - `EditorialDivider.tsx` — hairline rule with optional centered ornament. Magazine-style section break.
-- `AuthGateSheet.tsx` — bottom-sheet wrapper for `AuthGate`. Reads `bottomDotAction` from `TwoDotsAuthContext` and surfaces dialpad submit as the sheet's primary CTA.
+- `AuthGateSheet.tsx` — bottom-sheet wrapper for `AuthGate`, driven by `authGate` from `TwoDotsAuthContext`. `AuthGate` renders its own actions inline; there is no sheet footer CTA.
+
+Shared from `packages/brand-ui/src/components/`:
+
 - `MergedDotSuccess.tsx` — post-submit state. Ghost DotMark + serif confirmation + secondary actions.
 - `typography.tsx` — the display/title/lede/meta primitives listed above.
 
-Legacy files kept for `?mode=embed` and `?mode=card`:
+Formerly legacy files, now extracted to `packages/brand-ui/src/components/` (see [`archive/decoupling-migration.md`](archive/decoupling-migration.md) § Phase 4b):
 
-- `ListenDot.tsx`, `ReplyDot.tsx`, `PromptCard.tsx` — still used by embed and card-mode surfaces. Do not delete.
-- **These files are the seed of `packages/brand-ui/`** (see [`archive/decoupling-migration.md`](archive/decoupling-migration.md) § Phase 4b). When touching them, avoid introducing deep couplings to `apps/web` — no dashboard hooks, no closed-tier state, no `apps/web/src/config/*` references beyond the design tokens. They'll be extracted as an open-source package during Phase 4b; keeping them portable in-place makes the move mechanical.
+- `ListenDot.tsx`, `ReplyDot.tsx` — back `EmbedPrompt` (the standalone `apps/embed` bundle) and `AudioDot` (the dashboard's reply and prompt panels). Do not delete.
+- `PromptCard.tsx` — still exported from `@vox-pop/brand-ui`, but nothing in the tree imports it since the `?mode=card` surface went away.
+- When touching them, avoid introducing deep couplings to `apps/web` — no dashboard hooks, no closed-tier state, no `apps/web/src/config/*` references beyond the design tokens. brand-ui is shared with the embed and must stay portable.
 
 ## 6. Spacing and rhythm
 
@@ -160,9 +164,9 @@ Arvo still owns every heading. Rubik still owns body copy. Mono is the meta laye
 
 ### Allowed treatments
 
-The reference set and the argument for each are in the Dial Tone study. In short: the **Directory** (dense ruled listings, dot leaders, rate tables, thumb index) is the architecture; the **Reply Log** is the apex hero (`ReplyLogHero.astro` — it began as the Rundown and was corrected to a log; the `replyLogHeroes` docblock in `copy/landingCopy.ts` records why); spec plates, station logs, running orders, channel strips and the polar pickup pattern are section-level devices. The **Cord** was tried on `/growth` and `/mvno` and removed — see the dot-vocabulary note below.
+The reference set and the argument for each are in the Dial Tone study. In short: the **Directory** (dense ruled listings, dot leaders, rate tables, thumb index) is the architecture; the **Reply Log** was the apex hero (`ReplyLogHero.astro` — it began as the Rundown and was corrected to a log; the `replyLogHeroes` docblock in `copy/landingCopy.ts` records why) and is no longer rendered by any page since the 2026-10-02 homepage cut; spec plates, station logs, running orders, channel strips and the polar pickup pattern are section-level devices. The **Cord** was tried on `/growth` and `/mvno` and removed — see the dot-vocabulary note below.
 
-The Directory treatment is for **tabular data**: the `/help*` contents listing. `/pricing` lists only the free plan, in one ruled plate. The homepage does not use it: since 2026-10-02 it runs four short beats (hear it · how it works · try it · free and questions). Icon-in-a-tinted-square card grids are gone everywhere, per § 7.
+The Directory treatment is for **tabular data**: the `/help*` contents listing. `/pricing` lists only the free plan, in one ruled plate. The homepage does not use it: since 2026-10-02 it runs three short beats (the hero with the live widget · how it works · free and questions). Icon-in-a-tinted-square card grids are gone everywhere, per § 7.
 
 ### The dot vocabulary on the marketing surface
 
@@ -178,8 +182,8 @@ decoration, and did not match the widget's dots anyway.
 ### Product screenshots
 
 Allowed on the marketing surface as of 2026-09-01, and required on the
-homepage's "how it works" beat: the inbox with transcripts, and a person
-record. They are neither photography nor illustration (§ 7's ban is
+homepage's "how it works" beat: today one screenshot, the inbox with a reply
+open (`/screens/inbox.png`). They are neither photography nor illustration (§ 7's ban is
 unchanged) — they are the product. Real UI, real-shaped data, `alt` text that
 says what the screen shows rather than that it is a screenshot.
 
@@ -190,7 +194,7 @@ says what the screen shows rather than that it is a screenshot.
 - **Do** use `border-rule` for editorial dividers (heavier than `border-border`).
 - **Don't** hardcode hex colors. There is one coral, `--primary`, defined in `packages/design-tokens/src/tokens.ts`; editorial reads the same value as the workspace. Surfaces with no CSS cascade (OG images, the manifest) take its hex conversions from `BRAND_COLORS` in `packages/ui/src/config/brand.ts`, which `brand.test.ts` checks against the tokens.
 - **Don't** mix editorial and workspace in a single page. If a surface is ambiguous (onboarding, growth marketing), decide the register first and commit.
-- **Don't** delete legacy `ListenDot` / `ReplyDot` / `PromptCard` yet — embed and card modes still depend on them.
+- **Don't** delete `ListenDot` / `ReplyDot` — the standalone embed and the dashboard's `AudioDot` still depend on them.
 - **Do** use `rounded-plate` for structural surfaces so they follow the register, rather than hardcoding `rounded-none` or `rounded-2xl`.
 - **Don't** square off a control to match a squared plate. Controls keep their radius in every register; that contrast is the point, not an oversight.
 - **Don't** reach for `font-mono` as a body face, or on the capture surface. It is the marketing register's meta layer.

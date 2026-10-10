@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-21
+last_validated: 2026-10-09
 ---
 
 # Data Separation: A Three-Tier Hub-and-Spoke Architecture
@@ -32,7 +32,7 @@ Today and near-term:
 
 | Door | Channel | Identity proof | Physical location |
 |---|---|---|---|
-| **Web** | Browser records audio | Session JWT / AT Protocol OAuth (dashboard); responder SMS/OTP (public) | Split: creator dashboard recording UI in `apps/web`; public audience recording UI in `apps/public`. Both POST to the BFF's post endpoint. |
+| **Web** | Browser records audio | Session JWT / AT Protocol OAuth (dashboard); responder SMS/OTP (public) | Split: creator dashboard recording UI in `apps/web`; public audience recording UI in `apps/public`. Both POST to the BFF's `POST /api/v1/replies` (prompts: `POST /api/v1/prompts`). |
 | **Embed** | Browser on a third-party website embeds a recorder | Anonymous / guest / per-prompt token | `apps/embed` (Vite SPA at `embed.voxpop.audio`) |
 | **Phone (IVR)** | Caller dials a Twilio number, leaves a voicemail | Phone number + optional CNAM | `apps/telephony` (Hono Cloudflare Worker `telephony.voxpop.audio`) |
 | **Mobile** | Mobile app user records audio | Session JWT / AT Protocol OAuth | `apps/mobile` (Expo) |
@@ -40,7 +40,7 @@ Today and near-term:
 
 ### Why the abstraction matters
 
-1. **Heterogeneous identity proofs converge on one record contract.** Every door has its own way to identify the replier (session, phone, anonymous-with-attribution, bearer token). The BFF's `POST /api/v1/posts` accepts a normalized reply payload, regardless of door, before writing to Antiphony. Each door owns its own identity-proof step.
+1. **Heterogeneous identity proofs converge on one record contract.** Every door has its own way to identify the replier (session, phone, anonymous-with-attribution, bearer token). The BFF's `POST /api/v1/replies` (and, for telephony, the system-auth `/api/v1/system/replies`) accepts a normalized reply payload, regardless of door, before writing to Antiphony. Each door owns its own identity-proof step.
 
 2. **Logical doors don't always need a physical service.** The web door is frontend code + a BFF endpoint — no middleware layer. The phone door is a real backend service because Twilio is a real backend protocol. Don't reify every door into its own deployable; only when channel infrastructure demands it.
 
@@ -54,14 +54,14 @@ When deciding where a new endpoint or service belongs, ask in order:
 
 1. **Is it a canonical record write** (creating/updating prompts, replies, public profile fields)? → Antiphony (tier 1 at `api.antiphony.dev`).
 2. **Is it channel-specific input that produces a canonical record write** (Twilio webhook, embed-widget submission, mobile recorder)? → a *door* (tier 2 if real backend, tier 3 if mostly frontend).
-3. **Is it derived/computed state over canonical records** (transcription, AI tags, search indices, CRM notes, identity merges, billing state)? → an *enrichment* (tier 2, async via Hono BFF `apps/vox-pop-api`).
+3. **Is it derived/computed state over canonical records?** First ask whether it is a fact about the audio bytes (transcription, waveform, denoise) — if so it belongs to **Antiphony**, upstream. App judgements (AI scores, search indices, CRM notes, identity merges, billing state) are an *enrichment* (tier 2, async via Hono BFF `apps/vox-pop-api`).
 4. **Is it a read/render surface** for the creator or audience? → a *client* (tier 3, usually apps/web or apps/mobile).
 
 ---
 
 ## 4. Enrichments & Storage Model
 
-An **enrichment** is anything that computes derived state from canonical records — transcription, denoising, AI tags, CRM notes, identity-merge state, search indices. Enrichments are always *post-record*, never *pre-record*.
+An **enrichment** is anything that computes derived state from canonical records. Facts about the audio bytes — transcription, denoising, waveform — are platform enrichments that **Antiphony** produces; Vox Pop's app enrichments are judgements about them — AI scores (sentiment, energy, engagement from Cloudflare's Clef model on Workers AI), CRM notes, identity-merge state, search indices. Enrichments are always *post-record*, never *pre-record*.
 
 ### Storage: Separate Datastores
 
@@ -75,7 +75,7 @@ Vox Pop Postgres (Neon / local PGlite)
 ├── users                                        ← accounts & credentials
 ├── organizations                                ← organizations & memberships
 ├── connector_configs                            ← channel door configurations
-├── reply_app_enrichments                        ← sentiment, summary, tags
+├── reply_enrichments                            ← sentiment, energy, engagement (+ legacy summary/tags)
 └── person_enrichments                           ← CRM notes/tags + merge aliases
 ```
 
@@ -95,7 +95,7 @@ apps/
 │                              webhooks, CNAM, SMS, call forwarding, voicemail IVR.
 ├── embed/              tier 3 — Vite SPA on Cloudflare Pages/Workers (embed.voxpop.audio).
 ├── web/                tier 3 — Next.js on Cloudflare Workers (inbox.voxpop.audio).
-├── public/             tier 3 — Astro 5 on Cloudflare Pages/Workers (voxpop.audio): public
+├── public/             tier 3 — Astro 7 on Cloudflare Pages/Workers (voxpop.audio): public
 │                              profiles, prompt views, RSS, oEmbed, marketing.
 └── mobile/             tier 3 — Expo. Mobile views + offline op-sqlite store.
 
@@ -105,6 +105,7 @@ packages/
 ├── bff-client/         HTTP client bridge for BFF communication (@vox-pop/bff-client).
 ├── ui/                 Shared UI primitives (@vox-pop/ui).
 ├── design-tokens/      Design tokens and Tailwind configuration (@vox-pop/design-tokens).
+├── web-auth/           AuthPort adapters + auth providers for web clients (@vox-pop/web-auth).
 └── brand-ui/           Embed widget primitives (@vox-pop/brand-ui).
 ```
 

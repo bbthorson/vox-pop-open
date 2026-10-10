@@ -93,14 +93,15 @@ BFF deploy with no new secrets at all, and each caller narrows on its own
 schedule. Sequence it by blast radius:
 
 1. **`apps/public`.** `wrangler secret put SYSTEM_AUTH_TOKEN_PUBLIC` on
-   `vox-pop-marketing` with a *fresh* value, then deploy. Its reach collapses to
+   `vox-pop-public` with a *fresh* value, then deploy. Its reach collapses to
    one route. No BFF change.
 2. **`apps/telephony`.** Same, `SYSTEM_AUTH_TOKEN_TELEPHONY` on
    `vox-pop-telephony`. It can no longer reach `system/auth/*`,
    `users/:uid/tier` or `system/atproto*` — the point of the exercise, since its
    front door is an unauthenticated webhook.
-3. **`ops`.** `SYSTEM_AUTH_TOKEN_OPS` in Secret Manager, then update
-   `scripts/grant-tier.mjs`'s operator env and the sweep scheduler's header.
+3. **`ops`.** `SYSTEM_AUTH_TOKEN_OPS` on `vox-pop-api`, then update
+   `scripts/grant-tier.mjs`'s operator env. (The sweeps run in the BFF's own
+   `scheduled` handler and hold no copy.)
 4. **`apps/web`.** `SYSTEM_AUTH_TOKEN_WEB` on `vox-pop-inbox`, last because it
    is the broadest caller and gains the least.
 5. **Retire the legacy secret** once all four are on their own, by deleting
@@ -113,61 +114,38 @@ have (see § Rotating below).
 
 ### Rotating `SYSTEM_AUTH_TOKEN`
 
-Add a new Secret Manager version, then roll **every** consumer. Future hardening
-(GCP-issued ID tokens) swaps in at this middleware and would retire this dance.
+Every holder is a Cloudflare Worker, so a rotation is `wrangler secret put` on each
+Worker that holds the value, which redeploys it. Prefer moving a caller onto its own
+secret (above) over rotating the shared one: a per-caller secret rotates with one
+`secret put` on the caller and one on the BFF, and the BFF accepts any configured
+caller secret plus the legacy fallback at the same time.
 
-Learned the hard way during the 2026-07-20 rotation — all three of these caused
-real breakage:
+The legacy shared value has no zero-downtime path — every consumer validates
+against one string, so expect a window where AT Proto login and rate-limit checks
+401. Roll, in one sitting:
 
-> **1. Never pipe `base64` straight into `--data-file=-`.** It emits a trailing
-> newline, which gets stored *in the secret*. As of the 2026-07-20 hardening
-> `requireSystemAuth` trims `SYSTEM_AUTH_TOKEN` once at the source, so its guards
-> **and** the comparison all use the trimmed value — a newline-suffixed secret now
-> authenticates correctly rather than silently matching nothing. Strip it at write
-> time anyway, so what's stored is exactly the token:
->
-> ```sh
-> head -c 32 /dev/urandom | base64 | tr -d '\n' \
->   | gcloud secrets versions add SYSTEM_AUTH_TOKEN --project vox-pop-simple --data-file=-
-> ```
->
-> Verify before rolling anything: `… versions access latest … | xxd -p | tail -c 4`
-> must not end in `0a`.
+| Consumer | Worker | Role | Command |
+| --- | --- | --- | --- |
+| BFF | `vox-pop-api` | validates | `npx wrangler secret put SYSTEM_AUTH_TOKEN --name vox-pop-api` |
+| `apps/web` | `vox-pop-inbox` | sends — incl. the `atproto/callback` **login path** | `wrangler secret put` on that Worker |
+| `apps/public` | `vox-pop-public` | sends | same |
+| `apps/telephony` | `vox-pop-telephony` | sends | same |
+| `scripts/grant-tier.mjs` | — (operator shell) | sends | update the operator's env |
 
-> **2. `:latest` resolves at container-instance startup, not at deploy.** So the
-> moment a new version exists, cold-starting instances pick it up while warm ones
-> don't — the cutover drifts instead of switching. Force it by updating each
-> service (`gcloud run services update --update-secrets` / an App Hosting
-> rollout) rather than letting instances cycle on their own.
+The enrichment and TTL sweeps no longer hold a copy: they run in the BFF's own
+`scheduled` handler (`apps/vox-pop-api/src/worker.ts`, crons in
+`apps/vox-pop-api/wrangler.jsonc`) and call the sweep functions in-process.
 
-> **3. The Cloud Scheduler job holds a literal copy**, not a secret reference. It
-> must be updated explicitly or the enrichment sweep 401s every pass while
-> everything else looks fine. And **pipe gcloud through
-> `grep -viE "authorization|bearer"`** — it echoes the created/updated resource
-> with headers included, which is how the old token leaked.
+Two lessons from the 2026-07-20 rotation (then on Cloud Run) still apply:
 
-**This describes rotating the legacy shared secret**, and it is the reason the
-per-caller split above exists. There is no zero-downtime path for *that* value:
-every consumer validates against one string, so senders and validator cannot
-straddle two versions, and you should expect a window where AT Proto login and
-rate-limit checks 401.
+- **Strip the trailing newline when generating the value**
+  (`head -c 32 /dev/urandom | base64 | tr -d '\n'`). `requireSystemAuth` trims
+  the configured value, but store exactly the token anyway. The minimum length is 32.
+- **Never paste command output that echoes headers into a shared channel** —
+  the old token leaked through a CLI that printed the updated resource with its
+  `Authorization` header.
 
-A per-caller secret has no such window. The BFF accepts any configured caller
-secret plus the legacy fallback simultaneously, so provisioning one and
-redeploying that one Worker is the entire rotation. Prefer moving a caller onto
-its own secret over rotating the shared one.
-
-Consumers to roll, in one sitting:
-
-| Consumer | Role | How it picks up a new version |
-| --- | --- | --- |
-| `vox-pop-api` (Cloud Run) | validates | `gcloud run services update --update-secrets` |
-| `apps/web` (App Hosting `vox-pop`) | sends — incl. `atproto/callback` **login path** | App Hosting rollout |
-| `reply-enrichment-sweep` (Scheduler) | sends | `jobs update http --update-headers` |
-| `apps/telephony` | sends | *not deployed — no action today* |
-
-Disable the superseded version only once every consumer is verified on the new
-one.
+Remove the old value only once every consumer is verified on the new one.
 
 ## Response envelope
 
@@ -192,12 +170,15 @@ All paths are relative to the BFF origin (`VOXPOP_API_BASE_URL`).
 #### `POST /api/v1/system/replies`
 Create a reply on behalf of a resolved user. Used by channel services
 (apps/telephony today) that capture a reply from a caller for whom they hold no
-Firebase ID token — e.g. a Twilio SIP inbound call resolved to a uid via
+user session — e.g. a Twilio SIP inbound call resolved to a uid via
 `/api/v1/call-forwarding/by-phone`, followed by a recording upload. The channel
 service trusts its own ingress and drives the canonical write through the BFF.
 
 - **Rate limit:** `write`
-- **Body:** `{ authorUid: string, promptId: string, audioUrl: string (url) }`
+- **Caller:** `telephony` only.
+- **Body:** `{ authorUid: string, parentPostId: string, text?: string, embed?: AudioEmbed }`
+  — text or an audio embed is required; `embed` carries the `BlobRef` from
+  `POST /api/v1/system/audio/upload`.
   — `authorUid` is the resolved uid the reply is attributed to, **not** the
   caller's identity.
 - **Response:** the hydrated reply view — identical shape to user-auth
@@ -418,11 +399,11 @@ exactly (same collection, circuit breaker, fail-open/closed semantics).
 
 #### `GET|PUT|DELETE /api/v1/system/atproto-state/:key`
 Backs apps/web's `@atproto/oauth-client-node` **stateStore** adapter, letting
-apps/web drop `firebase-admin`. Firestore collection `atproto_oauth_states`,
-one doc per in-flight OAuth flow.
+apps/web drop `firebase-admin`. Postgres table `atproto_oauth_states`,
+one row per in-flight OAuth flow.
 
 - **`GET`** — fetch state; `404` if missing or expired. **TTL enforced on read**
-  (~10 min): an expired doc is deleted as a side effect, then `404`.
+  (~10 min): an expired row is deleted as a side effect, then `404`.
 - **`PUT`** — `{ state: <opaque JSON> }`, stamps `createdAt`. The state shape is
   owned by `@atproto/oauth-client-node` and treated as opaque server-side.
 - **`DELETE`** — idempotent (`200` even if the key is missing).
@@ -431,30 +412,26 @@ one doc per in-flight OAuth flow.
 
 #### `GET|PUT|DELETE /api/v1/system/atproto-session/:key`
 Backs apps/web's `@atproto/oauth-client-node` **sessionStore** adapter.
-Firestore collection `atproto_oauth_sessions`, doc id = user's AT Proto DID.
+Postgres table `atproto_oauth_sessions`, keyed by the user's AT Proto DID.
 **No TTL** — DPoP sessions are long-lived and refreshed on demand; a user
-disconnecting their identity `DELETE`s the doc.
+disconnecting their identity `DELETE`s the row.
 
 - **Encryption boundary:** the payload (DPoP keypairs + refresh tokens) is
   encrypted client-side by apps/web with `SESSION_ENCRYPTION_KEY` (AES-256-GCM)
   before `PUT`. **The BFF never sees plaintext and never holds the key.**
 - **`PUT`** — `{ ciphertext: string }` (presence + string only; format opaque).
 
-### Auth — session cookie minting
+### Auth — session minting
 
-#### `POST /api/v1/system/auth/mint-session-cookie`
-Exchange a Firebase ID token for a session cookie value. Called by apps/web's
-`ensureSessionCookie` shim; moves the `firebase-admin`
-`createSessionCookie(...)` call out of apps/web. The `/auth/session` route
-itself stays on apps/web because the cookie must be set on apps/web's own
-response (per-origin cookie semantics — see `specs/auth-architecture.md`).
+#### `POST /api/v1/system/auth/session`, `/session/refresh`, `/session/revoke`
+Issue, renew and revoke the BFF-signed session JWT + refresh token
+(`apps/vox-pop-api/src/adapters/inbound/rest/system-auth-mint.ts`). Caller: `web`
+only — the AT Protocol callback at login, and middleware at refresh. The cookie
+is still *set* by apps/web, because `Set-Cookie` is per-origin (see
+`specs/auth-architecture.md` § Cross-Origin Topology).
 
-- **Body:** `{ idToken: string, expiresInMs: number }` — `expiresInMs` bounded
-  to Firebase's range (5 min – 14 days); apps/web uses 5 days.
-- **Responses:**
-  - `200 { success: true, data: { sessionCookie: string } }`
-  - `400 { success: false, error: { message, code: 'INVALID_ID_TOKEN' }, requestId }`
-    — Firebase rejected the token (expired, revoked, malformed, wrong project).
+The Firebase-era `POST /mint-session-cookie` (ID token → session cookie) is
+gone: identity phase 2 replaced the Firebase session cookie with this JWT.
 
 ### Users — Bluesky identity
 
@@ -476,11 +453,12 @@ uid is extracted from the OAuth state token.
 #### `POST /api/v1/system/atproto/signin`
 Complete the AT Protocol **login** flow. Called by apps/web's
 `/api/v1/atproto/callback` when `state.mode === 'login'`. Finds an existing user
-by DID, or creates a new Firebase Auth user + Firestore profile with an
-auto-derived handle, then mints a custom token for `signInWithCustomToken`.
+by DID, or creates a new user row with an auto-derived handle, and answers
+with the uid. It issues no credential; apps/web mints the session through
+`/system/auth/session`.
 
 - **Body:** `{ did: string, handle: string }`
-- **Response:** `{ customToken: string, uid: string, isNewUser: boolean }`
+- **Response:** `{ uid: string, isNewUser: boolean }`
 
 ---
 
@@ -525,16 +503,19 @@ later is unbindable by definition, because the row that could bind it has
 expired.
 
 #### `POST /api/v1/system/enrichment/sweep`
-Re-attempt replies stuck at `aiStatus: 'pending'` (tech-debt #8). Called by
-**Cloud Scheduler**, and by an operator draining a backlog by hand.
+Re-attempt replies stuck at `aiStatus: 'pending'` (tech-debt #8). The manual
+door, for an operator draining a backlog by hand. The scheduled pass is a **Cron
+Trigger** on the Worker (every 30 minutes), dispatched in-process by `worker.ts`'s
+`scheduled` handler rather than through this route. (Until the move to Workers,
+Cloud Scheduler called this route.)
 
 This is the scoring pipeline's guarantee, not an optimization: the create-seam
 trigger observes `pending` almost every time (Antiphony returns the post id long
 before transcription finishes), so without this pass essentially nothing is
 scored.
 
-- **Body:** optional. `{ limit?: 1–500, concurrency?: 1–20 }`. Cloud Scheduler
-  sends **no body**, which is explicitly supported — a 400 there would silently
+- **Body:** optional. `{ limit?: 1–500, concurrency?: 1–20 }`. **No body** is
+  explicitly supported (it is how the old scheduler called it) — a 400 there would silently
   stall reconciliation. Unknown keys are rejected (`.strict()`) so a typo'd
   operator flag is loud rather than ignored.
 - **Response:** `{ examined, scored, stillPending, unavailable, errors,
@@ -543,17 +524,17 @@ scored.
   silently skipping reconciliation passes. Bounded by batch size + concurrency
   instead; `runReplyEnrichment` is idempotent, so an overlapping pass is
   wasteful, not harmful.
-- **Failure:** a thrown pass returns `500` so Scheduler records it and retries.
+- **Failure:** a thrown pass returns `500` so the caller sees it.
   Swallowing it would make a broken sweep indistinguishable from an idle one.
 
 ### Dev fixtures (emulator only)
 
 #### `POST /api/v1/system/dev/users`
-Create the Firebase Auth record and `users/{uid}` document for a **caller-named**
+Create the `users` row (and `handles` reverse index) for a **caller-named**
 uid, if absent. Called by `apps/web`'s `/api/auth/dev-login` and
 `/api/auth/e2e-login`.
 
-Added 2026-08-15 closing `docs/tech-debt.md` § Drift #8: those two routes (and
+Added 2026-08-15 closing Drift #8 (now in `docs/archive/tech-debt-resolved-2026H2.md`): those two routes (and
 `GET /api/seed`, deleted) reached Firestore and Firebase Auth directly through
 `apps/web/src/lib/firebase/admin.ts`, which is now gone. `apps/web` has no
 reachable Admin SDK at all, which is both what CLAUDE.md always specified and a
@@ -561,15 +542,15 @@ prerequisite for Phase C of `specs/future/cloudflare-migration.md` —
 `firebase-admin` does not run on workerd.
 
 - **Body:** `{ uid, handle?, displayName?, phoneNumber? }`. `uid` and `handle`
-  become Firestore document ids, so both are validated for shape here as well
-  as at the caller.
+  become primary keys (historically Firestore document ids), so both are
+  validated for shape here as well as at the caller.
 - **Response:** `{ uid, created }` — `created` reports whether this call wrote
-  the `users/` document.
+  the `users` row.
 - **Rate limit:** **none**, deliberately. It is spent on every sign-in of a dev
   shortcut — Playwright provisions per test, and toggling between the free and
   pro fixtures to check a gate exhausts `write`'s 10-per-15-minutes in a couple
   of minutes, surfacing as an opaque 500 at the apps/web route. There is nothing
-  to protect: the emulator gate means the only reachable Firestore is a
+  to protect: the emulator gate means the only reachable database is a
   disposable one, and every caller is already inside the trust circle.
 
 `handle` selects between two fixture states, and the distinction is the one that
@@ -590,7 +571,7 @@ creates it.
 > **This one is gated twice, and system-auth is the weaker gate.** `apps/web`
 > holds the same `SYSTEM_AUTH_TOKEN` in production, so a shared secret alone
 > would leave "create an account under any uid I name" one misrouted request
-> from a real Firestore. The handler checks `isUsingEmulator()`
+> from the production database. The handler checks `isUsingEmulator()`
 > (`VOXPOP_USE_EMULATOR`) **before doing any work** and answers `404` — not
 > `403` — so a deployed BFF is indistinguishable from one where this route was
 > never written.
@@ -621,8 +602,8 @@ creates it.
 | `POST` | `/api/v1/system/auth/mint-session-cookie` | — | apps/web |
 | `PUT` | `/api/v1/system/users/:uid/bluesky-identity` | — | apps/web |
 | `POST` | `/api/v1/system/atproto/signin` | — | apps/web |
-| `POST` | `/api/v1/system/enrichment/sweep` | — | `ops` (Cloud Scheduler) |
-| `POST` | `/api/v1/system/ttl/sweep` | — | `ops` (Cloud Scheduler) |
+| `POST` | `/api/v1/system/enrichment/sweep` | — | `ops` (manual; the cron runs it in-process) |
+| `POST` | `/api/v1/system/ttl/sweep` | — | `ops` (manual; the cron runs it in-process) |
 | `PUT` | `/api/v1/system/users/:uid/tier` | `write` | `ops` (`scripts/grant-tier.mjs`) |
 | `POST` | `/api/v1/system/dev/users` | none (see note) | apps/web (emulator only — 404s otherwise) |
 

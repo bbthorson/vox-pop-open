@@ -1,12 +1,23 @@
 ---
-status: active
-last_validated: 2026-08-19
+status: complete
+last_validated: 2026-10-09
 ---
 
 # Firebase → Cloudflare: leaving Google, in the order that makes it cheap
 
-> **Status: Phases A–C are done and Phase D is built.** Only the cutover
-> remains — pointing the clients at the Worker, and the soak.
+> **Executed (2026-10-09 note).** Phases A–D are done: every deployable in this
+> repo is a Cloudflare Worker (the BFF at `api.voxpop.audio`, `apps/web`,
+> `apps/public`, `apps/embed`, `apps/telephony`), app data is in Neon Postgres,
+> blobs are in R2, and nothing runs on Cloud Run, App Hosting or Firestore.
+> Phase E is Antiphony's, in its own repo. This document is kept **in place**
+> rather than moved to `specs/archive/` because ~50 source comments, the
+> migrations and the wrangler/eslint configs cite its sections (§ 5 schema
+> mapping, § 6 waves, § 8.3 avatars) as the rationale for the code they sit on.
+> Read it as history; the status block below is the state as of 2026-08-19 and
+> is not maintained.
+>
+> **Status as of 2026-08-19: Phases A–C are done and Phase D is built.** Only the
+> cutover remained — pointing the clients at the Worker, and the soak.
 >
 > - **Phase A** — `functions/` deleted 2026-08-15.
 > - **Phase B** — telephony's Worker is what Twilio calls; its Cloud Run service

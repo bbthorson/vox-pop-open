@@ -18,7 +18,7 @@ The embed widget is hosted cross-origin at `embed.voxpop.audio` and rendered ins
 Build-time configurations are specified in `.env.production`:
 
 *   **`VITE_VOXPOP_API_BASE_URL`**: Target origin of the Hono BFF service where the uploads and authentication verification endpoints are hosted.
-*   **`VITE_HOST_APP_BASE_URL`**: Target origin of the web client (`prompts.voxpop.audio`) that completes the onboarding/verification redirect handoff.
+*   **`VITE_HOST_APP_BASE_URL`**: Target origin of the public capture app, apps/public at the apex (`https://voxpop.audio`), that completes the onboarding/verification redirect handoff.
 
 ---
 

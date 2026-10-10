@@ -52,7 +52,7 @@ a second consumer (Bardcast) forces: enrichment is no longer one undifferentiate
 |---|---|---|---|
 | **Canonical record** | Antiphony | User input only: text, audio blob, title, reply refs, self-labels, timestamps, **origin-app attribution** | Antiphony's store, lexicon-shaped |
 | **Platform enrichment** | Antiphony | Universal derivations of the audio primitive: **transcript, denoised audio, waveform peaks** | Antiphony enrichment namespace; surfaced into views |
-| **App enrichment** | each consuming app | Product-specific derivations: Vox Pop → sentiment, AI summary/labels, social-video; Bardcast → character attributes | **the app's own store/AppView, keyed by the record's `at://` URI** — never in Antiphony |
+| **App enrichment** | each consuming app | Product-specific derivations: Vox Pop → sentiment/energy/engagement scores (AI summary/labels until 2026-10-07), social-video; Bardcast → character attributes | **the app's own store/AppView, keyed by the record's `at://` URI** — never in Antiphony |
 
 **Rule:** Antiphony provides the audio primitive + its universal text/clean-audio derivations.
 Everything a product invents on top is the product's, stored by the product, keyed by record id.

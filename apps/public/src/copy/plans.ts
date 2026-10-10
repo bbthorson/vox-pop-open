@@ -55,7 +55,9 @@ const FEATURES = {
     smsReplyBack: f('SMS reply-back from dashboard', 'Send up to 200 text replies per month straight from your inbox'),
     // Not "studio-quality": the adjective is banned by docs/voice.md § 6.
     audioDenoising: f('Noise removal', 'Background noise, hum and room echo removed by Antiphony’s audio processing'),
-    aiSummaries: f('AI response summaries & quotes', 'Automatic AI summarization, key quote extraction, and sentiment insights'),
+    // Scores only: Clef cannot write text, so summaries and quotes were dropped
+    // on 2026-10-07 (#1043). See docs/features/enrichment-ai-metadata.md.
+    aiScoring: f('AI reply scoring', 'Sentiment, energy and engagement scores on every reply'),
     advancedAnalytics: f('Advanced analytics', 'Detailed engagement metrics and listener insights'),
     customWidgetThemes: f('Custom widget branding', 'Match the widget to your brand colors and hide Vox Pop branding'),
     csvExport: f('CSV contact export', 'Export verified listener contacts, phone numbers, and notes'),
@@ -136,12 +138,14 @@ const PLANS: Plan[] = [
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
-            included(FEATURES.dedicatedPhone),
             included(FEATURES.smsReplyBack),
             included(FEATURES.audioDenoising),
-            included(FEATURES.aiSummaries),
-            included(FEATURES.customWidgetThemes),
+            included(FEATURES.aiScoring),
             included(FEATURES.csvExport),
+            comingSoon(FEATURES.customWidgetThemes),
+            // Provisioning is off server-side (`TELEPHONY_DEDICATED_NUMBERS_ENABLED`)
+            // until the flow is tested end-to-end.
+            comingSoon(FEATURES.dedicatedPhone),
             comingSoon(FEATURES.atprotoIdentity),
             comingSoon(FEATURES.advancedAnalytics),
         ],
@@ -176,7 +180,7 @@ const PLANS: Plan[] = [
             comingSoon(FEATURES.dedicatedPhone),
             comingSoon(FEATURES.smsReplyBack),
             comingSoon(FEATURES.audioDenoising),
-            comingSoon(FEATURES.aiSummaries),
+            comingSoon(FEATURES.aiScoring),
             comingSoon(FEATURES.customWidgetThemes),
             comingSoon(FEATURES.csvExport),
             comingSoon(FEATURES.adIntegrations),
@@ -208,12 +212,14 @@ const PLANS: Plan[] = [
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
-            included(FEATURES.dedicatedPhone),
             included(FEATURES.smsReplyBack),
             included(FEATURES.audioDenoising),
-            included(FEATURES.aiSummaries),
-            included(FEATURES.customWidgetThemes),
+            included(FEATURES.aiScoring),
             included(FEATURES.csvExport),
+            comingSoon(FEATURES.customWidgetThemes),
+            // Provisioning is off server-side (`TELEPHONY_DEDICATED_NUMBERS_ENABLED`)
+            // until the flow is tested end-to-end.
+            comingSoon(FEATURES.dedicatedPhone),
             included(FEATURES.adIntegrations),
             included(FEATURES.teamMembers),
             included(FEATURES.sharedInbox),

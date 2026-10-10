@@ -127,8 +127,11 @@
     scoring built on top of it is intended to be paid.
 
 - id: enrichment.ai-metadata
-  name: AI response summaries & insights
-  description: Sentiment, energy, engagement scoring, tags, and an AI summary for each reply.
+  name: AI reply scoring
+  description: >-
+    Sentiment, energy and engagement scores for each reply, from its Antiphony
+    transcript, by Cloudflare's Clef decision model on Workers AI. No tags or
+    summaries since 2026-10-07 (Clef cannot write text).
   layer: hosted
   surfaces:
     - apps/vox-pop-api/src/lib/reply-scorer.ts

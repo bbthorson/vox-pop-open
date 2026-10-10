@@ -193,7 +193,7 @@ const config = [
     // open-sourceable SSR unit; a viewer-purity ban is on the (public) block.
     // (2026-06-19) Marketing was fully extracted to its own static app
     // (apps/marketing, served at the apex); apps/web no longer has a
-    // (marketing) group — see docs/url-migration.md.
+    // (marketing) group — see docs/archive/url-migration.md.
     // Route-group dir names contain literal parens, e.g. `(public)`. A bare
     // `(` is only an extglob in minimatch when preceded by `?*+@!`, so these
     // already match literally — but we escape them (`\\(`/`\\)`) to make the

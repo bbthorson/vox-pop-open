@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-21
+last_validated: 2026-10-09
 ---
 
 # Architecture & Data Flow
@@ -12,7 +12,7 @@ Vox Pop is organized into three architectural tiers — see [`data-separation.md
 | Tier | Owns | Open source | Today's deployables |
 | :--- | :--- | :--- | :--- |
 | **Tier 1 — Antiphony** | Canonical records (posts, profiles), identity primitives, visibility rules, timed transcripts, audio storage | ✅ Open | External standalone `Antiphony` service (`api.antiphony.dev`) hosted in the independent `bbthorson/antiphony` repo (in-repo `apps/core-api/` was deleted in Stream 4 E2) |
-| **Tier 2 — hosted services & BFF** | (a) **BFF Gateway** — composite read/write gateway, session authority. (b) **Doors** — channel adapters. (c) **Enrichments** — app-layer data. | ❌ Commercial | `apps/vox-pop-api/` (BFF Hono service on Cloud Run / Cloudflare Worker at `api.voxpop.audio` backed by Postgres / Neon / PGlite + R2); `apps/telephony/` (Twilio phone door on Cloudflare Worker `telephony.voxpop.audio`). CRM notes/tags + identity-merge live in the BFF at `/api/v1/people/*` |
+| **Tier 2 — hosted services & BFF** | (a) **BFF Gateway** — composite read/write gateway, session authority. (b) **Doors** — channel adapters. (c) **Enrichments** — app-layer data. | ❌ Commercial | `apps/vox-pop-api/` (BFF Hono service on a Cloudflare Worker at `api.voxpop.audio` backed by Postgres / Neon / PGlite + R2); `apps/telephony/` (Twilio phone door on Cloudflare Worker `telephony.voxpop.audio`). CRM notes/tags + identity-merge live in the BFF at `/api/v1/people/*` |
 | **Tier 3 — clients** | UI surfaces that read composed views from the BFF | Mixed | `apps/web/` (creator dashboard on Cloudflare Worker `inbox.voxpop.audio`), `apps/public/` (capture surface + marketing on Cloudflare Pages/Worker at `voxpop.audio`), `apps/mobile/` (Expo), `apps/embed/` (widget capture on Cloudflare Pages/Worker at `embed.voxpop.audio`) |
 
 The open-core graduated to its own repository `bbthorson/antiphony` (2026-06-27). Legacy in-repo `apps/core-api` backend, `functions/`, and `apps/audio-rendition` have been deleted, and all clients route traffic through the Hono BFF (`apps/vox-pop-api`) which handles auth, composition, and calls `api.antiphony.dev` over HTTP.
@@ -32,15 +32,15 @@ The open-core graduated to its own repository `bbthorson/antiphony` (2026-06-27)
 ### Four web products
 
 `apps/web` no longer bundles the public pages — they were extracted into the
-standalone `apps/public` app (the apps/public split, `apps-public-split.md`).
+standalone `apps/public` app (the apps/public split, [`archive/apps-public-split.md`](archive/apps-public-split.md)).
 The target is **four separate web products**, split in the order below
 (cheapest/cleanest first). This is the concrete client decomposition behind
 Plan D's split sequencing.
 
 | Product | Rendering | Audience | Open-source posture | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Marketing site** | Astro 5 static + SSR | Visitors | Closed | Deployed on Cloudflare Pages/Workers at `voxpop.audio` |
-| **Public prompt viewer** | Astro 5 SSR (in `apps/public`) | Anyone | Most open-sourceable (reference client) | **Split complete** — extracted to `apps/public` (served at `voxpop.audio/@handle/promptId`). Feed + single-entity views. SEO + social unfurls matter. |
+| **Marketing site** | Astro 7 static + SSR (in `apps/public`) | Visitors | Closed | Deployed on Cloudflare Pages/Workers at `voxpop.audio` |
+| **Public prompt viewer** | Astro 7 SSR (in `apps/public`) | Anyone | Most open-sourceable (reference client) | **Split complete** — extracted to `apps/public` (served at `voxpop.audio/@handle/promptId`). Feed + single-entity views. SEO + social unfurls matter. |
 | **Dashboard** | Next.js App Router on Cloudflare Workers | Creators | Closed | Pure session-JWT client of the BFF (`api.voxpop.audio`). Served at `inbox.voxpop.audio`. |
 | **Embed** | Interactive Vite SPA | Third-party sites | Open (mirrored) | Inline prompt + reply capture. Served at `embed.voxpop.audio`. |
 
@@ -80,19 +80,19 @@ aggregate **`replyCount`** (and optionally `lastReplyAt`). See
 ## Routing Strategy (Web)
 *   `(dashboard)`: Authenticated pages (`/dashboard`, `/settings`, `/new-prompt`).
 *   `(auth)`: Unauthenticated auth entry pages (`/login`, `/dev-login`, `/complete-atproto-login`).
-*   The `(public)` route group has been **deleted** from `apps/web` — public profile/prompt pages relocated to the standalone `apps/public` app (see `apps-public-split.md`).
+*   The `(public)` route group has been **deleted** from `apps/web` — public profile/prompt pages relocated to the standalone `apps/public` app (see [`archive/apps-public-split.md`](archive/apps-public-split.md)).
 
 ## Data Model (AT Protocol Style)
 *   **Records (`...Record`):** Canonical data in Antiphony (e.g., `AudioPostRecord`). Contains *only* user input (text, title, embed, reply pointers, self-labels, createdAt) and PII-free metadata (opaque user IDs, tenancy).
 *   **Views (`...View`):** Hydrated, client-facing shapes (e.g., `AudioPostView`). Contains the record content, hydrated author profile, hydrated embed (signed URLs + lifted transcripts), and per-viewer relationship/reply-gating state (`viewer: ViewerState`).
 *   **Enrichment Records:** 
     *   *Platform Enrichment* (e.g., timed transcripts) is generated and stored under the Antiphony namespace (`dev.antiphony.audio.transcript` enrichment records) and lifted into the post's `embed.transcript` at read time.
-    *   *App Enrichment* (sentiment, summaries, CRM notes) is owned by the Vox Pop app, stored in Postgres / Neon (or in-process PGlite locally), and merged by the BFF at read time.
+    *   *App Enrichment* (sentiment / energy / engagement scores from Cloudflare's Clef model on Workers AI, CRM notes) is owned by the Vox Pop app, stored in Postgres / Neon (or in-process PGlite locally), and merged by the BFF at read time.
 *   **Hydration:** Handled by the BFF (`apps/vox-pop-api`) server-side. The BFF fetches canonical posts from `api.antiphony.dev` over HTTP, fetches local app-enrichment records, and constructs the unified client views. Hydration runs in batch operations to avoid N+1 queries.
 *   **Canonical URIs:** All social objects (Posts, Profiles) are addressable via portable, content-addressed `at://` URIs (e.g., `at://<user-did>/dev.antiphony.audio.post/<record-id>`).
 
 ## API Data Flow
-*   **REST Only:** All request handlers live in `apps/vox-pop-api/src/adapters/inbound/rest/*` (Hono routes) and are served from `api.voxpop.audio/api/v1/*` — never in Next.js/RSC components.
+*   **REST Only:** All request handlers live in `apps/vox-pop-api/src/adapters/inbound/rest/*` (Hono routes) and are served from `api.voxpop.audio/api/v1/*` — never in Next.js/RSC components. The exceptions stay on apps/web: the session and atproto OAuth endpoints (`SAME_ORIGIN_PATHS` in `packages/bff-client/client.ts` is the list) and the browser's CSP report sink (`apps/web/src/app/api/v1/csp-report/route.ts`).
     *   *Why:* We want a single, clean REST API that can be documented (OpenAPI/Swagger) and used by all clients (web dashboard, mobile app, embed widget, telephony).
 *   **Versioned Routes:** All product API routes live under `/api/v1/`. Dev/admin tooling stays at `/api/`.
 

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-03
+last_validated: 2026-10-09
 ---
 
 # Creator Onboarding Flow
@@ -47,10 +47,10 @@ The creator sets up their display name and optional bio.
 ### State Management
 *   **Hook**: `useOnboarding` (located at `apps/web/src/hooks/use-onboarding.ts`)
 *   Manages the state transitions (`identity` -> `profile`).
-*   Submits handle and profile updates to `core-api`.
-*   Directs the creator to `/dashboard` upon completion.
+*   Submits handle and profile updates to the BFF (`apps/vox-pop-api`) through `authenticatedApi`.
+*   Pushes the creator to `/dashboard` upon completion, which `apps/web/next.config.mjs` redirects to the dashboard at `/`.
 
 ### Navigation Guards
 To prevent creators with incomplete accounts from viewing or creating data, the Next.js router uses a redirection utility:
 *   **Guard**: `getRedirectPath` (located in `apps/web/src/lib/navigation.ts`)
-*   If a logged-in user lacks a handle or display name, they are automatically redirected to `/onboard` when attempting to access `/dashboard`.
+*   A logged-in user without a handle is redirected to `/onboard`; one with a handle goes to `/` (the dashboard); a signed-out user goes to `/login`.

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-08-21
+last_validated: 2026-10-09
 ---
 
 # Testing Strategy
@@ -13,11 +13,11 @@ Our testing strategy ensures critical user flows work reliably while maintaining
 ### 1. Local Stack & Manual Verification
 This is our primary method for testing complex interactive flows like Authentication, Onboarding, and Reply Inbox management.
 -   **Tools**: In-process PGlite database, Next.js dashboard, Astro public surface, Hono BFF gateway.
--   **Command**: `npm run dev:stack` (starts migrations, seed data, the BFF on port 8091, web dashboard on port 3000, and public capture surface on port 3002).
+-   **Command**: `npm run dev:stack` (starts migrations, seed data, the BFF on port 8091, the telephony Worker on port 8092, web dashboard on port 3000, and public capture surface on port 3002).
 -   **Key Flows**:
     -   **AT Protocol / Bluesky OAuth**: Verified using handle login or dev bypass.
     -   **Onboarding**: Verified by completing profile setup for a fresh test user.
-    -   **Phone Verification & OTP**: Verified in dev via the bypass code `123456`.
+    -   **Phone Verification & OTP**: Verified in dev via the bypass code `123456` (accepted only in a dev environment, never merely because Twilio config is absent).
 
 ### 2. Unit Tests
 Used for testing utility functions, hooks, schemas, and isolated domain logic.
@@ -48,7 +48,7 @@ npm run test -w @vox-pop/api
 npm run test -w @vox-pop/bff-client
 
 # Run a specific test file
-npm run test -w @vox-pop/web -- src/components/audio/AudioPlayer.test.tsx
+npm run test -w @vox-pop/web -- src/hooks/use-audio-playback.test.tsx
 ```
 
 ## Test Coverage Areas
@@ -62,9 +62,11 @@ npm run test -w @vox-pop/web -- src/components/audio/AudioPlayer.test.tsx
 | E2E | `apps/web/e2e/*.spec.ts` | End-to-end auth, dashboard protection, layout, and performance |
 
 ## CI/CD
--   **Linting**: `npm run lint` and `npm run lint:docs` run on every commit.
+All in `.github/workflows/ci.yml`, on every push and pull request:
+-   **Linting**: `npm run lint` (which includes `npm run lint:docs`).
 -   **Type Checking**: `npm run typecheck` ensures monorepo type safety across all workspaces.
--   **Build**: `npm run build` verifies all apps and packages build cleanly.
+-   **Tests**: `npm run test`, plus the generated-file checks (`openapi:check -w @vox-pop/api`, `theme:check -w @vox-pop/mobile`).
+-   **Build**: the `build` job builds the BFF Worker bundle (`build:cf -w @vox-pop/api`); the `Build <app> for Cloudflare (mirrors Workers Builds)` jobs do a scoped `npm ci` plus `build:cf` and a `wrangler deploy --dry-run` for web, public and embed. Root `npm run build` builds only one workspace and is not what CI relies on.
 
 ## Local Stack Testing (Dashboard UI)
 
@@ -88,12 +90,13 @@ To test the dashboard with real data:
 3. **Re-seeding data**:
    `npm run seed:dev -w @vox-pop/api` is idempotent and re-applies seed fixtures and migrations if needed.
 
-4. **Browse the dashboard** at `http://localhost:3000/dashboard/prompts`.
+4. **Browse the dashboard** at `http://localhost:3000/?tab=prompts`.
 
 **Key routes:**
-- Prompts (inbox): `/dashboard/prompts`
+- Inbox (replies): `/` (the default tab)
+- Prompts: `/?tab=prompts` (`/prompts` redirects there)
 - Relationships (CRM): `/?tab=relationships` (`/people` and `/relationships` redirect there)
-- `/dashboard` redirects to `/dashboard/prompts`
+- Legacy `/dashboard` and `/dashboard/*` redirect to `/` and `/*`
 
 **Notes:**
 - The dev login routes live at `/api/auth/dev-login` and `/api/auth/e2e-login` on **apps/web**. They call the BFF's `POST /api/v1/system/dev/users`, which is active when `VOXPOP_USE_EMULATOR=true`.
