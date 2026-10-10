@@ -11,20 +11,11 @@ import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
  * Complete a login **entirely on the server**, given a uid the caller has
  * already authenticated.
  *
- * ## How this got so short
+ * ## Why it is one call
  *
- * Before identity phase 1 the sequence was split across a redirect: the server
- * minted a Firebase custom token, and `/complete-atproto-login` ran
- * `signInWithCustomToken` in the browser so the Firebase client SDK could
- * produce an ID token and post it back to `/api/v1/auth/session`. Phase 1 moved
- * that exchange server-side over Identity Toolkit's REST API — same three
- * steps, no browser.
- *
- * Phase 2 removed the steps themselves. The BFF now signs its own session JWT
- * (`lib/auth/session-jwt.ts`), so there is no ID token to obtain and nothing to
- * exchange: a uid goes in, credentials come out. Gone with it are the custom
- * token, the Identity Toolkit round trip, the dedicated unrestricted API key it
- * needed, and the `iam.serviceAccounts.signBlob` grant behind `createCustomToken`.
+ * The BFF signs its own session JWT (`lib/auth/session-jwt.ts`), so there is no
+ * third-party token to obtain and nothing to exchange: a uid goes in,
+ * credentials come out.
  *
  * ## Two credentials, split by what each is for
  *

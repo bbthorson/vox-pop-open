@@ -99,8 +99,8 @@ error, requestId }`), except the SIP webhooks, which return TwiML.
 npm run dev -w @vox-pop/telephony
 ```
 
-Defaults to port 8080, which the **Firestore emulator** also wants — run
-telephony on another port when the emulators are up:
+Defaults to port 8080. `dev:stack` runs it on 8092; to run it alone on another
+port:
 
 ```bash
 PORT=8081 npm run dev -w @vox-pop/telephony

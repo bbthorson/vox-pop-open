@@ -8,12 +8,10 @@ import { createPgHarness } from '../../outbound/postgres/testing/harness.js';
  * **Backed by a real database, not a document mock.** Single-use is this
  * endpoint's entire security property, and the way to get a vacuous pass on
  * "the second consume 404s" is a mock whose `get` returns whatever the test
- * queued regardless of the delete that ran before it. The previous version of
- * this file built an in-memory Firestore specifically to avoid that trap;
- * PGlite running the real migrations and the real adapter removes the need to
- * hand-build the trap-avoidance, and closes the gap that mock *did* have —
- * it could not model contention, and single-use here is `DELETE … RETURNING`,
- * which is atomic in one statement.
+ * queued regardless of the delete that ran before it. PGlite running the real
+ * migrations and the real adapter avoids that trap, and also models what a
+ * hand-built fake could not: single-use here is `DELETE … RETURNING`, which is
+ * atomic in one statement.
  *
  * Two tests are gone rather than ported, both for the same reason: they
  * arranged a row missing `uid` or missing `created_at`, and both columns are
@@ -118,9 +116,8 @@ describe('/api/v1/system/atproto-handoff/:code', () => {
         });
 
         it('400s on a double-underscore-wrapped code', async () => {
-            // Inherited from Firestore's reserved-id namespace. Kept after the
-            // move to Postgres: the code format is a contract with apps/mobile,
-            // and loosening it is a separate decision from changing the backend.
+            // A legacy reserved-id rule, kept because the code format is a
+            // contract with apps/mobile, not a backend detail.
             const res = await put('__reserved__', { uid: 'u1', verifier: VERIFIER, ...JWT_PAIR });
             expect(res.status).toBe(400);
         });

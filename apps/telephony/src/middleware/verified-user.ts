@@ -25,9 +25,9 @@ declare module 'hono' {
  * Turn the *presence* check of `requireUserBearer()` into an actual
  * authentication check, by asking the BFF who the bearer belongs to.
  *
- * Telephony cannot verify a Firebase token itself — no firebase-admin, banned by
- * eslint.config.mjs — which is why `requireUserBearer` documents itself as a
- * presence check only. That is safe for routes that go on to *use* the bearer
+ * Telephony cannot verify a session token itself — it holds no verification
+ * key — which is why `requireUserBearer` documents itself as a presence check
+ * only. That is safe for routes that go on to *use* the bearer
  * against the BFF, because the BFF rejects a bad one and the route fails with
  * it. It is NOT safe for a route that never calls the BFF: there, nothing
  * downstream ever looks at the token, and `Authorization: Bearer anything` is

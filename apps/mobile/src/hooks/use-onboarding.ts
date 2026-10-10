@@ -29,7 +29,7 @@ export type OnboardingGateState = 'pending' | 'onboarding' | 'ready';
 export function useOnboardingGate(): OnboardingGateState {
     const { user, initializing } = useAuth();
     // `enabled: user != null` inside — a cold start would otherwise spend a 401
-    // plus both retries before Firebase restores the session.
+    // plus both retries before the session store restores the session.
     const { data: profile, isPending, isError } = useProfile();
 
     // Synchronous (op-sqlite over JSI), so this resolves within the render that

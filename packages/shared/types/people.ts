@@ -179,7 +179,7 @@ export function matchesPersonQuery(
 // ── Identity merge ───────────────────────────────────────────────────────────
 
 /**
- * Scheme prefix for a Firebase-uid entry in `PersonEnrichmentRecord.aliases`.
+ * Scheme prefix for a user-id entry in `PersonEnrichmentRecord.aliases`.
  *
  * The writer is `uidAlias()` in `@vox-pop/hosted`'s person-enrichments service;
  * this is the reader's copy, because `packages/hosted` is a closed server-tier

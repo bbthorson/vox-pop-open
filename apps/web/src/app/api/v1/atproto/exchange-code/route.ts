@@ -15,12 +15,10 @@ export const dynamic = 'force-dynamic';
  * parked in the BFF's handoff store. The app writes it to its session store and
  * carries it as `Authorization: Bearer` from then on.
  *
- * Until identity phase 4 the parked value was a Firebase custom token, and the
- * app finished by calling `signInWithCustomToken`. It then became the opaque
- * `vps_` bearer, and since collapse phase 3c it is the session JWT pair — an
- * access token the app presents, and a rotating refresh token it spends against
- * `POST /api/v1/auth/session/refresh` on the BFF. There is no exchange step left
- * on the device either way.
+ * The parked value is the session JWT pair — an access token the app
+ * presents, and a rotating refresh token it spends against
+ * `POST /api/v1/auth/session/refresh` on the BFF. There is no further exchange
+ * step on the device.
  *
  * This is the mobile counterpart of the browser login, which finishes with
  * `Set-Cookie` in the callback itself. A native app can't be served that way —
@@ -29,7 +27,7 @@ export const dynamic = 'force-dynamic';
  *
  * ## Why the public face is here and not on the BFF
  *
- * The store itself lives on the BFF (apps/web has no direct Firestore access)
+ * The store itself lives on the BFF (apps/web has no direct database access)
  * behind system-auth. Fronting it here keeps apps/web the single auth origin
  * the mobile app talks to for the whole ceremony, and — more importantly —
  * means the BFF never exposes an unauthenticated endpoint that hands out

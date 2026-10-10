@@ -209,7 +209,7 @@ boundary intact.
 npm run dev -w @vox-pop/public      # http://localhost:3002
 ```
 
-Needs a running BFF (`:8091`) + emulators — bring up the full stack the same
+Needs a running BFF (`:8091`) — bring up the full stack the same
 way the inbox does (`npm run dev:stack`, which starts this app on `:3002` as
 its own `public` process) and point a browser at `:3002`. Browser-direct audio
 upload requires `http://localhost:3002` in the BFF's `ALLOWED_ORIGINS`

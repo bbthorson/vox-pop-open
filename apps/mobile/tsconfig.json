@@ -20,7 +20,7 @@
       ],
       
       // Source imports of the platform-agnostic half of these packages. The
-      // Firebase-JS-SDK and Next-only halves are blocked by no-restricted-imports
+      // FCM-web-push (Firebase JS SDK) and Next-only halves are blocked by no-restricted-imports
       // in eslint.config.mjs — a path mapping existing here is not permission to
       // import anything under it.
       "@vox-pop/bff-client/*": [

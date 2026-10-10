@@ -76,7 +76,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Firebase ID token, or the session cookie forwarded as a bearer by `serverProxy`."
+        "description": "BFF-issued session JWT — sent directly by clients, or the session cookie forwarded as a bearer by `serverProxy`."
       }
     },
     "schemas": {
@@ -14589,7 +14589,7 @@
       "post": {
         "operationId": "verifyPhoneOtp",
         "summary": "Verify phone OTP code",
-        "description": "Verifies the 6-digit code, ensures user profile in Firestore, and returns a session token.",
+        "description": "Verifies the 6-digit code, ensures the user profile exists, and returns a session token.",
         "tags": [
           "Auth"
         ],

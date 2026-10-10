@@ -16,7 +16,7 @@ import { Pressable, Text, TextInput, View } from '@/tw';
  * shipped phone-first, then inverted to AT-Proto-primary with phone OTP behind
  * a `__DEV__` disclosure (the 2026-07-31 entry in
  * `specs/future/mobile-app.md` § 12); phone sign-in has now been removed
- * entirely, along with Firebase phone auth on web and mobile.
+ * entirely.
  *
  * A number is still what missed-call forwarding is keyed on, what the discovery
  * directory hashes, and what ties a voicemail to a later reply — an account
@@ -125,8 +125,8 @@ export default function Login() {
               * branch — and the transitive `devLogin` import — is eliminated from
               * a production bundle.
               *
-              * The phone-OTP disclosure that used to live here is gone with
-              * Firebase phone auth. Adding a number is a Settings action now
+              * The phone-OTP disclosure that used to live here is gone.
+              * Adding a number is a Settings action now
               * (`LinkPhoneCard`), not an alternative way to sign in.
               */}
             {__DEV__ && DEV_LOGIN_CONFIGURED ? (

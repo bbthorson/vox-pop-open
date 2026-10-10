@@ -571,8 +571,8 @@ creates it.
 > **This one is gated twice, and system-auth is the weaker gate.** `apps/web`
 > holds the same `SYSTEM_AUTH_TOKEN` in production, so a shared secret alone
 > would leave "create an account under any uid I name" one misrouted request
-> from the production database. The handler checks `isUsingEmulator()`
-> (`VOXPOP_USE_EMULATOR`) **before doing any work** and answers `404` — not
+> from the production database. The handler checks `isLocalDevStack()`
+> (`VOXPOP_LOCAL_DEV`) **before doing any work** and answers `404` — not
 > `403` — so a deployed BFF is indistinguishable from one where this route was
 > never written.
 >

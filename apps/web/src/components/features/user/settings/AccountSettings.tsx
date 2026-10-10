@@ -305,8 +305,7 @@ function TwoFactorSection({
     setLinkError(null);
     try {
       // No reCAPTCHA step. `linkPhone`/`confirmLinkPhone` are HTTP calls to the
-      // BFF's Twilio Verify endpoints now, not Firebase credential linking —
-      // they attach the number to the current user without disturbing the
+      // BFF's Twilio Verify endpoints — they attach the number to the current user without disturbing the
       // session, and the abuse gating (per-IP and per-number rate limits) is
       // enforced server-side.
       const result = await authAdapter.linkPhone({ phoneNumber: `+1${digits}` });

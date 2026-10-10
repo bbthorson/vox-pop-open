@@ -5,12 +5,11 @@ import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
  * The BFF call behind the two dev login shortcuts (`/api/auth/dev-login` and
  * `/api/auth/e2e-login`).
  *
- * Both routes used to do this work themselves, through
- * `apps/web/src/lib/firebase/admin.ts` — a Firebase Admin SDK handle inside a
- * tier specified as a pure HTTP client of the BFF (CLAUDE.md § apps/web → BFF
- * Bridge). That module is gone; this file is what replaced it, and an ESLint
- * rule now bans `firebase-admin` across the whole of `apps/web/src` with no
- * route exemptions. See `docs/tech-debt.md` § Drift #8.
+ * apps/web is a pure HTTP client of the BFF (CLAUDE.md § apps/web → BFF
+ * Bridge), so even the dev shortcuts mint identities through a BFF system call
+ * rather than holding an admin SDK of their own. An ESLint rule bans
+ * `firebase-admin` across the whole of `apps/web/src` with no route
+ * exemptions. See `docs/tech-debt.md` § Drift #8.
  *
  * ## Why a separate helper rather than `server-login.ts`
  *
@@ -59,7 +58,7 @@ export interface DevUserFixture {
  * Throws on any failure. Both callers translate that into a 500 — there is no
  * useful degraded mode for a login shortcut, and a dev-login that half-succeeds
  * is worse than one that says so. The most likely cause by far is that the BFF
- * is not running, or is running without `VOXPOP_USE_EMULATOR`, in which case
+ * is not running, or is running without `VOXPOP_LOCAL_DEV`, in which case
  * the endpoint answers 404 by design.
  */
 export async function ensureDevUser(fixture: DevUserFixture): Promise<void> {
@@ -87,7 +86,7 @@ export async function ensureDevUser(fixture: DevUserFixture): Promise<void> {
         throw new Error(
             `POST /api/v1/system/dev/users returned ${res.status}` +
                 (res.status === 404
-                    ? ' — the BFF is not in emulator mode (VOXPOP_USE_EMULATOR)'
+                    ? ' — the BFF is not in local-dev mode (VOXPOP_LOCAL_DEV)'
                     : ` ${detail}`),
         );
     }

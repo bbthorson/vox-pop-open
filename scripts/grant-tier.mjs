@@ -3,19 +3,19 @@
  * Grant (or revoke) an account's paid tier — the operator surface for
  * `PUT /api/v1/system/users/:uid/tier`.
  *
- * ## Why this is a script over an HTTP route, and not a Firestore edit
+ * ## Why this is a script over an HTTP route, and not a database edit
  *
  * `setUserTier()` is the ONLY writer of `UserRecord.tier`, and it is reachable
- * only through that system-auth route. Going through the route rather than the
- * admin SDK is the whole point — see `docs/feature-gates.md` § "How an account
+ * only through that system-auth route. Going through the route rather than
+ * writing the `users` row directly is the whole point — see `docs/feature-gates.md` § "How an account
  * becomes `creator_pro`". The route:
  *
  *   - **validates the tier** against `UserRecord`'s vocabulary. A hand-write can
- *     put `tier: 'paid'` in the doc, which is a real tier on a *different*
+ *     put `tier: 'paid'` in the row, which is a real tier on a *different*
  *     record (`CallForwardingConfig.tier`) and silently grants nothing.
  *   - **writes the provenance cluster** — `tierSource`, `tierGrantedAt`,
  *     `tierGrantedBy` — in one go, so a mistaken grant stays distinguishable
- *     from a paid subscription. A Firebase console edit sets none of them.
+ *     from a paid subscription. A hand-written SQL UPDATE sets none of them.
  *   - **refuses an unknown uid**, so a typo can't merge-create an orphaned
  *     half-user carrying a paid entitlement.
  *   - **logs an audit line**, which until `apps/admin` exists is the only record
@@ -41,8 +41,7 @@
  *       node scripts/grant-tier.mjs --uid dev-test-user-001 --tier creator_pro
  *
  * Target selection is `--api-base`, else `VOXPOP_API_BASE_URL`, else
- * `http://localhost:8091` (the port `dev:stack` boots the BFF on; the Firestore
- * emulator owns :8080). **The default is local on purpose.** The common case for
+ * `http://localhost:8091` (the port `dev:stack` boots the BFF on). **The default is local on purpose.** The common case for
  * running this is local gate testing, and a script whose no-flag invocation
  * writes a paid entitlement to production is one fat finger away from a support
  * ticket. Pointing at anything non-local is opt-in, and prompts before writing
@@ -74,7 +73,7 @@ Usage:
   node scripts/grant-tier.mjs --uid <uid> --tier <${TIERS.join('|')}> [options]
 
 Options:
-  --uid <uid>           Firebase uid of the account to change   (required)
+  --uid <uid>           User id of the account to change        (required)
   --tier <tier>         ${TIERS.join(' | ')}                    (required)
   --granted-by <name>   Who is granting this. Recorded as \`tierGrantedBy\`.
                         Defaults to <user>@<host>.
@@ -231,7 +230,7 @@ try {
     fail(
         `Could not reach the BFF at ${apiBase}`,
         isLocal
-            ? `Is it running? PORT=8091 VOXPOP_USE_EMULATOR=true npm run dev -w @vox-pop/api  (${err.message})`
+            ? `Is it running? PORT=8091 VOXPOP_LOCAL_DEV=true npm run dev -w @vox-pop/api  (${err.message})`
             : err.message,
     );
 }

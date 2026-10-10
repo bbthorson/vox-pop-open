@@ -1,6 +1,6 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import twilio from 'twilio';
-import { isUsingEmulator, isProduction } from '../../../lib/runtime-env.js';
+import { isLocalDevStack, isProduction } from '../../../lib/runtime-env.js';
 import { rateLimit, RATE_LIMITS, checkRateLimit } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
@@ -119,15 +119,15 @@ function maskPhoneNumber(phoneNumber: string): string {
 }
 
 /**
- * True when the dev/emulator fallback code (`123456`) may be used instead of a
+ * True when the local-dev fallback code (`123456`) may be used instead of a
  * live Twilio Verify check.
  *
  * Explicitly prohibited in production deployments so that a stray
- * `VOXPOP_USE_EMULATOR` variable cannot unlock the bypass in prod.
+ * `VOXPOP_LOCAL_DEV` variable cannot unlock the bypass in prod.
  */
 function isDevOtpFallbackAllowed(): boolean {
     if (isProduction()) return false;
-    return isUsingEmulator() || process.env.NODE_ENV !== 'production';
+    return isLocalDevStack() || process.env.NODE_ENV !== 'production';
 }
 
 /**
@@ -138,13 +138,13 @@ function isDevOtpFallbackAllowed(): boolean {
  * code — the two routes differ in what they do AFTERWARDS, and nowhere else.
  *
  * Returns a boolean rather than throwing: both call sites answer a rejected
- * code with the same 400, and an exception would make the dev/emulator branch
+ * code with the same 400, and an exception would make the local-dev branch
  * read as an error path when it is the normal local flow.
  */
 async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolean> {
     const twilioContext = getTwilioVerifyClient();
 
-    if (!twilioContext || isUsingEmulator()) {
+    if (!twilioContext || isLocalDevStack()) {
         if (!isDevOtpFallbackAllowed()) {
             // Production with no Twilio Verify config. Reject every code rather
             // than fall through to the magic one — see `isDevOtpFallbackAllowed`.
@@ -154,7 +154,7 @@ async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolea
             );
             return false;
         }
-        // Dev/emulator: the magic code. `NODE_ENV === 'test'` accepts anything
+        // Local dev: the magic code. `NODE_ENV === 'test'` accepts anything
         // so route tests don't have to know it.
         return code === '123456' || process.env.NODE_ENV === 'test';
     }
@@ -288,7 +288,7 @@ authOtpRouter.openapi(
 
         // 3. Twilio Verify API dispatch
         const twilioContext = getTwilioVerifyClient();
-        if (!twilioContext || isUsingEmulator()) {
+        if (!twilioContext || isLocalDevStack()) {
             if (!isDevOtpFallbackAllowed()) {
                 // A 200 `pending` here is worse than an error: the client shows
                 // "we texted you a code" and the user waits on an SMS that was
@@ -306,7 +306,7 @@ authOtpRouter.openapi(
             }
             logger.info(
                 { phoneNumber: maskPhoneNumber(body.phoneNumber) },
-                '[auth-otp] Dev/Emulator mode — skipping live Twilio SMS dispatch',
+                '[auth-otp] Local-dev mode — skipping live Twilio SMS dispatch',
             );
             return c.json(
                 {
@@ -352,7 +352,7 @@ authOtpRouter.openapi(
         path: '/verify',
         operationId: 'verifyPhoneOtp',
         summary: 'Verify phone OTP code',
-        description: 'Verifies the 6-digit code, ensures user profile in Firestore, and returns a session token.',
+        description: 'Verifies the 6-digit code, ensures the user profile exists, and returns a session token.',
         tags: ['Auth'],
         middleware: [rateLimit(RATE_LIMITS.auth)],
         request: {

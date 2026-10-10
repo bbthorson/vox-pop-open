@@ -8,7 +8,7 @@ import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope
 
 /**
  * `POST /api/v1/system/audio/upload` — audio upload for a caller who can hold
- * no Firebase bearer (Stream 4 F7 C). Multipart: `file` + `authorUid`.
+ * no user session bearer (Stream 4 F7 C). Multipart: `file` + `authorUid`.
  *
  *   → { success: true, data: { blob: { $type:'blob', ref:{ $link:<cid> }, … } } }
  *

@@ -8,7 +8,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
  * serves the chrome-less recorder iframe (embed.voxpop.audio). Deliberately
  * lighter than apps/public's Next config: no `next/core-web-vitals` (this is a
  * static Vite bundle, not a Next app) and no firebase-admin purity guard (the
- * embed is anonymous and never touches any Firebase SDK). Just the JS +
+ * embed is anonymous and has no data layer or auth SDK to guard). Just the JS +
  * TypeScript recommended sets plus the rules-of-hooks checks.
  *
  * Recommended sets are spread in as top-level entries (same style as

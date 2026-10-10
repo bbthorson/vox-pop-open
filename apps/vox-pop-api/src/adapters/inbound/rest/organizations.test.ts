@@ -19,8 +19,8 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
 }));
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
-// at either binding, so the test says nothing about whether Firebase or
-// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// at the Postgres binding, so the test needs no
+// database. Spread rather than replaced: `app.ts` mounts every router,
 // and they all read this module. Wave 4 moved `organizationService` here too
 // (`outbound/postgres/organization-service.ts` is deleted), so it joins this
 // mock rather than getting a second `vi.mock` of the same specifier — vitest

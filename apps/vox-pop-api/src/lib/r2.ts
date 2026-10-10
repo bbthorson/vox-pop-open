@@ -4,10 +4,9 @@ import { z } from 'zod';
 /**
  * Cloudflare R2 bootstrap for the Vox Pop BFF (`@vox-pop/api`).
  *
- * The third of this service's storage bootstraps, and deliberately the same
- * shape as the other two (`lib/neon.ts`, and `lib/firebase-admin.ts` while it
- * lasts): lazy, memoized, configuration read from the environment at *call*
- * time so an unconfigured deployment still boots.
+ * Deliberately the same shape as the Postgres bootstrap (`lib/neon.ts`): lazy,
+ * memoized, configuration read from the environment at *call* time so an
+ * unconfigured deployment still boots.
  *
  * ## Why the S3 API and not a Worker binding
  *

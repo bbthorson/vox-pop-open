@@ -13,10 +13,9 @@ import {
  * ## Why a twin rather than a shared module
  *
  * The two services resolve the viewer differently and cannot share the resolver.
- * Telephony has no firebase-admin (banned in its `eslint.config.mjs`), so it
- * asks the BFF over HTTP who a bearer belongs to and caches the answer on the
- * request context. The BFF *is* that authority — it verifies the session itself
- * and reads Firestore directly. What they must share is the **answer shape**,
+ * Telephony has no data layer of its own, so it asks the BFF over HTTP who a
+ * bearer belongs to and caches the answer on the request context. The BFF *is* that authority — it verifies the session itself
+ * and reads Postgres directly. What they must share is the **answer shape**,
  * and they do: both emit `TierRequiredError` from `shared/types/features`, built
  * from the same `TIER_REQUIRED` constant and the same `FeatureId` enum.
  *
@@ -44,7 +43,7 @@ import {
  * ## What it deliberately does not do
  *
  * It does not cache. A tier is read once per gated request, which is one extra
- * Firestore read on routes that are already doing several — and a cached tier is
+ * database read on routes that are already doing several — and a cached tier is
  * how a just-upgraded account keeps seeing an upsell. Revisit if a gate ever
  * lands on a hot read path; today every gated route is a write.
  */

@@ -114,7 +114,7 @@ function promptCreationReducer(state: PromptCreationState, action: PromptCreatio
 /**
  * A comprehensive hook for managing the state and actions for creating a new prompt.
  * It handles the multi-step flow of recording audio, adding details, and submitting the prompt.
- * This hook encapsulates state management, user actions, and side effects (like Firebase interactions).
+ * This hook encapsulates state management, user actions, and side effects (like the BFF calls that upload and create the prompt).
  *
  * @returns {{
  *   state: PromptCreationState,
@@ -139,7 +139,7 @@ export function usePromptCreation({
 } = {}) {
   const [state, dispatch] = useReducer(promptCreationReducer, initialState);
   const router = useRouter();
-  // `POST /api/v1/prompts` requires Firebase auth. The API is a separate origin
+  // `POST /api/v1/prompts` requires a session token. The API is a separate origin
   // from the dashboard, so cookies are not sent with the request and the bare
   // `api` client would attach no Authorization header at all → 401 → "Failed to
   // create prompt" for every user. `authenticatedApi` attaches a fresh token via

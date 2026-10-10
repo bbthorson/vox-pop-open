@@ -4,8 +4,7 @@
  * Set in `apps/embed/.env.*` for local dev and in `.env.production` for prod.
  * All `VITE_*` variables are inlined into the bundle at build time — this app
  * is static assets on Cloudflare Pages with no Worker, so there is no runtime
- * environment to read from. (It was Firebase Hosting until the move to Pages;
- * nothing about the build-time inlining changed.)
+ * environment to read from.
  */
 
 const env = import.meta.env;

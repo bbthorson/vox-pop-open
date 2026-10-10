@@ -12,14 +12,10 @@ import { clearLoginCookies, revokeServerSession } from '@/lib/auth/server-login'
  *
  * ## Why there is no POST any more
  *
- * There used to be one: the browser held a Firebase ID token, posted it here,
- * and `ensureSessionCookie` traded it for a session cookie via the BFF. Every
- * link in that chain is gone. Identity phase 1 took the Firebase client SDK out
- * of the browser (so there is no ID token to post), and phase 2 made the BFF
- * issue the session JWT directly to the AT Protocol callback (so there is
- * nothing to trade). Session creation now happens entirely inside that
- * callback, and renewal inside middleware — neither goes through a route the
- * browser can call.
+ * The browser holds no credential it could trade for a session: the BFF issues
+ * the session JWT directly to the AT Protocol callback. Session creation
+ * happens entirely inside that callback, and renewal inside middleware —
+ * neither goes through a route the browser can call.
  *
  * Sign-out stays here because it is the one session operation the browser
  * legitimately initiates, and because the cookies are apps/web's to clear

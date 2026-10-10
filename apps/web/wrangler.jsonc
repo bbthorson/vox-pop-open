@@ -166,8 +166,8 @@
   //   gcloud secrets versions access latest --secret=SESSION_ENCRYPTION_KEY \
   //     --project=vox-pop-simple | npx wrangler secret put SESSION_ENCRYPTION_KEY --name vox-pop-inbox
   //
-  // ADMIN_SERVICE_ACCOUNT_JSON is deliberately NOT carried over. `firebase-admin`
-  // is unreachable from production — the three routes importing it short-circuit
-  // on a NODE_ENV guard, and next.config.mjs ignores the package on production
-  // server builds. It is the most privileged credential in the set; leave it behind.
+  // ADMIN_SERVICE_ACCOUNT_JSON is deliberately NOT carried over. Nothing in
+  // apps/web uses a service account — `firebase-admin` is not a dependency and
+  // is lint-banned under src/. It is the most privileged credential in the set;
+  // leave it behind.
 }

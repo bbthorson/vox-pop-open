@@ -25,8 +25,8 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  *
  * The session JWT pair apps/mobile signs in with — access token plus the
  * rotating refresh token that renews it. It has been three different things:
- * a Firebase custom token (redeemed via `signInWithCustomToken`), then the
- * opaque `vps_` bearer, and now the pair. The store never cared which flavor it
+ * a sign-in token for the old identity provider, then the opaque `vps_`
+ * bearer, and now the pair. The store never cared which flavor it
  * was holding, which is why each change was a rename rather than a redesign.
  *
  * ## Why this exists
@@ -52,24 +52,24 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  *
  * ## Storage
  *
- * Firestore lives in `adapters/outbound/firebase/atproto-oauth-store.ts`,
- * which owns the collection, the document shape, the 2-minute TTL, the
- * constant-time verifier check and the single-use transaction. This route owns
+ * `adapters/outbound/postgres/atproto-oauth-store.ts` owns the table, the row
+ * shape, the 2-minute TTL, the constant-time verifier check and the single-use
+ * redemption. This route owns
  * validation and status codes only.
  */
 
-// Firestore doc-id legality — same guard as the state store. apps/web mints
-// these from `randomBytes(32).toString('base64url')`, so this is
-// belt-and-suspenders against a path-shaped or reserved value reaching
-// `.doc()` and traversing into a sub-collection.
+// Key hygiene — same guard as the state store. apps/web mints these from
+// `randomBytes(32).toString('base64url')`, so this is belt-and-suspenders
+// against a path-shaped or reserved value.
 const CodeSchema = z
     .string()
     .min(1)
     .max(256)
     .regex(/^[^/]+$/, 'Code must not contain slashes')
     .refine((s) => s !== '.' && s !== '..', { message: 'Code must not be `.` or `..`' })
-    // Firestore reserves doc IDs matching `__.*__` for system metadata and
-    // throws InvalidArgumentError, which would surface as a 500.
+    // Double-underscore-wrapped keys (`__.*__`) were reserved ids in the
+    // original Firestore store. The rule is kept as a contract with the
+    // OAuth client rather than as a backend detail.
     .refine((s) => !/^__.*__$/.test(s), {
         message: 'Code must not begin and end with double underscores',
     });

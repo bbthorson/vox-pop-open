@@ -7,8 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  */
 
 // Mocked at `lib/ports/bindings.js` — the seam the caller imports — rather
-// than at either binding, so the test says nothing about whether Firebase or
-// Postgres is live. Spread rather than replaced: other modules read this same
+// than at the Postgres binding, so the test needs no
+// database. Spread rather than replaced: other modules read this same
 // module for unrelated exports.
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),

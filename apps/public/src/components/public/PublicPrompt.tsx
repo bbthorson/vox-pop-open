@@ -293,16 +293,9 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
         );
     }, [pendingUploadId, requestAuth, dismissAuth, submitPendingReply, clearPendingParam]);
 
-    // No reCAPTCHA warm-up.
-    //
-    // This used to eagerly call `getRecaptchaVerifier()` on mount so Google's
-    // invisible-reCAPTCHA script would be loaded by the time the auth sheet
-    // opened. That was a real perf win when this page ran Firebase phone auth.
-    // It has been dead since #797 moved OTP to the BFF (Twilio Verify): the
-    // only adapter this app mounts is `HttpOtpAuthAdapter`, which has no
-    // script to warm and answers that call with an error the effect discarded.
-    // Removed rather than guarded — a warm-up for a dependency the app doesn't
-    // have is not a fast path, it's a false lead for the next reader.
+    // No reCAPTCHA warm-up. OTP goes through the BFF (Twilio Verify, #797):
+    // the only adapter this app mounts is `HttpOtpAuthAdapter`, which has no
+    // script to warm.
 
     // Canonical URL — derived from config + prompt, not window.location, so
     // query strings (utm params, ?pending=<id>, etc.) don't leak into shares.

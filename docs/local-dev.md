@@ -76,7 +76,7 @@ SQL — see [Inspecting the local database](#inspecting-the-local-database).
 
 ## Environment
 
-`apps/web/.env.development` is **committed** (dev-only values, no real secrets) and loaded automatically by `next dev`. It points the web app at the BFF on `:8091`. The BFF gets its environment (`PORT=8091`, `VOXPOP_USE_EMULATOR=true`, `DATABASE_URL`) inline from the `dev:stack` startup script.
+`apps/web/.env.development` is **committed** (dev-only values, no real secrets) and loaded automatically by `next dev`. It points the web app at the BFF on `:8091`. The BFF gets its environment (`PORT=8091`, `VOXPOP_LOCAL_DEV=true`, `DATABASE_URL`) inline from the `dev:stack` startup script.
 
 `apps/public` needs **two** committed env files, because its dev server spans two
 runtimes: `.env.development` feeds the Vite/Node side (the `NEXT_PUBLIC_*`
@@ -104,8 +104,7 @@ was unaffected — the runner worker is dev-only). Keep the root pin in step wit
 the Vite major that `astro` ships; `apps/embed` keeps its own older Vite as a
 nested copy, which is fine.
 
-`VOXPOP_USE_EMULATOR` survives the emulators it was named for. It now means
-only "this is the local stack", and it is what gates the dev-only endpoints
+`VOXPOP_LOCAL_DEV` means only "this is the local stack", and it is what gates the dev-only endpoints
 (`/api/v1/system/dev/*`, `/api/v1/dev-avatars/*`) — deliberately a variable that
 nothing which deploys ever sets. See `apps/vox-pop-api/src/lib/runtime-env.ts`
 for why those gates do not key off `NODE_ENV` instead.
@@ -289,20 +288,19 @@ remaining 15 minutes. Drop the old entry on the next deploy:
 `FIREBASE_SERVER_API_KEY` used to be documented here — a dedicated
 Identity-Toolkit-scoped key for the server-side custom-token → ID-token
 exchange. Identity phase 2 deleted that exchange along with the Firebase session
-cookie, so the key and its Secret Manager entry are unused and should be
-removed.
+cookie, so the key is unused; delete it from the Firebase project if it still exists.
 
 ### `TWILIO_*` for phone OTP (production only)
 
 Phone sign-in on the public prompt page and phone linking in Settings both go
 through Twilio Verify (`apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts`),
 which needs **all three** of `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and
-`TWILIO_VERIFY_SERVICE_SID` bound on the Cloud Run service. All three are in
-Secret Manager; the first two are shared with `apps/telephony`.
+`TWILIO_VERIFY_SERVICE_SID` set as Worker secrets (`wrangler secret put`); the
+first two are shared with `apps/telephony`.
 
 **Locally you need nothing.** In dev the routes skip the SMS entirely and accept
 the magic code `123456`. That fallback is gated on the *environment* being a dev
-one (emulator, or `NODE_ENV !== 'production'`) — never on the config merely being
+one (`VOXPOP_LOCAL_DEV`, or `NODE_ENV !== 'production'`) — never on the config merely being
 absent, which is how the deployed BFF spent weeks reporting SMS it had not sent
 while accepting `123456` from anyone. A production instance with the vars
 missing 503s on `/auth/otp/send` and rejects every code.
@@ -458,7 +456,7 @@ If you need to run one service in isolation:
 DATABASE_URL='pglite://./.pglite/dev' npm run seed:dev -w @vox-pop/api
 
 # 2. Run the BFF
-DATABASE_URL='pglite://./.pglite/dev' PORT=8091 VOXPOP_USE_EMULATOR=true \
+DATABASE_URL='pglite://./.pglite/dev' PORT=8091 VOXPOP_LOCAL_DEV=true \
   VOXPOP_ANTIPHONY_STUB=true SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 \
   npm run dev -w @vox-pop/api
 

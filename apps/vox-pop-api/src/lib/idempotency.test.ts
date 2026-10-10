@@ -11,10 +11,9 @@ import { createHash } from 'node:crypto';
  *
  * ## Mocked at the store, not at a database
  *
- * This suite used to stand up an in-memory Firestore and assert on **document
- * IDs**. That tied a security property to one backend's addressing scheme, and
- * it stopped compiling the moment the backend changed — even though the property
- * itself is backend-independent and still holds.
+ * Asserting on how a backend addresses the stored record would tie a security
+ * property to one backend's addressing scheme, even though the property itself
+ * is backend-independent.
  *
  * What it asserts now is the thing that actually protects users: the key this
  * module *derives and hands to the store*. Whether that key becomes a document

@@ -476,7 +476,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * A wire date as a short calendar date.
  *
  * Defensive coercion — the schema should reject a malformed timestamp at the
- * boundary, but `profile.createdAt` is a `FirestoreTimestamp` that survives JSON
+ * boundary, but `profile.createdAt` is a `TimestampSchema` value that survives JSON
  * as whatever the server serialized it to, and "Invalid Date" on screen is worse
  * than "Unknown".
  */

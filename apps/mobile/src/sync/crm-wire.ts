@@ -12,8 +12,8 @@ import { z } from 'zod';
  *
  *   - `apps/relationships` was never deployed; its four routes folded into the
  *     BFF on 2026-07-25 under `/api/v1/people/*` (see the header of
- *     `apps/vox-pop-api/src/adapters/inbound/rest/people.ts`). The Firestore
- *     path in the spec is the storage layout behind them, not an endpoint.
+ *     `apps/vox-pop-api/src/adapters/inbound/rest/people.ts`). The document
+ *     path in the spec is an old storage layout, not an endpoint.
  *   - The bulk endpoint is still unbuilt. `openapi.json` carries exactly five
  *     People routes: `GET /people`, `GET /people/merge-map`,
  *     `GET|POST /people/{targetUid}/notes`, `POST /people/{targetUid}/merge`.

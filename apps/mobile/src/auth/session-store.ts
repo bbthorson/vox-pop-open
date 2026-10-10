@@ -9,14 +9,12 @@ import { API_URL } from '@/config/app';
  *
  * ## What this replaced
  *
- * `@react-native-firebase/auth`. Until identity phase 4 the app signed in with a
- * Firebase custom token and every request read `auth().currentUser.getIdToken()`.
- * That made Firebase Auth an issuer on the hot path — the BFF verified those ID
- * tokens with `checkRevoked`, which costs a round trip to the Firebase Auth
- * backend on *every* authenticated request — and it made every module that
- * transitively imported `apiClient` untestable, because vitest here runs with no
- * React Native transform (hence the `*-wire.ts` splits). A token read from this
- * module is a plain async function with no native dependency at all.
+ * A native auth SDK (identity phase 4). That put a third-party issuer on the
+ * hot path — a revocation round trip on *every* authenticated request — and it
+ * made every module that transitively imported `apiClient` untestable, because
+ * vitest here runs with no React Native transform (hence the `*-wire.ts`
+ * splits). A token read from this module is a plain async function with no
+ * native dependency at all.
  *
  * ## Then the opaque `vps_` token, and now the JWT (collapse phase 3c)
  *
@@ -43,7 +41,7 @@ import { API_URL } from '@/config/app';
  *
  * ## Why AsyncStorage and not expo-secure-store
  *
- * Deliberate, and worth revisiting on its own. `@react-native-firebase/auth`
+ * Deliberate, and worth revisiting on its own. The auth SDK this replaced
  * persisted its refresh token in Android SharedPreferences — app-private storage
  * with no Keystore encryption — which is exactly what AsyncStorage is. So this is
  * **parity with what shipped**, not a regression, and it keeps the credential

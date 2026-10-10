@@ -35,10 +35,8 @@ import { errorEnvelope } from '../lib/error-envelope.js';
  * ## Why the allowlist is an environment variable
  *
  * `ADMIN_DIDS` is a comma-separated list, from Secret Manager in production and
- * `.env` locally. No Firebase, so the console's authorization path survives the
- * Firebase exit untouched; no network call on the auth path; and it rotates by
- * redeploy, which is minutes. The Firestore collection an earlier draft
- * proposed would work today and die with the migration — built twice. A roster
+ * `.env` locally. No datastore dependency and no network call on the auth path,
+ * and it rotates by redeploy, which is minutes. A roster
  * file on the `did.voxpop.audio` Pages site was more tempting (grants become
  * reviewed PRs) but puts an HTTP fetch on the authorization path and makes a
  * static-site deploy an admin-granting authority; revisit only with signature

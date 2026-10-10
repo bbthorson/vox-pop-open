@@ -9,8 +9,7 @@ import { toEpochMs } from '@/services/reply-wire';
  * `packages/shared/types/records.ts`, served at `/api/v1/users/me/screening`).
  * This is mobile's mirror of it, for the same reason `reply-wire.ts` mirrors
  * `ComposedReplyView`: the server schema transforms timestamps into `Date`
- * through Firestore helpers that do not survive JSON and cannot be imported
- * onto a device. Keep it honest against that schema when it moves.
+ * (via `TimestampSchema`), and a `Date` does not survive JSON. Keep it honest against that schema when it moves.
  *
  * **This module is pure** — no `op-sqlite`, no `react-native`. The `ScreeningRow`
  * import is `import type` and erased at compile time.
@@ -25,7 +24,7 @@ import { toEpochMs } from '@/services/reply-wire';
  * where it is imprecise.
  */
 
-/** The BFF serializes Firestore timestamps as ISO strings; epoch-ms also parses. */
+/** The BFF serializes timestamps as ISO strings; epoch-ms also parses. */
 const WireTimestamp = z.union([z.string(), z.number()]);
 
 /** One `ScreeningRuleRecord` as it arrives over HTTP. */

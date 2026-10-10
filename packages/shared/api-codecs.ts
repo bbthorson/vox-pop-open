@@ -88,8 +88,8 @@ export type CreateReplyRequest = z.infer<typeof CreateReplyRequestSchema>;
  * composition"). Extends Antiphony's own `AudioPostView` with the one piece
  * of Vox Pop app-enrichment that's actually load-bearing for an inbox list —
  * `replyCount`/`lastReplyAt` — merged in by post id from the BFF's own
- * `prompt_app_state/{postId}` doc (see
- * `apps/vox-pop-api/src/adapters/outbound/firebase/prompt-app-state.ts`).
+ * `prompt_app_state` row (see
+ * `apps/vox-pop-api/src/adapters/outbound/postgres/prompt-app-state.ts`).
  *
  * Deliberately does NOT carry the legacy `PromptView`'s CRM/AI fields
  * (transcript summary, sentiment, social video, notes) — that merge is
@@ -427,8 +427,8 @@ export const AdminOverviewSchema = z.object({
     antiphony: AdminUpstreamHealthSchema,
     /**
      * Neon. Named outright rather than reported as a `storeKind` discriminator:
-     * the Firebase adapters were deleted with the Cloudflare move, so there is
-     * no longer a store *choice* for this field to describe.
+     * Postgres is the only store, so there is no store *choice* for this field
+     * to describe.
      */
     database: AdminUpstreamHealthSchema,
   }),
@@ -456,7 +456,7 @@ export type AdminOverview = z.infer<typeof AdminOverviewSchema>;
 export const AdminIdentitySchema = z.object({
   /** The acting admin's verified DID — the identity the audit log records. */
   did: z.string().min(1),
-  /** The Firebase Auth uid the session is keyed on, for joining to app data. */
+  /** The user id the session is keyed on, for joining to app data. */
   uid: z.string().min(1),
   /** The operator's Vox Pop handle, when they have a profile. Null otherwise —
    *  a staff DID need not correspond to a Vox Pop account. */

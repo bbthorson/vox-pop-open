@@ -711,7 +711,7 @@ Phone inputs use the `CountryCodeSelect` component with support for multiple int
 
 Neither holds credentials or database access of its own. Both provision the
 fixture identity through the BFF's `POST /api/v1/system/dev/users` (system-auth
-plus an independent `VOXPOP_USE_EMULATOR` gate) and then mint through
+plus an independent `VOXPOP_LOCAL_DEV` gate) and then mint through
 `completeServerLogin` — the same call the AT Protocol callback makes. That
 sameness is deliberate: e2e-login used to return a Firebase **custom token**,
 which nothing had been able to redeem since identity phase 2 removed the

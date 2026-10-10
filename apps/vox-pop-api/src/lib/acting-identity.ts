@@ -21,7 +21,7 @@ import {
  *
  * Because the acting actor doubles as the read-side filter key, it is a **join
  * key**: posts are indexed under whatever the write path asserted, and the
- * read paths query by that same value. It therefore stays the Firebase uid,
+ * read paths query by that same value. It therefore stays the user id (`uid`),
  * unchanged. The DID rides *alongside* it as an attribute of authorship — it
  * is not a replacement.
  *
@@ -35,7 +35,7 @@ import {
  *     claim. A DID there means nothing.
  *   - **Blob upload** (`POST /api/v1/audio/upload`) returns a blob ref and
  *     creates no post, so there is nothing to stamp. Adding it would buy a
- *     Firestore read on the 25MB upload path in exchange for a header the
+ *     database read on the 25MB upload path in exchange for a header the
  *     platform drops.
  *
  * ## Coverage is partial, by design
@@ -47,14 +47,14 @@ import {
  * is simply omitted for them — identical to the pre-existing behaviour.
  */
 export interface ActingIdentity {
-    /** The app's stable actor id (Firebase uid). Always present. */
+    /** The app's stable actor id (the user id). Always present. */
     actingActor: string;
     /** The actor's linked AT Proto DID, when they have completed the OAuth ceremony. */
     actingActorDid?: string;
 }
 
 /**
- * Build the acting identity for `uid`. Costs one Firestore read; call it only
+ * Build the acting identity for `uid`. Costs one database read; call it only
  * on paths that create a post (see the module doc).
  *
  * A read failure is **not** propagated. Authorship attribution is strictly

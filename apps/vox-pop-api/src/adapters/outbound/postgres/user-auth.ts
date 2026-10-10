@@ -2,55 +2,26 @@ import { randomBytes } from 'node:crypto';
 import { getSql } from '../../../lib/neon.js';
 
 /**
- * The user **directory** — the Postgres half of
- * `adapters/outbound/firebase/user-auth.ts`.
+ * The user **directory**: create, look up, bind and revoke the identity behind
+ * a uid. Every identity *provider* is ours — atproto OAuth, phone OTP over
+ * Twilio, dev-login — and sessions are Ed25519 JWTs this service signs itself,
+ * so what is left to store is a directory whose only interesting field is a
+ * phone number.
  *
- * ## Firebase Auth was never the authenticator here. It was a lookup table.
+ * ## One row, two modules
  *
- * `specs/future/cloudflare-migration.md` § 7 opens with "auth: almost nothing to
- * do", and it is right for a reason worth restating: the credential collapse
- * (complete 2026-08-12) already replaced the Firebase session cookie with
- * Ed25519 JWTs this service signs itself, and every identity *provider* is
- * already ours — atproto OAuth, phone OTP over Twilio, dev-login. What was left
- * of Firebase Auth was a directory: five calls that create, read, delete and
- * revoke a record whose only interesting field is a phone number.
+ * The directory and the profile are the same `users` row. This file holds the
+ * directory operations (create, phone binding, revocation) and
+ * `user-identity-write.ts` holds the profile and handle writes; merging the two
+ * would be a reasonable cleanup, since no store boundary justifies the split.
  *
- * The production numbers say the same thing. There are eight Firebase Auth
- * records and thirteen `users` documents, and every auth record has a document
- * while five documents have no auth record — so Firestore was already the
- * superset and the directory was already partial.
+ * Because they are one row, `ensureUserForPhone` and `linkPhoneToUser` each
+ * make a single write — one row cannot disagree with itself.
  *
- * ## In Postgres the two stores are one row, and the module split survives anyway
+ * ## No custom claims
  *
- * The Firebase pair split by *what they touched*: `user-identity-write.ts` owned
- * the `users` / `handles` documents and this file owned the Auth record, with
- * the Auth SDK confined here by an ESLint rule. Here there is one `users` row
- * and no SDK to confine, so the split has no store to justify it.
- *
- * It is kept because the *seam* still needs it: `lib/ports/bindings.ts` picks
- * between a Firebase and a Postgres implementation per function, and the two
- * sides have to expose the same names. Collapsing this into
- * `user-identity-write.ts` on one side only would make the switch asymmetric for
- * the length of the migration to save a file. Phase 5 deletes the Firebase half,
- * and merging the two is a reasonable thing to do then.
- *
- * What that collapse *does* remove today is the second write. `ensureUserForPhone`
- * and `linkPhoneToUser` each used to write both halves — an Auth record and a
- * matching document — precisely because a number on only one of them was
- * invisible to the other. One row cannot disagree with itself.
- *
- * ## The two calls that are gone rather than ported
- *
- * `setActiveOrgClaims` and `syncOrgClaims` wrote Firebase custom claims. § 7
- * calls `setCustomUserClaims` "largely redundant"; it is entirely redundant, and
- * both the code and the data say so. Nothing in the repo reads a custom claim —
- * `session-verifier.ts` verifies our own JWT, and the only `customClaims` reads
- * in the tree were those two functions' own read-modify-write. Exactly one of
- * the eight auth records carries claims at all, and its contents are
- * `{currentOrg: null, orgs: {org_voxpop_default: 'member'}}` — the mirror of the
- * `orgMemberships` map this wave deletes.
- *
- * `currentOrg` rides in the session JWT, minted by `system-auth-mint.ts`. If
+ * There is no per-user claims store: `session-verifier.ts` verifies our own
+ * JWT, and `currentOrg` rides in that JWT, minted by `system-auth-mint.ts`. If
  * org switching ever needs to take effect, it re-mints; it does not write a
  * claim nothing reads. See the note at `POST /users/switch-org`.
  */
@@ -68,8 +39,8 @@ function isUniqueViolation(err: unknown, constraint?: string): boolean {
 /**
  * Mint an opaque user id.
  *
- * 28 characters of `[A-Za-z0-9]`, which is Firebase's own shape, and the shape
- * is deliberate on both counts:
+ * 28 characters of `[A-Za-z0-9]` — the shape of the ids that originated as
+ * Firebase uids — and the shape is deliberate on both counts:
  *
  *  - **28 alphanumerics, no separators.** `person_enrichments` used to key on
  *    the string `${viewerUid}_${targetUid}` and match viewers by prefix, which
@@ -80,7 +51,7 @@ function isUniqueViolation(err: unknown, constraint?: string): boolean {
  *    separator in it would re-arm a bug the port disarmed.
  *  - **Not a UUID.** § 7 item 2 is emphatic that the uid is not re-keyed, and
  *    that applies forwards as well as backwards: a directory holding 28-char
- *    Firebase ids and 36-char hyphenated UUIDs invites exactly the "let's
+ *    alphanumeric ids and 36-char hyphenated UUIDs invites exactly the "let's
  *    normalise these" project the spec rules out. New ids look like old ids
  *    because the id is an opaque string whose provenance stopped mattering.
  *
@@ -126,9 +97,8 @@ export async function createAuthUser(): Promise<string> {
  * That is also why it is gated at the route rather than here: this is a plain
  * insert, and the "emulator only" judgment belongs where the request arrives.
  *
- * The Firebase version needed a `getUser` probe and a narrow
- * `auth/user-not-found` catch to avoid turning a transient error into a create
- * attempt. `ON CONFLICT DO NOTHING` has no such window.
+ * `ON CONFLICT DO NOTHING` rather than a probe-then-insert, so a transient read
+ * error can never turn into a create attempt.
  */
 export async function ensureAuthUser(
     uid: string,
@@ -155,16 +125,14 @@ export async function ensureAuthUser(
  * both come through here; if you are about to add a third provisioning path for
  * phone numbers, add it here instead.
  *
- * Firebase gave that one-number-one-identity property by keying phone-auth users
- * on the number itself. Here it is `users_phone_number_key`, the partial unique
- * index in `0004`, and the create race resolves the same way it did: the loser
- * of a race gets a unique violation and re-reads, because it wants the winner's
- * uid, which is by definition the right answer.
+ * The one-number-one-identity property is `users_phone_number_key`, the
+ * partial unique index in `0004`. The loser of a create race gets a unique
+ * violation and re-reads, because it wants the winner's uid, which is by
+ * definition the right answer.
  *
- * The narrow error handling the Firebase version needed — only
- * `auth/user-not-found` may mean "create one", because a bare `catch` turns a
- * transient failure into a duplicate account, which is the bug the phone-OTP
- * route shipped with until 2026-08-06 — is now structural. A failed `SELECT`
+ * Only "no row" may mean "create one" — treating any failure as absence turns a
+ * transient error into a duplicate account, which is the bug the phone-OTP route
+ * shipped with until 2026-08-06. That is structural here: a failed `SELECT`
  * throws rather than returning no rows.
  */
 export async function findOrCreateAuthUserByPhone(
@@ -234,8 +202,7 @@ export async function bindPhoneToAuthUser(
             WHERE uid = ${uid}
             RETURNING uid
         `) as { uid: string }[];
-        // No row means no such account. The Firebase version could not reach
-        // this — `updateUser` threw — and the route treats a throw as a 500,
+        // No row means no such account. The route treats a throw as a 500,
         // which is the right answer for a session whose uid has no record.
         if (updated.length === 0) throw new Error(`No users row for uid ${uid}`);
         return { ok: true };
@@ -301,19 +268,9 @@ export async function isUserDisabled(uid: string): Promise<boolean> {
 /**
  * Invalidate every live session for a uid.
  *
- * ## This one is not a port. It is a fix.
- *
- * The Firebase version called `getAdminAuth().revokeRefreshTokens(uid)`, which
- * invalidates **Firebase** ID tokens and Firebase session cookies. This service
- * has issued neither since the credential collapse: sessions are Ed25519 JWTs
- * verified against our own JWKS, and their refresh families live in the
- * `refresh_tokens` table Wave 3 ported. Firebase cannot revoke a credential it
- * did not mint, so the call has been a no-op — meaning `deactivateUser` has been
- * deactivating accounts without ending their sessions, silently.
- *
- * § 7's table already anticipated the replacement — "`revokeRefreshTokens` →
- * `DELETE FROM refresh_tokens WHERE uid = $1` — we already own this table" —
- * it just did not note that the call it replaces stopped working.
+ * Sessions are Ed25519 JWTs verified against our own JWKS, and their refresh
+ * families live in `refresh_tokens`, so revoking means deleting those rows. An
+ * access token already in hand lives out its short lifetime.
  *
  * Deleting rather than marking spent: `revokeRefreshFamily` deletes too, and for
  * the same reason. A consumed row is kept as *evidence* for reuse detection, but

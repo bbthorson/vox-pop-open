@@ -120,7 +120,7 @@ describe('toReplyViewPublic', () => {
 describe('toProfileViewBasic', () => {
     // A fully-populated admin-shaped profile: every PII / admin field set so we
     // can assert exactly which survive the public projection and which are
-    // stripped. Mirrors what `parseProfileFromDoc` produces off a Firestore doc.
+    // stripped. Mirrors what the BFF's profile read produces off a `users` row.
     function fullAdminProfile(overrides: Record<string, unknown> = {}) {
         return {
             id: 'u1',

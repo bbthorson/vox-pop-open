@@ -15,8 +15,8 @@
  *     route's middleware can produce (401/429/500) are documented. The
  *     handler type-check can't see those — see the rule file.
  *   - `no-firebase-data-access`: keeps `firebase-admin` imports and the
- *     `getAdminDb`/`getAdminAuth` handle accessors out of whichever layer
- *     the config scopes it to — the BFF's inbound REST adapters, today.
+ *     `getAdminDb`/`getAdminAuth` handle accessors out of the repo — enabled
+ *     repo-wide by `eslint-config/base.mjs` as a regression guard.
  *   - `no-hardcoded-colors`: keeps every color coming from the design
  *     tokens — no stock Tailwind palette, no absolute black/white, no
  *     arbitrary `bg-[hsl(…)]`, no bare hex. See specs/design-system.md § 6.

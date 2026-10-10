@@ -8,9 +8,8 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * POST /api/v1/system/rate-limit/check
  *
  * Sibling-service rate-limit check. Apps/web's rate-limit shim calls this
- * endpoint instead of touching Firestore directly, so apps/web no longer
- * needs `firebase-admin` in its dependency tree. This is stage 1 of the
- * PR-F3b firebase-admin purge.
+ * endpoint so the rate-limit store stays behind the BFF and apps/web needs no
+ * database access of its own.
  *
  * **Requires system-auth, NOT user-auth.** The caller is another service
  * in the trust circle (apps/web, future tier-2 deployables) that has
@@ -21,8 +20,8 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  *
  * Behavior matches the in-process `rateLimit(...)` Hono middleware
  * exactly: both call `checkRateLimit(key, options, requestId?)`. Same
- * Firestore collection, same circuit breaker, same per-bucket-contention
- * fail-closed semantics, same fail-open on systemic Firestore errors.
+ * `rate_limits` table, same circuit breaker, same per-bucket-contention
+ * fail-closed semantics, same fail-open on systemic store errors.
  *
  * ## Response shape
  *
@@ -45,14 +44,13 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
 
 const CheckRequestSchema = z.object({
     /**
-     * Firestore doc id under `rate_limits/`. Typically
+     * Row key in the `rate_limits` table. Typically
      * `ratelimit_<bucket>_<ip>`. The caller is responsible for IP
      * extraction, private-IP rejection, and bucketing presets apart (see
      * `bucketFor` in the rate-limit middleware); the endpoint is
      * key-agnostic.
      *
-     * Constraints enforce Firestore doc-id legality: no slashes (would
-     * traverse into a sub-collection), no `.` / `..` (reserved), and a
+     * Constraints are input hygiene: no slashes, no `.` / `..`, and a
      * length cap. Current callers pass `ratelimit_<bucket>_<ip>` or
      * `ratelimit_<bucket>_<uid>` which all comply trivially; the schema
      * guards against a future caller passing a path-shaped or reserved value.

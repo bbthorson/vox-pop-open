@@ -99,4 +99,4 @@ To test the dashboard with real data:
 - Legacy `/dashboard` and `/dashboard/*` redirect to `/` and `/*`
 
 **Notes:**
-- The dev login routes live at `/api/auth/dev-login` and `/api/auth/e2e-login` on **apps/web**. They call the BFF's `POST /api/v1/system/dev/users`, which is active when `VOXPOP_USE_EMULATOR=true`.
+- The dev login routes live at `/api/auth/dev-login` and `/api/auth/e2e-login` on **apps/web**. They call the BFF's `POST /api/v1/system/dev/users`, which is active when `VOXPOP_LOCAL_DEV=true`.

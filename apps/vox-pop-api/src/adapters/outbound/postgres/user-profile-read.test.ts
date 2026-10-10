@@ -74,9 +74,8 @@ describe('loadUserProfile', () => {
 
     /**
      * The `tier_*` provenance cluster, `domain`, `status` and `deactivated_at`
-     * sit on the table and must not reach a caller. Firestore stripped them
-     * incidentally, because Zod drops unknown keys off a spread document; the
-     * mapper builds the view explicitly so the omission is a decision.
+     * sit on the table and must not reach a caller. The mapper builds the view
+     * explicitly so the omission is a decision, not an incidental Zod strip.
      */
     it('does not leak the columns the view never carried', async () => {
         await setColumns('u-1', {
@@ -92,7 +91,7 @@ describe('loadUserProfile', () => {
     });
 
     it('keeps a cleared field as null and an unset one as undefined', async () => {
-        // `displayName` is `.nullable()` — Firestore stores null when the form
+        // `displayName` is `.nullable()` — the form stores null when it
         // clears it, and the wire has to keep the distinction. `email` is
         // `.optional()` and not nullable, so a NULL there must arrive absent or
         // the parse fails.
@@ -104,9 +103,8 @@ describe('loadUserProfile', () => {
     });
 
     it('materialises the stats zeros rather than preserving their absence', async () => {
-        // Three of the thirteen live documents omit `stats` entirely, so the
-        // Firestore read produced `undefined` for those and `{0,0,0}` for the
-        // rest — a difference no caller can act on, because they all coalesce.
+        // A user with no stats reads as `{0,0,0}` rather than `undefined` —
+        // a difference no caller could act on, because they all coalesce.
         expect((await read.loadUserProfile('u-1'))?.stats).toEqual({
             followers: 0,
             following: 0,
@@ -176,9 +174,8 @@ describe('getUserProfileByHandle', () => {
     });
 
     it('treats a slash-bearing handle as unresolvable', async () => {
-        // Firestore needed an explicit guard here: `.doc('a/b')` reads a nested
-        // document path. A parameterized equality has no such reading, so the
-        // same answer arrives without a check to remember.
+        // A parameterized equality has no path reading, so a slash is just part
+        // of a handle nobody holds — no guard to remember.
         expect(await read.getUserProfileByHandle('brad/../admin')).toBeNull();
     });
 });

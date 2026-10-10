@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 /**
  * Tests for `POST /api/v1/system/replies` (system-auth create-reply, for
- * apps/telephony's IVR flow — no Firebase bearer available). Mirrors
+ * apps/telephony's IVR flow — no user session bearer available). Mirrors
  * `connectors-system.test.ts`'s `SYSTEM_AUTH_TOKEN` setup. The orchestration
  * itself is unit-tested separately in `reply-creation.test.ts`.
  */

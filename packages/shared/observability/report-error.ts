@@ -2,7 +2,7 @@
  * GCP Cloud Error Reporting integration — log-based, dependency-free.
  *
  * Cloud Error Reporting auto-ingests Cloud Logging entries shaped as a
- * `ReportedErrorEvent`. On Firebase App Hosting (Cloud Run), single-line JSON
+ * `ReportedErrorEvent`. On Cloud Run, single-line JSON
  * written to stderr lands in Cloud Logging automatically — so emitting a
  * correctly-shaped line is all it takes to surface a grouped, deduplicated
  * error in the Error Reporting console. No SDK, no auth, no secrets (the
@@ -29,7 +29,7 @@ const REPORTED_ERROR_EVENT_TYPE =
 
 /**
  * Logical service name for the `serviceContext`. `K_SERVICE` is set
- * automatically by Cloud Run / App Hosting; `SERVICE_NAME` is an explicit
+ * automatically by Cloud Run; `SERVICE_NAME` is an explicit
  * override for local/other runtimes.
  */
 function serviceName(): string {

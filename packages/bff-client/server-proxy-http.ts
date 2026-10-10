@@ -131,7 +131,7 @@ async function resolveBearerToken(): Promise<string | null> {
 }
 
 /**
- * Read the `sub` (uid) claim out of a Firebase ID token / session cookie
+ * Read the `sub` (uid) claim out of the session JWT / session cookie
  * WITHOUT verifying it.
  *
  * ⚠️ The result is untrusted, and is used for exactly one thing: deciding which

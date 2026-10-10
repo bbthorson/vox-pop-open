@@ -12,8 +12,8 @@ import { TranscriptSegmentSchema } from './audio';
 export const ProfileViewBasicSchema = z.object({
     id: z.string(),
     handle: z.string().nullable().optional(),
-    // `displayName` and `bio` are `.nullable()` — Firestore stores `null` for
-    // empty values on these fields (see users-dependencies.ts), and Zod's
+    // `displayName` and `bio` are `.nullable()` — the database stores `null`
+    // for empty values on these fields, and Zod's
     // `.optional()` alone rejects `null`. This hit dashboard rendering on the
     // Phase 3.1 HTTP cutover, when transport-layer Zod validation started
     // actually exercising the wire shape. Consumers already use truthy
@@ -381,8 +381,8 @@ export type ReplyView = z.infer<typeof ReplyViewSchema>;
  *   only generated artifact; the reply page does NOT render it.
  *
  * Note: `listenerPhoneNumber` is not currently populated during hydration,
- * but the omit provides defense-in-depth in case Firestore documents
- * carry the field from SIP/phone flows.
+ * but the omit provides defense-in-depth in case stored rows carry the field
+ * from SIP/phone flows.
  */
 export const ReplyViewPublicSchema = ReplyViewSchema.omit({
     listenerPhoneNumber: true,
@@ -643,7 +643,7 @@ export const EnrichedReplierSchema = z.object({
     lastReplyDate: z.string(),
     /** ISO date string */
     firstReplyAt: z.string(),
-    /** Phone number for anonymous repliers (from Firebase Auth, only visible to prompt author) */
+    /** Phone number for anonymous repliers (from their verified phone sign-in, only visible to prompt author) */
     phoneNumber: z.string().optional(),
     /**
      * The viewing creator's own label for this person, lifted from their

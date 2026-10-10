@@ -128,8 +128,8 @@ export function useClearUnreadBadgeOnMount() {
         void authenticatedApi
             .post('/users/badges/read', { type: 'unread_reply' })
             .catch((err: unknown) => {
-                // Best-effort. `useBadgeCounts` keeps a live Firestore listener,
-                // so a failure just means the badge clears on the next visit.
+                // Best-effort. A failure just means the badge clears on a later
+                // visit (`useBadgeCounts` re-polls the counts).
                 console.error('[useClearUnreadBadgeOnMount] failed to reset badge:', err);
                 clearedRef.current = false;
             });

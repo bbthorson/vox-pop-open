@@ -40,7 +40,7 @@ export default function DevLoginPage() {
             window.location.href = "/";
         } catch (err) {
             if (err instanceof ApiError && err.status === 404) {
-                setError("Dev login endpoint not found. Are you running with emulators? (NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true)");
+                setError("Dev login endpoint not found. Is dev-login enabled? (NEXT_PUBLIC_DEV_LOGIN=true)");
             } else {
                 setError(err instanceof Error ? err.message : "An unknown error occurred");
             }
@@ -54,7 +54,7 @@ export default function DevLoginPage() {
                 <CardHeader>
                     <CardTitle>Dev Environment Login</CardTitle>
                     <CardDescription>
-                        Bypass authentication for local testing. Only works when Firebase Emulators are running.
+                        Bypass authentication for local testing. Only works in development with NEXT_PUBLIC_DEV_LOGIN=true.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">

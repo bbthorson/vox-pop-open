@@ -20,13 +20,13 @@ describe('TimestampSchema', () => {
         expect(result.success).toBe(true);
     });
 
-    it('accepts a Firestore Timestamp object (toDate())', () => {
+    it('accepts a Timestamp-like object (toDate())', () => {
         const ts = { toDate: () => new Date('2026-05-19T12:00:00.000Z') };
         const result = TimestampSchema.safeParse(ts);
         expect(result.success).toBe(true);
     });
 
-    it('accepts a serialized Firestore Timestamp shape ({seconds, nanoseconds})', () => {
+    it('accepts a serialized {seconds, nanoseconds} timestamp', () => {
         const ts = { seconds: 1_700_000_000, nanoseconds: 0 };
         const result = TimestampSchema.safeParse(ts);
         expect(result.success).toBe(true);

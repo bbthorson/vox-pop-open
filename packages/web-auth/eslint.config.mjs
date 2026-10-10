@@ -4,10 +4,11 @@ import { baseConfig } from "../../eslint-config/base.mjs";
  * ESLint config for `@vox-pop/web-auth`.
  *
  * Invariants (see specs/apps-public-split.md):
- *  - **Client-only / browser-safe**: this package owns the Firebase *client*
- *    SDK wiring, but must NOT import `firebase-admin` — the Admin SDK stays in
- *    apps/web (dev/seed/session routes only) so web-auth never drags the heavy
- *    server SDK into a browser bundle. See spec § Gotcha 2.
+ *  - **Client-only / browser-safe**: this package owns the FCM web-push
+ *    client (`firebase/app` + `firebase/messaging`), but must NOT import
+ *    `firebase-admin` — a server SDK in a browser bundle, and one that does
+ *    not run on workerd. Nothing in the repo uses it any more; the ban is a
+ *    regression guard.
  *  - **No reaching "up" into apps/***: apps depend on this package, not the
  *    reverse.
  */
@@ -22,7 +23,7 @@ export default [
                 patterns: [
                     {
                         group: ["firebase-admin", "firebase-admin/*"],
-                        message: "@vox-pop/web-auth is browser-safe and must not import firebase-admin — the Admin SDK stays in apps/web. See specs/apps-public-split.md § Gotcha 2."
+                        message: "@vox-pop/web-auth is browser-safe and must not import firebase-admin (a server SDK that is banned repo-wide). See specs/apps-public-split.md § Gotcha 2."
                     },
                     {
                         group: [

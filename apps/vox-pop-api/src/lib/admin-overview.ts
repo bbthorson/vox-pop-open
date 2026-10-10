@@ -31,10 +31,8 @@ import { replyAppEnrichmentService } from './ports/bindings.js';
  *
  * ## Two upstreams, because there are only two
  *
- * Antiphony and Neon. There is no store *choice* to report any more: the
- * Firebase adapters were deleted with the Cloudflare move, so `getSql()` is the
- * one database this service talks to and the health dot can name it outright
- * rather than asking which of two is live.
+ * Antiphony and Neon. There is no store *choice* to report: `getSql()` is the
+ * one database this service talks to, so the health dot can name it outright.
  */
 
 /** How long a health probe may take before it counts as down. */

@@ -15,9 +15,8 @@ import { logger } from './logger.js';
  *
  * ## Why this exists at all
  *
- * Firestore had TTL policies: you name a field and the platform deletes the
- * document, eventually. Postgres has no equivalent, so the deletes have to be
- * written and scheduled. `specs/future/cloudflare-migration.md` § 11 calls a
+ * Postgres has no TTL policies — no way to name a field and have the platform
+ * delete the row, eventually — so the deletes have to be written and scheduled. `specs/future/cloudflare-migration.md` § 11 calls a
  * silently-unbounded session table this migration's quietest failure mode and
  * requires the sweep to ship in the same change as the table — which is why
  * this landed with `migrations/0003` rather than after it.
@@ -40,9 +39,9 @@ import { logger } from './logger.js';
  * The other three TTL'd stores in § 5 — `pending_uploads`, `idempotency_keys`
  * and `rate_limits` — **are** here as of Phase 4. That contradicts what this
  * comment said when Wave 3 wrote it, and the reason is ordering rather than a
- * change of mind: Workers KV and Durable Objects are workerd primitives, the
- * BFF is on Cloud Run until Phase D, and the clean break that makes Phase D
- * possible needs all three off Firebase first. See `migrations/0006`.
+ * change of mind: Workers KV and Durable Objects are workerd primitives, and
+ * all three stores had to land somewhere before the BFF became a Worker, so
+ * they landed in Postgres. See `migrations/0006`.
  *
  * `rate_limits` sweeps on `expires_at` and never on `reset_at`. A window that
  * has closed is *reusable* — the next request through that key restarts it in
@@ -121,10 +120,9 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
     const failed: string[] = [];
 
     if (!isNeonConfigured()) {
-        // Nothing to sweep: with no `DATABASE_URL` the service is reading
-        // Firebase, whose TTL policies do their own collection. Returning zeros
-        // is honest here — an error would page someone about a deployment that
-        // is working as configured.
+        // Nothing to sweep: with no `DATABASE_URL` there is no database to
+        // collect from. Returning zeros rather than an error keeps an
+        // unconfigured environment from paging anyone.
         logger.debug('[ttl-sweep] DATABASE_URL is unset — nothing to sweep');
         return {
             refreshTokens: 0,

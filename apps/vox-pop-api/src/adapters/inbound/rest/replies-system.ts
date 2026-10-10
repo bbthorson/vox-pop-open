@@ -15,7 +15,7 @@ import { AudioEmbed } from '../../../lib/openapi-components.js';
 
 /**
  * `POST /api/v1/system/replies` — create-reply on behalf of a caller that
- * can't hold a Firebase bearer (apps/telephony's IVR flow). System-auth, NOT
+ * can't hold a user session bearer (apps/telephony's IVR flow). System-auth, NOT
  * user-auth — mirrors the `connectors.ts`/`connectors-system.ts`
  * split-by-auth-plane convention. Off the documented public contract by
  * design (plain `Hono`, system-auth), like `connectors-system.ts`.

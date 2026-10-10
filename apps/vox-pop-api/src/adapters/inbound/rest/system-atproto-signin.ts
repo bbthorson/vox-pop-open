@@ -22,13 +22,13 @@ import {
  *   { did: string, handle: string }
  *   → { uid: string, isNewUser: boolean }
  *
- * Finds an existing user by DID, or creates a new Firebase Auth user +
- * Firestore profile with an auto-derived handle, and answers with the uid.
+ * Finds an existing user by DID, or creates a new `users` row with an
+ * auto-derived handle, and answers with the uid.
  *
  * ## This route issues no credential, for anybody
  *
- * It used to accept `mintCustomToken` and answer with a Firebase custom token
- * for apps/mobile, which exchanged it via `signInWithCustomToken`. Identity
+ * It used to accept `mintCustomToken` and answer with a custom sign-in token
+ * for apps/mobile. Identity
  * phase 4 moved mobile onto the opaque `vps_` session, and credential collapse
  * phase 3c moved it again onto the session JWT — so every caller now takes the
  * `uid` and mints from the *same* place: `/system/auth/session`, web and mobile
@@ -142,17 +142,17 @@ app.post('/signin', requireSystemAuth({ callers: ['web'] }), async (c) => {
         });
     }
 
-    // 2. New user: create Firebase Auth user, set up profile
+    // 2. New user: create the user record, set up profile
     let uid: string;
     try {
         uid = await createAuthUser();
     } catch (err) {
-        logger.error({ err, did }, '[atproto-signin] failed to create Firebase Auth user');
+        logger.error({ err, did }, '[atproto-signin] failed to create user record');
         return c.json(errorEnvelope(c, 'Failed to create user account'), 500);
     }
 
     try {
-        // Creates the Firestore stub doc (no inbox seed — see module note).
+        // Creates the stub profile row (no inbox seed — see module note).
         await ensureUserStub(uid);
         // Claims the derived handle atomically and links the Bluesky identity
         const claimedHandle = await claimHandleForNewUser(uid, handle, did);
@@ -170,13 +170,13 @@ app.post('/signin', requireSystemAuth({ callers: ['web'] }), async (c) => {
         try {
             await deleteAuthUser(uid);
         } catch {
-            logger.error({ uid }, '[atproto-signin] failed to delete orphan Firebase Auth user');
+            logger.error({ uid }, '[atproto-signin] failed to delete orphan user record');
         }
         try {
             // No `prompts/inbox_<uid>` delete — this route no longer seeds it.
             await purgeOrphanedUser(uid);
         } catch (cleanupErr) {
-            logger.error({ cleanupErr, uid }, '[atproto-signin] failed to clean up orphan Firestore documents');
+            logger.error({ cleanupErr, uid }, '[atproto-signin] failed to clean up orphan user data');
         }
         logger.error({ err, uid }, '[atproto-signin] failed to set up new user profile');
         return c.json(errorEnvelope(c, 'Failed to initialize user profile'), 500);

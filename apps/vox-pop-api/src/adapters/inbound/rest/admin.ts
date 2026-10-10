@@ -69,7 +69,7 @@ import { logger } from '../../../lib/logger.js';
  * The gate runs **before** the limiter, which is the reverse of the rest of this
  * service. Two reasons, both concrete. A prober hitting `/admin/*` should cost
  * us nothing — session verification is offline, so a rejection this way does no
- * I/O at all, while a limiter-first order would put a Firestore write in front
+ * I/O at all, while a limiter-first order would put a database write in front
  * of every unauthenticated probe. And the `sensitive` bucket is 5 per hour: if
  * an anonymous caller could spend it, they could lock the one operator out of
  * the disable button by hitting the URL six times.

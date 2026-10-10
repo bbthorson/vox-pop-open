@@ -211,7 +211,7 @@ export function usePushSettings(): PushSettings {
         queryKey: queryKeys.notifications.push(),
         queryFn: () => push.readPushState(),
         // Same auth gate as the other BFF-backed queries: `token-status` is
-        // `requireAuth`-ed, so firing it before Firebase restores the session
+        // `requireAuth`-ed, so firing it before the session store restores the session
         // spends a 401 and both retries.
         enabled: user != null,
         // The OS permission can change while the app is backgrounded (system

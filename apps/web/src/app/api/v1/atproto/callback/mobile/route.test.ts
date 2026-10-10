@@ -209,11 +209,10 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
         expect(body.accessToken).toBe('jwt-access-abc');
     });
 
-    it('parks the session, and never asks for a Firebase custom token', async () => {
-        // Identity phase 4. The app no longer runs the Firebase client SDK, so a
-        // custom token would be a credential nothing on the device can redeem —
-        // and minting one still costs the `signBlob` grant this migration
-        // retired.
+    it('parks the session, and never asks the signin call to mint a custom token', async () => {
+        // The app has no client SDK that could redeem a custom token, so the
+        // signin call must not request one (`mintCustomToken`); the session
+        // JWT pair is minted by the collapsed issuer below instead.
         const state = makeState({ handle: 'brad.bsky.social', verifier: VERIFIER });
         mockCallback.mockResolvedValue({ session: { did: 'did:plc:abc' }, state });
         happyPath();

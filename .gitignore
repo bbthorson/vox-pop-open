@@ -60,10 +60,6 @@ pglite-debug.log*
 .env.test.local
 .env.production.local
 
-# firebase
-.firebase
-firebase-debug.log*
-
 # vercel
 .vercel
 

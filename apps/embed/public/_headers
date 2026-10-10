@@ -1,8 +1,6 @@
 # Cloudflare Pages headers (https://developers.cloudflare.com/pages/configuration/headers/)
 # Vite copies public/ into dist/, so this lands at the deploy root.
 #
-# Ports the `headers` block of the old firebase.json `embed` hosting target.
-#
 # ⚠️ Deliberately NO frame-ancestors / X-Frame-Options here, and none may be
 # added. This app is the OPPOSITE of apps/public: it is the chrome-less,
 # cookie-less recorder that a creator's own site frames from an arbitrary
@@ -15,16 +13,15 @@
 # @fontsource ships them through the bundler, so they emit to /assets/ with a
 # content hash like everything else.
 #
-# The old firebase.json had a SECOND, extension-based rule (`**/*.@(js|css|woff|
-# woff2|ttf|eot)`) alongside the /assets/** one. Do not port that: Pages APPENDS
-# the headers of every matching rule instead of letting the most specific win, so
-# the overlap emitted a doubled `Cache-Control: public, max-age=31536000,
+# Do not add a second, extension-based rule (`**/*.@(js|css|woff|woff2|ttf|eot)`)
+# alongside the /assets/* one: Pages APPENDS the headers of every matching rule
+# instead of letting the most specific win, so the overlap emits a doubled `Cache-Control: public, max-age=31536000,
 # immutable, public, max-age=31536000, immutable`.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# NO rule for the HTML shell, deliberately. Firebase needed an explicit
-# no-cache/no-store on /index.html; Pages canonicalizes /index.html to / with a
+# NO rule for the HTML shell, deliberately. No explicit no-cache/no-store on
+# /index.html is needed: Pages canonicalizes /index.html to / with a
 # 308 and serves every HTML response — `/` and the SPA-fallback paths alike —
 # as `public, max-age=0, must-revalidate` by default. That already forces a
 # revalidation before reuse, so the shell can never pin a browser to stale asset

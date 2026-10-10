@@ -10,10 +10,7 @@ import { useBadgeCounts } from './use-badge-counts';
 /**
  * `useBadgeCounts` polls `GET /users/me` through the auth-gated query wrapper.
  *
- * It used to hold a Firestore `onSnapshot` on `users/{uid}` — the last realtime
- * subscription in the dashboard, dropped in identity phase 1 along with the
- * Firebase client SDK. What's asserted here is the gate contract that replaced
- * it: signed-out never fetches and resolves to zeros (not a stuck spinner),
+ * What's asserted here is the gate contract: signed-out never fetches and resolves to zeros (not a stuck spinner),
  * signed-in fetches and surfaces the counts off the profile.
  */
 

@@ -35,7 +35,7 @@ import {
  * Lifted from `apps/core-api` in Stream 4 Phase A3. `OrganizationService`
  * relocated to `@vox-pop/hosted` (self-contained — it absorbed the org/member/
  * invite view hydration), so the CRUD/membership/invite endpoints are served
- * natively by the BFF's Firebase binding.
+ * natively by the BFF's Postgres binding.
  *
  * **Every route here is now native.** Two used to proxy to core-api for the
  * legacy prompt/feed model, and both were broken by its deletion (Stream 4 E2)

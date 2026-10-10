@@ -25,11 +25,10 @@ vi.mock('sonner', () => ({
 // FCM client surface: report supported so the signed-out gate (not the
 // unsupported gate) is the one under test.
 //
-// Targets `messaging-client`, which is the only Firebase module the hook
-// imports. It used to mock the `client` barrel instead — a leftover from before
-// FCM was split onto its own `firebase/app` + `firebase/messaging` entry point,
-// which made the `getToken` assertion below vacuous: it was watching a module
-// nothing under test had loaded.
+// Targets `messaging-client`, the FCM entry point (`firebase/app` +
+// `firebase/messaging`) and the only Firebase module the hook imports. Mocking
+// any other module would make the `getToken` assertion below vacuous: it would
+// be watching a module nothing under test had loaded.
 vi.mock('@vox-pop/web-auth/lib/firebase/messaging-client', () => ({
     app: { __app: true },
     getMessaging: vi.fn(() => ({})),

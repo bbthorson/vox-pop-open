@@ -52,7 +52,7 @@ describe('session-crypto', () => {
     it('decrypts a blob written by the previous node:crypto implementation', async () => {
         // THE regression guard for the WebCrypto rewrite. This fixture was
         // produced by the old `createCipheriv('aes-256-gcm', …)` code path
-        // under TEST_KEY. Every linked Bluesky session already in Firestore
+        // under TEST_KEY. Every linked Bluesky session already in the database
         // is in exactly this format — if this test fails, shipping the
         // rewrite silently logs every creator out of their PDS.
         const legacy =

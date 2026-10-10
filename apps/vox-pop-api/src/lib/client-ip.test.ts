@@ -53,11 +53,11 @@ describe('extractClientIp — trusted-hop offset', () => {
 });
 
 describe('extractClientIp — rejects non-addresses', () => {
-    // The regression driving this: a slash is illegal in a Firestore doc id,
-    // so junk reaching the key makes Firestore throw. The rate limiter reads
-    // that as a systemic failure and five of them trip the circuit breaker,
-    // disabling rate limiting service-wide. Collapsing to 'unknown' keeps the
-    // request in a real, rate-limited bucket.
+    // The regression driving this: junk reaching the rate-limit key (a slash,
+    // under the store the limiter used at the time) made the store throw. The
+    // rate limiter reads that as a systemic failure and five of them trip the
+    // circuit breaker, disabling rate limiting service-wide. Collapsing to
+    // 'unknown' keeps the request in a real, rate-limited bucket.
     it.each([
         ['a slash (doc-id path traversal)', 'evil/../../foo'],
         ['a dot-segment', '..'],

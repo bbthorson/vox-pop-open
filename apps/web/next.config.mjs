@@ -228,33 +228,12 @@ const nextConfig = {
     // headers, so a `connect-src` entry would grant a capability that does not
     // work anyway.
     const antiphonyBaseUrl = process.env.NEXT_PUBLIC_ANTIPHONY_BASE_URL;
-    // Local Firebase emulators: when emulator mode is on, the client SDK hits
-    // localhost (auth :9099, firestore :8080, storage :9199) instead of the
-    // production `*.googleapis.com` hosts, so connect-src must allow them or
-    // client-side auth/data is CSP-blocked. Gated on the emulator flag — this
-    // is never true in a production build. (core-api :8090 is already covered
-    // via coreApiBaseUrl above.)
-    const emulatorConnectSrc =
-      process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true'
-        ? [
-            'http://localhost:9099', 'http://127.0.0.1:9099',
-            'http://localhost:8080', 'http://127.0.0.1:8080',
-            'http://localhost:9199', 'http://127.0.0.1:9199',
-            'http://localhost:5001', 'http://127.0.0.1:5001',
-            'ws://localhost:8080', 'ws://127.0.0.1:8080',
-          ]
-        : [];
-
     const connectSrc = [
       "'self'",
-      'https://apis.google.com',
+      // FCM web push: token registration goes to `fcmregistrations` and
+      // `firebaseinstallations` under googleapis.com.
       'https://*.googleapis.com',
-      'https://*.firebaseio.com',
-      'https://*.firebaseapp.com',
-      'wss://*.firebaseio.com',
       'https://firebasestorage.googleapis.com',
-      'https://identitytoolkit.googleapis.com',
-      'https://securetoken.googleapis.com',
       'https://www.google.com',
       'https://www.gstatic.com',
       'https://www.googletagmanager.com',
@@ -264,7 +243,6 @@ const nextConfig = {
       'https://cloudflareinsights.com',
       voxPopApiBaseUrl,
       telephonyBaseUrl,
-      ...emulatorConnectSrc,
     ].filter(Boolean).join(' ');
 
     const sharedHeaders = [
@@ -287,7 +265,7 @@ const nextConfig = {
           // report at /api/v1/csp-report. The matching `connect-src` entry is
           // in `connectSrc` — the beacon POSTs its payload back, and script-src
           // alone would block that half.
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://apis.google.com https://www.google.com https://www.gstatic.com/recaptcha/ https://www.google.com/recaptcha/ https://www.googletagmanager.com https://static.cloudflareinsights.com",
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://www.google.com https://www.googletagmanager.com https://static.cloudflareinsights.com",
           // `fonts.googleapis.com` (stylesheet) + `fonts.gstatic.com` (the
           // woff2 files it points at) are needed by the three self-contained
           // fallback pages — `global-error.tsx`, `public/404.html`,
@@ -312,22 +290,14 @@ const nextConfig = {
           // error and there would be no failing read to alert on.
           "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://avatars.voxpop.audio https://picsum.photos https://www.gstatic.com https://www.googletagmanager.com",
           "font-src 'self' https://fonts.gstatic.com",
-          // `https://apis.google.com` is needed for Firebase Auth's popup
-          // resolver — it does a runtime `fetch()` to
-          // `apis.google.com/js/api.js` on dashboard load. `apis.google.com`
-          // is a bare domain (NOT a subdomain of googleapis.com, despite the
-          // similar name), so `https://*.googleapis.com` does not cover it.
-          // Without this, the fetch is blocked, Firebase Auth client init
-          // stalls, and the dashboard hydrates with a tree that disagrees
-          // with the server render → React #418.
           `connect-src ${connectSrc}`,
-          "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://www.gstatic.com",
+          "frame-src 'self' https://www.google.com https://www.gstatic.com",
           // Audio comes from Antiphony's audio PROXY (`antiphonyBaseUrl`
           // above), not from a signed Storage URL. That changed in Antiphony
           // 0.5.0 — the proxy streams the bytes because R2 bindings cannot mint
           // presigned URLs — and the three `antiphony-*` GCS buckets that used
           // to be listed here are gone with it: the blobs moved to R2 by Super
-          // Slurper and Antiphony's Firebase/GCS adapters were deleted
+          // Slurper and Antiphony's GCS-era storage adapters were deleted
           // outright, so nothing can emit those origins any more.
           //
           // `mediaStorageSrc` (our own bucket) and

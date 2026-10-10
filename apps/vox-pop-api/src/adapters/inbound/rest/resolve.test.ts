@@ -9,8 +9,8 @@ const getUserProfileByHandle = vi.fn();
 const getOrganizationBySlug = vi.fn();
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
-// at either binding, so the test says nothing about whether Firebase or
-// Postgres is live. Wave 4 moved both of these there. Spread rather than
+// at the Postgres binding, so the test needs no
+// database. Wave 4 moved both of these there. Spread rather than
 // replaced: `app.ts` mounts every router and they all read this module, and
 // `lib/identity/adapters.ts` reads it at import time, so a wholesale
 // replacement fails at module load rather than in an assertion.

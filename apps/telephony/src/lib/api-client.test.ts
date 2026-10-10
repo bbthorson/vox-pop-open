@@ -70,12 +70,12 @@ describe('apiRequest', () => {
         const fn = mockFetch({ body: { success: true } });
 
         await apiRequest('/api/v1/users/me/call-forwarding', {
-            auth: { mode: 'user', bearer: 'user-firebase-id-token' },
+            auth: { mode: 'user', bearer: 'user-session-jwt' },
         });
 
         const [, init] = fn.mock.calls[0];
         expect((init as RequestInit).headers).toMatchObject({
-            authorization: 'Bearer user-firebase-id-token',
+            authorization: 'Bearer user-session-jwt',
         });
     });
 

@@ -65,7 +65,7 @@ export const NEW_ACCOUNT_WINDOW_MS = 24 * 60 * 60 * 1000;
  * Was this account created recently enough to be on its first run?
  *
  * `createdAt` arrives as an ISO string and is coerced to a `Date` by
- * `ProfileViewSelfSchema` (see `FirestoreTimestampSchema`), so it is already a
+ * `ProfileViewSelfSchema` (see `TimestampSchema`), so it is already a
  * `Date` by the time it reaches here.
  *
  * **An unreadable or missing `createdAt` means "not new."** That is the quiet

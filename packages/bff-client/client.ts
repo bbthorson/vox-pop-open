@@ -377,7 +377,7 @@ export const api = {
  * telephony, NOT under `/api/v1` — e.g. `/users/me/call-forwarding`
  * resolves to `https://telephony.example/users/me/call-forwarding`.
  *
- * Auth: browser sends the Firebase ID token via the `useAuth()`
+ * Auth: browser sends the BFF-issued session token via the
  * `authenticatedApi` wrapper at call sites. CORS preflight is handled
  * by telephony's `/users/me/*` middleware.
  *

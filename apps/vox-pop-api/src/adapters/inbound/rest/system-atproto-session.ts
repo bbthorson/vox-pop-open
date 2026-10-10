@@ -21,16 +21,14 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * never hit this directly. Mirrors the design of
  * `/api/v1/system/atproto-state/:key`.
  *
- * Ported verbatim from the retiring core-api (Stream 4 F7). Same
- * Firestore collection (`atproto_oauth_sessions`) + body shape, so
- * apps/web flips its base URL from CORE_API_BASE_URL to
- * VOXPOP_API_BASE_URL with no data migration.
+ * Ported verbatim from the retiring core-api (Stream 4 F7). Same body
+ * shape, so apps/web only had to flip its base URL from CORE_API_BASE_URL
+ * to VOXPOP_API_BASE_URL.
  *
  * ## Storage
  *
- * Firestore lives in `adapters/outbound/firebase/atproto-oauth-store.ts`,
- * which owns the collection, the document shape and the corrupt-doc
- * eviction. This route owns validation and status codes only.
+ * `adapters/outbound/postgres/atproto-oauth-store.ts` owns the
+ * `atproto_oauth_sessions` table and the row shape. This route owns validation and status codes only.
  *
  * **No TTL.** Unlike the state store (10-minute crypto material), DPoP
  * sessions are long-lived — the OAuth client refreshes them on demand
@@ -53,16 +51,16 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * apps/web encryption helper owns the encoding).
  */
 
-// Firestore doc-id legality — same constraints as the state store.
+// Key hygiene — same constraints as the state store.
 const KeySchema = z
     .string()
     .min(1)
     .max(256)
     .regex(/^[^/]+$/, 'Key must not contain slashes')
     .refine((s) => s !== '.' && s !== '..', { message: 'Key must not be `.` or `..`' })
-    // Firestore reserves doc IDs matching `__.*__` (double-underscore
-    // wrapped) for system metadata and throws InvalidArgumentError —
-    // which would surface as a 500. Reject at the boundary as a 400.
+    // Double-underscore-wrapped keys (`__.*__`) were reserved ids in the
+    // original Firestore store. The rule is kept as a contract with the
+    // OAuth client rather than as a backend detail.
     .refine((s) => !/^__.*__$/.test(s), {
         message: 'Key must not begin and end with double underscores',
     });

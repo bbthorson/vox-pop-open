@@ -10,11 +10,9 @@ import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
 // HTTP-backed StateStore via core-api system endpoint
 // =============================================================================
 //
-// PR-F3b stage 2: replaces the previous `firebase-admin`-backed Firestore
-// adapter with a thin HTTP client to `/api/v1/system/atproto-state/:key`
-// on core-api. Lets apps/web drop `firebase-admin` from its dependency
-// tree. TTL enforcement + the actual Firestore writes happen on the
-// remote; this side is plain `fetch`.
+// A thin HTTP client to `/api/v1/system/atproto-state/:key` on the BFF —
+// apps/web holds no database access of its own. TTL enforcement and the
+// actual Postgres writes happen on the remote; this side is plain `fetch`.
 //
 // The state values are crypto material (DPoP keypair + PKCE verifier),
 // so the system-auth bearer is required: the endpoint is closed to end
@@ -31,7 +29,7 @@ const STATE_ENDPOINT_PATH = '/api/v1/system/atproto-state';
 
 /**
  * Per-request timeout for state-store calls. 5s is generous for a
- * Firestore round-trip (typical p99 50-500ms) while keeping a hung
+ * BFF + Postgres round-trip while keeping a hung
  * core-api from blocking the OAuth flow indefinitely — the OAuth
  * library treats a thrown error as flow termination, the user retries.
  */

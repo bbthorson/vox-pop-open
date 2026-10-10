@@ -1,16 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 /**
- * Tests for `/api/v1/system/dev/users` — the emulator-only fixture provisioning
+ * Tests for `/api/v1/system/dev/users` — the local-dev-only fixture provisioning
  * that replaced `apps/web`'s direct Firebase Admin access (Drift #8).
  *
  * The environment gate carries most of the weight here. System-auth alone would
  * not be enough: apps/web holds the same shared secret in production, so a route
  * that creates an account under a caller-chosen uid has to prove it is pointed
- * at an emulator before it does anything.
+ * at the local dev stack before it does anything.
  */
 
-const emulatorMode = vi.hoisted(() => ({ value: true }));
+const localDevMode = vi.hoisted(() => ({ value: true }));
 
 vi.mock('../../outbound/postgres/dev-fixtures.js', () => ({
     ensureDevUser: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock('../../outbound/postgres/dev-fixtures.js', () => ({
 // in it were pulling in the Admin SDK to ask.
 vi.mock('../../../lib/runtime-env.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/runtime-env.js')>()),
-    isUsingEmulator: () => emulatorMode.value,
+    isLocalDevStack: () => localDevMode.value,
 }));
 
 
@@ -44,7 +44,7 @@ const postUser = (body: unknown, headers: Record<string, string> = sysAuth) =>
 const originalToken = process.env.SYSTEM_AUTH_TOKEN;
 beforeEach(() => {
     vi.resetAllMocks();
-    emulatorMode.value = true;
+    localDevMode.value = true;
     process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
     vi.mocked(ensureDevUser).mockResolvedValue({ created: true });
 });
@@ -59,8 +59,8 @@ describe('POST /api/v1/system/dev/users', () => {
         expect(ensureDevUser).not.toHaveBeenCalled();
     });
 
-    it('404s outside emulator mode, even with a valid system token', async () => {
-        emulatorMode.value = false;
+    it('404s outside local-dev mode, even with a valid system token', async () => {
+        localDevMode.value = false;
 
         const res = await postUser({ uid: 'dev-test-user-001' });
 

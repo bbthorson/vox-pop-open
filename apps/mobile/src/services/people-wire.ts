@@ -143,7 +143,7 @@ export interface DeviceContactIndex {
 /**
  * Reduce a phone number to its digits for comparison.
  *
- * Both sides *should* be E.164 already — Firebase Auth stores `+15551234567`
+ * Both sides *should* be E.164 already — the server stores `+15551234567`
  * and the contacts import normalizes on device (§ 7) — but a hand-entered
  * contact can arrive as `+1 (555) 123-4567`, and losing someone's name to a pair
  * of parentheses is a silly way to fail.

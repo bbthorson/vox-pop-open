@@ -384,7 +384,7 @@ the server ever starts naming a channel.
 ## Running against the local stack
 
 ```bash
-npm run dev:stack               # from the repo root — emulators + seed + BFF + web
+npm run dev:stack               # from the repo root — migrate + seed + BFF + web
 ```
 
 Then in `apps/mobile/.env`:
@@ -392,7 +392,7 @@ Then in `apps/mobile/.env`:
 ```
 EXPO_PUBLIC_API_URL=http://192.168.1.10:8091
 EXPO_PUBLIC_WEB_URL=http://192.168.1.10:3000
-EXPO_PUBLIC_USE_FIREBASE_EMULATOR=true
+EXPO_PUBLIC_DEV_LOGIN=true
 # Only needed for /settings/calls. `dev:stack` runs apps/telephony on :8092.
 # Setup works locally; the verification call needs real Twilio credentials.
 EXPO_PUBLIC_TELEPHONY_URL=http://192.168.1.10:8092
@@ -410,9 +410,9 @@ signs in as the seeded `devtester` (uid `dev-test-user-001`) — the same user
 `VOXPOP_ANTIPHONY_STUB=true` in `dev:stack`, the app is in front of real seeded
 data without standing up the tunnel the AT-Proto OAuth callback needs.
 
-`EXPO_PUBLIC_USE_FIREBASE_EMULATOR` is now only a statement about the *stack*,
-not about anything the app does with Firebase: the route 404s unless apps/web is
-running in development against the emulators, so the flag stops the app offering
+`EXPO_PUBLIC_DEV_LOGIN` is only a statement about the *stack*: the route 404s
+unless apps/web is running in development with `NEXT_PUBLIC_DEV_LOGIN=true`, so
+the flag stops the app offering
 a button that cannot work. There is no client-side emulator wiring left — the
 credential is the same JWT pair the real flow ends with, signed by whichever BFF
 the app is pointed at. (Before identity phase 4 the route minted an

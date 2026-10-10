@@ -30,7 +30,7 @@ import type { VoicemailRouting } from '@/services/voicemail';
  */
 export function useForwardingConfig({ poll = true }: { poll?: boolean } = {}) {
     // Same auth gate as the other feeds: a cold start would otherwise fire
-    // before Firebase restores the user and spend a 401.
+    // before the session store restores the user and spend a 401.
     const { user } = useAuth();
 
     return useQuery<ForwardingConfig | null>({

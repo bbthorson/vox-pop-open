@@ -30,8 +30,8 @@ import { unwrapEnvelope } from './envelope';
  * phase 4 deleted a force-refresh retry from this spot; nothing has re-earned
  * its place.
  *
- * That also makes this module import-safe under vitest — no
- * `@react-native-firebase` in the graph — which is what the `*-wire.ts` splits
+ * That also makes this module import-safe under vitest — no native auth
+ * module in the graph — which is what the `*-wire.ts` splits
  * across `src/services/` exist to work around.
  */
 

@@ -253,8 +253,8 @@ export async function verificationKeyForKid(kid: string | undefined): Promise<Cr
  */
 export function assertProductionKeyConfigured(): void {
     const isProd = process.env.NODE_ENV === 'production';
-    const usingEmulator = process.env.VOXPOP_USE_EMULATOR === 'true';
-    if (!isProd || usingEmulator) return;
+    const localDev = process.env.VOXPOP_LOCAL_DEV === 'true';
+    if (!isProd || localDev) return;
 
     if (!process.env.SESSION_JWT_PRIVATE_KEY?.trim()) {
         throw new Error(

@@ -18,12 +18,12 @@ import { antiphonyStubEnabled, stubAudioBytes, stubUpstream } from './antiphony-
  * `specs/service-auth.md` (PR #12) — a static per-app service token
  * (`ANTIPHONY_SERVICE_TOKEN`, matching this app's entry in Antiphony's
  * `ANTIPHONY_APP_TOKENS`), with the acting end user asserted via
- * `X-Antiphony-Acting-Actor` rather than forwarding the caller's own Firebase
+ * `X-Antiphony-Acting-Actor` rather than forwarding the caller's own session
  * bearer. Antiphony derives `originAppId` (tenancy) from the matched token,
  * never from the request. `X-Antiphony-Acting-Actor-Did` (stamped as
  * `authorDid` on created posts) IS now sent, on the two post-creating calls —
  * see `lib/acting-identity.ts` for why only those, and why the acting actor
- * itself stays a Firebase uid rather than becoming the DID.
+ * itself stays the user id rather than becoming the DID.
  *
  * Introduced early (A4 pulled forward) to proxy the two organization reads
  * — `GET /{orgId}/prompts` and `GET /slug/{slug}/profile` — that were then
@@ -47,8 +47,7 @@ const ANTIPHONY_UPLOAD_TIMEOUT_MS = 60_000;
 /** Base URL for the Antiphony platform. Falls back to a local platform dev server. */
 export function antiphonyBaseUrl(): string {
     // :8090 is the port the platform ran on locally back when it lived in this
-    // repo as core-api (the firestore emulator owns :8080); it stays the local
-    // default. `dev:stack` doesn't run a platform at all — it sets
+    // repo as core-api; it stays the local default. `dev:stack` doesn't run a platform at all — it sets
     // VOXPOP_ANTIPHONY_STUB=true instead, so this URL is never dialled there.
     // In prod, ANTIPHONY_API_BASE_URL is set on the Cloud Run service to
     // https://api.antiphony.dev.

@@ -96,7 +96,7 @@ export default function CallForwardingSetup() {
     // NB on the `api` dependency threaded through every hook below: it is
     // referentially STABLE, so listing it never re-runs an effect or rebuilds a
     // callback. `useAuthenticatedApi` memoizes on the `AuthPort` from context,
-    // and the provider passes `getFirebaseAuthAdapter()` — a module singleton.
+    // and the provider passes `getSessionTokenAdapter()` — a module singleton.
     // It was previously omitted, which was correct only by accident of that
     // three-layers-away invariant; if the adapter ever stops being a singleton,
     // omitting it would silently become a stale-closure bug with no lint signal.

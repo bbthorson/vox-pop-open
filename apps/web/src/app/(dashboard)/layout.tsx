@@ -11,7 +11,7 @@ import { PermissionCheckModal } from '@/components/features/user/PermissionCheck
  *   1. Middleware (middleware.ts) — fast short-circuit: redirects to /login
  *      if the __session cookie is missing entirely.
  *   2. This layout — `requireProfile` verifies the cookie signature and that
- *      the user profile exists in Firestore (clearing a stale cookie and
+ *      the user profile exists in the database (clearing a stale cookie and
  *      bouncing to /login if it doesn't).
  *   3. Page-level — individual pages extract the verified UID for data fetching.
  *
@@ -34,7 +34,7 @@ export default async function DashboardLayout({
   return (
     <AuthenticatedProviders>
       {/* Inside AuthenticatedProviders so `useNotifications` → `useAuthState`
-          resolves to the real Firebase adapter (not the root stub). Rendered
+          resolves to the real session-token adapter (not the root stub). Rendered
           here rather than in the root AppLayout, which sits above every
           AuthenticatedProviders and would leave the modal signed-out. */}
       <PermissionCheckModal />

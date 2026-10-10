@@ -34,7 +34,7 @@ import { saveSession } from './session-store';
  * *replier* in those fixtures, not as a second inbox to log into.
  *
  * **This is not the real auth path and must never become it.** The route is
- * hard-404'd outside development-with-emulators, so there is no production
+ * hard-404'd outside development with dev-login enabled, so there is no production
  * surface to attack, but the guards below are restated locally anyway: a
  * function that mints a session for a known uid should not rely on a server it
  * cannot see to be the only thing stopping it.
@@ -72,7 +72,7 @@ export async function devLogin(): Promise<void> {
     // if nothing reaches it; the guard makes that true by construction.
     if (!__DEV__ || !DEV_LOGIN_CONFIGURED) {
         throw new Error(
-            'Dev login is unavailable. It needs a development build with EXPO_PUBLIC_WEB_URL set and EXPO_PUBLIC_USE_FIREBASE_EMULATOR=true.',
+            'Dev login is unavailable. It needs a development build with EXPO_PUBLIC_WEB_URL set and EXPO_PUBLIC_DEV_LOGIN=true.',
         );
     }
 
@@ -91,9 +91,9 @@ export async function devLogin(): Promise<void> {
     }
 
     if (response.status === 404) {
-        // The route's own guard: not development, or the emulator flag is off.
+        // The route's own guard: not development, or the dev-login flag is off.
         throw new Error(
-            'apps/web returned 404 for dev-login. That route only exists when apps/web runs in development with NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true — check `npm run dev:stack` is up.',
+            'apps/web returned 404 for dev-login. That route only exists when apps/web runs in development with NEXT_PUBLIC_DEV_LOGIN=true — check `npm run dev:stack` is up.',
         );
     }
     if (!response.ok) {

@@ -5,14 +5,9 @@ import type { OrganizationRecord, OrganizationMemberRecord } from 'shared/types/
 /**
  * Organizations against a real Postgres.
  *
- * The centrepiece is `getOrganizationsForMember`. In Firestore it was a
- * `collectionGroup('members')` query, three hand-written defenses, and a
- * thousand-reference chunked batch fetch — plus a denormalized `orgMemberships`
- * map on the user document and a mirroring custom claim, maintained by a
- * function called after every membership write. § 5 calls deleting all of that
- * "the clearest single win in the mapping". Here it is a join, and the test that
- * it stays correct across add / change / remove is what replaces the sync
- * module's own test file.
+ * The centrepiece is `getOrganizationsForMember`, which is a join over the
+ * membership table rather than a denormalized map on the user row; the test
+ * that it stays correct across add / change / remove is what guards that.
  */
 
 const harness = await createPgHarness();
@@ -82,8 +77,8 @@ describe('createOrganizationWithOwner', () => {
     });
 
     it('raises ConflictError when another ORG already holds the slug', async () => {
-        // This one is the `UNIQUE` on `organizations.slug`, which Firestore did
-        // not have — uniqueness lived entirely in the reservation index.
+        // This one is the `UNIQUE` on `organizations.slug`, not the `handles`
+        // reservation.
         await deps.createOrganizationWithOwner(mkOrg(), mkMember());
         await expect(
             deps.createOrganizationWithOwner(

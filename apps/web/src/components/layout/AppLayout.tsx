@@ -24,7 +24,7 @@ import type { DashboardTab } from '@/components/features/dashboard/UnifiedDashbo
  * "New Prompt" and "Settings" buttons navigate to dedicated focus-group
  * pages (`/prompts/new`, `/settings`) rather than opening sheet overlays.
  * The previous overlay design relied on `authenticatedApi` from `useAuth()`
- * here in AppLayout, but AppLayout is mounted *above* `FirebaseAuthProvider`
+ * here in AppLayout, but AppLayout is mounted *above* `AuthenticatedProviders`
  * (which lives in the route-group layouts to keep anonymous routes lean —
  * see PR #397). That mismatch meant the overlay's data fetch always saw
  * the stub auth context and threw "Not authenticated". Routing to the

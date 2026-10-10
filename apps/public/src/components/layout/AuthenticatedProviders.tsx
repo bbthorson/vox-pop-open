@@ -6,8 +6,8 @@ import { getHttpOtpAdapter } from '@vox-pop/web-auth/lib/auth/http-otp-adapter';
  * surface in apps/public that authenticates — responders verify a phone via
  * HTTP phone-OTP endpoints before their reply is attributed.
  *
- * Uses the lightweight HTTP-based `AuthPort` adapter so the heavy Firebase SDK chain
- * (~200kB gzipped) is NEVER loaded anywhere in apps/public.
+ * Uses the lightweight HTTP-based `AuthPort` adapter, which needs no client
+ * auth SDK.
  *
  * ## Mount it INSIDE the island, not around the route
  *

@@ -1,13 +1,20 @@
 /**
  * ESLint rule: vox-pop/no-firebase-data-access
  *
- * Keeps Firebase data handles out of whichever layer the config points this at.
- * In the BFF that's `src/adapters/inbound/**`: inbound REST adapters translate
- * HTTP ↔ domain, and the vendor SDK belongs in `adapters/outbound/firebase/`.
+ * Keeps the Firebase Admin SDK and its data handles out of the code it is
+ * pointed at. Today that is the whole repo: `eslint-config/base.mjs` enables it
+ * everywhere, because Firestore and Firebase Auth are gone (app data is in Neon
+ * Postgres, blobs in R2) and `firebase-admin` does not run on workerd. It is a
+ * regression guard — nothing imports the SDK, and this keeps it that way.
  *
- * This exists because the boundary was asserted in `docs/tech-debt.md` for
- * months while eight route handlers quietly violated it (Architecture Drift #7,
- * closed 2026-08-06). A convention nobody can grep for decays; a rule doesn't.
+ * It was written when the boundary was narrower — Firebase wiring was allowed
+ * in the BFF's outbound adapters but not its inbound REST handlers, and eight
+ * route handlers had quietly violated that (Architecture Drift #7, closed
+ * 2026-08-06). A convention nobody can grep for decays; a rule doesn't. The
+ * options below still let a config police such a partial boundary.
+ *
+ * FCM web push uses the `firebase/*` client SDK, which this rule does not
+ * touch.
  *
  * Two things are flagged:
  *
@@ -32,10 +39,8 @@
  *       allowTypeImports: false,
  *   }]
  *
- * The options also let it police a *partial* boundary, which is how the BFF's
- * outbound layer uses it: Firestore access is the whole point there, but the
- * Firebase **Auth** SDK is meant to live in exactly one module. Ban a single
- * accessor and leave the package imports alone:
+ * The options also let it police a *partial* boundary — ban a single accessor
+ * and leave the package imports alone:
  *
  *   "vox-pop/no-firebase-data-access": ["error", {
  *       handleAccessors: ["getAdminAuth"],
@@ -49,9 +54,9 @@ const DEFAULT_HANDLE_ACCESSORS = ["getAdminDb", "getAdminAuth", "getAdmin"];
 /** Non-handle exports of `lib/firebase-admin` that are fine anywhere. */
 const DEFAULT_ALLOWED_NAMED_IMPORTS = ["isUsingEmulator"];
 
-/** Remediation advice for the original case: an inbound REST adapter. */
+/** Remediation advice when the config supplies none. */
 const DEFAULT_GUIDANCE =
-    "Firebase wiring belongs in `adapters/outbound/firebase/` — add or extend a store there and import that instead. See docs/tech-debt.md § Architecture Drift #7.";
+    "`firebase-admin` does not run on workerd and Firebase is no longer a data store here. App data lives in Neon Postgres and blobs in R2 — use those bindings instead.";
 
 /** True for `firebase-admin` and any subpath of it. */
 function isFirebaseAdminPackage(source) {
@@ -81,7 +86,7 @@ const rule = {
         type: "problem",
         docs: {
             description:
-                "Disallow Firebase Admin SDK imports and handle accessors (getAdminDb / getAdminAuth) in layers that must not hold vendor wiring — e.g. the BFF's inbound REST adapters.",
+                "Disallow Firebase Admin SDK imports and handle accessors (getAdminDb / getAdminAuth) — a regression guard now that Firestore and Firebase Auth are gone.",
         },
         messages: {
             firebaseAdminImport: "Don't import `{{source}}` here. {{guidance}}",
@@ -118,9 +123,8 @@ const rule = {
         );
         const allTypeImportsAllowed = options.allowTypeImports !== false;
         const packageImportsAllowed = options.allowPackageImports === true;
-        // Which layer is being defended differs by config, so the "do this
-        // instead" half of the message is the config's to supply. The default
-        // addresses the original case: an inbound REST adapter.
+        // The "do this instead" half of the message is the config's to supply;
+        // the default covers the repo-wide case.
         const guidance = options.guidance || DEFAULT_GUIDANCE;
 
         return {

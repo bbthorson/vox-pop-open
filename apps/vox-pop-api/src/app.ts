@@ -105,8 +105,8 @@ export const OPENAPI_INFO = {
     /**
      * Both entries were wrong until 2026-09. Production named the Cloud Run
      * hostname, which has not served this API since the Worker cutover and no
-     * longer exists; local dev explained its port by reference to the Firestore
-     * emulator, which was deleted with `functions/`. A "try it" button pointed
+     * longer exists; local dev explained its port by reference to a database
+     * emulator that no longer exists. A "try it" button pointed
      * at a dead host is worse than no button, so keep these in step with the
      * Custom Domain and with `npm run dev:stack`.
      */
@@ -173,7 +173,7 @@ export function app(): OpenAPIHono {
     // validation failure returns the standard error envelope.
     const a = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-    // Bearer auth for the app surface (Firebase ID token / session cookie).
+    // Bearer auth for the app surface (the BFF-issued session JWT).
     // Declared once here rather than per-route; individual `createRoute` defs
     // opt in with `security: [{ bearerAuth: [] }]`.
     a.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {
@@ -181,7 +181,7 @@ export function app(): OpenAPIHono {
         scheme: 'bearer',
         bearerFormat: 'JWT',
         description:
-            'Firebase ID token, or the session cookie forwarded as a bearer by `serverProxy`.',
+            'BFF-issued session JWT — sent directly by clients, or the session cookie forwarded as a bearer by `serverProxy`.',
     });
 
     // 1. Request ID — first, so downstream middleware + the error handler can
@@ -267,7 +267,7 @@ export function app(): OpenAPIHono {
     a.route('/api/v1/organizations', organizationsRoute);
 
     // Notifications (Vox Pop app) — FCM device-token register/disable, per-viewer.
-    // Self-contained: a two-method Firestore token store, no shared service.
+    // Self-contained: a small Postgres token store, no shared service.
     a.route('/api/v1/notifications', notificationsRoute);
 
     // Screening allowlist CRUD (`users/me/screening`) — ScreeningService (hosted).
@@ -281,16 +281,15 @@ export function app(): OpenAPIHono {
     // extensions. The owner-facing half of what `system-voicemail.ts` serves to
     // an inbound channel. No settings UI yet; the API is the contract.
     a.route('/api/v1/users/me/voicemail', voicemailConfigRoute);
-    // Avatar upload (`users/me/avatar`) — the server-side replacement for the
-    // browser's `firebase/storage` write, whose `storage.rules` clause required a
-    // live Firebase auth session and so blocked identity phase 1.
+    // Avatar upload (`users/me/avatar`) — the browser never writes blob storage
+    // directly; the bytes come through here.
     a.route('/api/v1/users/me/avatar', usersAvatarRoute);
     // Personal API keys (`users/me/api-keys`) — create/list/revoke from settings.
     // Creator-session only, so an api-audience token can never mint more keys.
     a.route('/api/v1/users/me/api-keys', usersApiKeysRoute);
 
     // Serves the in-memory dev avatar store. Mounted unconditionally and gated
-    // inside the handler on `VOXPOP_USE_EMULATOR`, so it 404s in every deployed
+    // inside the handler on `VOXPOP_LOCAL_DEV`, so it 404s in every deployed
     // environment — see `dev-avatars.ts` for why the check lives there rather
     // than around this line.
     a.route('/api/v1/dev-avatars', devAvatarsRoute);
@@ -316,7 +315,7 @@ export function app(): OpenAPIHono {
     a.route('/api/v1/atproto', atprotoRoute);
 
     // Phone OTP SMS authentication (`/api/v1/auth/otp`, Twilio Verify) — server-side
-    // OTP dispatch and verification for apps/public and client-side Firebase removal.
+    // OTP dispatch and verification for apps/public.
     a.route('/api/v1/auth/otp', authOtpRouter);
     // Refresh-token endpoints for clients that hold the token themselves —
     // apps/mobile. Authenticated by the refresh token, not by system-auth; see
@@ -341,8 +340,8 @@ export function app(): OpenAPIHono {
     // (hosted) CallForwardingService over the connector-config collection-group.
     a.route('/api/v1/call-forwarding', callForwardingLookupRoute);
     // Sibling-service rate-limit check (`/api/v1/system/rate-limit`, system-auth) —
-    // apps/web's rate-limit shim calls this instead of touching Firestore directly,
-    // so it needs no firebase-admin. Wraps the shared checkRateLimit primitive.
+    // apps/web's rate-limit shim calls this instead of touching the database
+    // directly. Wraps the shared checkRateLimit primitive.
     a.route('/api/v1/system/rate-limit', rateLimitCheckRoute);
 
     // Audio upload (F7 D) — brokers the bytes to Antiphony, which content-
@@ -368,7 +367,7 @@ export function app(): OpenAPIHono {
     a.route('/api/v1/system/ttl', systemTtlRoute);
 
     // Create-prompt (F3, "write ops") — writes the root audio post to Antiphony
-    // via the service-token client (F1). No Vox Pop Firestore write in v1; see
+    // via the service-token client (F1). No Vox Pop database write in v1; see
     // prompts.ts's doc comment for the scope rationale.
     a.route('/api/v1/prompts', promptsRoute);
 
@@ -388,7 +387,7 @@ export function app(): OpenAPIHono {
     // caller fetches the files, so nothing here zips or queues. See `rest/exports.ts`.
     a.route('/api/v1/exports', exportsRoute);
 
-    // Create-reply on behalf of a caller with no Firebase bearer (apps/telephony's
+    // Create-reply on behalf of a caller with no user bearer (apps/telephony's
     // IVR flow, system-auth) — unblocks telephony's repoint at this BFF (A5 part 1).
     a.route('/api/v1/system/replies', repliesSystemRoute);
 
@@ -400,22 +399,22 @@ export function app(): OpenAPIHono {
     // AT Proto OAuth stores (Stream 4 F7) — system-auth KV for the
     // `@atproto/oauth-client-node` state/session adapters in apps/web.
     // Ported off the retiring core-api so it can be decommissioned; same
-    // Firestore collections + contract, so apps/web only swaps its base URL.
+    // contract, so apps/web only swaps its base URL.
     a.route('/api/v1/system/atproto-state', systemAtprotoStateRoute);
     a.route('/api/v1/system/atproto-session', systemAtprotoSessionRoute);
 
     // AT Proto identity write path (Stream 4 F7 A2) — the connect + login
     // flows behind apps/web's `/api/v1/atproto/callback`. System-auth; same
-    // `users`/`handles` collections as core-api, so no data migration.
-    // `atproto/signin` mints a Firebase custom token — needs the Cloud Run
-    // SA to have Service Account Token Creator (see the route's ops note).
+    // `users`/`handles` data as core-api, so no data migration.
+    // `atproto/signin` issues no credential; it answers with the uid, and the
+    // caller mints a session at `/system/auth/session`.
     a.route('/api/v1/system/users', systemBlueskyIdentityRoute);
     a.route('/api/v1/system/atproto', systemAtprotoSigninRoute);
 
     // One-time-code store for the mobile AT Proto login handoff. apps/web's
-    // callback writes the custom token here and deep-links the code to the app;
-    // apps/web's public `exchange-code` route redeems it. System-auth only —
-    // this hands out custom tokens, so it has no public face.
+    // callback writes the session JWT pair here and deep-links the code to the
+    // app; apps/web's public `exchange-code` route redeems it. System-auth only —
+    // this hands out live sessions, so it has no public face.
     a.route('/api/v1/system/atproto-handoff', systemAtprotoHandoffRoute);
 
     // System-auth user reads/mints (F7 C) — `GET /:uid` closes telephony's
@@ -432,16 +431,15 @@ export function app(): OpenAPIHono {
     // Android voicemail app is the second.
     a.route('/api/v1/system/voicemail', systemVoicemailRoute);
 
-    // Session-cookie mint (Stream 4 F7 G1, system-auth) — apps/web's
-    // `ensureSessionCookie` shim exchanges a Firebase ID token for a session
-    // cookie value here on every login. Ported off the retiring core-api
-    // verbatim; apps/web flips its base URL to VOXPOP_API_BASE_URL.
+    // Session issuance (system-auth) — `/session`, `/session/refresh` and
+    // `/session/revoke`, all delegating to `lib/identity/issue-session.ts`.
+    // apps/web calls these at login and refresh; see `rest/system-auth-mint.ts`.
     a.route('/api/v1/system/auth', systemAuthMintRoute);
 
     // Dev fixture provisioning (Drift #8, 2026-08-15) — the write half of
     // `apps/web`'s `/api/auth/dev-login` and `/api/auth/e2e-login`, which used
-    // to reach Firebase Admin directly. System-auth AND emulator-gated: it
-    // 404s unless `VOXPOP_USE_EMULATOR` is set, because it lets the caller name
+    // to reach the user directory directly. System-auth AND emulator-gated: it
+    // 404s unless `VOXPOP_LOCAL_DEV` is set, because it lets the caller name
     // the uid it creates.
     a.route('/api/v1/system/dev', systemDevRoute);
 

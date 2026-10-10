@@ -83,11 +83,13 @@ function normalizeIp(ip: string): string {
  *
  * Enforces this module's contract: callers get an address or `'unknown'`,
  * never arbitrary text. Without it a chain entry survives verbatim into the
- * rate-limit Firestore doc id and the `ipHash` abuse signature. A slash there
- * is illegal in a doc id, so Firestore throws, the rate limiter books it as a
- * *systemic* failure, and five of them trip the circuit breaker — disabling
- * rate limiting service-wide for 30s. Collapsing to `'unknown'` instead keeps
- * such requests in a real (rate-limited) bucket.
+ * rate-limit key and the `ipHash` abuse signature. The regression that
+ * prompted this was a slash in that text: the document store the limiter used
+ * at the time rejected it as an id, the limiter booked that as a *systemic*
+ * failure, and five of them tripped the circuit breaker — disabling rate
+ * limiting service-wide for 30s. Any store that rejects an odd key reopens that
+ * hole, so collapsing to `'unknown'` keeps such requests in a real
+ * (rate-limited) bucket.
  *
  * Only reachable if the `TRUSTED_PROXY_HOPS` offset lands on a client-supplied
  * entry rather than an edge-appended one — i.e. if a request reaches this

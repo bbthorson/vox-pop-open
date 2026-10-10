@@ -247,7 +247,7 @@ describe('key ring', () => {
 describe('assertProductionKeyConfigured', () => {
     it('throws in production with no key', () => {
         process.env.NODE_ENV = 'production';
-        delete process.env.VOXPOP_USE_EMULATOR;
+        delete process.env.VOXPOP_LOCAL_DEV;
         delete process.env.SESSION_JWT_PRIVATE_KEY;
 
         expect(() => assertProductionKeyConfigured()).toThrow(/SESSION_JWT_PRIVATE_KEY is required/);
@@ -255,7 +255,7 @@ describe('assertProductionKeyConfigured', () => {
 
     it('passes in production with a key', () => {
         process.env.NODE_ENV = 'production';
-        delete process.env.VOXPOP_USE_EMULATOR;
+        delete process.env.VOXPOP_LOCAL_DEV;
         process.env.SESSION_JWT_PRIVATE_KEY = '{"kty":"OKP"}';
 
         expect(() => assertProductionKeyConfigured()).not.toThrow();

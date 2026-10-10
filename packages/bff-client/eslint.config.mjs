@@ -4,11 +4,12 @@ import { baseConfig } from "../../eslint-config/base.mjs";
  * ESLint config for `@vox-pop/bff-client`.
  *
  * Invariants (see specs/apps-public-split.md):
- *  - **Firebase-free**: this is the shared core-api HTTP/data layer for BOTH
+ *  - **Firebase-free**: this is the shared BFF HTTP/data layer for BOTH
  *    apps/web (inbox) and apps/public (capture). Authenticated callers pass a
  *    token-getter (AuthPort); the package must never import a Firebase SDK, so
- *    anonymous public profile pages can pull the data layer without dragging
- *    Firebase into their bundle. Firebase lives in @vox-pop/web-auth / apps.
+ *    anonymous public pages can pull the data layer without dragging it into
+ *    their bundle. The one Firebase surface left — the FCM web-push client —
+ *    lives in @vox-pop/web-auth.
  *  - **No reaching "up" into apps/***: packages are the foundation; apps depend
  *    on them, not the reverse.
  */
@@ -31,7 +32,7 @@ export default [
                 patterns: [
                     {
                         group: ["firebase", "firebase/*", "firebase-admin", "firebase-admin/*"],
-                        message: "@vox-pop/bff-client must stay Firebase-free — authenticated callers pass a token-getter (AuthPort). Firebase bindings live in @vox-pop/web-auth or the apps. See specs/apps-public-split.md."
+                        message: "@vox-pop/bff-client must stay Firebase-free — authenticated callers pass a token-getter (AuthPort). The FCM web-push client lives in @vox-pop/web-auth. See specs/apps-public-split.md."
                     },
                     {
                         group: [

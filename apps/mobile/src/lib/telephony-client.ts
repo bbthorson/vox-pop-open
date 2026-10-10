@@ -21,8 +21,8 @@ import { unwrapEnvelope } from './envelope';
  *
  * Both clients carry the same credential: the session JWT from
  * `auth/session-store`, which telephony's own `requireAuth` verifies through the
- * BFF. Identity phase 4 replaced a Firebase ID token here; credential-collapse
- * phase 3c replaced the opaque `vps_` token that briefly followed it. Renewal is
+ * BFF. Credential-collapse phase 3c replaced the opaque `vps_` token that was
+ * carried here before it. Renewal is
  * the store's job, not either client's — `getSessionToken()` renews before
  * handing back a token that is about to expire, single-flighted so a resume
  * burst spends one refresh token.

@@ -43,7 +43,7 @@ describe('ForwardingConfigSchema', () => {
     });
 
     it('drops the timestamp fields rather than parsing them', () => {
-        // The pick exists so a Firestore-shaped `createdAt` can never fail a
+        // The pick exists so an object-shaped `createdAt` can never fail a
         // screen that renders no timestamps at all.
         const parsed = ForwardingConfigSchema.parse({
             ...configFixture(),

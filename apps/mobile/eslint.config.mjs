@@ -13,16 +13,16 @@ import voxPop from '../../eslint-rules/index.mjs';
  * those packages — the Zod view adapters, the auth port, `get-initials`. Those
  * mappings are wide because TypeScript path mapping has no way to expose one
  * file and hide its sibling. The other half of each package is written for a
- * browser running Next.js: it imports the Firebase **JS** SDK, `next/*`,
- * `firebase-admin`, or the DOM. Any of those resolve happily at typecheck time
+ * browser running Next.js: it imports the Firebase **JS** SDK (FCM web push),
+ * `next/*`, or the DOM. Any of those resolve happily at typecheck time
  * and then blow up in Hermes — or, worse, quietly pull an entire second auth
  * client into the bundle.
  *
- * Since identity phase 4 the firewall also bans `@react-native-firebase/auth`
- * outright. The app authenticates with the session JWT in
- * `src/auth/session-store.ts`; a reintroduced Firebase auth client would be a
- * second session nothing on the server accepts (`sessionVerifier` stopped taking
- * ID tokens in the same phase).
+ * The firewall also bans `@react-native-firebase/auth` outright. The app
+ * authenticates with the session JWT in `src/auth/session-store.ts`; a
+ * Firebase auth client would be a second session nothing on the server accepts.
+ * (`@react-native-firebase/app` itself stays installed — it wires the FCM
+ * sender config that push needs; see the note in package.json.)
  *
  * So the rules below are the enforcement half of that arrangement: **a path
  * mapping in tsconfig is not permission to import anything under it.** What is
@@ -106,7 +106,7 @@ const bannedPaths = [
     {
         name: '@vox-pop/web-auth',
         message:
-            "The @vox-pop/web-auth index pulls in the Firebase JS SDK adapter and its React components. Import the pure modules by path: '@vox-pop/web-auth/ports/auth-port', '@vox-pop/web-auth/lib/phone-format', '@vox-pop/web-auth/lib/auth/auth-error-messages'.",
+            "The @vox-pop/web-auth index is the web entry point, not a mobile one. Import the pure modules by path: '@vox-pop/web-auth/ports/auth-port', '@vox-pop/web-auth/lib/phone-format', '@vox-pop/web-auth/lib/auth/auth-error-messages'.",
     },
 ];
 
@@ -122,7 +122,7 @@ const bannedPatterns = [
             '@react-native-firebase/auth/*',
         ],
         message:
-            'Identity phase 4 took Firebase Auth off the device. The session is the JWT in src/auth/session-store.ts — read it with getSessionToken(), which also renews it, and never build a bearer header in a component. (The Firebase JS SDK and firebase-admin were never importable here either: the JS SDK is browser-shaped, and firebase-admin cannot run on a device at all.)',
+            'There is no Firebase Auth on the device. The session is the JWT in src/auth/session-store.ts — read it with getSessionToken(), which also renews it, and never build a bearer header in a component. (The Firebase JS SDK is browser-shaped, and firebase-admin cannot run on a device at all.)',
     },
     {
         group: ['next', 'next/*'],
@@ -132,14 +132,12 @@ const bannedPatterns = [
     {
         group: [
             '@vox-pop/web-auth/lib/firebase/**',
-            '**/firebase-adapter*',
-            '**/recaptcha-init',
             '**/PhoneInput',
             '@vox-pop/web-auth/components/**',
             '@vox-pop/web-auth/services/**',
         ],
         message:
-            'This is the browser half of @vox-pop/web-auth: Firebase JS SDK wiring, the reCAPTCHA verifier (a DOM-only prerequisite of web phone auth), and React DOM components. Mobile has its own session handling in src/auth/. Only ports/auth-port, lib/phone-format and lib/auth/auth-error-messages are importable.',
+            'This is the browser half of @vox-pop/web-auth: the FCM web-push client (Firebase JS SDK) and React DOM components. Mobile has its own session handling in src/auth/. Only ports/auth-port, lib/phone-format and lib/auth/auth-error-messages are importable.',
     },
     {
         group: [

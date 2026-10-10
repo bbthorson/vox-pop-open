@@ -23,7 +23,7 @@ describe('OrganizationListSchema', () => {
 
     it('ignores the rest of the organization record', () => {
         // The BFF returns the full `OrganizationRecord` — billing email, Stripe
-        // ids, domain-verification tokens, a Firestore `createdAt` in any of
+        // ids, domain-verification tokens, a `createdAt` in any of
         // four encodings. None of it reaches this screen, and a change to it
         // must not break a membership list that never read it.
         const parsed = OrganizationListSchema.parse([

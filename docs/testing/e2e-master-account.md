@@ -5,10 +5,10 @@ programmatic login flow that bypasses the UI.
 
 ## Prerequisites
 
-1.  **Environment Variable:** Ensure `FIREBASE_MASTER_ACCOUNT_UID` is set.
+1.  **Environment Variable:** Ensure `E2E_MASTER_ACCOUNT_UID` is set.
 2.  **Emulators + the BFF.** `npm run dev:stack` brings up both. `/api/auth/e2e-login`
     provisions through the BFF's `POST /api/v1/system/dev/users`, which answers
-    404 unless the BFF is running with `VOXPOP_USE_EMULATOR=true`.
+    404 unless the BFF is running with `VOXPOP_LOCAL_DEV=true`.
 3.  **`NODE_ENV` must be `development` or `test`** for apps/web to expose the
     route at all. `next dev` gives you `development`, which is enough — the
     endpoint no longer requires a `test` build.
@@ -18,7 +18,7 @@ programmatic login flow that bypasses the UI.
 One request:
 
 ```
-POST /api/auth/e2e-login   { "uid": "<FIREBASE_MASTER_ACCOUNT_UID>" }
+POST /api/auth/e2e-login   { "uid": "<E2E_MASTER_ACCOUNT_UID>" }
 ```
 
 It ensures the Firebase Auth record exists, mints a session through

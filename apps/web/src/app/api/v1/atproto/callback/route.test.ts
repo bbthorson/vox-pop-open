@@ -435,8 +435,8 @@ describe('GET /api/v1/atproto/callback', () => {
 
             expect(res.status).toBe(307);
             expect(res.headers.get('location')).toBe('https://voxpop.app/');
-            // No detour through a completion page — that round trip existed only
-            // to borrow the browser's Firebase SDK for the token exchange.
+            // No detour through a completion page — the BFF issues the session
+            // on this request, so there is no client-side exchange to run.
             expect(res.headers.get('location')).not.toContain('complete-atproto-login');
         });
 

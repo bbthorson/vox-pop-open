@@ -3,13 +3,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 /**
  * Tests for `/api/v1/notifications/{register,disable}-token`. Parity
  * ports of the apps/web routes (deleted in PR-F3a). Both auth-required;
- * both per-viewer; both idempotent at the Firestore layer
- * (arrayUnion / arrayRemove).
+ * both per-viewer; both idempotent at the store layer (`fcm_tokens`
+ * upsert / delete).
  */
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
-// at either binding, so the test says nothing about whether Firebase or
-// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// at the Postgres binding, so the test needs no
+// database. Spread rather than replaced: `app.ts` mounts every router,
 // and they all read this module.
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),

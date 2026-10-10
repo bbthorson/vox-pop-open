@@ -6,10 +6,9 @@ import type { NeonQueryFunction, Pool } from '@neondatabase/serverless';
  *
  * ## Why this exists
  *
- * Deleting the Firebase adapters removed the datastore `npm run dev:stack` ran
- * on. Every binding is Postgres now, so without something here a local stack
- * requires a Neon account, a branch, and network before anyone can see a page —
- * a much worse setup story than the emulators it replaced.
+ * Every binding is Postgres, so without something here a local stack would
+ * require a Neon account, a branch, and network before anyone can see a page.
+ * This keeps `npm run dev:stack` a zero-account, offline setup.
  *
  * PGlite is Postgres 17 compiled to WASM, and this repo already trusts it: it
  * has backed every Postgres adapter test since Wave 1

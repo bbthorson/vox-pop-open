@@ -5,22 +5,16 @@ import { createPgHarness } from '../../outbound/postgres/testing/harness.js';
  * Tests for `/api/v1/system/atproto-state/:key` GET/PUT/DELETE.
  *
  * System-auth-gated: missing/invalid bearer → 401. With valid bearer:
- *   - GET returns the state JSON or 404 (and deletes the expired doc).
- *   - PUT stores the state with a serverTimestamp.
- *   - DELETE removes the doc; idempotent — DELETE of a missing key
- *     still succeeds (Firestore `delete` on a missing doc is a no-op).
+ *   - GET returns the state JSON or 404 (and deletes the expired row).
+ *   - PUT stores the state, stamping `created_at`.
+ *   - DELETE removes the row; idempotent — DELETE of a missing key
+ *     still succeeds.
  *
  * Ported from core-api alongside the route (Stream 4 F7).
  *
- * ## Backed by a real database, not a document mock
+ * ## Backed by a real database, not a mock
  *
- * This suite used to arrange Firestore documents and assert on `doc().set()`
- * calls. Two of those tests were about the *document's* shape rather than the
- * route's behaviour — a `Timestamp`-vs-raw-number `createdAt` compatibility
- * case, and a delete-call assertion — and they went with the backend.
- *
- * What replaces them is stronger: PGlite running the real migrations and the
- * real adapter, so "expired state is not returned" is proved by aging a row and
+ * PGlite runs the real migrations and the real adapter, so "expired state is not returned" is proved by aging a row and
  * asking the route, rather than by handing the route a fabricated read.
  */
 
@@ -85,10 +79,9 @@ describe('/api/v1/system/atproto-state/:key', () => {
         });
 
         it('400s on a double-underscore-wrapped key', async () => {
-            // The rule was inherited from Firestore's reserved-id namespace.
-            // Kept after the move to Postgres: the route's key validation is a
-            // contract with the OAuth client, and loosening it is a separate
-            // decision from changing the backend.
+            // A legacy reserved-id rule, kept because the route's key
+            // validation is a contract with the OAuth client, not a backend
+            // detail.
             const res = await app().request('/api/v1/system/atproto-state/__reserved__', {
                 headers: withSystemAuth(),
             });
@@ -141,9 +134,10 @@ describe('/api/v1/system/atproto-state/:key', () => {
 
         it('cannot hold a row of indeterminate age — the schema forbids it', async () => {
             // `readOAuthState` still has an `invalid` branch for a row whose
-            // `created_at` it cannot read, and on Firestore that was reachable:
-            // a document could simply be missing the field, and returning OAuth
-            // crypto material of unknown age would have been the worst outcome.
+            // `created_at` it cannot read. On a schemaless store that was
+            // reachable — a record could simply be missing the field — and
+            // returning OAuth crypto material of unknown age would have been
+            // the worst outcome.
             //
             // Postgres declares the column NOT NULL, so the state that branch
             // defends against can no longer be constructed — which is a stronger

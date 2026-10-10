@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ConflictError } from 'shared/errors';
 
-const { ensureUserForPhone, linkPhoneToUser, emulator } = vi.hoisted(() => ({
+const { ensureUserForPhone, linkPhoneToUser, localDev } = vi.hoisted(() => ({
     // The identity half of both routes. These used to be the Admin SDK's
     // `getUserByPhoneNumber` / `updateUser`; they are ports now, and the port
     // is a better place to assert from — `linkPhoneToUser` either binds the
@@ -10,8 +10,8 @@ const { ensureUserForPhone, linkPhoneToUser, emulator } = vi.hoisted(() => ({
     ensureUserForPhone: vi.fn(),
     linkPhoneToUser: vi.fn(),
     // Mutable so the misconfigured-production block at the bottom can drop out
-    // of emulator mode without a second copy of every mock in this file.
-    emulator: { enabled: true },
+    // of local-dev mode without a second copy of every mock in this file.
+    localDev: { enabled: true },
 }));
 
 // The disabled-account check `issueSession` makes before every mint. Stubbed to
@@ -32,7 +32,7 @@ vi.mock('../../outbound/postgres/user-identity-write.js', async (orig) => ({
 // about Firebase.
 vi.mock('../../../lib/runtime-env.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/runtime-env.js')>()),
-    isUsingEmulator: () => emulator.enabled,
+    isLocalDevStack: () => localDev.enabled,
 }));
 
 vi.mock('../../../middleware/rate-limit.js', async () => {
@@ -293,7 +293,7 @@ describe('OTP routes with Twilio unconfigured in production', () => {
     beforeEach(() => {
         instance = app();
         vi.clearAllMocks();
-        emulator.enabled = false;
+        localDev.enabled = false;
         // Cast: `NODE_ENV` is typed as the literal union, and 'production' is
         // exactly the value under test.
         process.env.NODE_ENV = 'production' as typeof process.env.NODE_ENV;
@@ -301,7 +301,7 @@ describe('OTP routes with Twilio unconfigured in production', () => {
     });
 
     afterEach(() => {
-        emulator.enabled = true;
+        localDev.enabled = true;
         process.env.NODE_ENV = originalNodeEnv;
     });
 

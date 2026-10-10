@@ -24,7 +24,7 @@ import type { ProfilePatch } from '@/services/profile-wire';
 /** The signed-in viewer's own profile. `null` means signed in but not onboarded. */
 export function useProfile() {
     // Same gate as `useInboxFeed`: a cold start would otherwise fire this
-    // before Firebase restores the user, spending a 401 and both retries.
+    // before the session store restores the user, spending a 401 and both retries.
     const { user } = useAuth();
 
     return useQuery<ProfileViewSelf | null>({

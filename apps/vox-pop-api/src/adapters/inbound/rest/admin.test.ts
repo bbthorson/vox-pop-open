@@ -19,8 +19,8 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
  */
 
 // Mocked at `lib/ports/bindings.js` — the seam the routes import — rather than
-// at either binding, so nothing here asserts whether Firebase or Postgres is
-// live. Spread rather than replaced: `app.ts` mounts every router and they all
+// at the Postgres binding, so the test needs no
+// database. Spread rather than replaced: `app.ts` mounts every router and they all
 // read this module.
 vi.mock('../../../lib/ports/bindings.js', async (orig) => {
     const actual = await orig<typeof import('../../../lib/ports/bindings.js')>();

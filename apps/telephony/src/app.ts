@@ -13,7 +13,7 @@ import { webhooksSipRoute } from './adapters/inbound/rest/webhooks-sip.js';
  * specs/data-separation.md § 5. Owns Twilio integration (Carrier
  * Insights, dedicated-number provisioning, SIP webhook routing, IVR
  * verification call). Persists all canonical state via the Vox Pop
- * BFF's HTTP surface — does NOT touch Firestore directly. The ESLint config
+ * BFF's HTTP surface — does NOT touch the database directly. The ESLint config
  * (eslint.config.mjs) enforces this with import bans on firebase-admin
  * and @antiphony/core.
  *

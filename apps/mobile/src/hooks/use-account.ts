@@ -15,7 +15,7 @@ import type { OrganizationItem } from '@/services/account-wire';
 /** The viewer's organization memberships. Read-only — see `services/account.ts`. */
 export function useOrganizations() {
     // Same auth gate as `useProfile`/`useInboxFeed`: a cold start would
-    // otherwise fire before Firebase restores the user and spend a 401 plus
+    // otherwise fire before the session store restores the user and spend a 401 plus
     // both retries.
     const { user } = useAuth();
 

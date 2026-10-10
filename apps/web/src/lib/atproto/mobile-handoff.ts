@@ -10,7 +10,7 @@ import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
  * second copy of the fetch/timeout/error-shape logic is the kind of duplication
  * that drifts silently — one route gaining a fix the other never gets.
  *
- * apps/web has no direct Firestore access, so every write here is delegated to
+ * apps/web has no direct database access, so every write here is delegated to
  * the BFF's system endpoints and authenticated with `SYSTEM_AUTH_TOKEN`.
  */
 
@@ -72,14 +72,12 @@ export function atprotoSystemBase(): string | undefined {
 }
 
 /**
- * Call the BFF to find/create a Firebase user for this DID (login flow).
+ * Call the BFF to find/create the user for this DID (login flow).
  *
- * `uid` is the answer both callers want, and since **identity phase 4** it is
- * the only thing this route returns. The browser path completes the login
- * server-side from the uid alone (`lib/auth/server-login.ts`); the mobile path
- * mints a session with {@link mintMobileSession}. Neither asks the BFF to sign
- * a Firebase custom token any more — mobile stopped running the client SDK, so
- * there was nothing left to redeem one with.
+ * `uid` is the answer both callers want, and the only thing this route
+ * returns. The browser path completes the login server-side from the uid alone
+ * (`lib/auth/server-login.ts`); the mobile path mints a session with
+ * {@link mintMobileSession}.
  */
 export async function signInWithAtprotoDid(
     did: string,

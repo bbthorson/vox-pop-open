@@ -107,14 +107,11 @@ export function AuthGate({
 
     // No session-cookie step here.
     //
-    // This used to `POST /auth/session` after every successful verify. That
-    // path is in `SAME_ORIGIN_PATHS`, so it resolved to apps/public's OWN
-    // origin — an Astro app with no `/api/v1/*` routes at all — and 404'd every
-    // time, logging an error on the happy path. It could not have worked even
-    // if the route existed: `/auth/session` exchanges a Firebase **ID token**
-    // for a session cookie, and this surface's adapter holds an opaque BFF OTP
-    // session instead. The reply is submitted with that bearer token, which is
-    // what the `Non-fatal` comment here always relied on in practice.
+    // Do not `POST /auth/session` after a successful verify. That path is in
+    // `SAME_ORIGIN_PATHS`, so it resolves to apps/public's OWN origin — an
+    // Astro app with no `/api/v1/*` routes at all — and would 404. This
+    // surface's adapter holds an opaque BFF OTP session, and the reply is
+    // submitted with that bearer token.
 
     // Handle returning user confirmation
     const handleConfirm = useCallback(async () => {
@@ -280,7 +277,7 @@ export function AuthGate({
                             This used to read "Protected by reCAPTCHA" and link
                             to Google's privacy policy and terms. Both claims
                             died with #797: this surface sends its OTP through
-                            the BFF (Twilio Verify) and loads no Firebase SDK,
+                            the BFF (Twilio Verify) and loads no auth SDK,
                             no reCAPTCHA script, and no Google origin at all —
                             so the notice told users their data was going
                             somewhere it wasn't, and Google's terms are not the
@@ -291,12 +288,10 @@ export function AuthGate({
                             If Turnstile is ever switched on (the BFF already
                             reads `TURNSTILE_SECRET_KEY`), the notice that
                             belongs here is Cloudflare's, not Google's. */}
-                        {/* No VoIP caveat either. "VoIP numbers (e.g. Google
-                            Voice) are not supported" described Firebase phone
-                            auth, which this surface stopped using in #797.
-                            Twilio Verify does not carry that restriction by
-                            default, so the line turned away responders whose
-                            numbers work fine. */}
+                        {/* No VoIP caveat either ("VoIP numbers are not
+                            supported"). Twilio Verify does not carry that
+                            restriction by default, so the line would turn away
+                            responders whose numbers work fine. */}
                     </motion.div>
                 )}
 

@@ -87,7 +87,7 @@ function withoutEntitlement(profile: ProfileView): ProfileView {
 /**
  * Pure merge of relayed posts + pre-fetched identity/enrichment maps into
  * composed views. Exported (kept side-effect-free) for standalone unit coverage
- * — the async `composeRepliesForView` below does the batched Firestore reads
+ * — the async `composeRepliesForView` below does the batched database reads
  * and delegates here.
  */
 export function composeReplyViews(posts: AntiphonyPostView[], ctx: ComposeContext): ComposedReplyView[] {

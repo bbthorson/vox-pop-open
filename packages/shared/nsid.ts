@@ -2,7 +2,7 @@
  * AT Protocol Namespaced Identifiers (NSIDs) for Vox Pop record types.
  *
  * NSIDs are the canonical way to identify record types in AT Protocol.
- * This mapping connects AT Protocol NSIDs to Firestore collection names,
+ * This mapping connects AT Protocol NSIDs to Vox Pop storage collection names,
  * creating a single source of truth for the relationship.
  *
  * @see https://atproto.com/specs/nsid
@@ -32,7 +32,7 @@ export const EMBED_NSID = {
 } as const;
 
 /**
- * Maps AT Protocol record-type NSIDs to Firestore collection names.
+ * Maps AT Protocol record-type NSIDs to storage collection (table) names.
  * When migrating to a PDS, this mapping becomes the adapter layer.
  *
  * Note: `dev.antiphony.actor.profile` and the legacy `com.voxpop.actor.profile`
@@ -51,7 +51,7 @@ export const COLLECTIONS: Record<NsidValue, string> = {
 };
 
 /**
- * Reverse lookup: get the NSID for a Firestore collection name.
+ * Reverse lookup: get the NSID for a storage collection name.
  */
 export function nsidForCollection(collection: string): NsidValue | undefined {
     const entries = Object.entries(COLLECTIONS) as [NsidValue, string][];

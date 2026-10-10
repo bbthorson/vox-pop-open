@@ -15,40 +15,19 @@ import { getPool, getSql } from '../../../lib/neon.js';
 import { loadUserProfile } from './user-profile-read.js';
 
 /**
- * Organizations — the Postgres half of
- * `adapters/outbound/firebase/organizations-dependencies.ts`.
+ * Organizations: three tables (`organizations`, `organization_members`,
+ * `organization_invites`).
+ * `specs/organizations.md` is candid that the container ships and nothing is
+ * scoped by it yet, and there is one organization in production with one
+ * member.
  *
- * Three tables where Firestore had a document plus two subcollections plus a
- * shared reservation index. `specs/organizations.md` is candid that the
- * container ships and nothing is scoped by it yet; this port changes neither
- * fact, and there is one organization in production with one member.
+ * "Every organization this user belongs to" is a join
+ * (`getOrganizationsForMember`), so nothing is denormalized onto the user row
+ * and no membership-sync step runs after a membership write. `org_id` is the
+ * primary key's first column, so there is no second copy of it to disagree
+ * with.
  *
- * ## What this port deletes, which is most of the interesting code
- *
- * `org-membership-sync.ts` is **gone**, and with it the last consumer of both
- * `users.orgMemberships` and Firebase custom claims. It existed because
- * Firestore cannot join: "every organization this user belongs to" had to be
- * denormalized onto the user document and mirrored into a custom claim, and
- * kept in step by a function called after every membership write. § 5 calls
- * deleting it "the clearest single win in the mapping", and it is —
- * `getOrganizationsForMember` is now one join.
- *
- * Three hand-written defenses go with it, each of which was guarding against a
- * property of `collectionGroup` rather than of organizations:
- *
- *   1. **Path-vs-body `orgId`.** The membership reader took the org id from the
- *      document path rather than the record body, because path segments are
- *      structural and body fields are client-writable. `org_id` is the primary
- *      key's first column; there is no second copy to disagree with.
- *   2. **The grandparent check.** `collectionGroup('members')` matches every
- *      `members` subcollection anywhere in the database, so the reader had to
- *      confirm the grandparent collection was `organizations` before trusting an
- *      id. A table has no namesakes.
- *   3. **The 1000-reference `getAll` chunking.** Firestore caps a batch fetch at
- *      a thousand refs, so resolving a user's orgs was a membership query
- *      followed by a chunked document fetch. It is one statement.
- *
- * ## Slug uniqueness now has two enforcers, deliberately
+ * ## Slug uniqueness has two enforcers, deliberately
  *
  * A slug is reserved twice: as a `UNIQUE` column on this table, and as a row in
  * `handles` under the `'system'` sentinel — because organizations and users
@@ -76,13 +55,12 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 /**
- * A Firestore-shaped document id.
+ * A 20-character alphanumeric document id, minted without a round trip.
  *
- * `orgsCollection().doc().id` produced a 20-character alphanumeric id without a
- * round trip, and `newOrganizationId` / `newInviteId` exist precisely so the
- * service can stamp an id onto a record before deciding to persist it. The same
- * shape, from the same reasoning as `newUid` in `user-auth.ts`: opaque, no
- * separators, and indistinguishable from what is already stored.
+ * `newOrganizationId` / `newInviteId` exist precisely so the service can stamp
+ * an id onto a record before deciding to persist it. The shape matches the ids
+ * already stored, from the same reasoning as `newUid` in `user-auth.ts`:
+ * opaque, no separators, and indistinguishable from existing rows.
  */
 const ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -228,10 +206,8 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
     },
 
     async getMemberRole(orgId: string, userId: string) {
-        // The Firebase binding guarded against blank ids because `doc('')`
-        // throws on build. A parameterized query does not, but the guard stays:
-        // it is now about the *answer* rather than the crash, and "" is not a
-        // member of anything.
+        // A blank id is not a member of anything, so answer that directly
+        // rather than querying for it.
         if (!orgId || !orgId.trim() || !userId || !userId.trim()) return null;
         const rows = (await getSql()`
             SELECT role FROM organization_members WHERE org_id = ${orgId} AND uid = ${userId}
@@ -290,11 +266,6 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
      * `ConflictError` rather than a bare error for either collision: the route's
      * pre-check only sees other *orgs*, so a slug already held by a *user* can
      * only be caught here — and it has to surface as a 409, not a 500.
-     *
-     * The `syncOrgMembership` call the Firebase version made after committing —
-     * outside the transaction, because a Firestore transaction cannot read its
-     * own uncommitted writes — has no counterpart. There is nothing to
-     * denormalize.
      */
     async createOrganizationWithOwner(org: OrganizationRecord, owner: OrganizationMemberRecord) {
         const client = await getPool().connect();

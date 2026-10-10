@@ -10,26 +10,20 @@ import NotificationManager from '../notifications/NotificationManager';
  *
  * Injects the opaque-session `AuthPort` adapter via `AuthAdapterScope`.
  *
- * ## No Firebase here any more (identity phase 1)
+ * ## No auth SDK
  *
- * This used to inject `getFirebaseAuthAdapter()`, which pulled the Firebase
- * client SDK into every authenticated route. Sign-in is now completed
- * server-side by the AT Protocol callback; `SessionTokenAuthAdapter` reads the
- * session credential from a cookie and needs no SDK at all. The
- * `firebase/auth` chunk is simply gone from this path.
+ * Sign-in is completed server-side (AT Protocol callback, or phone OTP through
+ * the BFF); `SessionTokenAuthAdapter` reads the BFF-issued session JWT pair
+ * from a cookie and needs no client SDK at all.
  *
- * (That credential was the opaque `vps_` bearer when this was written and is
- * the session JWT pair since credential collapse phase 3c — see
- * `specs/auth-credential-collapse.md`. The adapter's shape did not change.)
+ * The one SDK reachable from here is `firebase/app` + `firebase/messaging`, via
+ * `NotificationManager` — FCM push's `getToken`/`onMessage` genuinely require
+ * them. They are push-only and play no part in auth.
  *
- * `firebase/app` + `firebase/messaging` remain reachable via
- * `NotificationManager` — FCM's `getToken`/`onMessage` genuinely require them,
- * and they never depended on Firebase *Auth*.
- *
- * The adapter is still a module singleton (`getSessionTokenAdapter`), so its
- * state and its one boot-time `/users/me` identity fetch survive this component
- * remounting on cross-route-group navigation — the remount race the old
- * per-layout `FirebaseAuthProvider` suffered.
+ * The adapter is a module singleton (`getSessionTokenAdapter`), so its state
+ * and its one boot-time `/users/me` identity fetch survive this component
+ * remounting on cross-route-group navigation — otherwise auth state would
+ * reset on every route-group change.
  */
 export default function AuthenticatedProviders({ children }: { children: React.ReactNode }) {
     return (

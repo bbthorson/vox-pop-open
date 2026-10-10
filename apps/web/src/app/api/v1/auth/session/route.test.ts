@@ -2,9 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 /**
- * `/api/v1/auth/session` is DELETE-only since identity phase 2 — see the route
- * docblock. The POST half (Firebase ID token → session cookie) is gone, so the
- * tests that covered it are too.
+ * `/api/v1/auth/session` is DELETE-only — see the route docblock. Session
+ * creation happens in the AT Protocol callback, not here.
  */
 
 vi.mock('server-only', () => ({}));

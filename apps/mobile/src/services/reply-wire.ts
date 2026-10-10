@@ -7,7 +7,7 @@ import type { InboxRow } from '@/db';
  *
  * **Why a mirror and not an import.** The canonical schema lives in
  * `apps/vox-pop-api/src/lib/composed-reply-view.ts`, a server module that pulls
- * in Firestore bindings — unreachable from the app, and banned by the import
+ * in the BFF's Postgres-backed service bindings — unreachable from the app, and banned by the import
  * firewall (see `eslint.config.mjs`). apps/web faces the identical problem and
  * solves it the same way in `packages/bff-client/antiphony-view-adapter.ts`. This
  * is the third such mirror; the BFF's own comment flags that drift between them

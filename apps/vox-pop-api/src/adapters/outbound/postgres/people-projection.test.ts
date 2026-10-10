@@ -6,9 +6,8 @@ import { createPgHarness } from './testing/harness.js';
  *
  * The rollup arithmetic is what earns tests here: `total_replies` must count
  * every reply, `first_reply_at` must survive all of them, and `last_reply_at`
- * must track the newest. Firestore needed a `create()`-then-catch-ALREADY_EXISTS
- * dance to hold those three invariants together; `ON CONFLICT DO UPDATE` holds
- * them in one statement, and these assert that it actually does.
+ * must track the newest. `ON CONFLICT DO UPDATE` holds those three invariants
+ * together in one statement, and these assert that it actually does.
  */
 
 const harness = await createPgHarness();
@@ -54,8 +53,7 @@ describe('recordPersonReply', () => {
         expect(person).toEqual({
             personUid: 'person-1',
             totalReplies: 3,
-            // Never clobbered — preserved by not appearing in the SET list,
-            // which is the "set only if absent" primitive Firestore lacked.
+            // Never clobbered — preserved by not appearing in the SET list.
             firstReplyAt: T1.toISOString(),
             lastReplyAt: T3.toISOString(),
         });

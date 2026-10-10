@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 /**
  * `apiClient` under test at all is the point of identity phase 4.
  *
- * It used to import `@react-native-firebase/auth` for its bearer, which put a
+ * It used to import a native auth SDK for its bearer, which put a
  * native module in the graph of every service that called the BFF — vitest here
  * runs with no React Native transform, so those services had to be split into
  * `*-wire.ts` halves to test anything at all (see the file headers on
@@ -98,8 +98,7 @@ describe('apiClient', () => {
     });
 
     it('clears the session on a 401 and does NOT retry', async () => {
-        // The Firebase path retried once with a force-refreshed ID token.
-        // Renewal now lives in `getSessionToken()`, which runs BEFORE the
+        // There is no force-refresh-and-retry here: renewal lives in `getSessionToken()`, which runs BEFORE the
         // request and single-flights — so by the time a 401 comes back the
         // freshest obtainable token has already failed, and a retry would be a
         // guaranteed second 401.

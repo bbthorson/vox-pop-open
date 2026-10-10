@@ -8,20 +8,17 @@ import {
 } from './user-auth.js';
 
 /**
- * The identity write surface — the Postgres half of
- * `adapters/outbound/firebase/user-identity-write.ts`.
- *
- * The `users` / `handles` mutations behind the AT Proto connect and login flows,
- * the phone paths, the onboarding handle claim, and account deactivation.
+ * The identity write surface: the `users` / `handles` mutations behind the AT
+ * Proto connect and login flows, the phone paths, the onboarding handle claim,
+ * and account deactivation.
  *
  * ## Handle reservation is why this module needs `getPool()`
  *
  * `claimHandle` and `updateUserProfile` both perform a claim-and-release: take
  * the new handle, and give up the old one, atomically, or a rename either
- * abandons a name nobody can reclaim or claims one it does not hold. Firestore
- * did that with `runTransaction`; here it is an interactive transaction, which
- * makes this the second adapter after `refresh-tokens.ts` to need a pooled
- * client rather than `getSql()`.
+ * abandons a name nobody can reclaim or claims one it does not hold. That takes
+ * an interactive transaction, which makes this the second adapter after
+ * `refresh-tokens.ts` to need a pooled client rather than `getSql()`.
  *
  * **A single-statement CTE is not a substitute**, and the reason is easy to get
  * wrong: all arms of a CTE share one snapshot, so a data-modifying arm does not
@@ -48,17 +45,12 @@ import {
  * the constraint alone lets a rename release an old handle it then fails to
  * replace.
  *
- * ## The org-slug cross-check moved *inside* the transaction
+ * ## The org-slug cross-check runs *inside* the transaction
  *
  * `GET /resolve/:handle` composes a user half and an org half, so a handle equal
- * to an existing org slug makes that lookup ambiguous. The Firebase version ran
- * the check outside its transaction and said so, because the Admin SDK cannot
- * run a `where` query inside one — leaving a real, if negligible, race where an
- * org claims the slug between the check and the commit.
- *
- * Postgres has no such restriction, so the check is now a statement in the
- * transaction and the race is gone. That is one of the few places in this
- * migration where a limitation disappears rather than moves.
+ * to an existing org slug makes that lookup ambiguous. The check is a statement
+ * in the claim transaction, so there is no window in which an org can claim the
+ * slug between the check and the commit.
  */
 
 /**
@@ -68,13 +60,11 @@ import {
  * handle claim and the identity link commit atomically. `PATCH /users/me` sends
  * whatever subset of `UpdateProfileRequestSchema` the settings form changed.
  *
- * **This is the whole column vocabulary a profile update may touch**, and the
- * change from Firestore is that it is now enforced rather than described. The
- * Firestore version took the route's already-validated object and merge-wrote it
- * verbatim, so a field added to the request schema landed in the document with
- * no edit here. Here an unmapped key is a compile error at the call site and,
- * failing that, silently ignored by `SETTERS` below rather than written — which
- * is the safe direction for a store with columns.
+ * **This is the whole column vocabulary a profile update may touch**, and it is
+ * enforced rather than described: a field added to the request schema is not
+ * written until it is added here. An unmapped key is a compile error at the call
+ * site and, failing that, silently ignored by `SETTERS` below rather than
+ * written — which is the safe direction for a store with columns.
  */
 export interface ProfileWriteDto {
     handle?: string;
@@ -122,9 +112,8 @@ export async function findUserByDid(did: string): Promise<string | null> {
  * layout redirects on `!profile.handle`, and the field has to exist for that to
  * mean "not onboarded yet" rather than "written by something that forgot it".
  *
- * The Firestore version used `create()` rather than `get()` + `set()` to close a
- * TOCTOU race, and mapped gRPC ALREADY_EXISTS to "already exists → false".
- * `ON CONFLICT DO NOTHING RETURNING` is the same shape without the error code.
+ * `ON CONFLICT DO NOTHING RETURNING` rather than a read-then-insert closes the
+ * TOCTOU race between two first sightings of the same user.
  */
 export async function ensureUserStub(uid: string): Promise<boolean> {
     const rows = (await getSql()`
@@ -138,19 +127,9 @@ export async function ensureUserStub(uid: string): Promise<boolean> {
 /**
  * Find (or mint) the Vox Pop identity behind a phone number, in E.164.
  *
- * ## The second half of this function no longer exists, and that is the point
- *
- * The Firestore version did two things: resolve the number to a uid through
- * Firebase Auth, then seed or patch the matching `users/{uid}` document —
- * because the read path hydrated replies out of Firestore while telephony
- * resolved callers through the Auth record, so a number on only one of them was
- * invisible to the other. It ran a transaction on every inbound call to keep the
- * two in step without ever rewriting `handle`, `displayName` or `createdAt` on
- * an account that had since become a real user.
- *
- * There is one row now. The directory and the profile cannot disagree, so the
- * reconciliation has nothing to reconcile and the delegation below is the entire
- * function. `findOrCreateAuthUserByPhone` carries the create race.
+ * The phone directory and the profile are one `users` row, so they cannot
+ * disagree and there is nothing to reconcile: the delegation below is the
+ * entire function. `findOrCreateAuthUserByPhone` carries the create race.
  */
 export async function ensureUserForPhone(
     phoneNumber: string,
@@ -161,10 +140,9 @@ export async function ensureUserForPhone(
 /**
  * Bind `phoneNumber` (E.164) to an EXISTING account.
  *
- * Same collapse as above: the Firebase version wrote the Auth record and then
- * the document. One row, one write — which is in `user-auth.ts` with the
- * conflict handling, because "is this number already somebody else's" is the
- * whole question and it is answered by one unique index.
+ * One row, one write — which is in `user-auth.ts` with the conflict handling,
+ * because "is this number already somebody else's" is the whole question and it
+ * is answered by one unique index.
  */
 export async function linkPhoneToUser(uid: string, phoneNumber: string): Promise<void> {
     const bound = await bindPhoneToAuthUser(uid, phoneNumber);
@@ -183,10 +161,10 @@ export async function linkPhoneToUser(uid: string, phoneNumber: string): Promise
  *
  * ## `WHERE uid = $1` on `handles`, not "the handle named on the user row"
  *
- * The Firestore version read the document, took its `handle` field, and deleted
- * that one reservation. A row in `handles` pointing at a uid whose document said
- * something else would have survived — an orphaned reservation nobody could ever
- * claim. That state should not arise, because the claim paths write both halves
+ * Releasing only the handle named on the user row would leave behind any row in
+ * `handles` pointing at this uid under a different name — an orphaned
+ * reservation nobody could ever claim. That state should not arise, because the
+ * claim paths write both halves
  * transactionally, but "should not arise" is exactly what a cleanup function is
  * for. Releasing by owner cannot leave one behind.
  *
@@ -307,26 +285,18 @@ export async function claimHandle(uid: string, handle: string): Promise<void> {
  *
  * ## Why the revoke runs even when the update matched nothing
  *
- * The Firestore version used `set(…, {merge: true})` rather than `update()`,
- * because a user who signed in but never onboarded had an Auth record and no
- * document, and `update()` throws NOT_FOUND — which would 500 the one request
- * whose whole point is to let someone leave, *and* leave their refresh tokens
- * live, since the revoke never runs.
+ * The auth record and the profile are one row, so a missing row should not
+ * occur. If it does, throwing would 500 the one request whose whole point is to
+ * let someone leave, *and* leave their refresh tokens live, since the revoke
+ * would never run. So a missing row logs and still revokes rather than throwing.
  *
- * That state cannot occur here: the auth record and the profile are one row. But
- * the reasoning behind it survives on its own merits, so a missing row logs and
- * still revokes rather than throwing. Note the revoke now actually revokes —
- * see `revokeUserSessions`, which was a no-op against Firebase.
+ * ## `handle` is blanked, not just released
  *
- * ## One deliberate divergence: `handle` is blanked, not just released
- *
- * The Firestore version deleted the `handles/{handle}` document and left the
- * `handle` field on the user document pointing at a name somebody else could
- * now claim. Nothing read it — every path that could is filtered on
- * `status <> 'deactivated'` — so it was inert rather than wrong. Blanking it
- * makes the two tables agree about who holds what, and `''` is already the
- * "holds no handle" marker `ensureUserStub` writes, so this introduces no new
- * state.
+ * Releasing the `handles` row alone would leave `users.handle` pointing at a
+ * name somebody else could now claim. Nothing would read it — every path that
+ * could is filtered on `status <> 'deactivated'` — but blanking it makes the two
+ * tables agree about who holds what, and `''` is already the "holds no handle"
+ * marker `ensureUserStub` writes, so this introduces no new state.
  */
 export async function deactivateUser(uid: string): Promise<void> {
     const deactivated = (await getSql()`
@@ -354,10 +324,10 @@ export async function deactivateUser(uid: string): Promise<void> {
  * (`specs/admin-dashboard.md` § 6.2). Returns false when nothing changed: no
  * such uid, a deactivated account, or one already in the requested state.
  *
- * ## What "disabled" is, now that Firebase Auth is gone
+ * ## What "disabled" is
  *
- * The design said "flip Firebase Auth's `disabled` flag". Sessions are our own
- * Ed25519 JWTs now, verified offline, so the block has two halves:
+ * Sessions are our own Ed25519 JWTs, verified offline, so there is no identity
+ * provider flag to flip. The block has two halves:
  *
  *   1. **No new sessions.** `issueSession` refuses a disabled uid, which closes
  *      every door at once: Bluesky, phone OTP and the mobile handoff all mint
@@ -412,11 +382,9 @@ export async function setUserDisabled(uid: string, disabled: boolean): Promise<b
  * responsible for the entitlement. There is deliberately no expiry; a downgrade
  * flips `tier` back to `'free'` through this same function.
  *
- * ## Strict, where the Firestore version merged
+ * ## Strict: a missing row throws
  *
- * That version used `set(…, {merge: true})` because "an account can exist in
- * Firebase Auth with no `users/` doc yet, and `update()` throws NOT_FOUND".
- * There is no such state now — one row is both — so a uid that matches nothing
+ * The auth record and the profile are one row, so a uid that matches nothing
  * is a uid that does not exist. For `scripts/grant-tier.mjs`, told plainly, that
  * is the most useful thing this function can say.
  */
@@ -445,9 +413,7 @@ export async function setUserTier(
  *
  * Nulls both columns rather than one. `findUserByDid` matches on `bluesky_did`,
  * and the row mapper emits `bluesky` only when both halves are present, so a
- * disconnected account looks like one that never connected — the property
- * Firestore's `FieldValue.delete()` gave by removing the key rather than nulling
- * it.
+ * disconnected account looks like one that never connected.
  *
  * Does not touch the PDS-side OAuth session; that is the PDS's to revoke.
  */
@@ -462,9 +428,8 @@ export async function removeBlueskyIdentity(uid: string): Promise<void> {
 /**
  * Write the AT Protocol identity onto a user's profile.
  *
- * Throws when the row is missing, matching the pre-port semantics: Firestore's
- * `update` raised NOT_FOUND, this fires only for an already-provisioned user, so
- * a missing row is a genuine error the route surfaces as 404.
+ * Throws when the row is missing: this fires only for an already-provisioned
+ * user, so a missing row is a genuine error the route surfaces as 404.
  *
  * Throws `ConflictError` when the DID already belongs to a different account.
  * `users_bluesky_did_key` (migration 0004) is what makes `findUserByDid` a
@@ -505,8 +470,7 @@ export async function setBlueskyIdentity(
  * A table rather than a chain of `if`s so that "which fields may a profile
  * update touch" has one answer in one place, and so that adding a field to
  * `UpdateProfileRequestSchema` without adding it here fails visibly (the value
- * is simply not written) rather than being merge-written into a document by
- * accident, which is what Firestore did.
+ * is simply not written) rather than being written by accident.
  *
  * `handle` is absent on purpose — it is not a column assignment, it is a
  * reservation, and it is handled by the transaction below.
@@ -600,9 +564,7 @@ export async function updateUserProfile(uid: string, updates: ProfileWriteDto): 
             `UPDATE users SET ${assignments.join(', ')} WHERE uid = $1 RETURNING uid`,
             values,
         );
-        // Firestore's `set(…, {merge: true})` would have created the document
-        // here, and the Firebase version leaned on that to seed `id` /
-        // `createdAt` "for new users". Nothing reaches this without a row:
+        // No upsert: nothing reaches this without a row.
         // `PATCH /users/me` is behind `requireAuth`, and the sign-in path calls
         // `ensureUserStub` first. Throwing rolls back — which matters, because
         // the handle reservation above has already been written and would

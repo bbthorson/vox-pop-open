@@ -3,17 +3,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 /**
  * Tests for `POST /api/v1/system/rate-limit/check`. System-auth (shared
  * secret bearer) ONLY. Apps/web's rate-limit shim calls this endpoint so
- * it doesn't have to depend on `firebase-admin`. PR-F3b stage 1.
+ * the rate-limit store stays behind the BFF.
  *
- * We don't unit-test the Firestore transaction directly here — the
- * middleware tests (and the live Firestore emulator runs in CI) cover
- * that path. These tests verify the endpoint contract: system-auth gate,
- * body validation, allowed/limited mapping to envelope shape.
+ * We don't unit-test the store here — `rate-limit-store.test.ts` under
+ * `adapters/outbound/postgres/` covers that path. These tests verify the
+ * endpoint contract: system-auth gate, body validation, allowed/limited
+ * mapping to envelope shape.
  */
 
 // Mock the rate-limit check function so we control allowed/denied paths
-// without booting Firestore. Real Firestore behavior is exercised by
-// the middleware tests under rate-limit logic.
+// without touching the database. Real store behavior is exercised by
+// the Postgres rate-limit-store tests.
 vi.mock('../../../middleware/rate-limit.js', async () => {
     return {
         checkRateLimit: vi.fn(),
@@ -32,9 +32,9 @@ vi.mock('../../../middleware/rate-limit.js', async () => {
     };
 });
 
-// firebase-admin is mocked so the BFF's other route/service modules construct
-// safely at app-load without booting Firestore. The rate-limit-check route
-// itself uses no domain service — only the mocked rate-limit middleware above.
+// The session verifier is mocked so app-load needs no signing keys. The
+// rate-limit-check route itself uses no domain service — only the mocked
+// rate-limit middleware above.
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
@@ -176,7 +176,7 @@ describe('POST /api/v1/system/rate-limit/check', () => {
         expect(res.status).toBe(400);
     });
 
-    it('rejects key containing a slash (Firestore doc-id legality)', async () => {
+    it('rejects key containing a slash', async () => {
         const res = await postCheck({ ...validBody, key: 'ratelimit_foo/bar' });
         expect(res.status).toBe(400);
         expect(checkRateLimit).not.toHaveBeenCalled();

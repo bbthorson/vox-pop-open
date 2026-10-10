@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { readMemoryAvatar } from '../../outbound/memory/avatar-store.js';
-import { isUsingEmulator } from '../../../lib/runtime-env.js';
+import { isLocalDevStack } from '../../../lib/runtime-env.js';
 
 /**
  * Serves avatars out of the in-memory dev store — the read half of
@@ -19,7 +19,7 @@ import { isUsingEmulator } from '../../../lib/runtime-env.js';
  * The gate is on the *environment*, not the caller, and it answers **404**
  * rather than 403: in a deployed service this route should be
  * indistinguishable from one that was never written. Same argument, and the
- * same variable, as `system-dev.ts` — `VOXPOP_USE_EMULATOR` is set by
+ * same variable, as `system-dev.ts` — `VOXPOP_LOCAL_DEV` is set by
  * `npm run dev:stack` and by nothing that deploys, which is the property that
  * makes it usable as a hard gate. A `NODE_ENV !== 'production'` check would
  * not be: it unlocks on an unset variable.
@@ -34,7 +34,7 @@ import { isUsingEmulator } from '../../../lib/runtime-env.js';
 const app = new Hono();
 
 app.get('/:key{.+}', (c) => {
-    if (!isUsingEmulator()) return c.notFound();
+    if (!isLocalDevStack()) return c.notFound();
 
     const stored = readMemoryAvatar(decodeURIComponent(c.req.param('key')));
     if (!stored) return c.notFound();

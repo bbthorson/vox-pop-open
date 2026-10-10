@@ -7,12 +7,12 @@ import { createPgHarness } from '../../outbound/postgres/testing/harness.js';
  * System-auth-gated: missing/invalid bearer → 401. With valid bearer:
  *   - GET returns the ciphertext or 404 (no TTL — sessions are
  *     long-lived; the OAuth client refreshes them itself).
- *   - PUT stores the ciphertext with a serverTimestamp.
- *   - DELETE removes the doc; idempotent.
+ *   - PUT stores the ciphertext.
+ *   - DELETE removes the row; idempotent.
  *
  * Ported from core-api alongside the route (Stream 4 F7). Mirrors the
- * system-atproto-state test pattern — now a real PGlite database rather than a
- * Firestore mock, and the same system-auth helpers.
+ * system-atproto-state test pattern — a real PGlite database and the same
+ * system-auth helpers.
  *
  * The corruption-guard test is gone: it arranged a row that existed but carried
  * no ciphertext, and the column is `NOT NULL`. `readOAuthSession` says so in as
@@ -73,8 +73,8 @@ describe('/api/v1/system/atproto-session/:key', () => {
         });
 
         it('400s on a double-underscore-wrapped key', async () => {
-            // Inherited from Firestore's reserved-id namespace; kept as a
-            // contract with the OAuth client rather than as a backend detail.
+            // A legacy reserved-id rule, kept as a contract with the OAuth
+            // client rather than as a backend detail.
             const res = await app().request('/api/v1/system/atproto-session/__reserved__', {
                 headers: withSystemAuth(),
             });
@@ -89,7 +89,7 @@ describe('/api/v1/system/atproto-session/:key', () => {
         });
 
         it('cannot store a row without a ciphertext — the column is NOT NULL', async () => {
-            // The Firestore version evicted a row that existed but carried no
+            // An earlier store evicted a row that existed but carried no
             // usable ciphertext, because the client reads null as "not found"
             // and would never issue the DELETE to clean it up. That state is
             // unstorable now, which is why the eviction branch is gone from the

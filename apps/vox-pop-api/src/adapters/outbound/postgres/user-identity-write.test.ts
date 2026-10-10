@@ -122,8 +122,8 @@ describe('claimHandle', () => {
 
     it('refuses a handle an organization already holds as its slug', async () => {
         // Users and orgs share one public namespace because
-        // `GET /resolve/:handle` composes both halves. Firestore had to run this
-        // check outside the transaction; here it is inside it.
+        // `GET /resolve/:handle` composes both halves. The check runs inside the
+        // claim transaction.
         await harness.db.query(
             `INSERT INTO organizations (id, name, slug, owner_id, created_at)
              VALUES ('org-1', 'Acme', 'acme', 'system', now())`,
@@ -172,7 +172,7 @@ describe('updateUserProfile', () => {
     });
 
     it('stores an explicit null rather than treating it as absent', async () => {
-        // Firestore stores `null` when the settings form clears a field, and
+        // The settings form sends `null` when it clears a field, and
         // `ProfileViewSchema` is `.nullable()` on exactly these four for that
         // reason. `undefined` means "not in this patch"; `null` means "cleared".
         await write.updateUserProfile('u-1', { displayName: 'Brad', website: 'https://x.test' });
@@ -190,9 +190,9 @@ describe('updateUserProfile', () => {
     });
 
     it('ignores a key with no column rather than inventing one', async () => {
-        // Firestore merge-wrote whatever the route handed it, so a field added to
-        // the request schema landed in the document with no edit to the adapter.
-        // `SETTERS` is what replaces that, and this pins the direction it fails.
+        // A field added to the request schema must not be written until the
+        // adapter maps it. `SETTERS` is that map, and this pins the direction it
+        // fails.
         await write.updateUserProfile('u-1', {
             displayName: 'Brad',
             somethingNew: 'ignored',
@@ -249,9 +249,8 @@ describe('deactivateUser', () => {
 
         expect(await handleOwner('brad')).toBeUndefined();
         expect(await storedHandle('u-1')).toBe('');
-        // The Firebase version called Firebase Auth's `revokeRefreshTokens`,
-        // which cannot touch a credential this service mints — so deactivation
-        // used to leave the session live. See `user-auth.ts`.
+        // Deactivation must revoke the refresh tokens this service mints, or the
+        // session stays live. See `user-auth.ts`.
         const { rows } = await harness.db.query<{ n: number }>(
             'SELECT count(*)::int AS n FROM refresh_tokens WHERE uid = $1',
             ['u-1'],
@@ -268,10 +267,9 @@ describe('deactivateUser', () => {
     });
 
     it('still revokes when there is no row to deactivate', async () => {
-        // Cannot happen now that identity and profile are one row, but the
-        // reasoning behind the Firebase version's tolerance survives: never 500
-        // the one request whose point is to let someone leave, and never skip
-        // the revoke on the way out.
+        // Should not happen, since identity and profile are one row, but never
+        // 500 the one request whose point is to let someone leave, and never
+        // skip the revoke on the way out.
         await expect(write.deactivateUser('ghost')).resolves.toBeUndefined();
     });
 });
@@ -386,8 +384,7 @@ describe('setUserTier', () => {
     });
 
     it('says so when the uid does not exist', async () => {
-        // The Firestore version merge-wrote a stub, because an Auth record could
-        // outrun its document. One row now, so a miss is a miss — and for
+        // No upsert: identity and profile are one row, so a miss is a miss — and for
         // `scripts/grant-tier.mjs` that is the most useful thing to hear.
         await expect(write.setUserTier('ghost', 'creator_pro', 'manual_grant')).rejects.toThrow();
     });

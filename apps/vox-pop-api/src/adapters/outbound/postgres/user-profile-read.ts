@@ -4,20 +4,18 @@ import { getSql } from '../../../lib/neon.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
- * The user-profile read surface — the Postgres half of
- * `adapters/outbound/firebase/user-profile-read.ts`.
+ * The user-profile read surface.
  *
  * Five reads, and between them they answer every "who is this?" the BFF asks:
  * a uid, a batch of uids, a handle, a linked DID, and the sitemap's handle
  * enumeration.
  *
- * ## What the row mapper does NOT emit, and why that is the faithful choice
+ * ## What the row mapper does NOT emit
  *
- * The Firestore version parsed `{...userData, id}` through `ProfileViewSchema`,
- * and Zod strips unknown keys — so `domain`, the `tier_*` provenance cluster,
- * `status` and `deactivated_at` never reached a caller even though they sat on
- * the document. This builds the view explicitly instead of spreading a row, so
- * that omission is now visible rather than incidental. Adding one of those
+ * `domain`, the `tier_*` provenance cluster, `status` and `deactivated_at` sit
+ * on the `users` row and never reach a caller. This builds the view explicitly
+ * instead of spreading a row, so that omission is visible rather than
+ * incidental. Adding one of those
  * fields to a response is a deliberate edit here, not a side effect of a column
  * appearing in a `SELECT *` — which is also why the column list is written out
  * at each query rather than shared through a constant.
@@ -26,8 +24,8 @@ import { logger } from '../../../lib/logger.js';
  *
  * `ProfileViewSchema` is inconsistent about it, and the inconsistency is load
  * bearing rather than sloppy. `displayName`, `bio`, `avatarUrl` and `website`
- * are `.nullable()` because Firestore genuinely stores `null` when the settings
- * form clears them — a distinction the wire has to keep, and one that already
+ * are `.nullable()` because the settings form stores `null` when it clears
+ * them — a distinction the wire has to keep, and one that already
  * broke dashboard rendering once when transport-layer validation started
  * enforcing it. `email`, `isVerified`, `showBlueskyPublicly` and `lastSeenAt` are
  * `.optional()` and **not** nullable, so a Postgres NULL has to arrive as
@@ -94,8 +92,7 @@ function rowToProfile(row: UserRow): ProfileView {
         links: nullToUndefined(row.links),
         email: nullToUndefined(row.email),
         phoneNumber: row.phone_number,
-        // Both halves or neither. `removeBlueskyIdentity` nulls the pair, which
-        // is the structural version of Firestore's `FieldValue.delete()`: a
+        // Both halves or neither. `removeBlueskyIdentity` nulls the pair, so a
         // disconnected account looks like one that never connected, rather than
         // leaving a `{did: null}` shape every read path has to defend against.
         bluesky:
@@ -119,12 +116,10 @@ function rowToProfile(row: UserRow): ProfileView {
     const result = ProfileViewSchema.safeParse(candidate);
     if (result.success) return result.data;
 
-    // Kept from the Firestore version, and it is a narrower net here: the row is
-    // already column-typed, so the only realistic failure is a value the DDL
-    // permits and the schema does not — an unrecognised `tier`, say. Dropping
-    // the member from an org list over that would be worse than serving a loose
-    // shape, which is the same judgement the Firestore side made about legacy
-    // documents.
+    // A narrow net: the row is already column-typed, so the only realistic
+    // failure is a value the DDL permits and the schema does not — an
+    // unrecognised `tier`, say. Dropping the member from an org list over that
+    // would be worse than serving a loose shape.
     logger.error(
         { uid: row.uid, issues: result.error.issues },
         '[pg/user-profile-read] schema validation failed; falling back to loose shape',
@@ -150,9 +145,7 @@ export async function loadUserProfile(uid: string): Promise<ProfileView | null> 
  * Batched profile load for the composed reply reads — one round trip regardless
  * of page size (never hydrate in a loop), same posture as `getPromptAppStates`.
  *
- * `= ANY(…)` rather than Firestore's `getAll(...refs)`, which means the
- * thousand-reference chunking the Firebase binding needed simply does not
- * appear. Missing / deactivated uids are absent from the returned map; blank ids
+ * One `= ANY(…)` query, unchunked. Missing / deactivated uids are absent from the returned map; blank ids
  * and duplicates are dropped before the fetch.
  */
 export async function loadUserProfiles(uids: string[]): Promise<Map<string, ProfileView>> {
@@ -183,12 +176,9 @@ export async function loadUserProfiles(uids: string[]): Promise<Map<string, Prof
  *   3. treat the input as a raw uid — case-preserved, NOT lowercased, because
  *      uids are case-sensitive.
  *
- * The slash guard the Firestore version needed is gone with the store that
- * needed it: a handle containing `/` would have been read as a nested document
- * path by `.doc(...)`. A parameterized `WHERE handle = $1` has no such reading,
- * so a slash-bearing handle is now simply a handle nobody holds — the same
- * answer, arrived at by the query being incapable of the alternative rather than
- * by remembering to check.
+ * There is no slash guard: a parameterized `WHERE handle = $1` treats a
+ * slash-bearing handle as simply a handle nobody holds, so the query is
+ * incapable of the alternative rather than relying on a check.
  *
  * Step 2 excludes the empty string explicitly. Eight of the thirteen live users
  * store `handle = ''` as the unonboarded marker, and `''` cannot reach here
@@ -253,9 +243,7 @@ export async function getLinkedDid(uid: string): Promise<string | null> {
 /**
  * Every public handle — sitemap enumeration.
  *
- * The Firestore version used `.listDocuments()` to fetch references without
- * reading bodies, because a body read per handle was the cost model there. One
- * column off one index is cheaper still, and needs no such note.
+ * One column off one index.
  */
 export async function listAllHandles(): Promise<string[]> {
     const rows = (await getSql()`SELECT handle FROM handles ORDER BY handle`) as {

@@ -45,9 +45,9 @@ import {
  * It lives behind system-auth rather than in a user-facing route family for the
  * obvious reason: an endpoint a user can call to set their own tier is not a
  * gate. `apps/admin` (not yet built) is where an operator UI will eventually
- * live, and it calls **this** endpoint rather than reaching into Firestore —
- * which is why the write is a route and not just a script talking to the
- * admin SDK. Until then `scripts/grant-tier.mjs` is the operator surface.
+ * live, and it calls **this** endpoint rather than reaching into the database
+ * — which is why the write is a route and not just a script with database
+ * access. Until then `scripts/grant-tier.mjs` is the operator surface.
  *
  * Idempotent (`PUT`), because re-granting a tier someone already has is a
  * no-op an operator should be able to run twice without thinking about it.
@@ -56,9 +56,8 @@ import {
 const UidSchema = z.string().min(1).max(128).regex(/^[^/]+$/, 'uid must not contain slashes');
 
 /**
- * E.164 — the shape Twilio hands us in `From`, and the only shape Firebase
- * phone-auth accepts. Validated strictly rather than normalized: a number we
- * "fixed up" could resolve to a *different person's* uid, and silently
+ * E.164 — the shape Twilio hands us in `From`. Validated strictly rather
+ * than normalized: a number we "fixed up" could resolve to a *different person's* uid, and silently
  * attributing a voicemail to the wrong human is far worse than a 400.
  */
 const PhoneSchema = z.string().regex(/^\+[1-9]\d{6,14}$/, 'phoneNumber must be E.164 (e.g. +15551234567)');
@@ -137,9 +136,9 @@ app.put('/:uid/tier', requireSystemAuth({ callers: ['ops'] }), rateLimit(RATE_LI
     const { tier, grantedBy } = parsed.data;
     await setUserTier(uidParsed.data, tier, 'manual_grant', grantedBy);
 
-    // Audit trail. `apps/admin` will keep a real one in Firestore; until then
+    // Audit trail. `apps/admin` will keep a real one in the database; until then
     // the log is the record of who granted what, and it is the reason a grant
-    // goes through a route rather than a direct Firestore edit.
+    // goes through a route rather than a direct database edit.
     logger.info(
         { uid: uidParsed.data, tier, grantedBy, requestId: c.get('requestId') },
         '[system/users] tier set by manual grant',

@@ -10,13 +10,12 @@ import { tagEffect } from '../lib/route-effects.js';
  * Rate-limit middleware. Ported verbatim from the deleted `apps/core-api`
  * (Stream 4 E2).
  *
- * Firestore-backed, IP-keyed, with a circuit breaker that fails open after
- * 5 consecutive *systemic* Firestore errors (30s cooldown). Per-bucket
- * transaction contention (ABORTED / FAILED_PRECONDITION) fails CLOSED:
- * returns 429 rather than letting the request through. See `checkRateLimit`
- * below for the rationale. Writes to the same `rate_limits` collection
- * apps/web's shim counts against (it delegates here rather than touching
- * Firestore) — splitting collections per backend is a deferred follow-up.
+ * Postgres-backed (through `RateLimitStore`), IP-keyed, with a circuit breaker
+ * that fails open after 5 consecutive *systemic* store errors (30s cooldown).
+ * Per-bucket contention (`RateLimitContentionError`) fails CLOSED: returns 429
+ * rather than letting the request through. See `checkRateLimit` below for the
+ * rationale. apps/web's shim counts against the same store — it delegates to
+ * `/system/rate-limit/check` rather than touching the database.
  *
  * Presets are the shared set, quoted in CLAUDE.md and used by both surfaces:
  *   write / read / auth / hourly / sensitive / burst / standard
@@ -59,7 +58,7 @@ export const RATE_LIMITS = {
 } as const;
 
 /**
- * Bucket segment of the Firestore key.
+ * Bucket segment of the store key.
  *
  * Without this, every preset shared one `ratelimit_<ip>` doc: the 60/min
  * `read` checks a client makes while browsing incremented the same counter
@@ -91,7 +90,7 @@ const CIRCUIT_COOLDOWN_MS = 30_000;
  * Result of a single rate-limit check. Discriminator is `allowed`:
  *
  *   - `allowed: true` — caller may proceed (under limit, or fail-open
- *     because Firestore is throwing systemic errors and the circuit is
+ *     because the store is throwing systemic errors and the circuit is
  *     open).
  *   - `allowed: false` — caller is blocked. Two sub-cases:
  *     - The bucket's count met or exceeded `limit` (normal rate-limit hit).

@@ -11,8 +11,8 @@ import voxPop from "../../eslint-rules/index.mjs";
  * call-forwarding data, matching the same pattern apps/web uses.
  *
  * Twilio integration (the whole point of this service) is allowed.
- * Firebase Admin is NOT used directly — the data layer lives behind
- * the BFF.
+ * `firebase-admin` stays banned as a regression guard — the data layer
+ * lives behind the BFF.
  *
  * The `apps/core-api/*` and `@antiphony/core` patterns below are
  * belt-and-braces: both were deleted in Stream 4 E2, so nothing can

@@ -124,7 +124,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
 
       if (avatarFile) {
         // The BFF derives the object key from the authenticated viewer, so the
-        // client no longer names the storage path (or touches firebase/storage).
+        // client never names the storage path.
         newAvatarUrl = await uploadAvatarViaBff(avatarFile, authenticatedApi.raw);
       }
 

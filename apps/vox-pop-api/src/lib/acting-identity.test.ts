@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Unit tests for `actingIdentity` — the helper that decides what the BFF
- * asserts to Antiphony on a post CREATE. Mocks the Firestore read so these stay
+ * asserts to Antiphony on a post CREATE. Mocks the database read so these stay
  * pure; `getLinkedDid` itself is covered in `user-profile-read.test.ts`.
  */
 
@@ -31,7 +31,7 @@ describe('actingIdentity', () => {
     });
 
     /*
-     * The acting actor stays the Firebase uid in every case. It doubles as the
+     * The acting actor stays the user id in every case. It doubles as the
      * read-side author/viewer filter key on ~15 GET call sites, so a DID here
      * would strand those reads against records indexed under the uid.
      */
@@ -53,13 +53,13 @@ describe('actingIdentity', () => {
     });
 
     /*
-     * Attribution is additive: a Firestore hiccup should cost the post its
+     * Attribution is additive: a database hiccup should cost the post its
      * `authorDid`, not its existence. Losing the DID writes exactly the record
      * we'd have written before this change; throwing would 500 an otherwise
      * valid create.
      */
     it('degrades to uid-only rather than throwing when the DID read fails', async () => {
-        getLinkedDidMock.mockRejectedValue(new Error('firestore unavailable'));
+        getLinkedDidMock.mockRejectedValue(new Error('database unavailable'));
 
         await expect(actingIdentity('u-creator')).resolves.toEqual({ actingActor: 'u-creator' });
     });

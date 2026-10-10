@@ -15,7 +15,7 @@ import type { PromptItem } from './prompt-wire';
  *
  * Split from `voicemail.ts` for the usual reason — see `account-wire.ts`, which
  * carries the full note. In short: the split was originally forced (`apiClient`
- * reached `@react-native-firebase/auth`, which vitest cannot load) and is now
+ * reached a native auth SDK, which vitest cannot load) and is now
  * merely tidy, since identity phase 4 made `apiClient` directly testable.
  *
  * The *rules* — what a caller reaches, which prompts may be pinned — moved to

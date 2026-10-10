@@ -85,12 +85,10 @@ export function useNotifications() {
             });
 
             if (currentToken) {
-                // Asks the BFF rather than reading `users/{uid}/private_data/fcm`
-                // through the Firestore client SDK. That read was the last thing
-                // here that needed Firebase *Auth* in the browser — its rules gate
-                // on `request.auth.uid` — and it is what blocked identity phase 1.
-                // FCM's own `getMessaging`/`getToken` above need only
-                // `firebase/app` + `firebase/messaging`, so they stay.
+                // Whether this token is already registered is the BFF's to answer
+                // (it owns the stored push tokens). FCM's own
+                // `getMessaging`/`getToken` above need only `firebase/app` +
+                // `firebase/messaging` — push only, no auth.
                 const { registered } = await authenticatedApi.postData<{ registered: boolean }>(
                     '/notifications/token-status',
                     { token: currentToken },

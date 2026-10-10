@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { isUsingEmulator } from '../../../lib/runtime-env.js';
+import { isLocalDevStack } from '../../../lib/runtime-env.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import {
@@ -9,7 +9,7 @@ import {
 } from '../../../lib/ports/bindings.js';
 
 /**
- * Emulator-only dev fixture provisioning, mounted at `/api/v1/system/dev`
+ * Local-dev-only fixture provisioning, mounted at `/api/v1/system/dev`
  * (Drift #8, closed 2026-08-15).
  *
  *   POST /users  — create the Auth record and `users/{uid}` document for a
@@ -39,9 +39,9 @@ import {
  * with the uid of my choosing" capability one misrouted request away from a
  * real Firestore.
  *
- * So the emulator check comes first and answers 404, not 403: in a deployed
+ * So the local-dev check comes first and answers 404, not 403: in a deployed
  * environment this endpoint should be indistinguishable from one that was never
- * written. It reads `VOXPOP_USE_EMULATOR`, which is set by `npm run dev:stack`
+ * written. It reads `VOXPOP_LOCAL_DEV`, which is set by `npm run dev:stack`
  * and by nothing that deploys.
  *
  * ## Why there is no seed endpoint here
@@ -93,8 +93,8 @@ const DevUserSchema = z.object({
      *
      * This is a *write* of the value `POST /system/auth/session` reads when it
      * decides the `did` claim — which is the whole reason it is here rather
-     * than on the mint call. It is emulator-gated twice over (this route 404s
-     * outside emulator mode, and apps/web's dev-login 404s outside dev), and
+     * than on the mint call. It is dev-gated twice over (this route 404s
+     * outside local-dev mode, and apps/web's dev-login 404s outside dev), and
      * `ADMIN_DIDS` still decides whether the DID means anything.
      */
     blueskyDid: z
@@ -125,7 +125,7 @@ app.post('/users', requireSystemAuth({ callers: ['web'] }), async (c) => {
     // Before auth would also be defensible; after it means an unauthenticated
     // prober cannot distinguish "no such route" from "wrong environment", which
     // is the same answer either way.
-    if (!isUsingEmulator()) {
+    if (!isLocalDevStack()) {
         return c.json(errorEnvelope(c, 'Not found'), 404);
     }
 

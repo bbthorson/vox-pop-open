@@ -4,8 +4,8 @@ import { createPgHarness } from './testing/harness.js';
 /**
  * The user directory against a real Postgres.
  *
- * The property worth testing is the one Firebase Auth used to provide and a
- * partial unique index now does: **one phone number, one identity.** That is
+ * The property worth testing is the one a partial unique index provides:
+ * **one phone number, one identity.** That is
  * what makes a voicemail and a web OTP sign-in from the same number resolve to
  * the same uid, and it is the difference between a stranger having a People row
  * and every stranger collapsing into one.
@@ -123,11 +123,9 @@ describe('ensureAuthUser', () => {
 
 describe('revokeUserSessions', () => {
     /**
-     * Not a port — a fix. The Firebase version called Firebase Auth's
-     * `revokeRefreshTokens`, which invalidates Firebase ID tokens and session
-     * cookies. This service has issued neither since the credential collapse, so
-     * the call has been a no-op and `deactivateUser` has been deactivating
-     * accounts without ending their sessions.
+     * Sessions are this service's own JWTs, renewed from `refresh_tokens`, so
+     * ending them means deleting those rows — otherwise `deactivateUser` would
+     * deactivate accounts without ending their sessions.
      */
     it('deletes every refresh family the uid holds', async () => {
         await harness.seedUsers('u-1', 'u-2');

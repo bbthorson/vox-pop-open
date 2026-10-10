@@ -7,7 +7,7 @@ import { ensureDevUser } from '@/lib/auth/dev-identity';
  *
  * There are two because a gate needs two accounts to test. Every paid feature
  * has a free→upsell path and a pro→feature path, and with only one fixture the
- * second was unreachable without hand-editing Firestore. Mirrors the users
+ * second was unreachable without hand-editing the database. Mirrors the users
  * created by `apps/vox-pop-api/scripts/seed-dev.ts` — keep the uids in sync.
  *
  * The **tier is not set here.** dev-login creates a profile only when one is
@@ -43,7 +43,7 @@ const DEV_USERS = {
  * It is `did:plc:dev…` rather than anything resolvable, and it only opens a
  * door because a *local* `ADMIN_DIDS` names it. Production's allowlist is a
  * Worker secret and has never heard of it, so this cannot be a backdoor even if
- * the emulator guard below were somehow bypassed.
+ * the dev-login guard below were somehow bypassed.
  *
  * It is written onto the **fixture**, not onto the mint call. The BFF stopped
  * accepting a caller-supplied DID (see `completeServerLogin`), which is what
@@ -66,26 +66,19 @@ function resolveDevUser(as: unknown) {
  * Signs in as a fixed test user without SMS/email verification, so local
  * development and AI browser testing don't need a real Bluesky round trip.
  *
- * SECURITY: only responds when the Firebase Auth Emulator is active AND
- * NODE_ENV is development/test. The BFF's `/api/v1/system/dev/users` carries
+ * SECURITY: only responds when `NEXT_PUBLIC_DEV_LOGIN=true` AND NODE_ENV is
+ * development/test. The BFF's `/api/v1/system/dev/users` carries
  * the same gate independently, so neither side is trusting the other's guard.
  *
- * ## It no longer touches Firebase
+ * ## It provisions through the BFF
  *
- * Provisioning the fixture — the Auth record and the `users/{uid}` document —
- * used to happen here, through `apps/web/src/lib/firebase/admin.ts` and a
- * dynamic `firebase-admin` import. That was the last Firestore access in
- * `apps/web` (`docs/tech-debt.md` § Drift #8); it now goes to the BFF like
- * every other write, and the admin module is deleted.
+ * Provisioning the fixture user row goes to the BFF like every other write;
+ * apps/web holds no database access of its own (`docs/tech-debt.md` § Drift #8).
  *
  * ## It requires the BFF to be running
  *
- * It used to mint credentials itself: custom token → emulator token exchange →
- * `adminAuth.createSessionCookie`, with the BFF call for the browser token
- * treated as optional so dev-login still worked on an emulators-only stack.
- *
- * Identity phase 2 ended that. The BFF is the *issuer* of session JWTs — it
- * holds the signing key — so there is no local shortcut to fabricate one, and
+ * The BFF is the *issuer* of session JWTs — it holds the signing key — so
+ * there is no local shortcut to fabricate one, and
  * pretending otherwise would mean dev-login exercising a different auth path
  * than production. `npm run dev:stack` brings the BFF up anyway.
  *
@@ -110,15 +103,13 @@ function resolveDevUser(as: unknown) {
  * can actually use.
  */
 export async function POST(request: NextRequest) {
-    // The client-side emulator flag, because it is the one apps/web actually
-    // has: `FIREBASE_AUTH_EMULATOR_HOST` used to be set as a side effect of
-    // initialising the admin SDK here, and there is no admin SDK here any more.
-    // The BFF checks its own `VOXPOP_USE_EMULATOR` regardless.
-    const useEmulators = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
+    // apps/web's own dev-login flag. The BFF checks its own
+    // `VOXPOP_LOCAL_DEV` regardless.
+    const devLoginEnabled = process.env.NEXT_PUBLIC_DEV_LOGIN === 'true';
     const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
 
-    if (!isDev || !useEmulators) {
-        console.warn('[dev-login] Attempted access without emulator mode - blocked');
+    if (!isDev || !devLoginEnabled) {
+        console.warn('[dev-login] Attempted access without dev-login enabled - blocked');
         return new NextResponse('Not Found', { status: 404 });
     }
 
@@ -129,16 +120,12 @@ export async function POST(request: NextRequest) {
     const TEST_USER = resolveDevUser((body as { as?: unknown } | null)?.as);
 
     try {
-        // Step 1: ensure the fixture identity exists — the Firebase Auth record
-        // and the `users/{uid}` document, both created only if missing.
-        //
-        // Still a Firebase Auth record even though nothing verifies against
-        // Firebase any more: `users/{uid}` documents are keyed by Auth uid
-        // across the whole system, and the BFF's own signin path creates one.
-        // Diverging here would make dev-login's user shaped unlike a real one.
+        // Step 1: ensure the fixture identity exists — the user row, created
+        // only if missing, shaped like the one the BFF's own signin path
+        // creates. Diverging here would make dev-login's user unlike a real one.
         //
         // Normally a no-op: `npm run dev:stack` seeds all three fixture users
-        // before the web server starts. It matters after an emulator wipe, and
+        // before the web server starts. It matters after a database reset, and
         // for anyone running `npm run dev` on its own.
         // The synthetic DID goes on the account, where the BFF's mint reads it
         // from. `ensureDevUser` backfills it onto a row the seed script already

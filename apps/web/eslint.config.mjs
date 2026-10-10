@@ -15,7 +15,7 @@ const config = [
         // Without it here, any lint run after a Worker build drowns in errors
         // from vendored code, since eslint's ignores are independent of
         // .gitignore.
-        ignores: ["dist/", "functions/", "**/functions/**", ".next/", ".open-next/", "node_modules/", "coverage/", ".firebase/", "next-env.d.ts", "e2e/", "scripts/", "playwright-report/", "test-results/", "public/sw.js"],
+        ignores: ["dist/", ".next/", ".open-next/", "node_modules/", "coverage/", "next-env.d.ts", "e2e/", "scripts/", "playwright-report/", "test-results/", "public/sw.js"],
     },
     ...nextCoreWebVitals,
     {
@@ -38,7 +38,7 @@ const config = [
         // `src/sw-template.js` is the SOURCE of the generated `public/sw.js`
         // service worker (the generated file is ignored above). It runs in a
         // ServiceWorkerGlobalScope, not a window: `importScripts` is a worker
-        // global, and `firebase` is the compat SDK that those importScripts
+        // global, and `firebase` is the FCM compat SDK that those importScripts
         // calls install. Scoped here rather than repo-wide because this is the
         // only worker source in apps/web.
         files: ["src/sw-template.js"],
@@ -140,8 +140,8 @@ const config = [
                         message: "Server Components must use `serverProxy` from '@/lib/api/server-proxy' instead of importing from '@/services/*'. See specs/decoupling-migration.md."
                     },
                     {
-                        group: ["firebase-admin", "firebase-admin/*", "@/lib/firebase/admin"],
-                        message: "Server Components must not import `firebase-admin` or the admin wrapper directly. Use `verifySessionCookie` from '@/lib/auth/session-verifier' for sessions; any other admin need should be exposed through a portable interface. See specs/decoupling-migration.md."
+                        group: ["firebase-admin", "firebase-admin/*"],
+                        message: "Server Components must not import `firebase-admin`. Use `verifySessionCookie` from '@/lib/auth/session-verifier' for sessions; any other admin need should be exposed through a portable interface. See specs/decoupling-migration.md."
                     }
                 ]
             }]
@@ -149,31 +149,18 @@ const config = [
     },
     // firebase-admin is unreachable from `apps/web/src` — no exemptions.
     //
-    // PR-F3b stage 5 got it out of the *production* paths and moved it to a
-    // devDependency, but left four holes: the `lib/firebase/admin.ts` wrapper
-    // and the three dev/test routes that dynamic-imported it behind a NODE_ENV
-    // guard. Drift #8 closed all four (2026-08-15) — the wrapper and `api/seed`
-    // are deleted, and `dev-login` / `e2e-login` provision through the BFF's
-    // `/api/v1/system/dev/users` like every other write in this tier.
-    //
-    // So the rule is now a boundary rather than a policy: nothing under `src/`
-    // may import the Admin SDK, which is what makes `apps/web` actually the
-    // pure HTTP client CLAUDE.md says it is — and what lets it run on workerd,
-    // where firebase-admin does not (Phase C of the Cloudflare migration).
-    //
-    // The package stays in devDependencies for ONE standalone Node script
-    // outside `src/**/*.ts(x)`: `src/scripts/apply-cors.js`. Its companion,
-    // `seed-dev-data.mjs`, is gone — the dev seeder moved to
-    // `apps/vox-pop-api/scripts/seed-dev.ts` and writes Postgres, because the
-    // BFF stopped reading Firestore entirely. Matched by extension, not by an
-    // exemption listed here.
+    // A regression guard: the package is not a dependency of this app at all.
+    // `dev-login` / `e2e-login` provision through the BFF's
+    // `/api/v1/system/dev/users` like every other write in this tier, which is
+    // what makes `apps/web` the pure HTTP client CLAUDE.md says it is — and what
+    // lets it run on workerd, where firebase-admin does not.
     {
         files: ["src/**/*.ts", "src/**/*.tsx"],
         rules: {
             "no-restricted-imports": ["error", {
                 patterns: [
                     {
-                        group: ["firebase-admin", "firebase-admin/*", "@/lib/firebase/admin"],
+                        group: ["firebase-admin", "firebase-admin/*"],
                         message: "firebase-admin is unreachable from apps/web (docs/tech-debt.md § Drift #8). Use sessionVerifier (lib/auth/session-verifier) for tokens, or add a system-auth endpoint on the BFF and call it over HTTP."
                     }
                 ]

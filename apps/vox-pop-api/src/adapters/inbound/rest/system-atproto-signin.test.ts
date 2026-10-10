@@ -11,7 +11,7 @@ import { ConflictError } from 'shared/errors';
  *     collision fallback) → link identity → uid, isNewUser true.
  *
  * On failure after the Auth user is created, the route best-effort cleans
- * up the orphan (Auth user + Firestore docs) so the DID can be retried. It
+ * up the orphan (user record + handle reservation) so the DID can be retried. It
  * does NOT seed an inbox prompt (deferred to telephony — A2 decision), so
  * the cleanup batch does not touch `prompts/`.
  */
@@ -19,8 +19,8 @@ import { ConflictError } from 'shared/errors';
 const findUserByDid = vi.fn();
 const ensureUserStub = vi.fn();
 const updateUserProfile = vi.fn();
-// `purgeOrphanedUser` owns the Firestore half of the failed-signup rollback
-// (the `users` + `handles` batch delete). This test asserts the route
+// `purgeOrphanedUser` owns the profile half of the failed-signup rollback
+// (the `users` + `handles` delete). This test asserts the route
 // delegates to it; the batching itself belongs to `user-identity-write.ts`.
 const purgeOrphanedUser = vi.fn();
 vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
@@ -30,9 +30,8 @@ vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     purgeOrphanedUser,
 }));
 
-// The auth-record half of the flow. Mocked at the adapter now that it is
-// Postgres rather than Firebase Auth: `createAuthUser()` returns a **uid
-// string**, where the Admin SDK's `createUser()` returned a record.
+// The auth-record half of the flow, mocked at the Postgres adapter.
+// `createAuthUser()` returns the new **uid string**.
 const createAuthUser = vi.fn();
 const deleteAuthUser = vi.fn();
 
@@ -108,7 +107,7 @@ describe('POST /api/v1/system/atproto/signin', () => {
 
     it('ignores a legacy mintCustomToken flag rather than honouring it', async () => {
         // A caller that predates identity phase 4 must not be able to talk this
-        // route back into minting a Firebase credential. Zod strips the unknown
+        // route back into minting a credential. Zod strips the unknown
         // key; the assertion is that nothing downstream reads it.
         findUserByDid.mockResolvedValueOnce('existing-uid');
 
@@ -198,14 +197,14 @@ describe('POST /api/v1/system/atproto/signin', () => {
     it('500s and cleans up the orphan when provisioning fails after auth-user create', async () => {
         findUserByDid.mockResolvedValueOnce(null);
         createAuthUser.mockResolvedValueOnce('orphan-uid');
-        ensureUserStub.mockRejectedValueOnce(new Error('firestore offline'));
+        ensureUserStub.mockRejectedValueOnce(new Error('database offline'));
         deleteAuthUser.mockResolvedValueOnce(undefined);
         purgeOrphanedUser.mockResolvedValueOnce(undefined);
 
         const res = await post(validBody);
 
         expect(res.status).toBe(500);
-        // Auth user is deleted, and the Firestore orphan is purged.
+        // User record is deleted, and the orphaned profile data is purged.
         expect(deleteAuthUser).toHaveBeenCalledWith('orphan-uid');
         expect(purgeOrphanedUser).toHaveBeenCalledWith('orphan-uid');
         // No token minted on the failure path.

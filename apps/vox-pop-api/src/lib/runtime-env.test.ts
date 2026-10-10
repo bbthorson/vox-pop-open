@@ -1,16 +1,16 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { isUsingEmulator, isProduction } from './runtime-env.js';
+import { isLocalDevStack, isProduction } from './runtime-env.js';
 
 describe('runtime-env', () => {
     const origNodeEnv = process.env.NODE_ENV;
-    const origEmulator = process.env.VOXPOP_USE_EMULATOR;
+    const origLocalDev = process.env.VOXPOP_LOCAL_DEV;
 
     afterEach(() => {
         process.env.NODE_ENV = origNodeEnv;
-        if (origEmulator !== undefined) {
-            process.env.VOXPOP_USE_EMULATOR = origEmulator;
+        if (origLocalDev !== undefined) {
+            process.env.VOXPOP_LOCAL_DEV = origLocalDev;
         } else {
-            delete process.env.VOXPOP_USE_EMULATOR;
+            delete process.env.VOXPOP_LOCAL_DEV;
         }
     });
 
@@ -24,15 +24,15 @@ describe('runtime-env', () => {
         expect(isProduction()).toBe(false);
     });
 
-    it('isUsingEmulator returns true in development when VOXPOP_USE_EMULATOR is true', () => {
+    it('isLocalDevStack returns true in development when VOXPOP_LOCAL_DEV is true', () => {
         process.env.NODE_ENV = 'development';
-        process.env.VOXPOP_USE_EMULATOR = 'true';
-        expect(isUsingEmulator()).toBe(true);
+        process.env.VOXPOP_LOCAL_DEV = 'true';
+        expect(isLocalDevStack()).toBe(true);
     });
 
-    it('isUsingEmulator strictly returns false in production even if VOXPOP_USE_EMULATOR is true', () => {
+    it('isLocalDevStack strictly returns false in production even if VOXPOP_LOCAL_DEV is true', () => {
         process.env.NODE_ENV = 'production';
-        process.env.VOXPOP_USE_EMULATOR = 'true';
-        expect(isUsingEmulator()).toBe(false);
+        process.env.VOXPOP_LOCAL_DEV = 'true';
+        expect(isLocalDevStack()).toBe(false);
     });
 });

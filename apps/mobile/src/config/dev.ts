@@ -8,10 +8,9 @@
  *
  * ## What used to be here
  *
- * `deriveAuthEmulatorUrl` / `AUTH_EMULATOR_URL`, which fed
- * `auth().useEmulator()` so the Firebase custom token the dev-login route minted
- * would verify against the local Auth emulator rather than production. Identity
- * phase 4 took the Firebase client SDK out of the app entirely — dev-login now
+ * An auth-emulator address derivation, from when the dev-login route minted a
+ * custom token that had to verify against a local auth emulator. Identity
+ * phase 4 removed that client-side auth SDK from the app — dev-login now
  * receives the same session JWT + refresh token the real flow ends with, signed
  * by whichever BFF the app is pointed at. There is no client-side emulator
  * wiring left to do.
@@ -27,26 +26,26 @@ import { WEB_URL } from './app';
 export { WEB_URL };
 
 /**
- * Mirrors apps/web's `NEXT_PUBLIC_USE_FIREBASE_EMULATOR`.
+ * Mirrors apps/web's `NEXT_PUBLIC_DEV_LOGIN`.
  *
- * Now purely a statement about the *stack* the app is pointed at, not about
- * anything this app does with Firebase: `apps/web/src/app/api/auth/dev-login`
- * 404s unless it is running in development against the emulators, so a dev-login
- * attempt without it is a guaranteed failure worth refusing locally.
+ * A statement about the *stack* the app is pointed at:
+ * `apps/web/src/app/api/auth/dev-login` 404s unless apps/web runs in
+ * development with `NEXT_PUBLIC_DEV_LOGIN=true`, so a dev-login attempt without
+ * it is a guaranteed failure worth refusing locally.
  *
  * Opt-in rather than inferred, because a dev build pointed at a deployed BFF is
  * a legitimate setup, and it should not offer a button that cannot work.
  */
-export const USE_FIREBASE_EMULATOR = process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
+export const DEV_LOGIN_ENABLED = process.env.EXPO_PUBLIC_DEV_LOGIN === 'true';
 
 /**
  * Whether dev-login can work at all.
  *
  * Both conditions are the route's own preconditions, not ours: it needs to be
  * reachable, and it returns 404 unless apps/web is running in development
- * against the emulators.
+ * with dev-login enabled.
  *
  * This is *not* gated on `__DEV__`; that belongs at the call site, where Metro's
  * dead-code elimination can strip the branch from a production bundle.
  */
-export const DEV_LOGIN_CONFIGURED = WEB_URL.length > 0 && USE_FIREBASE_EMULATOR;
+export const DEV_LOGIN_CONFIGURED = WEB_URL.length > 0 && DEV_LOGIN_ENABLED;

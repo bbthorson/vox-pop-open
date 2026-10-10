@@ -36,8 +36,9 @@ export function httpsUrl() {
  * Timestamp schema (strict).
  *
  * Accepts every shape a timestamp reaches us as across our transports — an
- * object with `toDate()` or `{seconds, nanoseconds}` (what the Firestore admin
- * SDK hands back), an ISO string (what JSON gives us over HTTP), an epoch
+ * object with `toDate()` or `{seconds, nanoseconds}` (the Firestore Timestamp
+ * shapes, still accepted because some legacy stored/JSON values carry them),
+ * an ISO string (what JSON gives us over HTTP), an epoch
  * number, or a native Date — and produces a `Date`. **The Date is validated**
  * — if the input
  * coerces to an Invalid Date (e.g. `new Date("")` or a malformed string),
@@ -51,13 +52,10 @@ export function httpsUrl() {
  * successfully. Rejecting at the schema boundary keeps downstream
  * `formatDistanceToNow` / `.toISOString()` callers safe by construction.
  *
- * Why not `FirestoreTimestampSchema` (its name until now): the behaviour is
- * store-neutral — it coerces a timestamp from whatever the wire or the store
- * hands over — but the old name dragged the vendor into layers that have no
- * Firestore dependency and never will (`apps/mobile`'s wire parsers,
- * `packages/bff-client`, the dashboard components). Firestore access is confined
- * to `apps/vox-pop-api/src/adapters/outbound/firebase/`; the shared type
- * vocabulary should not be the thing that leaks it back out.
+ * Store-neutral by design (it was once named `FirestoreTimestampSchema`): it
+ * coerces a timestamp from whatever the wire or the store hands over, and it is
+ * used by layers with no database dependency at all (`apps/mobile`'s wire
+ * parsers, `packages/bff-client`, the dashboard components).
  */
 export const TimestampSchema = z.union([
     z.object({
@@ -101,10 +99,10 @@ export type Timestamp = Date;
 // =================================================================================================
 
 /**
- * The raw user data stored in Firestore.
+ * The raw user data stored in the `users` table.
  */
 export const UserRecordSchema = z.object({
-    /** Unique Firebase UID */
+    /** Unique user id (the `users` primary key) */
     id: z.string(),
     /** Public handle (e.g. @brad). Optional for Lite Users. */
     handle: z.string().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/).nullable().optional(),
@@ -121,7 +119,7 @@ export const UserRecordSchema = z.object({
      */
     domain: z.string().default('voxpop.audio'),
     /**
-     * Display Name (e.g. "Brad Thorson"). Nullable: Firestore stores `null`
+     * Display Name (e.g. "Brad Thorson"). Nullable: the database stores `null`
      * when the user clears this field via the settings form, and the schema
      * must match storage reality or `UserRecordSchema.parse` (in
      * `getUserRecordByUid`) will throw.
@@ -180,10 +178,8 @@ export const UserRecordSchema = z.object({
     /** Timestamp when the account was deactivated (soft deleted) */
     deactivatedAt: TimestampSchema.optional(),
     // `orgMemberships` — a denormalized `{ orgId: role }` map — was removed in
-    // Wave 4 of the Cloudflare migration (2026-08-17). It existed because
-    // Firestore cannot join, so "every organization this user belongs to" had to
-    // be copied onto the user document and kept in step by a trigger (later
-    // `org-membership-sync.ts`, now deleted). Postgres answers it with
+    // Wave 4 of the Cloudflare migration (2026-08-17); it was a copy kept only
+    // because the old document store could not join. Postgres answers it with
     // `WHERE uid = $1` against `organization_members`, which is the source of
     // truth the map was always a stale copy of. Nothing ever read the map;
     // exactly one production document carried one.
@@ -191,7 +187,7 @@ export const UserRecordSchema = z.object({
 export type UserRecord = z.infer<typeof UserRecordSchema>;
 
 /**
- * The raw prompt data stored in Firestore.
+ * The raw prompt data as stored.
  */
 export const PromptRecordSchema = z.object({
     /** Unique Prompt ID */
@@ -237,8 +233,8 @@ export const PromptRecordSchema = z.object({
     /**
      * Pre-computed waveform peaks (normalized 0–1) for instant audio visualization.
      *
-     * Deliberately unbounded: this is a **read** schema for existing Firestore
-     * documents, so a value/length assertion here can only turn stored data
+     * Deliberately unbounded: this is a **read** schema for existing stored
+     * rows, so a value/length assertion here can only turn stored data
      * into a hard parse failure — it gates no writes. The peak-range
      * convention isn't settled either (`apps/embed` documents peaks as 0–100
      * ints on the wire and divides by 100 in `normalizeWaveform`), so a 0–1
@@ -250,7 +246,7 @@ export const PromptRecordSchema = z.object({
 export type PromptRecord = z.infer<typeof PromptRecordSchema>;
 
 /**
- * The raw reply data stored in Firestore.
+ * The raw reply data as stored.
  *
  * AI-derived fields (transcription, sentiment, engagement score, voice
  * isolation, social-share video, etc.) live on `ReplyEnrichmentRecord`
@@ -321,7 +317,7 @@ export const ReplyEnrichmentRecordSchema = z.object({
     // `replyEnrichmentRef` helper it addressed this doc through (and, on
     // 2026-08-06, the `replyEnrichmentDualWrite.ts` field-router before that).
     // The live writer is the BFF —
-    // `apps/vox-pop-api/src/adapters/outbound/firebase/reply-app-enrichment-firebase.ts`.
+    // `apps/vox-pop-api/src/adapters/outbound/postgres/reply-app-enrichment.ts`.
 
     // --- AI core (Gemini-generated) ---
     aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short', 'gated']).optional(),
@@ -378,14 +374,14 @@ export type ReplyEnrichmentRecord = z.infer<typeof ReplyEnrichmentRecordSchema>;
  *   `AudioEmbedView.waveform`/`durationMs` (`types/audio.ts`), so there's
  *   nothing to replicate here.
  *
- * The Firebase binding lives at
- * `apps/vox-pop-api/src/adapters/outbound/firebase/reply-app-enrichment-firebase.ts`
- * (batched read/merge against `enrichments/replies/items/{postId}`), wired to
+ * The Postgres binding lives at
+ * `apps/vox-pop-api/src/adapters/outbound/postgres/reply-app-enrichment.ts`
+ * (batched read/merge keyed by post id), wired to
  * `ReplyAppEnrichmentService`; the composed reads merge it via
  * `composeReplyViews`, and the app-action writers (notes/status/read) populate
- * it. The AI **producer** (sentiment/engagement + transcription fallback) is
- * still deferred — its long-term shape is a Cloud Tasks → BFF handler; until it
- * lands `aiStatus` is simply absent (FE shows its "processing" placeholder).
+ * it. The AI **producer** (sentiment/engagement scoring) runs pull-first in
+ * `apps/vox-pop-api/src/lib/reply-enrichment.ts`; until it has run `aiStatus`
+ * is simply absent (FE shows its "processing" placeholder).
  */
 export const ReplyAppEnrichmentRecordSchema = z.object({
     /** The reply's Antiphony post id (not the legacy `replyId`). */
@@ -479,7 +475,7 @@ export const PersonEnrichmentRecordSchema = z.object({
     // this entry's `targetUid`. vCard/URI-aligned: each entry is a
     // scheme-prefixed identifier, so one field generalizes across networks
     // AND across the future contact-sync import (which carries phone/email):
-    //   "uid:<firebaseUid>" | "did:plc:…" | "handle:bob.bsky.social"
+    //   "uid:<userId>" | "did:plc:…" | "handle:bob.bsky.social"
     //   | "tel:+15551234567" | "mailto:x@example.com"
     // Mirrors vCard 4.0's `UID` + `CLIENTPIDMAP`/`PID` source-tracking
     // (RFC 6350) — the standard answer to "the same person from multiple

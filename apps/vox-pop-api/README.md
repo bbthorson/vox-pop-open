@@ -21,7 +21,7 @@ The BFF acts as a client composition hub, session authority, and proxy layer:
 | :--- | :--- | :--- |
 | `DATABASE_URL` | `pglite://./.pglite/dev` | Connection string for Postgres/Neon or local PGlite. |
 | `PORT` | `8091` | Local server port. |
-| `VOXPOP_USE_EMULATOR` | `true` | When true, enables local dev routes and stubs. |
+| `VOXPOP_LOCAL_DEV` | `true` | When true, enables local dev routes and stubs. |
 | `SYSTEM_AUTH_TOKEN` | `local-dev-system-secret-12345678` | Secret shared with telephony/system connectors to authorize webhook ingress. |
 | `ANTIPHONY_SERVICE_TOKEN` | — | Secret passed to Antiphony in `X-Antiphony-Service-Auth` for service-to-service calls. |
 | `ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3002` | CORS-allowlist origin URLs for browser clients. |

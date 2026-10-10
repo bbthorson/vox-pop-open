@@ -44,7 +44,6 @@ const entry = [
   'types/records.ts',
   'types/replies.ts',
   'types/settings.ts',
-  'types/storage.ts',
   'types/views.ts',
   'types/voicemail.ts',
 ];

@@ -32,7 +32,7 @@
  * returns `<ciphertext><authTag>` (tag appended), so encrypt splits the
  * trailing tag out and decrypt re-appends it. That shuffle IS the
  * compatibility guarantee — dropping it silently invalidates every
- * linked Bluesky session in Firestore.
+ * linked Bluesky session in the database.
  *
  * **No envelope versioning yet.** If we ever need to rotate the
  * algorithm, add a 1-byte version prefix before the IV. For now the
@@ -162,7 +162,7 @@ export async function encryptSession(value: unknown): Promise<string> {
  * Reason: the session-store's `get` interprets `undefined` as a corrupt
  * session and triggers a best-effort delete. If a transient misconfig
  * made every decrypt return undefined, we'd erase every linked Bluesky
- * session in Firestore. A rejection surfaces as a 5xx the user can
+ * session in the database. A rejection surfaces as a 5xx the user can
  * retry; missing sessions don't.
  */
 export async function decryptSession<T = unknown>(encoded: string): Promise<T | undefined> {

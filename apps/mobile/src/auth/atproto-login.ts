@@ -22,9 +22,8 @@ import { saveSession } from './session-store';
  *          → session-store
  * ```
  *
- * Identity phase 4 changed only the last leg. It used to end in a Firebase
- * custom token and `signInWithCustomToken`; the exchange is now the end of the
- * flow, with nothing left on the device to redeem. Collapse phase 3c changed
+ * The exchange is the end of the flow, with nothing left on the device to
+ * redeem. Collapse phase 3c changed
  * what comes back — the JWT pair rather than the opaque `vps_` bearer — and
  * nothing else about the ceremony.
  *

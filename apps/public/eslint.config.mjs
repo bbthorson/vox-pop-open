@@ -35,7 +35,7 @@ const config = [
                 patterns: [
                     {
                         group: ["firebase-admin", "firebase-admin/*"],
-                        message: "apps/public must stay free of the Firebase Admin SDK — it runs as a pure client of core-api and never needs privileged credentials. Admin access lives in apps/web. See specs/apps-public-split.md § Gotcha 2 & 9."
+                        message: "apps/public must stay free of the Firebase Admin SDK — it runs as a pure client of the BFF and never needs privileged credentials (and the SDK does not run on workerd). See specs/apps-public-split.md § Gotcha 2 & 9."
                     }
                 ]
             }]

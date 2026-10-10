@@ -43,7 +43,7 @@ const EMPTY_PEOPLE: MergedPerson[] = [];
  */
 export function usePeople() {
     // Gated on a resolved session, for the same reason the inbox feed is: a cold
-    // start would otherwise fire before Firebase has restored the user, 401, and
+    // start would otherwise fire before the session store has restored the user, 401, and
     // burn both retries. See the note in `use-inbox.ts`.
     const { user } = useAuth();
     const queryClient = useQueryClient();

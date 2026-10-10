@@ -26,7 +26,7 @@ const BodySchema = z.object({
  * POST /api/v1/atproto/authorize-login
  *
  * Initiates an AT Protocol OAuth flow for unauthenticated login — the user
- * is NOT required to have an active Firebase session. Encodes
+ * is NOT required to have an active session. Encodes
  * `{ mode: 'login', handle }` in the state parameter so the callback
  * can distinguish this from the "connect Bluesky to existing account" flow.
  *

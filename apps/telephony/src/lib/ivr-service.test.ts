@@ -386,7 +386,7 @@ describe('handleRecordingComplete', () => {
     });
 
     it('still saves the voicemail when identity resolution fails — an unattributed message beats a lost one', async () => {
-        routeApi({ '/api/v1/system/users/by-phone': Promise.reject(new Error('firebase down')) });
+        routeApi({ '/api/v1/system/users/by-phone': Promise.reject(new Error('database down')) });
 
         await ivr.handleRecordingComplete(ctx);
 

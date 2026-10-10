@@ -19,8 +19,8 @@ declare module 'hono' {
  * Confirms that an `Authorization: Bearer <token>` header is present on
  * the request and stashes the token (without the `Bearer ` prefix) on
  * `c.var.userBearer` for downstream use. **Does NOT verify** that the
- * token is a valid Firebase ID token / session cookie — that check is
- * the BFF's responsibility (telephony has no firebase-admin import).
+ * token is a valid session JWT — that check is the BFF's
+ * responsibility (telephony holds no verification key).
  *
  * This is a PRESENCE check only, and on its own it authenticates
  * nothing: the dashboard's browser now calls these routes directly

@@ -52,7 +52,7 @@ function emptySnapshot(filters: InboxFilters): inbox.FeedSnapshot {
 export function useInboxFeed(filters: InboxFilters = DEFAULT_INBOX_FILTERS) {
     // Gated on a resolved session. `(tabs)/_layout` calls this above its own
     // auth guard (hooks cannot sit behind an early return), so without
-    // `enabled` a cold start fires the request before Firebase has restored the
+    // `enabled` a cold start fires the request before the session store has restored the
     // user — an unauthenticated call that 401s and burns both retries. The
     // cached rows still render meanwhile, so gating costs nothing visually.
     const { user } = useAuth();

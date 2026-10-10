@@ -42,7 +42,7 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
  * route's only job on top of the shared schema is to reject a body that
  * carries one.
  *
- * **v1 scope: Antiphony write only, no Vox Pop Firestore write.** No
+ * **v1 scope: Antiphony write only, no Vox Pop app-state write.** No
  * per-prompt app-state hook existed at the time this route was written —
  * screening rules are user-keyed not prompt-keyed, no connector has a
  * "publish this prompt" field, and FCM registration + atproto publish are

@@ -21,7 +21,7 @@ import * as outbox from '@/sync/outbox';
  * Install the sync triggers for as long as somebody is signed in.
  *
  * Gated on the session because every endpoint the engine touches is
- * `requireAuth`-gated: a pass before Firebase has restored the user is a
+ * `requireAuth`-gated: a pass before the session store has restored the user is a
  * guaranteed 401, and a 401 is a *permanent* failure (`sync/failure.ts`), so an
  * ungated pass would spend real attempts on the user's real writes at every
  * cold start. Tearing down on sign-out matters for the same reason.

@@ -160,9 +160,8 @@ export default async function AdminOverviewPage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                     <HealthDot name="Antiphony" health={overview.health.antiphony} />
                     {/* Named outright rather than derived from a store
-                        discriminator: the Firebase adapters went with the
-                        Cloudflare move, so there is one database and no choice
-                        left to report. */}
+                        discriminator: there is one database (Neon Postgres),
+                        so there is no choice to report. */}
                     <HealthDot name="Neon" health={overview.health.database} />
                 </div>
             </section>

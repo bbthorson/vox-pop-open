@@ -4,26 +4,18 @@ import type { PersonRollup } from '../../../lib/ports/people-projection.js';
 
 /**
  * The People projection — "who has replied to my prompts", with an all-time
- * per-person rollup. The Postgres half of
- * `adapters/outbound/firebase/people-projection.ts`.
+ * per-person rollup, keyed `PRIMARY KEY (owner_uid, person_uid)`.
  *
- * Firestore stored it at `people/{ownerUid}/items/{personUid}`; here the pair is
- * `PRIMARY KEY (owner_uid, person_uid)`. Why the projection exists at all —
- * that the read it replaced recomputed the whole audience per page load, over
- * reply documents that are Antiphony posts now and no longer local — is argued
- * in the Firebase binding's header and is unaffected by where the rows live.
+ * It exists because replies are Antiphony posts and not local, so computing the
+ * audience on read would mean recomputing it over every reply per page load.
  */
 
 /**
  * The stored row.
  *
- * Note what is *not* below: the Firebase binding's per-document check that
- * `totalReplies` is a number and `lastReplyAt` a string, skipping the row and
- * logging when it isn't. That guard exists because a Firestore document has no
- * declared shape and nothing stops a bad write from landing. Here the columns
- * are `integer NOT NULL` and `timestamptz NOT NULL`, so the malformed row it
- * defends against cannot be inserted — the check would be unreachable code
- * asserting something the database already enforces.
+ * No per-row shape check on read: the columns are `integer NOT NULL` and
+ * `timestamptz NOT NULL`, so a malformed row cannot be inserted — the check
+ * would be unreachable code asserting something the database already enforces.
  */
 type PeopleRow = {
     person_uid: string;
@@ -35,21 +27,13 @@ type PeopleRow = {
 /**
  * Record one reply against the audience rollup for `ownerUid`.
  *
- * ## One statement, where Firestore needed two round trips and a `catch`
+ * ## One statement
  *
- * `firstReplyAt` must survive every reply after the first, and Firestore has no
- * "set only if absent" primitive — so the Firebase binding attempts `create()`,
- * catches gRPC ALREADY_EXISTS (code 6), re-throws anything else so a real
- * failure is not swallowed into a silent no-op, and only then falls through to
- * a merge-write carrying `FieldValue.increment`.
- *
- * `ON CONFLICT DO UPDATE` collapses all of that. `first_reply_at` is preserved
- * by simply *not appearing in the SET list*, which is the "set only if absent"
- * primitive Firestore lacked, and there is no error path to classify because
- * the conflict is not an error. Atomicity is unchanged and holds for the same
- * reason `FieldValue.increment` did: the read and the write are one statement,
- * so two concurrent replies from the same person cannot both read 4 and both
- * write 5.
+ * `ON CONFLICT DO UPDATE`. `first_reply_at` must survive every reply after the
+ * first, and it is preserved by simply *not appearing in the SET list* — a
+ * "set only if absent" with no error path to classify, because the conflict is
+ * not an error. The read and the write are one statement, so two concurrent
+ * replies from the same person cannot both read 4 and both write 5.
  *
  * `last_reply_at` takes the caller's timestamp rather than `now()` — the caller
  * passes the reply's own time, and a reply written slightly after the fact
@@ -75,9 +59,7 @@ export async function recordPersonReply(input: {
  *
  * Returns rollups only — profile hydration is the caller's job so it can batch
  * it (`loadUserProfiles`) in one round trip. Keeping that join out of here is
- * what stops this becoming the N+1 the old path was, and it is as true over SQL
- * as it was over Firestore: the profiles are in `users`, which Wave 4 owns, and
- * joining to a table another wave is still migrating would couple the two.
+ * what stops this becoming an N+1.
  *
  * ## The cap is still a known limit, not a page
  *

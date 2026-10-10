@@ -5,8 +5,8 @@ import { z } from 'zod';
  *
  * Split for the same reason as `voicemail-wire.ts` / `prompt-wire.ts`: the
  * service module imports `apiClient`, and the parsing is what is worth asserting
- * on. **The original reason is gone** — `apiClient` used to reach
- * `@react-native-firebase/auth`, which vitest cannot load (no React Native
+ * on. **The original reason is gone** — `apiClient` used to reach a native
+ * auth SDK, which vitest cannot load (no React Native
  * transform, see vitest.config.ts), so the split was the only way to test any of
  * this. Identity phase 4 put the bearer in `auth/session-store`, whose one
  * native dependency is a mockable key-value API, so `apiClient` is now directly
@@ -24,7 +24,7 @@ import { z } from 'zod';
  *
  * Mirrored rather than imported, matching the other wire modules: the shared
  * view carries the full `OrganizationRecord` — billing, Stripe ids,
- * domain-verification tokens, a `createdAt` that is a Firestore timestamp in
+ * domain-verification tokens, a `createdAt` that `TimestampSchema` accepts in
  * four possible encodings — and this screen renders four of those fields. A
  * narrow schema means a change to the billing half of that record cannot break
  * a membership list that never read it.

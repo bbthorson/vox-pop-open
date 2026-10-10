@@ -25,16 +25,15 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  *
  * Ported verbatim from the retiring core-api's
  * `system-atproto-state.ts` (Stream 4 F7 — moving the atproto OAuth
- * store off core-api so it can be decommissioned). Same Firestore
- * collection (`atproto_oauth_states`) + TTL + body shape, so apps/web
- * flips its base URL from CORE_API_BASE_URL to VOXPOP_API_BASE_URL with
- * no data migration.
+ * store off core-api so it can be decommissioned). Same TTL + body shape,
+ * so apps/web only had to flip its base URL from CORE_API_BASE_URL to
+ * VOXPOP_API_BASE_URL.
  *
  * ## Storage
  *
- * Firestore lives in `adapters/outbound/firebase/atproto-oauth-store.ts`,
- * which owns the collection, the document shape, the 10-minute TTL and
- * every eviction. This route owns validation and status codes only.
+ * `adapters/outbound/postgres/atproto-oauth-store.ts` owns the
+ * `atproto_oauth_states` table, the row shape, the 10-minute TTL and every
+ * eviction. This route owns validation and status codes only.
  *
  * ## Body shape
  *
@@ -43,19 +42,18 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * record server-side so a library upgrade doesn't require schema changes.
  */
 
-// Firestore doc-id legality: no slashes, no `.` / `..`, length cap. The
-// OAuth library generates URL-safe random keys, so this is belt-and-
-// suspenders against a future caller passing a path-shaped or reserved
-// value that would traverse into a sub-collection.
+// Key hygiene: no slashes, no `.` / `..`, length cap. The OAuth library
+// generates URL-safe random keys, so this is belt-and-suspenders against a
+// future caller passing a path-shaped or reserved value.
 const KeySchema = z
     .string()
     .min(1)
     .max(256)
     .regex(/^[^/]+$/, 'Key must not contain slashes')
     .refine((s) => s !== '.' && s !== '..', { message: 'Key must not be `.` or `..`' })
-    // Firestore reserves doc IDs matching `__.*__` (double-underscore
-    // wrapped) for system metadata and throws InvalidArgumentError —
-    // which would surface as a 500. Reject at the boundary as a 400.
+    // Double-underscore-wrapped keys (`__.*__`) were reserved ids in the
+    // original Firestore store. The rule is kept as a contract with the
+    // OAuth client rather than as a backend detail.
     .refine((s) => !/^__.*__$/.test(s), {
         message: 'Key must not begin and end with double underscores',
     });

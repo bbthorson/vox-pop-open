@@ -65,7 +65,7 @@ describe('GET /system/users/:uid', () => {
             newReplierCount: 0,
             // Required since `tier` gained a `.default('free')` — a parsed
             // profile always carries one, so a fixture that omits it was
-            // modelling a shape Firestore never returns.
+            // modelling a shape the store never returns.
             tier: 'free',
         });
 

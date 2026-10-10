@@ -7,13 +7,11 @@ import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter
 import { useOnboarding } from './use-onboarding';
 
 /**
- * Covers the mount-time "have you already onboarded?" check, added when that
- * check moved off a direct browser Firestore read (`getDoc(doc(db, 'users',
- * uid))` + `as ProfileView`) onto `GET /users/me`.
+ * Covers the mount-time "have you already onboarded?" check against
+ * `GET /users/me`.
  *
- * The branch that matters is the one the two data sources express
- * differently: Firestore said "no profile" with `snapshot.exists() === false`,
- * while the BFF says it with a **200 whose data is `null`** — a signed-in but
+ * The branch that matters is "no profile": the BFF says it with a **200 whose
+ * data is `null`** — a signed-in but
  * un-onboarded account is a normal state, not a 404. Reading that null as a
  * profile would hand `getRedirectPath` a falsy user and bounce a user who is
  * mid-wizard to /login, so it is asserted directly.

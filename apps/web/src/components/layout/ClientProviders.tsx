@@ -7,9 +7,9 @@ import { MotionProviderMax } from '@vox-pop/brand-ui';
 
 /**
  * Global providers loaded on every route, including anonymous public pages
- * and marketing pages. Deliberately auth-agnostic — anything that imports
- * Firebase or otherwise depends on `useAuth()` lives in
- * `AuthenticatedProviders` (wrapped only by routes that need it).
+ * and marketing pages. Deliberately auth-agnostic — anything that depends on
+ * the auth adapter lives in `AuthenticatedProviders` (wrapped only by routes
+ * that need it).
  *
  * Kept global:
  *  - `ServiceWorkerRegister` — PWA registration is harmless when anonymous.
@@ -19,10 +19,10 @@ import { MotionProviderMax } from '@vox-pop/brand-ui';
  *  - `TooltipProvider` — small UI plumbing.
  *  - `ErrorBoundary`, `Toaster` — must work on every page, including 500s.
  *
- * Removed from global (moved to AuthenticatedProviders):
- *  - `FirebaseAuthProvider` — heavy Firebase SDK (~200kB), only needed when
- *    a route actually authenticates. See specs/data-separation.md for the
- *    role/auth axis this split codifies.
+ * Not global (lives in AuthenticatedProviders):
+ *  - The session-token `AuthAdapterScope` — only needed when a route actually
+ *    authenticates. See specs/data-separation.md for the role/auth axis this
+ *    split codifies.
  *  - `NotificationManager` — FCM registration depends on a signed-in user.
  */
 export default function ClientProviders({ children }: { children: React.ReactNode }) {

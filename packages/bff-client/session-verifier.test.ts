@@ -232,12 +232,11 @@ describe('JWKS configuration', () => {
         );
     });
 
-    it('has no emulator escape hatch', async () => {
-        // The old implementation skipped signature validation under the
-        // emulator, because the Firebase emulator signs with a dummy key. We
-        // sign our own tokens locally, so dev and prod run identical code — and
-        // a forged token must not become acceptable just because a flag is set.
-        process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR = 'true';
+    it('has no dev-mode escape hatch', async () => {
+        // We sign our own tokens locally, so dev and prod run identical
+        // verification code — and a forged token must not become acceptable
+        // just because a dev flag is set.
+        process.env.NEXT_PUBLIC_DEV_LOGIN = 'true';
         resetJwksCacheForTests();
 
         const { privateKey } = await generateKeyPair('EdDSA', { extractable: true });

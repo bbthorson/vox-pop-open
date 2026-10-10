@@ -12,8 +12,8 @@ import { build } from 'esbuild';
  *   - `pino` — imports platform-specific worker scripts via `require()`
  *     which don't bundle cleanly.
  *
- * Telephony does NOT bundle Firebase Admin (it has no Firestore access —
- * the data layer is reached via HTTP to core-api) and does NOT bundle the
+ * Telephony has no direct database access — the data layer is reached via
+ * HTTP to the Vox Pop BFF — and does NOT bundle the
  * Twilio Node SDK if we add it later (Twilio's SDK is light enough but
  * has its own native quirks; keeping it external is safer).
  *

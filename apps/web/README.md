@@ -66,7 +66,7 @@ These endpoints are internal helper APIs for the Creator Dashboard BFF:
     *   `GET /api/oembed`: Implements the oEmbed provider specification to return iframe embed codes for voice prompts.
 *   **Observability & Diagnostics**:
     *   `POST /api/client-error`: Sink for browser-side errors caught by React error boundaries to report them server-side.
-*   **Development & Testing Bypasses** (gated by `VOXPOP_USE_EMULATOR=true`):
+*   **Development & Testing Bypasses** (gated by `VOXPOP_LOCAL_DEV=true`):
     *   `POST /api/auth/dev-login`: Signs in as one of the seeded fixtures (`{ "as": "free" | "pro" }`, default `free`).
     *   `POST /api/auth/e2e-login`: Signs in as an arbitrary `{ uid }`, left unonboarded for testing onboarding redirects.
     *   Test data comes from `npm run seed:dev -w @vox-pop/api`, which `npm run dev:stack` runs at boot.

@@ -26,13 +26,11 @@ assertProductionKeyConfigured();
 /**
  * Refuse to boot without a datastore.
  *
- * This replaces `logSelectedStore()`, and the change from a log line to a hard
- * failure is the whole point. Throughout Phase C, an unset `DATABASE_URL` was a
- * legitimate state — it meant "still on Firebase" — so the only honest thing to
- * do was say which store had been selected and carry on. There is no Firebase
- * left to fall back to. An unset `DATABASE_URL` now means every read in the
- * service throws `NeonNotConfiguredError` at whatever route happens to run
- * first, which surfaces as a scatter of 500s rather than as a failed deploy.
+ * This is a hard failure rather than a log line on purpose. Postgres is the
+ * only datastore, so there is nothing to fall back to: an unset `DATABASE_URL`
+ * means every read in the service throws `NeonNotConfiguredError` at whatever
+ * route happens to run first, which surfaces as a scatter of 500s rather than
+ * as a failed deploy.
  *
  * Checked here rather than lazily for the same reason as the session key above:
  * a startup probe that fails is cheap, and the alternative is a green deploy

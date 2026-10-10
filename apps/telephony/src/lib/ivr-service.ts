@@ -29,8 +29,8 @@ import type {
  * A voicemail becomes an Antiphony reply in four hops, all against the BFF:
  *
  *   1. `POST /system/users/by-phone` — the caller's number becomes a Vox Pop
- *      uid. Not a synthetic id: it's the *same* uid Firebase phone-auth mints
- *      for that number on the web, so a voicemail and a later on-domain reply
+ *      uid. Not a synthetic id: it's the *same* uid the BFF resolves for that
+ *      number when the person verifies it by phone OTP on the web, so a voicemail and a later on-domain reply
  *      from the same person are one identity, in one People row.
  *   2. `fetchTwilioRecording` — we pull the bytes ourselves, because we're the
  *      service that holds Twilio's credentials (see that module).

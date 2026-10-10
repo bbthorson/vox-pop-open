@@ -45,9 +45,8 @@
   //
   // BUILD-time config is a different thing again and does NOT live here: the
   // NEXT_PUBLIC_* values are inlined into the bundle by astro.config.mjs. The
-  // committed ones are in .env.production; the Firebase web config comes from
-  // Workers Builds "Build variables and secrets" in the dashboard. See the
-  // hard failure astro.config.mjs raises in CI when they are missing.
+  // committed ones are in .env.production. This app reads no Firebase config
+  // (see the PUBLIC_ENV_KEYS note in astro.config.mjs).
   //
   // .jsonc, not .json, so the above are real comments. As plain JSON this needed
   // a `"//vars"` key, which Cloudflare's builder flagged on every build:

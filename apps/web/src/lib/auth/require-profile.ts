@@ -13,7 +13,7 @@ type UserProfile = NonNullable<
 /**
  * Server-side guard for routes that require a *fully provisioned* user, not
  * just a valid session: verifies the session cookie (via `requireSession`),
- * loads the user's Firestore profile, and bounces to the login/onboard flow if
+ * loads the user's profile from the BFF, and bounces to the login/onboard flow if
  * it's missing. Returns the verified UID and the loaded profile so the caller
  * doesn't re-fetch.
  *

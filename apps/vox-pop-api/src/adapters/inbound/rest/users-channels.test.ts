@@ -8,16 +8,14 @@ import type { ChannelView } from 'shared/types/channels';
  * surfaces) into a uniform inbound/outbound list.
  */
 
-// SIP enrichment snapshot the getAdminDb mock returns — mutated per test.
-// Whether the viewer has a provisioned SIP address. This used to be a Firestore
-// snapshot the route destructured; it is a boolean port now
-// (`hasSipEnrichment`), and the route only ever asked the yes/no question — the
-// document's fields were never read here.
+// Whether the viewer has a provisioned SIP address — mutated per test. The
+// port (`hasSipEnrichment`) answers a yes/no question; the route never reads
+// the enrichment's fields.
 let hasSip = false;
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
-// at either binding, so the test says nothing about whether Firebase or
-// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// at the Postgres binding, so the test needs no
+// database. Spread rather than replaced: `app.ts` mounts every router,
 // and they all read this module.
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),

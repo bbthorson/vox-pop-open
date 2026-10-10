@@ -173,7 +173,7 @@ export default function SiteHeader({
             </>
           ) : (
             // Auth-aware: signed-in creators get the dashboard icon instead of a
-            // sign-in link. Firebase-free — it reads the AuthPort scope, which
+            // sign-in link. Adapter-free — it reads the AuthPort scope, which
             // defaults to the stub adapter (`signed-out`) outside a provider.
             <PublicPageHeaderAction />
           )}

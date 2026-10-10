@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
  *
  * Two things are worth asserting: that it round-trips bytes with the in-memory
  * store (so `dev:stack` genuinely works without R2 credentials), and — the one
- * that matters — that it is invisible without `VOXPOP_USE_EMULATOR`.
+ * that matters — that it is invisible without `VOXPOP_LOCAL_DEV`.
  */
 
 process.env.LOG_LEVEL = 'silent';
@@ -19,15 +19,15 @@ const { Hono } = await import('hono');
 const app = new Hono().route(DEV_AVATAR_PATH, devAvatarsRoute);
 
 const store = createMemoryAvatarStore();
-const originalEmulator = process.env.VOXPOP_USE_EMULATOR;
+const originalLocalDev = process.env.VOXPOP_LOCAL_DEV;
 
 beforeEach(() => {
-    process.env.VOXPOP_USE_EMULATOR = 'true';
+    process.env.VOXPOP_LOCAL_DEV = 'true';
 });
 
 afterEach(() => {
-    if (originalEmulator === undefined) delete process.env.VOXPOP_USE_EMULATOR;
-    else process.env.VOXPOP_USE_EMULATOR = originalEmulator;
+    if (originalLocalDev === undefined) delete process.env.VOXPOP_LOCAL_DEV;
+    else process.env.VOXPOP_LOCAL_DEV = originalLocalDev;
 });
 
 describe('GET /api/v1/dev-avatars/:key', () => {
@@ -62,9 +62,9 @@ describe('GET /api/v1/dev-avatars/:key', () => {
         expect((await app.request(`${DEV_AVATAR_PATH}/avatars/nope.png`)).status).toBe(404);
     });
 
-    it('404s — not 403 — when VOXPOP_USE_EMULATOR is unset', async () => {
+    it('404s — not 403 — when VOXPOP_LOCAL_DEV is unset', async () => {
         await store.save('avatars/u-4_1.png', new Uint8Array([1]), 'image/png');
-        delete process.env.VOXPOP_USE_EMULATOR;
+        delete process.env.VOXPOP_LOCAL_DEV;
 
         // In a deployed service this route must be indistinguishable from one
         // that was never written. A 403 would confirm it exists.
@@ -77,7 +77,7 @@ describe('GET /api/v1/dev-avatars/:key', () => {
         // unlocks on a missing variable, which is the state a misconfigured
         // deployment is in.
         await store.save('avatars/u-5_1.png', new Uint8Array([1]), 'image/png');
-        delete process.env.VOXPOP_USE_EMULATOR;
+        delete process.env.VOXPOP_LOCAL_DEV;
         const originalNodeEnv = process.env.NODE_ENV;
         delete process.env.NODE_ENV;
 

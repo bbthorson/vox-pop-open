@@ -9,7 +9,7 @@
  * ## Why this port arrived three waves after the others
  *
  * It did not exist. `pending-uploads.ts` and `idempotency.ts` were given ports
- * when `specs/future/cloudflare-migration.md` § 2 found them holding Firestore
+ * when `specs/future/cloudflare-migration.md` § 2 found them holding the datastore
  * directly from `lib/`; the rate limiter was doing the same thing from
  * `middleware/` and was not in that sweep. It is the last store in the BFF
  * without a seam, which is exactly why Phase 4 adds one before choosing a
@@ -37,16 +37,14 @@
  *
  * It is also the operation whose implementation differs most:
  *
- *   - Firestore needs a read-modify-write transaction, which is what produces
- *     the contention this port has to model below.
  *   - Postgres does it in one `INSERT … ON CONFLICT DO UPDATE`.
  *   - A Durable Object does it with no coordination at all, because it *is* the
  *     serialization point.
  *
  * ## Failure is part of the contract, because the two kinds mean opposite things
  *
- * This is the subtle half, and it was already load-bearing in the Firestore
- * implementation — it just had nowhere to live but a comment.
+ * This is the subtle half, and it was load-bearing before this port existed —
+ * it just had nowhere to live but a comment.
  *
  *   - **Contention on one bucket** — many concurrent writers on the same key —
  *     is not a malfunction. It is precisely the condition a rate limiter

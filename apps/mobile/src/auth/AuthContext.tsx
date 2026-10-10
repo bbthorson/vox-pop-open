@@ -35,19 +35,13 @@ setAccountChangeHandler((uid) => {
  * (token handling is a transport concern — never build bearer headers in
  * components).
  *
- * **Firebase is gone from this app** as of identity phase 4. It used to be the
- * *session*: the OAuth handoff ended in `signInWithCustomToken`, and every
- * request carried a Firebase ID token. Three things fell out of removing it —
- * a per-request `checkRevoked` round trip to the Firebase Auth backend on the
- * BFF side, the `iam.serviceAccounts.signBlob` grant behind the custom token,
- * and the React-Native-transform problem that made every module importing
- * `apiClient` untestable under vitest. Firebase Auth is still the user
- * *directory* (uids are Auth uids); the device just never talks to it.
- * See `docs/mobile-identity-cutover.md`.
+ * The device holds no other identity provider: the user id is the BFF's
+ * `users` row key, and nothing here needs a native auth SDK — which is also
+ * what keeps every module importing `apiClient` testable under vitest. See
+ * `docs/mobile-identity-cutover.md` for the history.
  *
- * **Firebase phone auth was already gone.** `startPhoneSignIn` / `confirmCode`
- * used to sit behind a `__DEV__` disclosure on the login screen; that is no
- * longer a supported way in.
+ * **Phone is not a sign-in method.** There is no phone sign-in on the login
+ * screen, not even behind `__DEV__`.
  *
  * **Phone itself is not optional to the product, only as an entry point.** A
  * number is what missed-call forwarding is keyed on (spec § 2), what the
@@ -97,9 +91,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             initializing,
             linkPhone: async (e164) => {
                 if (!peekSession()) {
-                    // The old Firebase path would silently fall through to a
-                    // phone *sign-in* on some SDK routes, quietly creating a
-                    // second account instead of enriching the current one. The
+                    // Linking without a session must never turn into a phone
+                    // *sign-in* that quietly creates a second account. The
                     // BFF endpoint is `requireAuth`-gated so it cannot, but
                     // failing here gives a better message than a bare 401.
                     throw new Error('You must be signed in to add a phone number.');

@@ -72,10 +72,7 @@ interface BlueskyLoginWidgetProps {
  * (`authAdapter.signIn({ method: 'did-oauth' })` → `/api/v1/atproto/authorize-login`
  * → PDS → `/api/v1/atproto/callback`, which completes the login server-side).
  *
- * Phone/SMS is not a sign-in method — anywhere. The phone-first `LoginWidget`
- * this replaced sat unrendered for a while as "the reference implementation for
- * a future MFA step-up"; it has been deleted along with Firebase phone auth,
- * which is what it was built on. The surviving phone primitives
+ * Phone/SMS is not a creator sign-in method. The phone primitives
  * (`usePhoneOtpFlow`, `HttpOtpAuthAdapter`) run on the BFF's Twilio Verify
  * endpoints and serve two live flows: the public reply gate in apps/public, and
  * adding a number to an existing account from Settings.
@@ -162,12 +159,11 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
       setIsCheckingAuth(true);
       const syncSessionAndRedirect = async () => {
         try {
-          // No `POST /auth/session` here any more. That call existed to trade a
-          // Firebase ID token for a session cookie; since identity phase 2 the
-          // cookies are issued by the login callback and renewed by middleware,
-          // and the route only answers DELETE. Left in, it would 405 on every
-          // visit to /login by an already-signed-in creator — and the catch
-          // below would sign them out.
+          // No `POST /auth/session` here: the session cookies are issued by the
+          // login callback and renewed by middleware, and that route only
+          // answers DELETE. A POST would 405 on every visit to /login by an
+          // already-signed-in creator — and the catch below would sign them
+          // out.
           //
           // `GET /users/me` derives the uid from the verified token and returns
           // a Zod-validated ProfileView, or null when the account exists but

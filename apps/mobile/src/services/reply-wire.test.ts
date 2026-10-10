@@ -76,7 +76,7 @@ describe('ReplyWireSchema', () => {
         expect(parsed.status).toBe('live');
     });
 
-    it('tolerates a null displayName (Firestore stores null for empty)', () => {
+    it('tolerates a null displayName (stored as null when empty)', () => {
         const parsed = ReplyWireSchema.parse(
             wireFixture({ author: { id: 'u', handle: null, displayName: null } }),
         );

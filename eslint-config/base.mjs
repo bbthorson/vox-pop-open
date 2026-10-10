@@ -78,8 +78,6 @@ export const baseConfig = [
         plugins: { "vox-pop": voxPop },
         rules: {
             "vox-pop/prefer-https-url": "error",
-            // The rule's default guidance points at `adapters/outbound/firebase/`,
-            // which was the right advice when it policed one layer of the BFF.
             // Repo-wide the answer is not "move it" but "there is nowhere to
             // move it to" — firebase-admin does not run on workerd at all.
             "vox-pop/no-firebase-data-access": ["error", {

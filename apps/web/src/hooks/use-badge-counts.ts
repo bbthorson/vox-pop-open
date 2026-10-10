@@ -14,11 +14,9 @@ const EMPTY: BadgeCounts = { unreadCount: 0, newReplierCount: 0 };
 /**
  * How often to re-check the badge counts. 60s is a deliberate trade: the counts
  * are a nav-chrome affordance ("you have unread replies"), not a value anyone
- * acts on to the second, and this replaced a Firestore `onSnapshot` that pushed
- * changes instantly.
+ * acts on to the second. The cost is that the counts lag by up to a minute —
+ * there is no realtime push for them.
  *
- * Losing that push is the one real cost of taking the Firebase client SDK out
- * of the browser (identity phase 1) — the counts now lag by up to a minute.
  * Both are already on `ProfileViewSchema`, so no new endpoint was needed;
  * `refetchOnWindowFocus` covers the case that actually matters in practice
  * (tabbing back after replying elsewhere).

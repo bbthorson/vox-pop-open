@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
  * That is the point of the migration as much as any of it: the store's only
  * native dependency is a key-value API with four methods, so the module — and
  * everything downstream of it, including `apiClient` — is reachable from this
- * suite. `@react-native-firebase/auth` was not.
+ * suite. A native auth SDK would not be.
  */
 
 const store = new Map<string, string>();

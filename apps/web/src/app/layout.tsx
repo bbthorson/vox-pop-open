@@ -58,8 +58,9 @@ export const metadata: Metadata = {
 /**
  * The root layout for the entire application.
  * This component wraps all pages and provides a consistent layout and structure.
- * It also includes the FirebaseAuthProvider to make the user's authentication state
- * available to all components in the application.
+ * It mounts the root `AuthAdapterScope` (defaulting to the signed-out stub
+ * adapter); authenticated route groups inject the session-token adapter below
+ * it via `AuthenticatedProviders`.
  *
  * @param {{ children: React.ReactNode }} props - The props for the component.
  * @returns {React.ReactElement} The root layout component.
@@ -73,12 +74,14 @@ export default function RootLayout({
     <html lang="en" className={cn(fontSans.variable, fontHeading.variable)} suppressHydrationWarning>
       <body>
         <main>
-          {/* The ClientProviders component wraps the app with necessary context providers:
-              - FirebaseAuthProvider (Authentication)
+          {/* The ClientProviders component wraps the app with the global,
+              auth-agnostic providers:
               - ServiceWorkerRegister (PWA)
-              - NotificationManager (Notifications)
+              - QueryProvider (React Query)
+              - TooltipProvider, MotionProviderMax (UI plumbing)
               - ErrorBoundary (Global error handling)
               - Toaster (Toast notifications)
+              Auth (and NotificationManager) live in AuthenticatedProviders.
           */}
           <ClientProviders>
             {/* Pinned to light rather than following the OS.
@@ -96,10 +99,10 @@ export default function RootLayout({
                 removal. Flip both props back when a real user-facing theme
                 toggle ships and apps/public grows the matching script. */}
             <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
-              {/* Root AuthPort scope — defaults to the Firebase-free stub
-                  adapter, so anonymous routes stay SDK-free. Authenticated
-                  layouts override it with the Firebase adapter via
-                  AuthenticatedProviders. This root mount is what survives
+              {/* Root AuthPort scope — defaults to the signed-out stub
+                  adapter, so anonymous routes load no auth adapter.
+                  Authenticated layouts override it with the session-token
+                  adapter via AuthenticatedProviders. This root mount is what survives
                   cross-route-group navigation (Step 6 of the auth
                   finalization). */}
               <AuthAdapterScope>

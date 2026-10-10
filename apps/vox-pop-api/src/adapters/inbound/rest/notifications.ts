@@ -18,7 +18,7 @@ import {
  *   POST /disable-token   — remove an FCM token from the list.
  *
  * Both auth-required; both per-viewer (no cross-user writes).
- * Idempotent at the Firestore level — re-registering or
+ * Idempotent at the store level — re-registering or
  * double-disabling the same token is a no-op.
  *
  * Body validation is declarative (`request.body`), so the OpenAPIHono

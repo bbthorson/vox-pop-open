@@ -31,11 +31,8 @@ export const dynamic = 'force-dynamic';
  *     BFF to find or create the user for this DID, then completes the login
  *     **on this request** (`lib/auth/server-login.ts`): uid → session JWT +
  *     refresh token + opaque browser token, and redirects to `/` already
- *     signed in. The old `__atproto_pending_token` / `/complete-atproto-login`
- *     handshake is gone (it existed only to borrow the browser's Firebase SDK
- *     for a token exchange), and so is the exchange itself — identity phase 2
- *     made the BFF the issuer, so there is nothing left to trade a custom token
- *     for.
+ *     signed in. The BFF is the session issuer, so there is no client-side
+ *     token exchange or intermediate `/complete-atproto-login` page.
  *
  *   - **`'login-mobile'`:** a **fallback only.** apps/mobile authorizes against
  *     its own redirect URI (`./mobile`), so its callbacks land there and never
@@ -122,9 +119,7 @@ export async function GET(req: NextRequest) {
                     return deepLinkRedirect({ error: result.reason ?? 'signin_failed' });
                 }
 
-                // The session JWT pair the app signs in with. This has been a
-                // Firebase custom token, then the opaque `vps_` bearer, and is
-                // now the pair — collapse phase 3c.
+                // The session JWT pair the app signs in with.
                 const minted = await mintMobileSession(result.uid);
                 if (!minted.ok) {
                     return deepLinkRedirect({ error: minted.reason });
@@ -191,9 +186,8 @@ export async function GET(req: NextRequest) {
                 }
 
                 // Finish the login here. The user goes straight to the dashboard
-                // already signed in — no `/complete-atproto-login` bounce
-                // (identity phase 1), and since phase 2 no Firebase custom
-                // token either: the BFF issues a session JWT from the uid.
+                // already signed in — no `/complete-atproto-login` bounce: the
+                // BFF issues a session JWT from the uid.
                 //
                 // The DID is NOT passed. `signInWithAtprotoDid` above just wrote
                 // it to the account, and the BFF reads it from there when it

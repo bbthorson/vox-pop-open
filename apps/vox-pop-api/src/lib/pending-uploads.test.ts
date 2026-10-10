@@ -8,11 +8,10 @@ import type { PendingUploadRecord } from './ports/pending-uploads.js';
  *
  * ## Both halves are mocked at their adapter, not at a storage SDK
  *
- * This suite used to stand up an in-memory Firestore and assert on document
- * shapes, which conflated two separate jobs: mapping a stored row to a
- * `PendingUploadRecord`, and deciding whether that record may be bound. The
- * first is the adapter's and has its own PGlite-backed suite; the second is
- * this module's and is the only thing here.
+ * There are two separate jobs: mapping a stored row to a `PendingUploadRecord`,
+ * and deciding whether that record may be bound. The first is the adapter's and
+ * has its own PGlite-backed suite; the second is this module's and is the only
+ * thing here. Asserting on stored row shapes here would conflate the two.
  *
  * The row and the bytes live in different places now — Postgres and R2 — which
  * is why there are two mocks rather than one.

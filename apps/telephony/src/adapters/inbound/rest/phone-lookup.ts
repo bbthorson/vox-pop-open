@@ -15,8 +15,8 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  *
  * ## Why this route needs `requireVerifiedUser` and its neighbours don't
  *
- * `requireUserBearer` is a PRESENCE check — telephony has no firebase-admin and
- * cannot verify a Firebase token (see that middleware). Every other user-facing
+ * `requireUserBearer` is a PRESENCE check — telephony cannot verify a session
+ * token (see that middleware). Every other user-facing
  * route gets away with it because it forwards the bearer to the BFF, which does
  * verify, so a forged header dies there. This route never calls the BFF: nothing
  * downstream would ever have looked at the token, which made it an open,

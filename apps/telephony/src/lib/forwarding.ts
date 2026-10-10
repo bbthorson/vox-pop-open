@@ -7,8 +7,8 @@ import { legacyTierFor, numberKindOf, type CallForwardingConfig, type ConnectorC
 /**
  * Call-forwarding orchestration for the telephony tier. Persists canonical
  * state via HTTP to the Vox Pop BFF's **connector-config** control plane
- * (Plan B) — telephony is the `telephony` connector. Does NOT touch Firestore
- * directly (the tier-2 contract per specs/data-separation.md § 5 + telephony's
+ * (Plan B) — telephony is the `telephony` connector. Does NOT touch the
+ * database directly (the tier-2 contract per specs/data-separation.md § 5 + telephony's
  * ESLint ban on firebase-admin).
  *
  * Storage shape (`connector_configs/{uid}/items/telephony`):
@@ -110,7 +110,7 @@ export interface ResolvedViewer {
 /**
  * Resolve the viewer's uid and tier from their bearer, by asking the BFF.
  *
- * Telephony cannot decode the token itself (no firebase-admin — see
+ * Telephony cannot verify the token itself (no verification key — see
  * `middleware/user-bearer.ts`), and it must NOT accept a uid supplied by the
  * caller: `updateVerificationStatus` below writes connector status with SYSTEM
  * auth and an explicit `ownerId`, so a client-chosen uid would let any signed-in

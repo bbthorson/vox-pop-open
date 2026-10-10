@@ -7,10 +7,10 @@ import {
 /**
  * Two halves worth testing:
  *
- *  1. On a runtime that supports `redirect: 'error'` — Node, i.e. Firebase App
- *     Hosting, which is still the live host — the shim must do NOTHING. That is
- *     what makes it safe to ship ahead of any hosting change.
- *  2. On a runtime that rejects it at `new Request()` — workerd — it must both
+ *  1. On a runtime that supports `redirect: 'error'` — Node, i.e. local dev and
+ *     this test suite — the shim must do NOTHING.
+ *  2. On a runtime that rejects it at `new Request()` — workerd, the production
+ *     host — it must both
  *     make construction work AND preserve the rejecting semantics, rather than
  *     quietly downgrading to `'manual'` and letting redirects through. That
  *     second half is the security-relevant one: this is SSRF hardening on the

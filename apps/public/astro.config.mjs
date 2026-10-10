@@ -19,24 +19,18 @@ const mode = process.env.NODE_ENV === 'production' ? 'production' : 'development
  *   grep -rho 'process\.env\.NEXT_PUBLIC_[A-Z0-9_]*' packages/bff-client \
  *     packages/web-auth apps/public/src | sort -u
  *
- * ⚠️ That grep OVER-APPROXIMATES: it scans all of `web-auth`, but this app only
- * imports part of it. Since #797 the responder phone-OTP flow here runs on the
- * HTTP adapter (`lib/auth/http-otp-adapter`) against the BFF, and nothing in
- * the import graph reaches `lib/firebase/client` — so the six
- * `NEXT_PUBLIC_FIREBASE_*` keys the grep still reports are dead for this app
- * and are deliberately absent below. Verified against a production build: no
- * Firebase SDK in `dist/` (no `identitytoolkit`/`firebaseapp.com`), and no
- * `SessionVerifier` — the other reader of `NEXT_PUBLIC_FIREBASE_PROJECT_ID`,
- * via `bff-client/session-verifier`, which is likewise tree-shaken out.
+ * ⚠️ That grep OVER-APPROXIMATES: it scans all of `web-auth` and the
+ * packages' test files, but this app only imports part of the non-test code.
+ * The six `NEXT_PUBLIC_FIREBASE_*` keys it reports are read only by
+ * `web-auth/lib/firebase/messaging-client.ts` (FCM web push, apps/web only),
+ * which nothing in this app's import graph reaches — so they are deliberately
+ * absent below. apps/web gets them through its own Next build, from
+ * `apps/web/wrangler.jsonc` vars. Likewise `NEXT_PUBLIC_DEV_LOGIN`, which only
+ * a bff-client test sets here.
  *
- * apps/web is unaffected: it imports `lib/firebase/client` directly and gets
- * these vars through its own Next build. (They came from `apphosting.web.yaml`
- * when this was written; App Hosting is retired and they now come from
- * `apps/web/wrangler.jsonc` vars.)
- *
- * If the Firebase client SDK ever comes back to THIS app, re-add the keys here
- * in the same change — Vite rewrites bare `process.env` to `{}`, so without an
- * entry the config silently reads `undefined` rather than failing loudly.
+ * If FCM ever comes to THIS app, re-add the keys here in the same change —
+ * Vite rewrites bare `process.env` to `{}`, so without an entry the config
+ * silently reads `undefined` rather than failing loudly.
  */
 const PUBLIC_ENV_KEYS = [
   'NEXT_PUBLIC_APP_DOMAIN',
@@ -61,7 +55,6 @@ const PUBLIC_ENV_KEYS = [
   'NEXT_PUBLIC_SALES_EMAIL',
   'NEXT_PUBLIC_SUPPORT_EMAIL',
   'NEXT_PUBLIC_TELEPHONY_BASE_URL',
-  'NEXT_PUBLIC_USE_FIREBASE_EMULATOR',
   'NEXT_PUBLIC_VOXPOP_API_BASE_URL',
 ];
 
@@ -91,20 +84,6 @@ const define = Object.fromEntries(
     JSON.stringify(publicEnv[key] ?? ''),
   ]),
 );
-
-/*
- * The Firebase-web-config build guard that used to live here has been removed.
- *
- * It hard-failed a Workers Builds deploy (and warned elsewhere) when any
- * `NEXT_PUBLIC_FIREBASE_*` var was unset, on the premise that "the responder
- * phone-OTP flow cannot initialize, so the reply path dead-ends at sign-in."
- * #797 moved that flow onto the HTTP adapter against the BFF, so this app no
- * longer reads those vars at all (see the PUBLIC_ENV_KEYS note above) — the
- * guard was blocking deploys over a dependency that no longer exists.
- *
- * The silent-failure risk it was written to catch is real and still worth
- * guarding, but it belongs wherever the SDK is actually consumed: apps/web.
- */
 
 /**
  * Server-only config, bridged into `process.env` for local dev.

@@ -15,13 +15,10 @@ export const dynamic = 'force-dynamic';
  * GET /api/v1/atproto/callback/mobile
  *
  * The OAuth callback for apps/mobile. Resolves the DID to a uid, mints the
- * opaque `vps_` session the app will carry, parks it in the BFF's one-time-code
+ * session JWT pair the app will carry, parks it in the BFF's one-time-code
  * store, and hands the app only the code over the `voxpop://auth/callback` deep
- * link.
- *
- * Identity phase 4 changed what is parked, not how: it was a Firebase custom
- * token, redeemed on-device with `signInWithCustomToken`. The app no longer runs
- * the Firebase client SDK, so the session is minted here instead.
+ * link. The session is minted here because the app runs no client auth SDK
+ * that could finish a sign-in on-device.
  *
  * ## Why this is a separate route rather than a branch on the shared callback
  *

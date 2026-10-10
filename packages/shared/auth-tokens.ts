@@ -4,8 +4,7 @@
  *
  * ## Why this file exists
  *
- * Identity phase 2 replaced the Firebase session cookie with a JWT we sign
- * ourselves. Two independently-deployed services now have to agree on the
+ * The session credential is a JWT we sign ourselves (identity phase 2). Two independently-deployed services now have to agree on the
  * `iss`, `aud`, and `alg` of that token, and a mismatch is not a compile
  * error — it is a total login outage that only shows up at runtime, as every
  * `jwtVerify` in apps/web throwing `ERR_JWT_CLAIM_VALIDATION_FAILED`. Declaring
@@ -146,9 +145,9 @@ export const SESSION_JWT_TTL_SECONDS = 15 * 60;
 export const RESPONDER_SESSION_JWT_TTL_SECONDS = 12 * 60 * 60;
 
 /**
- * Refresh-token lifetime: 5 days, matching what the Firebase session cookie
- * used to give (`SESSION_DURATION_SECONDS`), so phase 2 changes the mechanism
- * without changing how often a creator has to sign in with Bluesky.
+ * Refresh-token lifetime: 5 days, matching the session lifetime that preceded
+ * identity phase 2 (`SESSION_DURATION_SECONDS`), so phase 2 changed the
+ * mechanism without changing how often a creator has to sign in with Bluesky.
  *
  * Sliding: each rotation issues a fresh 5-day token, so continuous use never
  * expires. The 5 days is therefore a *5-days-idle* limit.
