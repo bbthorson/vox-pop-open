@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-05
+last_validated: 2026-10-10
 ---
 
 # Security Incident Log
@@ -82,3 +82,56 @@ Read this before adding new write endpoints, new public reads, new third-party i
 **Vulnerability:** `runTtlSweep` — the garbage collector for `refresh_tokens`, `atproto_oauth_states`, `atproto_handoff_codes`, `rate_limits`, `pending_uploads` and `idempotency_keys` — had not run since the BFF moved to Cloudflare Workers. On Cloud Run it was a Cloud Scheduler job POSTing `/api/v1/system/ttl/sweep`; no scheduler survived the migration, `wrangler.jsonc` carried a single cron line for the enrichment sweep, and `scheduled()` took no argument and ran that one unconditionally. Postgres has no TTL policies, so six tables grew without bound — including one row per rate-limit key per window, which is the fastest-growing thing in the schema. `pending_uploads` was worse than unbounded: its sweep deleted the row and never the staged R2 object it pointed at, so every recording nobody bound left its bytes behind permanently, and no bucket lifecycle rule existed on `pending/` either.
 **Learning:** The property that makes the sweep *safe* is the property that makes its absence *invisible*. Every read in those adapters re-checks the clock, so an expired row can never be used no matter when — or whether — collection runs; the module comment states that plainly, as a reason the sweep is allowed to be late. Nothing follows from that about it being allowed never to run, but nothing in the system could tell the difference either, because the only symptom is disk. `ttl-sweep.ts` even carried the instruction ("when the BFF becomes a Worker this should move to a Cron Trigger") — the BFF became a Worker and the note stayed a note. A migration checklist item that lives only in a comment on the thing being migrated is not a checklist item.
 **Prevention:** A second Cron Trigger (hourly at :07, offset off `*/10`'s on-the-hour firing), and `scheduled(controller)` dispatching on `controller.cron` — with an unrecognised cron falling back to the enrichment sweep, so a schedule edited without touching the constants degrades to running the important one twice rather than running nothing. `worker.test.ts` asserts the *wiring* rather than the outcome, which is the only kind of test that could have caught this. `deleteExpiredPendingUploads` now returns the storage paths it deleted rows for and the sweep deletes the blobs, best-effort per object. The bucket's lifecycle rule on `pending/` is the documented backstop for what the sweep structurally cannot reach — bytes written before their row insert failed, objects whose delete errored with the row already gone, and everything orphaned while the sweep had no caller (`docs/system-api.md` § R2 lifecycle).
+
+## 2026-10-10 - Dependabot Triage: 94 Open Alerts, 82 Resolved by the Lockfile
+**Vulnerability:** GitHub reported 94 open Dependabot alerts, all of them transitive: 2 critical (`shell-quote`, `proxy-addr`), 63 high, 24 medium and 5 low across 26 packages. Two of the packages were confirmed inside a deployed Worker bundle, by grepping the `wrangler deploy --dry-run` output: `axios` and `qs`, through `twilio`, in both `vox-pop-api` and `vox-pop-telephony`; and `devalue` in `vox-pop-public` (Astro's server runtime, in `chunks/entrypoints_*.mjs`). The `vox-pop-inbox` (OpenNext) bundle contains none of the flagged packages: no `express`/`proxy-addr`, no `qs`, no `@grpc/grpc-js`, and its client chunks carry `firebase/messaging` but not Firestore. Everything else was build or dev tooling, or `apps/mobile`.
+**Learning:** Two traps sat behind the "within range" fixes. First, wrangler cannot move one workspace at a time. `@cloudflare/vite-plugin` pins it exactly, and a mismatch hands the root `node_modules/wrangler` slot to the plugin's copy. That is the slot a scoped `npm ci --workspace=apps/web` loses (see the root `//wrangler` note and `.github/dependabot.yml`). The plugin, the five workspace pins and the root override have to move as a set. Second, `npm update` silently refused to move several entries (`vitest`, `sharp`, `@cloudflare/vite-plugin`), and npm would not re-add a lockfile entry deleted to force it while `node_modules/.package-lock.json` (the hidden lockfile) still described the old tree. Removing that file, or doing a clean install, made npm resolve again. A full `npm install` passing proved nothing about the scoped installs Workers Builds runs, so all three web-tier apps were rebuilt from a clean `npm ci --workspace=apps/<app>` copy.
+**Prevention:** Fixed by lockfile refresh within existing ranges, plus three manifest changes: wrangler `4.127.1 -> 4.149.0` in all five workspaces, with `@astrojs/cloudflare` 14.3.4 / `@cloudflare/vite-plugin` 1.63.1 (which pins 4.149.0), the root override and the Dependabot cap moved in the same commit; `google-auth-library` removed from `apps/vox-pop-api` (dead since FCM moved to `jose`, flagged in `docs/security-audit-2026-08.md`); concurrently `9.2.4 -> 9.2.5` (in range). No new `overrides`. The 12 alerts left open are listed below with a recommended dismissal reason; none is in a Worker bundle.
+
+Where it lives: **(a)** ships in a deployed Worker bundle, **(b)** build/dev tooling only, **(c)** `apps/mobile` runtime (ships to devices).
+
+| Package | Where | Alerts (severity) | Action |
+|---|---|---|---|
+| `shell-quote` | (b) `concurrently` (root dev); also `react-devtools-core` under `react-native`, a dev-build-only Node helper | 1 critical | Fixed: 1.9.0 -> 1.12.0 via concurrently 9.2.5 |
+| `proxy-addr` | (b) `express` under `@opennextjs/aws`, the Node-server path; not in the `vox-pop-inbox` bundle | 1 critical | Fixed: 2.0.8 |
+| `axios` | **(a)** `twilio` in `vox-pop-api` and `vox-pop-telephony` (bundle reports `VERSION = "1.20.0"`) | 7 high, 5 medium | Fixed: 1.18.0 -> 1.20.0 |
+| `qs` | **(a)** `twilio` (stringify of outbound bodies only); (b) `express` under OpenNext | 2 medium | Fixed: 6.16.0 |
+| `devalue` | **(a)** `astro` runtime in `vox-pop-public`; `apps/public/src` uses no Actions or server islands, so `parse` sees no untrusted input | 3 high, 3 medium, 1 low | Fixed: 5.9.0 -> 5.9.4 |
+| `@xmldom/xmldom` | (b) `@expo/plist` and `plist` (via `xcode`) in Expo CLI / config plugins; parses the project's own Info.plist files | 19 high, 4 medium | Fixed: 0.8.15 and 0.9.12 |
+| `undici` 7.x | (b) `miniflare` (`wrangler dev`) | 2 high, 5 medium, 3 low | Fixed: 7.29.1 via wrangler 4.149.0 |
+| `sharp` | (b) `miniflare`; next/astro optional build-time image processing (libvips cannot load on workerd) | 2 high | Fixed: 0.35.5 via wrangler 4.149.0 |
+| `fast-uri` | (b) `@astrojs/check` YAML language server | 5 high, 1 medium | Fixed: 3.1.8 |
+| `brace-expansion` (1.x, 2.x, 5.x) | (b) minimatch under eslint, tailwind 3, Expo CLI, OpenNext CLI, depcheck | 6 high, 3 medium | Fixed: 1.1.21 / 2.1.7 / 5.0.12 |
+| `js-yaml` | (b) `@expo/xcpretty`, `packages/shared`'s `features.test.ts`, depcheck | 2 high | Fixed: 4.3.2 / 3.15.2 |
+| `source-map-js` | (b) postcss/Tailwind | 1 high | Fixed: 1.2.2 |
+| `compression` | (b) Expo CLI dev server | 1 high | Fixed: 1.8.2 |
+| `smol-toml` | (b) `knip` | 1 medium | Fixed: 1.9.1 |
+| `vitest`, `@vitest/mocker` | (b) test runner | 2 medium | Fixed: 4.1.11 |
+| `@humanfs/node` | (b) eslint | 1 medium | Fixed: 0.16.8 |
+| `postcss-selector-parser` | (b) Tailwind 3 in `packages/design-tokens` | 1 low, 1 medium | #4 fixed (6.1.4). **#87 open**: needs 7.x, Tailwind 3 takes ^6 |
+| `uuid` | (b) `gaxios` under the BFF's dead `google-auth-library`; (b) `xcode` under Expo config plugins | 1 medium | gaxios path removed with the dependency. **Open** for `xcode`'s 7.0.3 |
+| `@grpc/grpc-js` | Not bundled anywhere. `@firebase/firestore`'s Node build, under `firebase` (`packages/web-auth`, which imports only `firebase/messaging`) and `@react-native-firebase/app` | 1 high, 1 low | **Open**: Firestore pins `~1.9.0` even in the latest release |
+| `image-size` | (b) `metro` (Expo bundler) reading the project's own assets | 2 high | **Open**: fix is 2.x, metro 0.83 takes ^1 (Expo SDK hold) |
+| `node-forge` | (b) Expo CLI: parses local keychain certs (`run/ios/codeSigning`), signs expo-updates manifests. No RSA signature *verification*, and `apps/mobile` uses neither expo-updates nor code signing | 1 high | **Open**: no patched release |
+| `braces` | (b) chokidar/micromatch under Tailwind 3 | 1 high | **Open**: no patched release |
+| `http-cache-semantics` | (b) `astro/dist/assets/build/remote.js`, the build-time remote-image cache; not in the `vox-pop-public` bundle | 1 high | **Open**: no patched release |
+| `sprintf-js` | (b) `depcheck` -> js-yaml 3 -> argparse (an `apps/web` dev script) | 1 medium | **Open**: no patched release |
+| `decode-uri-component` | **(c)** `query-string` 7 under `expo-router` / `@react-navigation/core`, which parses incoming deep-link paths | 1 medium | **Open**: fix is 0.5.0 (ESM-only), which `query-string` 7 cannot `require` |
+| `esbuild` 0.27 | (b) nested under `tsup` (`packages/shared` build) | 1 low | **Open**: tsup 8.5.1 takes ^0.27 |
+
+**Recommended GitHub dismissal reasons for the 12 still open** (not dismissed; that is the maintainer's call):
+
+| Alert | Reason | Justification |
+|---|---|---|
+| #77, #76 `@grpc/grpc-js` | Vulnerable code not actually used | It is the transport for Firestore's Node build. Nothing here imports Firestore: the web bundle carries `firebase/messaging` only (verified in `.next/static`), and React Native resolves Firestore's non-Node build. #77 is also server-side mTLS (`getAuthContext` with `requireClientCertificate: false`), and we run no gRPC server. |
+| #84 `node-forge` | Vulnerable code not actually used | The advisory concerns PKCS#1 v1.5 signature *verification*. Expo CLI uses forge to read local certificates and to *sign* expo-updates manifests, `apps/mobile` uses neither, and it never runs in a deployed artifact. |
+| #86 `http-cache-semantics` | Vulnerable code not actually used | The issue is cross-user disclosure from a *shared* cache. Astro uses it only in the single-user, build-time remote-image cache, and it is absent from the Worker bundle. |
+| #85 `braces` | Tolerable risk | A stack-overflow DoS needs attacker-controlled glob patterns. Tailwind 3's globs come from our own `content` config, on a developer machine or CI. |
+| #41, #42 `image-size` | Tolerable risk | An infinite loop on a crafted ICNS/JXL/HEIF buffer. Metro reads only image assets committed to `apps/mobile`. Clears when the Expo SDK hold lifts. |
+| #87 `postcss-selector-parser` | Tolerable risk | Quadratic parsing of CSS we author ourselves, at build time. Clears with Tailwind 4 in `packages/design-tokens`. |
+| #92 `sprintf-js` | Vulnerable code not actually used | Needs attacker-controlled *format strings*. It is reached only through argparse in the `depcheck` CLI, whose format strings are argparse's own. |
+| #1 `uuid` | Vulnerable code not actually used | The bug is in `v3`/`v5`/`v6` when the caller passes a `buf`. `xcode` generates PBX ids with `v4()`, so the bug does not apply, and this is build-time tooling. |
+| #2 `esbuild` | Vulnerable code not actually used | The arbitrary file read is in esbuild's dev *server* (`serve`). tsup calls `build` only. |
+| #3 `decode-uri-component` | Tolerable risk | The one open alert that ships, in the mobile app's JS bundle. Exponential decoding of a crafted deep link could hang the app on the device that opened it. There is no data exposure, and recovery is a force-quit. A fix needs `query-string` 9 upstream in React Navigation / expo-router. Revisit when the Expo SDK hold lifts. |
+
+**Follow-ups that need a major bump (deliberately not done here):** Tailwind 3 -> 4 in `packages/design-tokens` (clears `postcss-selector-parser` #87 and `braces`); the Expo SDK move when the hold in `.github/dependabot.yml` lifts (`metro` without `image-size` 1.x, newer `xcode`/`uuid`, and possibly a React Navigation on `query-string` 9); `tsup` with esbuild 0.28 support, or moving `packages/shared` off tsup; `concurrently` 10 is available but not needed for the fix. `http-cache-semantics`, `node-forge`, `braces` and `sprintf-js` have no patched release at all. Watch upstream.

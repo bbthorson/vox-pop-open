@@ -19,6 +19,13 @@ private.
 
 ## Re-triage — 2026-09-23 (read this first)
 
+> **Superseded on 2026-10-10** by the Dependabot triage in
+> [`docs/security-log.md`](security-log.md) (§ 2026-10-10). That pass applied
+> next actions 1–3 below (it removed `google-auth-library`, took the in-range
+> fixes and moved wrangler to 4.149.0, not 4.136.3) and lists the 12 alerts
+> still open, with recommended dismissal reasons. This section stays as the
+> record of the 2026-09-23 tree.
+
 **The August body below is a historical record of a different deployment.** It
 was written when the BFF and telephony ran as Cloud Run containers, `apps/web`
 ran on Firebase App Hosting as a Next standalone server, and `functions/` and

@@ -236,7 +236,8 @@ updates:
           # ⚠️ wrangler IS CAPPED BY A TRANSITIVE EXACT PIN, NOT BY PREFERENCE.
           #
           # `@astrojs/cloudflare` (apps/public) pulls `@cloudflare/vite-plugin`,
-          # which depends on wrangler at an EXACT `4.127.1` — not a range. That
+          # which depends on wrangler at an EXACT version (4.127.1 when this was
+          # written) — not a range. That
           # exact pin owns the hoisted `node_modules/wrangler`, so the moment a
           # workspace asks for anything newer npm cannot dedupe: it leaves
           # 4.127.1 at the root and nests the newer copy under each app.
@@ -256,13 +257,18 @@ updates:
           # Pinning all five workspaces to 4.127.1 collapses it back to one
           # shared root copy that resolves from anywhere in the tree.
           #
-          # Lift this when @astrojs/cloudflare ships a @cloudflare/vite-plugin
-          # whose wrangler pin has moved — then raise all five together, in one
-          # commit, and verify with `npm ci --workspace=apps/web` rather than a
-          # plain install, which cannot see this class of break.
+          # @astrojs/cloudflare takes the plugin on a RANGE (^1.53.0), so the
+          # cap moves by hand: pick the wrangler release, find the
+          # @cloudflare/vite-plugin that pins exactly it (`npm view
+          # '@cloudflare/vite-plugin@>=1.60.0' dependencies.wrangler`), raise
+          # all five workspaces and the root `overrides` entry together, and
+          # move this cap to match — in one commit — then verify with
+          # `npm ci --workspace=apps/web` rather than a plain install, which
+          # cannot see this class of break. 2026-10-10 (Dependabot triage,
+          # docs/security-log.md) moved it 4.127.1 -> 4.149.0 with plugin 1.63.1.
           - dependency-name: 'wrangler'
             versions:
-                - '>4.127.1'
+                - '>4.149.0'
 
           # ⚠️ THE EXPO / REACT-NATIVE ECOSYSTEM IS PAUSED UNTIL THE MOBILE
           # ⚠️ BUILD IS FINALISED. This is a HOLD, not a permanent ignore —
