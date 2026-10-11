@@ -342,7 +342,8 @@ Before touching `.github/workflows/ci.yml`:
 ### 1. What is true today
 *   **System boundaries & topology:** `specs/architecture.md`
 *   **Three-tier data separation:** `specs/data-separation.md`
-*   **Database model:** `specs/data-model.md`, `specs/antiphony-data-model.md`
+*   **Database model:** `specs/data-model.md`; the post/record contract is upstream in
+    `bbthorson/antiphony`
 *   **Authentication & identity:** `specs/auth-architecture.md`
 *   **System API (internal `/api/v1/system/*` callbacks):** `docs/system-api.md`
 *   **Audio pipeline (record → upload → AI):** `specs/audio-pipeline.md`
@@ -357,8 +358,9 @@ Before touching `.github/workflows/ci.yml`:
 *   **Apps catalog:** `apps/README.md` · **Lexicons:** `lexicons/README.md`
 
 ### 2. Work in progress
-*   **Organizations:** `specs/organizations.md` — the access tier. The container
-    ships; nothing is scoped by it yet.
+*   **Organizations:** `specs/organizations.md` — orgs own their prompts under their
+    own DID, each prompt's replies live in a reply space, and the org decides who
+    hears them. Decided 2026-10-11; the container ships, nothing is scoped by it yet.
 *   **Admin dashboard:** `specs/admin-dashboard.md` — P0 built (`requireAdmin()`
     on an `ADMIN_DIDS` allowlist, the `(admin)` route group, a live
     `GET /admin/overview`). Every other `/api/v1/admin/*` route is mounted and

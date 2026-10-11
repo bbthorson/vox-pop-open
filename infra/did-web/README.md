@@ -96,9 +96,10 @@ check now accepts it and *prefers* it, mirroring the protocol's own rule that
 
 Two things this deliberately is **not**:
 
-- **Not an adoption of atproto spaces.** Nothing about our data plane changes;
-  the entry is a truthful name for a custody endpoint that already existed. Why
-  spaces themselves aren't adopted is `specs/organizations.md` § 11.
+- **Not, by itself, an adoption of atproto spaces.** The entry is a truthful name
+  for a custody endpoint that already existed. Spaces were adopted separately
+  (2026-10-11): each prompt's replies live in a space under the prompt's authority,
+  this DID for personal prompts (`specs/organizations.md` § 5).
 - **Not a bespoke type.** A vendor entry (`#antiphony_host`) was considered and
   rejected upstream: it would be repointable at nothing, narrowing the exit hatch
   from "any host that speaks a standard entry" to "any host implementing

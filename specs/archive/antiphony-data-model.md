@@ -1,16 +1,22 @@
 ---
-status: design
+status: archived
 last_validated: 2026-07-16
 ---
 
-# Antiphony Canonical Data Model
+# Antiphony Canonical Data Model (archived 2026-10-11)
+
+> **Archived.** The 2026-06-25 design session that produced the `dev.antiphony.*` model. It has
+> since been built, in the standalone `bbthorson/antiphony` repo, which is authoritative for the
+> protocol. Its § 4 stance ("permissioned data doesn't fit; defer") is superseded: Antiphony
+> adopted atproto spaces, and Vox Pop puts each prompt's replies in one
+> ([`../organizations.md`](../organizations.md) § 5).
 
 > **Status:** Design — decisions captured from the 2026-06-25 design session. Some sub-points are
 > explicitly open (see §12). No code yet; this is the source of truth to review *before*
 > implementation.
 >
-> **Companion docs:** [`antiphony.md`](archive/antiphony.md) (the carve-out/rename), and
-> [`data-separation.md`](./data-separation.md) (the tier model this refines — see §3).
+> **Companion docs:** [`antiphony.md`](antiphony.md) (the carve-out/rename), and
+> [`data-separation.md`](../data-separation.md) (the tier model this refines — see §3).
 
 ## 1. Principles (the through-line)
 
@@ -45,7 +51,7 @@ Every decision below follows from four principles:
 
 ## 3. The three data layers (ownership)
 
-This refines [`data-separation.md`](./data-separation.md) §3 by adding the **ownership axis** that
+This refines [`data-separation.md`](../data-separation.md) §3 by adding the **ownership axis** that
 a second consumer (Bardcast) forces: enrichment is no longer one undifferentiated tier-2 bucket.
 
 | Layer | Owner | Contents | Storage |
@@ -212,7 +218,7 @@ answer back). The AppView keeps the check O(1) by **denormalizing the participan
 post** at write time — inherited from the parent down the branch, the same way it denormalizes the
 indexed `kind` — so enforcement is a field comparison, never a thread walk.
 
-**Core vs app** (per [`docs-content-scope.md`](https://github.com/bbthorson/antiphony/blob/main/specs/docs-content-scope.md)):
+**Core vs app** (per [`docs-content-scope.md`](https://github.com/bbthorson/antiphony/blob/master/specs/docs-content-scope.md)):
 - **Core/protocol** owns the *mechanism*: the AppView enforces the participant rule at **write
   time** (`POST /api/v1/posts` rejects a reply whose author isn't permitted) and exposes
   **`viewer.canReply: boolean`** (+ optional `replyDisabledReason`) on `AudioPostView`, so
@@ -278,7 +284,7 @@ Use atproto's **labeling layer** instead of a `moderation` field on the record.
 Today: `com.voxpop.audio.prompt` / `.reply` / `com.voxpop.actor.profile` — Vox Pop's namespace.
 These are the **platform's** record types, so they move to Antiphony's namespace: the **reverse-DNS
 of whatever domain Antiphony is hosted under** (gated on the still-open Antiphony domain decision in
-[`antiphony.md`](archive/antiphony.md) Phase 0). Example, if the domain were `antiphony.fm`:
+[`antiphony.md`](antiphony.md) Phase 0). Example, if the domain were `antiphony.fm`:
 
 - `fm.antiphony.audio.prompt`, `fm.antiphony.audio.reply` (or `.audio.post` — §6)
 - `fm.antiphony.embed.audio`
@@ -291,7 +297,7 @@ This NSID migration is heavy (every record `$type` + stored data) — but the **
 
 - **`@antiphony/shared`** exports only canonical-record + platform-enrichment shapes (lexicon
   codecs, the audio embed, the post/prompt/reply records, the basic profile view). It is the
-  publishable contract (see [`antiphony.md`](archive/antiphony.md) Phase 2.5).
+  publishable contract (see [`antiphony.md`](antiphony.md) Phase 2.5).
 - **Each app** defines its own enrichment + extended-view types in its own package — `@vox-pop/*`
   for sentiment/summary/social-video; Bardcast's package for character attributes. They import
   `@antiphony/shared` and extend the base views; they never add fields to it.

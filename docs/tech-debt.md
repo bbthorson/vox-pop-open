@@ -112,10 +112,10 @@ in place (it was ~2,900 lines again before the 2026-10-09 pass).
 >    turns out to be mostly built already. **Shipped 2026-10-07 (#1043)** as the Clef
 >    scorer on Workers AI — the row is
 >    [archived](archive/tech-debt-resolved-2026H2.md#gemini--cloudflares-model-selector--doc-only).
-> 2. **Orgs might be AT Protocol "spaces"** → raised and **resolved the same
->    day**: spaces not adopted now, and **the prompt stays public** — now a
->    stated invariant in `specs/organizations.md` § 1, not an inherited
->    assumption. § Org-scoped prompts is unblocked, at the reading that needs no
+> 2. **Orgs might be AT Protocol "spaces"** → raised and resolved the same
+>    day: **the prompt stays public**, a stated invariant in
+>    `specs/organizations.md` § 1. (Revised 2026-10-11: orgs get a DID and each
+>    prompt's replies get a space; the prompt-stays-public invariant stands.) § Org-scoped prompts is unblocked, at the reading that needs no
 >    protocol change.
 > 3. **Bulk export could be API-only** → § Data export step 2. The most useful
 >    of the four: it can *dissolve* that row's hardest question rather than
@@ -188,7 +188,7 @@ if you're looking for one that used to be here.
 | — | **Bulk data export** doesn't exist (per-reply download does) | Step 1 **shipped 2026-08-06**; the privacy-policy risk is closed. **Delivery shape 2026-09-13: API-only (leaning)** | Bulk export (audio-only, decided) — API-only may dissolve the "where does the work run" problem entirely, and promotes Open Design Question #4 to blocking; see § Data export |
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
 | — | **Telephony greeting** plays the owner's recording via Antiphony — never heard on a real call | What is left of Drift #9 ([archived](archive/tech-debt-resolved-2026H2.md#9-appsaudio-rendition-rejects-every-request-it-receives---closed-2026-08-20-the-service-is-deleted--issue)); flag deployed, unobserved | One real inbound call. See § Telephony greeting from Antiphony's rendition |
-| — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**, re-confirmed 2026-09-13: spaces not adopted, and **prompts stay public** (stated invariant) | Phases 1–2 of `specs/organizations.md`: write the app-tier org→post index, then read it. Orgs scope the *relationship data*, not the posts. See § Org-scoped prompts |
+| — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; design decided 2026-10-11 (org DIDs, per-prompt reply spaces); **prompts stay public** (stated invariant) | Phases 1–2 of `specs/organizations.md`: write the app-tier org→post index, then read it. Orgs scope the *relationship data*, not the posts. See § Org-scoped prompts |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | **Next 16 follow-ups** — Turbopack, `middleware.ts` → `proxy.ts`, 14 React Compiler lint findings at warn | Upgrade done 2026-10-04 ([archived](archive/tech-debt-resolved-2026H2.md#next-15--16---done-2026-10-04)) | Three independent changes. See § Next 16 follow-ups |
 | — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
@@ -922,7 +922,8 @@ moot** now that there's no publish path at all.
 > this (checked 2026-08-21).** AT Protocol's permissioned-data work shipped as
 > **"atproto spaces"** — SDKs, a sample app, a hosted dev PDS, a tagged
 > `pds-spaces-alpha` image. Three reasons it doesn't move this entry, analysed in
-> full at [`specs/organizations.md`](../specs/organizations.md) § 11: (a) a space
+> full at [`specs/archive/organizations-2026-09.md`](../specs/archive/organizations-2026-09.md) § 11
+> (spaces have since been adopted for reply access, 2026-10-11; reason (a) still holds): (a) a space
 > is **access control, not confidentiality** — records in it are unencrypted and
 > readable by the hosting server and every app admitted to the space, which is
 > the same leak this entry is avoiding, just with a smaller audience; (b) it is

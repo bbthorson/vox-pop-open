@@ -263,15 +263,16 @@ usable across the network. Worth wanting; not required first.
 ### 5.3 Voicemail cannot live in the repo
 
 atproto repos are public by construction and the firehose broadcasts them. There is no shipped
-private-record mechanism — `specs/antiphony-data-model.md` § 4 cites exactly this when deferring
-federation:
+private-record mechanism — `specs/archive/antiphony-data-model.md` § 4 cited exactly this when deferring
+federation (since superseded: atproto spaces are adopted, but they are access control, not
+encryption, so the argument below still holds for voicemail):
 
 > (a) the atproto permissioned-data spec is a rough, unshipped proposal whose access model (symmetric
 > member spaces) doesn't match our directional app-sharing
 
 Voicemail is the hardest possible case for that gap: a private message to exactly one person. So even
 with a carrier PDS, **message content stays in the private store.** This is not a compromise; it is
-the split `antiphony-data-model.md` § 4 already lands on:
+the split `archive/antiphony-data-model.md` § 4 landed on:
 
 > **Net:** atproto for *identity + record vocabulary*; Antiphony owns *storage, tenancy, sharing*.
 

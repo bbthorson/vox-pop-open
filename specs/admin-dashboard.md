@@ -84,8 +84,9 @@ last_validated: 2026-09-26
 > but no tenancy-wide totals** (§ 6.5) — verified against the deployed platform
 > surface, not just its docs.
 > **(3) A staff org owned by the master account carries identity and
-> attribution, but not authorization** (§ 3.7) — it supplies the org DID
-> `organizations.md` § 11 says we lack, while the DID allowlist stays the gate
+> attribution, but not authorization** (§ 3.7) — it supplies an org DID before
+> org DIDs exist generally (decided 2026-10-11: every org gets a minted `did:plc`,
+> `organizations.md` § 5), while the DID allowlist stays the gate
 > so that a customer-facing invite endpoint can never grant platform admin.
 > **(4) Admins are individual staff DIDs**, with the master DID retained only as
 > break-glass (§ 3.4).
@@ -343,10 +344,11 @@ membership in the staff org) has a specific hole.
 
 This is not a workaround for the allowlist — it earns its place independently:
 
-- **It supplies the org DID the org spec says we don't have.**
-  [`organizations.md`](organizations.md) § 11 records the org→space mapping and
-  stops at *"authority = an org DID we would have to mint (**we do not have one**
-  — see § 10)."* The master account **is** that DID. Likewise
+- **It supplies an org DID before the general mechanism exists.** Decided
+  2026-10-11 ([`organizations.md`](organizations.md) § 5): every org gets a
+  `did:plc` minted by Antiphony at its first kept post. Until that ships, the
+  master account **is** the staff org's DID; once it ships, the staff org gets a
+  minted DID like any other, and the master account stays its owner. Likewise
   [`drafts/identity-roadmap.md`](drafts/identity-roadmap.md) defers "org as an
   AT-Proto entity" pending a product call. The staff org is the lowest-stakes
   possible first instance of it: one org, no customers, no billing, fully
@@ -434,16 +436,15 @@ whose members are Firebase uids. Consequences worth naming before anyone starts:
 - **Invites are email-keyed today** (`OrgInviteRecordSchema.email`) and would
   need a DID-or-email acceptance path — a member can be invited by email but
   joins as a DID.
-- **`organizations.md` § 11's org→space mapping becomes live**, since its
-  blocker was exactly *"an org DID we would have to mint (we do not have one)."*
-  Each org minting its own DID is the general case of what § 3.7 does once for
-  the staff org.
+- **Org DIDs are decided** ([`organizations.md`](organizations.md) § 5): each org
+  gets a minted `did:plc` and owns the prompts posted from it. That is the general
+  case of what § 3.7 does once for the staff org. (Orgs are still not spaces: each
+  prompt's replies get a space.)
 - **The staff org is the pilot**, not the exception — it proves the shape with
   one org and no customers before the migration touches real ones.
 
-This decision belongs in `organizations.md` and `identity-roadmap.md` as much as
-here; recorded in this spec because it was made here, and flagged for
-propagation so those two stop saying "deferred, not decided."
+This decision has since been propagated: `organizations.md` § 5 and
+`drafts/identity-roadmap.md` record org identity as decided (2026-10-11).
 
 ### 3.8 PDS dependency — what this needs, and what decision (5) needs
 
@@ -468,11 +469,11 @@ it does not have to hold a repo. Two flavors, and the choice is a real one that
 | Enumerability | Non-enumerable (no central directory to scrape). | Public registry. |
 | Needs a PDS | No | Not to resolve; yes for the org to hold records. |
 
-**The tension decision (5) inherits:** `organizations.md` § 11 wants the org DID
-as the *authority* for org-scoped records. If that authority is a `did:web` on
-our domain, org data is not portable away from us — which is a strange thing to
-build on a protocol whose premise is portability. `did:plc` fixes that and costs
-key custody. **This is the sub-decision inside (5), and it is not yet made.** It
+**The tension decision (5) inherited — resolved 2026-10-11:** the org DID is the
+*authority* for the org's records, and a `did:web` on our domain would make org data
+unportable. So org DIDs are **`did:plc`, minted by Antiphony**, with Vox Pop holding
+the top rotation key until the org claims it ([`organizations.md`](organizations.md)
+§ 5). It
 does not block the admin console (the staff org can be `did:web` and be
 re-issued later, since nothing depends on its permanence the way post URIs depend
 on the app DID's).
@@ -958,7 +959,7 @@ Why a flag and not a canonical mutation:
   are private and unpublished; the only reply-derived public datum is an
   aggregate `replyCount`. Hiding a reply at the app layer *is* the complete
   takedown.
-- **Prompts are published, and `antiphony-data-model.md` § 8 is explicit** that
+- **Prompts are published, and `archive/antiphony-data-model.md` § 8 is explicit** that
   moderation there is atproto **labels**, not a record field — and that labels
   are advisory (client-applied filtering), with hard takedown being a
   PDS/infra-level action. Both of those are Antiphony's concerns, in Antiphony's
@@ -1080,7 +1081,7 @@ load-bearing for §§ 3.4, 3.7 and 6.6:
   master retained as break-glass only (§ 3.4).
 - ~~Does DID-keyed org membership land for all orgs or only system orgs?~~ →
   **All orgs** (§ 3.7). Resolves `identity-roadmap.md`'s deferred org-identity
-  question; needs propagating to that doc and to `organizations.md` § 11.
+  question; propagated 2026-10-11 (`organizations.md` § 5).
 - ~~What would an upstream `GET /stats` do?~~ → Specified in § 6.6. Still needs a
   yes from `bbthorson/antiphony`; the console ships useful without it.
 
@@ -1118,9 +1119,8 @@ Still open:
 
 ## 15. Related
 
-- [`organizations.md`](organizations.md) — org roles, the *other* "admin"; § 11
-  is the org-DID gap § 3.7 fills, § 10 the "no org identity on the protocol" line
-  a system org stays inside of
+- [`organizations.md`](organizations.md) — org roles, the *other* "admin"; § 5
+  is org identity on AT Protocol, which § 3.7 anticipates for the staff org
 - [`auth-architecture.md`](auth-architecture.md) — DID-native creators, the
   session JWT, the atproto OAuth cluster § 3 assembles
 - [`drafts/identity-roadmap.md`](drafts/identity-roadmap.md) — `DidAuthAdapter`,
@@ -1130,7 +1130,7 @@ Still open:
 - [`docs/archive/apps-web-cloudflare-cutover.md`](../docs/archive/apps-web-cloudflare-cutover.md)
   — the Workers move § 3.6 and § 11 depend on
 - [`data-separation.md`](data-separation.md) — why takedown is a tier-2 flag
-- [`antiphony-data-model.md`](antiphony-data-model.md) § 8 — moderation via labels
+- [`archive/antiphony-data-model.md`](archive/antiphony-data-model.md) § 8 — moderation via labels
 - `bbthorson/antiphony`: `specs/service-auth.md` (the service-token contract) and
   `specs/core-surface.md` (why there is no stats endpoint) — both read for § 6.5
 - [`docs/system-api.md`](../docs/system-api.md) — the `/system/*` surface this

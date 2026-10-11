@@ -14,7 +14,8 @@ export const NSID = {
     Reply: 'com.voxpop.audio.reply',
     Profile: 'com.voxpop.actor.profile',
     // Antiphony canonical record types (dev.antiphony.*). Added additively in
-    // Stream 1; see lexicons/dev/antiphony/ + packages/shared/types/audio.ts.
+    // Stream 1; the lexicons live upstream in bbthorson/antiphony (see
+    // packages/shared/types/audio.ts for the re-exported contract).
     AudioPost: 'dev.antiphony.audio.post',
     AudioTranscript: 'dev.antiphony.audio.transcript',
     ActorProfile: 'dev.antiphony.actor.profile',

@@ -13,6 +13,7 @@ These documents describe work that has **fully shipped**. They are preserved so 
 | [`4c-atproto-prompts.md`](4c-atproto-prompts.md) | AT Protocol prompt publishing specification (Phase 4c). |
 | [`ai-enrichment-split.md`](ai-enrichment-split.md) | Extracted 15 AI-derived fields into the `enrichments/replies/items/{id}` namespace. |
 | [`antiphony.md`](antiphony.md) | Antiphony platform rebranding and architecture split plan. |
+| [`antiphony-data-model.md`](antiphony-data-model.md) | The 2026-06 design session behind the `dev.antiphony.*` model; built since in `bbthorson/antiphony`, which is authoritative. Archived 2026-10-11. |
 | [`antiphony-roadmap.md`](antiphony-roadmap.md) | Roadmap for Antiphony protocol and service development. |
 | [`apps-public-split.md`](apps-public-split.md) | Separation of public prompt capture and marketing pages from `apps/web`. |
 | [`auth-credential-collapse.md`](auth-credential-collapse.md) | Consolidated browser tokens and session cookies into a single JWT + refresh token model (shipped 2026-08-12). |
@@ -20,6 +21,7 @@ These documents describe work that has **fully shipped**. They are preserved so 
 | [`dashboard-list-controls.md`](dashboard-list-controls.md) | Sort and filter controls design for dashboard feeds. |
 | [`decoupling-migration.md`](decoupling-migration.md) | Phase-by-phase migration plan for extracting core-api and Hono services. |
 | [`handle-rename-orphan-fix.md`](handle-rename-orphan-fix.md) | Fixed orphaned handle documents on rename via atomic deletes. |
+| [`organizations-2026-09.md`](organizations-2026-09.md) | The org design before 2026-10-11 (app-only orgs, the shared-audience model, the 2026-08 spaces research). Superseded by `specs/organizations.md`. |
 | [`people-enrichment-split.md`](people-enrichment-split.md) | Data separation design for CRM notes, tags, and identity merges. |
 | [`people-lexicon-prior-art.md`](people-lexicon-prior-art.md) | Research on AT Protocol contact and relationship lexicon designs. |
 | [`plan-a-core-api-contract.md`](plan-a-core-api-contract.md) | Protocol contracts and boundary lock for API tiers. |

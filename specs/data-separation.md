@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-10-11
 ---
 
 # Data Separation: A Three-Tier Hub-and-Spoke Architecture
@@ -135,8 +135,11 @@ this app's `users` table, and nothing but the uid leaves it: `looksLikePersonalI
 in `apps/vox-pop-api/src/lib/antiphony-client.ts` refuses any upstream call whose acting
 actor is shaped like a phone number or an email. Because the replier stays an out-of-CID
 facet rather than a URI authority, a replier who later links a DID can be attributed
-without rewriting anything. The platform side of this decision is antiphony's
-[`atproto-authority-model.md`](https://github.com/bbthorson/antiphony/blob/main/specs/atproto-authority-model.md)
+without rewriting anything. **Revised 2026-10-11:** every reply lives in its prompt's reply
+space, under the prompt's authority: the org's DID for an org prompt, Vox Pop's DID for a
+personal one. Vox Pop holds the id map either way ([`organizations.md`](organizations.md) § 5).
+The platform side of this decision is antiphony's
+[`atproto-authority-model.md`](https://github.com/bbthorson/antiphony/blob/master/specs/atproto-authority-model.md)
 § D2 and § D5.
 
 ---
@@ -149,3 +152,4 @@ without rewriting anything. The platform side of this decision is antiphony's
 - **2026-08-15** — Retired and deleted `functions/`. Async AI enrichment moved into the BFF.
 - **2026-08-19** — Migrated telephony and web deployables to Cloudflare Workers. Migrated app data from Firestore to Neon Postgres. Deleted `apps/audio-rendition`.
 - **2026-09-24** — Recorded in § 7 that Vox Pop owns audience replies and holds the phone↔user layer, with a guard so only opaque uids reach Antiphony.
+- **2026-10-11** — Amended § 7: replies to org prompts are held under the org's DID, in the prompt's reply space ([`organizations.md`](organizations.md) § 5).

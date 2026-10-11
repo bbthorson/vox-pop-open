@@ -73,8 +73,9 @@ Plan D's split sequencing.
 
 Replies are **private and never go on the network** — they carry premium AI
 enrichment. The only reply-derived data on the public prompt record is an
-aggregate **`replyCount`** (and optionally `lastReplyAt`). See
-[`lexicons/README.md`](../lexicons/README.md) and
+aggregate **`replyCount`** (and optionally `lastReplyAt`). Each prompt's replies
+live in an atproto space for that prompt, so access is Vox Pop's decision and
+playback URLs are signed ([`organizations.md`](organizations.md) § 5). See
 [`data-separation.md`](data-separation.md) § "Replies are NOT published".
 
 ## Routing Strategy (Web)
@@ -89,7 +90,7 @@ aggregate **`replyCount`** (and optionally `lastReplyAt`). See
     *   *Platform Enrichment* (e.g., timed transcripts) is generated and stored under the Antiphony namespace (`dev.antiphony.audio.transcript` enrichment records) and lifted into the post's `embed.transcript` at read time.
     *   *App Enrichment* (sentiment / energy / engagement scores from Cloudflare's Clef model on Workers AI, CRM notes) is owned by the Vox Pop app, stored in Postgres / Neon (or in-process PGlite locally), and merged by the BFF at read time.
 *   **Hydration:** Handled by the BFF (`apps/vox-pop-api`) server-side. The BFF fetches canonical posts from `api.antiphony.dev` over HTTP, fetches local app-enrichment records, and constructs the unified client views. Hydration runs in batch operations to avoid N+1 queries.
-*   **Canonical URIs:** All social objects (Posts, Profiles) are addressable via portable, content-addressed `at://` URIs (e.g., `at://<user-did>/dev.antiphony.audio.post/<record-id>`).
+*   **Canonical URIs:** Posts are addressable by `at://` URIs whose authority is the DID that keeps them, never the person: `at://did:web:did.voxpop.audio/dev.antiphony.audio.post/<rkey>` for a personal prompt, `at://<org-did>/…` for an org's, and a reply-space URI for replies ([`organizations.md`](organizations.md) § 5). The person is the `authorId` / `authorDid` facet.
 
 ## API Data Flow
 *   **REST Only:** All request handlers live in `apps/vox-pop-api/src/adapters/inbound/rest/*` (Hono routes) and are served from `api.voxpop.audio/api/v1/*` — never in Next.js/RSC components. The exceptions stay on apps/web: the session and atproto OAuth endpoints (`SAME_ORIGIN_PATHS` in `packages/bff-client/client.ts` is the list) and the browser's CSP report sink (`apps/web/src/app/api/v1/csp-report/route.ts`).

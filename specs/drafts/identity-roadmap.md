@@ -33,9 +33,17 @@ itself with two depths:
 forward-compatible** with Phase II; you don't have to choose the endgame to
 start.
 
-## Open question (DEFERRED) — Organization identity
+## Organization identity — decided 2026-10-11
 
-**Not decided — revisit later.** Today orgs are a *grouping*, not an
+**Decided: an org is an AT Protocol entity.** It gets a `did:plc` minted by Antiphony
+and owns the prompts posted from the org account; the creator stays the author
+([`organizations.md`](../organizations.md) § 5). Members still authenticate as
+themselves; nobody logs in *as* the org. Publishing as the org needs no delegated
+auth, because Antiphony is the org DID's custody host and Vox Pop writes there on
+the member's behalf. A Bluesky handle for the org (posting to the network from it)
+would need a PDS account and stays deferred.
+
+The options as they were weighed (kept for the record). Today orgs are a *grouping*, not an
 identity: a creator's membership lives in `orgs: { orgId: role }` custom
 claims; the org doesn't authenticate as itself. If/when orgs need their own
 identity, the options are:
@@ -49,8 +57,8 @@ identity, the options are:
 - **Status quo** — pure grouping; members authenticate individually, no org
   login.
 
-Deferred pending a product call on whether an org authenticates *as itself*,
-and why. No code until then.
+Resolved by the decision above: the org has its own identity, but nobody
+authenticates as it.
 
 **Channels-layer corollary (decided 2026-06-22).** The settings/channels work
 ([`specs/channels.md`](../channels.md)) made the matching call for its own scope:

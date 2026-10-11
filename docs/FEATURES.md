@@ -39,7 +39,7 @@ What remains here that belongs to Tier 1:
 
 | Artifact | Path | Notes |
 |---|---|---|
-| Lexicon definitions | `lexicons/` (carries its own MIT `LICENSE`) | `dev.antiphony.*` and `com.voxpop.*` NSIDs |
+| Lexicon notes | `lexicons/` (carries its own MIT `LICENSE`) | Pointer to the upstream `dev.antiphony.*` contract; Vox Pop's own root is `audio.voxpop` |
 | Shared contracts | `packages/shared` (`@vox-pop/shared`) | Records, views, api-codecs, NSIDs, error types. `private: true` like every other workspace. |
 
 The boundary is enforced, not merely documented: `apps/vox-pop-api/eslint.config.mjs`

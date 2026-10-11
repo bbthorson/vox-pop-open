@@ -48,14 +48,13 @@ buyers instead of being four products sharing a logo.
 
 ### Why "space" is the right word and still needs care
 
-`atproto spaces` is real and shipped an alpha on 2026-08-21 (Proposal 0016 —
-see [`organizations.md`](./organizations.md) § 11 for the full research trail).
-So the vocabulary is grounded rather than invented.
+`atproto spaces` is real and shipped an alpha on 2026-08-21 (Proposal 0016;
+the research trail is in [`archive/organizations-2026-09.md`](./archive/organizations-2026-09.md)
+§ 11). So the vocabulary is grounded rather than invented.
 
-`organizations.md` concluded that Vox Pop orgs are not built on atproto spaces
-today, and nothing blocks on them. **The intent is to adopt them once the alpha
-matures** — it is days old as of this writing, so the conclusion in that doc is
-about timing rather than about fit.
+**Adopted 2026-10-11** ([`organizations.md`](./organizations.md) § 5): each prompt's
+replies live in an atproto space, and an org has its own DID. An org is still not
+itself a space; the space is the conversation under a prompt.
 
 Which means "space" is currently a conceptual borrow describing a shape, and may
 later become literally true. Both states carry the same rule: it must never
