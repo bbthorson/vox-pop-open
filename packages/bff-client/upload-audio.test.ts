@@ -46,6 +46,17 @@ describe('uploadAudioViaBff', () => {
         expect((init.body as FormData).get('file')).toBeInstanceOf(Blob);
     });
 
+    it("sends parentPostId for a reply's audio, and nothing extra for a prompt's", async () => {
+        const raw = vi.fn().mockImplementation(async () => ok({ success: true, data: { blob: BLOB } }));
+        const blob = new Blob(['audio-bytes'], { type: 'audio/webm' });
+
+        await uploadAudioViaBff(blob, raw, 'reply.webm', { parentPostId: 'p1' });
+        await uploadAudioViaBff(blob, raw, 'prompt.webm');
+
+        expect((raw.mock.calls[0][1].body as FormData).get('parentPostId')).toBe('p1');
+        expect((raw.mock.calls[1][1].body as FormData).has('parentPostId')).toBe(false);
+    });
+
     it('normalizes a codec-suffixed MIME so the upload passes the exact-match gate', async () => {
         const raw = vi.fn().mockResolvedValue(ok({ success: true, data: { blob: BLOB } }));
         const blob = new Blob(['x'], { type: 'audio/webm;codecs=opus' });

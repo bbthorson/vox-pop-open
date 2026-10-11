@@ -3,12 +3,15 @@ import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
+import { readParentPostIdField, replySpaceForParent } from '../../../lib/reply-space.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 
 /**
  * `POST /api/v1/system/audio/upload` — audio upload for a caller who can hold
- * no user session bearer (Stream 4 F7 C). Multipart: `file` + `authorUid`.
+ * no user session bearer (Stream 4 F7 C). Multipart: `file` + `authorUid`, and
+ * `parentPostId` for a reply's audio, which stores it in the prompt's reply
+ * space (see `audio-upload.ts` for why that has to happen at upload).
  *
  *   → { success: true, data: { blob: { $type:'blob', ref:{ $link:<cid> }, … } } }
  *
@@ -63,10 +66,17 @@ app.post('/', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMI
         return c.json(errorEnvelope(c, valid.message), 400);
     }
 
+    const parentPostId = readParentPostIdField(formData);
+    if (!parentPostId.ok) {
+        return c.json(errorEnvelope(c, 'Invalid "parentPostId" field'), 400);
+    }
+    const space = parentPostId.value ? await replySpaceForParent(c, parentPostId.value, parsedUid.data) : null;
+
     const result = await uploadBlobToAntiphony(c, {
         file,
         filename: file.name || 'audio',
         actingActor: parsedUid.data,
+        ...(space ? { space } : {}),
     });
 
     if (!result.ok || !result.data) {

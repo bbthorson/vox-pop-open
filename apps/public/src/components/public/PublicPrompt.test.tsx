@@ -314,7 +314,11 @@ describe('PublicPrompt', () => {
       const blob = new Blob(['x'], { type: 'audio/webm' });
       const result = await capture.uploader!.uploadAudio(blob, '');
 
-      expect(mockUploadAudioViaBff).toHaveBeenCalledWith(blob, mockRaw, 'reply.webm');
+      // Naming the prompt as the parent is what stores the audio in its
+      // private reply space; without it the reply's audio would be public.
+      expect(mockUploadAudioViaBff).toHaveBeenCalledWith(blob, mockRaw, 'reply.webm', {
+        parentPostId: mockPrompt.record.id,
+      });
       expect(result.audioRef).toEqual(mockBlobRef);
       // `url`/`path` are vestigial (the legacy uploader's storage-URL contract)
       // and unused downstream.

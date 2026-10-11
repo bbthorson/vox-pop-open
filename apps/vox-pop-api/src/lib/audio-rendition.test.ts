@@ -61,6 +61,16 @@ describe('antiphonyRenditionUrl', () => {
         expect(parsed.searchParams.get('url')).toBe('blobs/voxpop/bafkreiabc');
     });
 
+    it("keeps a reply's playback signature: Antiphony signs the blob, not the format", () => {
+        // Reply audio lives in a space and plays only with `exp` + `sig`. Antiphony
+        // leaves `format` out of the signature, so the rendition is the same URL
+        // with one more parameter, and dropping the signature would 404 it.
+        const parsed = new URL(antiphonyRenditionUrl(`${ANTIPHONY_PROXY}&exp=1760003600&sig=AbC_-123`)!);
+        expect(parsed.searchParams.get('format')).toBe('mp3');
+        expect(parsed.searchParams.get('exp')).toBe('1760003600');
+        expect(parsed.searchParams.get('sig')).toBe('AbC_-123');
+    });
+
     it('refuses a signed storage URL', () => {
         // The whole point. GCS ignores `format` and serves the webm original.
         expect(antiphonyRenditionUrl(SIGNED_GCS)).toBeNull();

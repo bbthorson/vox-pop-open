@@ -10,6 +10,11 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
     uploadBlobToAntiphony: vi.fn(),
 }));
 
+vi.mock('../../../lib/reply-space.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/reply-space.js')>()),
+    replySpaceForParent: vi.fn(),
+}));
+
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
@@ -20,6 +25,9 @@ process.env.LOG_LEVEL = 'silent';
 const { app } = await import('../../../app.js');
 const { uploadBlobToAntiphony } = await import('../../../lib/antiphony-client.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
+const { replySpaceForParent } = await import('../../../lib/reply-space.js');
+
+const SPACE = { type: 'audio.voxpop.space.replies', skey: 'p1' };
 
 const BLOB = {
     $type: 'blob' as const,
@@ -28,10 +36,11 @@ const BLOB = {
     size: 2048,
 };
 
-/** A multipart POST carrying a single `file` part, as the browser sends it. */
-const upload = (file: File | null, extra: Record<string, string> = {}) => {
+/** A multipart POST carrying a `file` part (and any extra fields), as the browser sends it. */
+const upload = (file: File | null, extra: Record<string, string> = {}, fields: Record<string, string> = {}) => {
     const form = new FormData();
     if (file) form.append('file', file);
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
     return app().request('/api/v1/audio/upload', {
         method: 'POST',
         headers: { authorization: 'Bearer t', ...extra },
@@ -49,6 +58,45 @@ beforeEach(() => {
 });
 
 describe('POST /api/v1/audio/upload', () => {
+    it("stores a reply's audio in its prompt's reply space when it names its parent", async () => {
+        vi.mocked(replySpaceForParent).mockResolvedValue(SPACE);
+
+        const res = await upload(audioFile(2048), {}, { parentPostId: 'p1' });
+
+        expect(res.status).toBe(200);
+        expect(replySpaceForParent).toHaveBeenCalledWith(expect.anything(), 'p1', 'u-1');
+        expect(uploadBlobToAntiphony).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ actingActor: 'u-1', space: SPACE }),
+        );
+    });
+
+    it('uploads flat when the reply space cannot be had', async () => {
+        vi.mocked(replySpaceForParent).mockResolvedValue(null);
+
+        const res = await upload(audioFile(2048), {}, { parentPostId: 'p1' });
+
+        expect(res.status).toBe(200);
+        const [, arg] = vi.mocked(uploadBlobToAntiphony).mock.calls[0];
+        expect('space' in arg).toBe(false);
+    });
+
+    it("stores a prompt's audio (no parent) public, without looking for a space", async () => {
+        await upload(audioFile(2048));
+
+        expect(replySpaceForParent).not.toHaveBeenCalled();
+        const [, arg] = vi.mocked(uploadBlobToAntiphony).mock.calls[0];
+        expect('space' in arg).toBe(false);
+    });
+
+    it('400s a malformed parentPostId before touching Antiphony', async () => {
+        const res = await upload(audioFile(2048), {}, { parentPostId: '../p1' });
+
+        expect(res.status).toBe(400);
+        expect(replySpaceForParent).not.toHaveBeenCalled();
+        expect(uploadBlobToAntiphony).not.toHaveBeenCalled();
+    });
+
     it('401s without auth, without touching Antiphony', async () => {
         const form = new FormData();
         form.append('file', audioFile());

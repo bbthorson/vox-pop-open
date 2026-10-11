@@ -4,9 +4,24 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ReplyView } from 'shared/types/views';
 import { ReplyFeedPanel } from './ReplyFeedPanel';
 
+const playback = vi.hoisted(() => ({ onError: undefined as undefined | (() => void) }));
 vi.mock('@/hooks/use-audio-playback', () => ({
-    useAudioPlayback: () => ({ playingId: null, toggle: vi.fn() }),
+    useAudioPlayback: (opts: { onError?: () => void } = {}) => {
+        playback.onError = opts.onError;
+        return { playingId: null, toggle: vi.fn() };
+    },
 }));
+
+const fakeQueryClient = vi.hoisted(() => ({}));
+vi.mock('@tanstack/react-query', async (orig) => ({
+    ...(await orig<typeof import('@tanstack/react-query')>()),
+    useQueryClient: () => fakeQueryClient,
+}));
+
+vi.mock('@/hooks/reply-cache', () => ({ invalidateReplyCaches: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+
+const { invalidateReplyCaches } = await import('@/hooks/reply-cache');
 
 function makeReply(id: string): ReplyView {
     return {
@@ -198,5 +213,15 @@ describe('ReplyFeedPanel prompt filter', () => {
         // The old copy said "Adjust the filters above", and the only filter
         // above could not clear this one.
         expect(screen.getByText(/Clear the prompt filter above/)).toBeDefined();
+    });
+});
+
+describe('ReplyFeedPanel playback failure', () => {
+    it('refetches the replies, since a signed audio URL may simply have expired', () => {
+        render(<ReplyFeedPanel {...baseProps} replies={[makeReply('r-1')]} />);
+
+        playback.onError?.();
+
+        expect(invalidateReplyCaches).toHaveBeenCalledWith(fakeQueryClient);
     });
 });

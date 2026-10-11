@@ -44,6 +44,26 @@ export function antiphonyStubEnabled(): boolean {
  */
 const SEED_AUDIO_URL = 'https://antiphony.invalid/api/v1/audio?url=blobs%2Fvoxpop%2Fstub-seed-audio';
 
+/**
+ * The stub's stand-in for the tenant's app DID: the authority of every space
+ * and of every post placed in one. Real Antiphony uses Vox Pop's pinned DID.
+ */
+const STUB_APP_DID = 'did:web:stub.voxpop.invalid';
+
+/** Playback signatures last an hour on Antiphony; the stub mints the same shape. */
+const STUB_PLAYBACK_TTL_SECONDS = 3600;
+
+/**
+ * `SEED_AUDIO_URL` plus a playback signature, as Antiphony serves audio stored
+ * in a space (contract 0.8.0). Minted fresh on every read, as the real thing
+ * is, so a caller that wrongly stores one sees it go stale. The `sig` is not a
+ * real HMAC: nothing in the stub verifies it.
+ */
+function signedStubAudioUrl(): string {
+    const exp = Math.floor(Date.now() / 1000) + STUB_PLAYBACK_TTL_SECONDS;
+    return `${SEED_AUDIO_URL}&exp=${exp}&sig=stub-signature`;
+}
+
 let stubAudio: Uint8Array<ArrayBuffer> | null = null;
 
 /**
@@ -111,10 +131,30 @@ interface StubPost {
      * it does NOT reproduce the pending→ready timing the sweep exists to handle.
      */
     transcribe?: 'ready';
+    /**
+     * The space this post is placed in, absent for a flat post. Fixed at
+     * creation, as on Antiphony. Every reply created through the BFF since reply
+     * spaces carries one; the fixture's replies don't, which is what a reply
+     * from before the change looks like.
+     */
+    space?: StubSpaceKey;
+}
+
+interface StubSpaceKey {
+    type: string;
+    skey: string;
 }
 
 const cidFor = (postId: string) => `stub-cid-${postId}`;
-const uriFor = (p: StubPost) => `at://${p.authorId}/dev.antiphony.audio.post/${p.postId}`;
+/**
+ * A flat post's URI keeps the stub's historical author-as-authority shape (the
+ * seed and its tests key on it). A spaced post's follows Antiphony's 0.9.0
+ * shape, the authority's DID in both the authority and the author segment.
+ */
+const uriFor = (p: StubPost) =>
+    p.space
+        ? `at://${STUB_APP_DID}/space/${p.space.type}/${p.space.skey}/${STUB_APP_DID}/dev.antiphony.audio.post/${p.postId}`
+        : `at://${p.authorId}/dev.antiphony.audio.post/${p.postId}`;
 
 // ─── Fixture (mirrors scripts/seed-dev.ts) ──────────────────────────────────
 
@@ -193,8 +233,31 @@ const FIXTURE: StubPost[] = [
  * so a locally-created prompt/reply is immediately readable (until the BFF
  * process restarts — this is intentionally ephemeral dev state, not a database).
  */
-const posts = new Map<string, StubPost>(FIXTURE.map((p) => [p.postId, p]));
+const posts = new Map<string, StubPost>(FIXTURE.map((p) => [p.postId, { ...p }]));
 let createdCount = 0;
+
+/** Spaces by `{type}/{skey}`, with the policies the last `PUT` set. */
+const spaces = new Map<string, { readPolicy: string; writePolicy: string }>();
+/**
+ * Where each uploaded blob is stored: its space, or null for public. As on
+ * Antiphony, the first upload of a CID decides and later ones never change it.
+ */
+const blobSpaces = new Map<string, StubSpaceKey | null>();
+let uploadCount = 0;
+
+const spaceId = (space: StubSpaceKey) => `${space.type}/${space.skey}`;
+const sameSpace = (a: StubSpaceKey | undefined, b: StubSpaceKey | undefined) =>
+    (a ? spaceId(a) : null) === (b ? spaceId(b) : null);
+
+/** Test hook: drop spaces and created posts, back to the fixture. */
+export function resetAntiphonyStub(): void {
+    posts.clear();
+    for (const p of FIXTURE) posts.set(p.postId, { ...p });
+    spaces.clear();
+    blobSpaces.clear();
+    createdCount = 0;
+    uploadCount = 0;
+}
 
 // ─── View construction ──────────────────────────────────────────────────────
 
@@ -236,7 +299,8 @@ function toPostView(p: StubPost, actingActor?: string): unknown {
             ? {
                   embed: {
                       $type: 'dev.antiphony.embed.audio#view',
-                      url: p.audioUrl,
+                      // Audio in a space plays only from a signed, expiring URL.
+                      url: p.space ? signedStubAudioUrl() : p.audioUrl,
                       ...(p.durationMs ? { durationMs: p.durationMs } : {}),
                       ...(p.transcribe
                           ? {
@@ -285,19 +349,25 @@ interface StubCallOptions {
     actingActor?: string;
     forwardQuery?: boolean;
     body?: unknown;
+    formData?: FormData;
 }
 
 /**
  * Serve one BFF→Antiphony call from the in-memory fixture. Mirrors the subset of
  * Antiphony's surface the BFF actually calls: `GET/POST /api/v1/posts`,
- * `GET /api/v1/posts/{id}`, `GET /api/v1/posts/{id}/replies`, and
- * `POST /api/v1/audio/upload`. Anything unmatched returns a logged 404 rather
+ * `GET /api/v1/posts/{id}`, `GET /api/v1/posts/{id}/replies`,
+ * `POST /api/v1/audio/upload` and `PUT`/`GET /api/v1/spaces/{type}/{skey}`.
+ *
+ * Spaces are modelled as far as the BFF depends on them (Antiphony contract
+ * 0.8.0–0.9.x): uploads into a space, the placement checks on create (the
+ * space must exist, the audio must be stored where the post goes, a reply to a
+ * spaced post stays in its space), and signed playback URLs for spaced posts. Anything unmatched returns a logged 404 rather
  * than a 503, so an un-stubbed path fails as "not found" locally instead of
  * masquerading as a misconfigured upstream.
  */
 export function stubUpstream(
     c: Context | null,
-    method: 'GET' | 'POST' | 'PATCH',
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT',
     path: string,
     opts: StubCallOptions,
 ): StubResponse {
@@ -312,15 +382,51 @@ export function stubUpstream(
     const pathname = url.pathname;
     const actingActor = opts.actingActor;
 
-    // POST /api/v1/audio/upload → a synthetic blob ref.
+    // PUT /api/v1/spaces/{type}/{skey} → create or replace a space's policies.
+    // GET reads one. An omitted policy goes back to `member-list`, as upstream.
+    const spaceMatch = pathname.match(/^\/api\/v1\/spaces\/([^/]+)\/([^/]+)$/);
+    if (spaceMatch) {
+        const space = { type: decodeURIComponent(spaceMatch[1]), skey: decodeURIComponent(spaceMatch[2]) };
+        const view = (policies: { readPolicy: string; writePolicy: string }) => ({
+            uri: `at://${STUB_APP_DID}/space/${space.type}/${space.skey}`,
+            type: space.type,
+            skey: space.skey,
+            ...policies,
+        });
+        if (method === 'PUT') {
+            const body = (opts.body ?? {}) as { readPolicy?: string; writePolicy?: string };
+            const policies = {
+                readPolicy: body.readPolicy ?? 'member-list',
+                writePolicy: body.writePolicy ?? 'member-list',
+            };
+            spaces.set(spaceId(space), policies);
+            return okData(view(policies));
+        }
+        if (method === 'GET') {
+            const found = spaces.get(spaceId(space));
+            return found ? okData(view(found)) : errData(404, 'Space not found');
+        }
+    }
+
+    // POST /api/v1/audio/upload → a synthetic blob ref, stored in a space when
+    // the form names one (`spaceType` + `skey`), which must exist.
     if (method === 'POST' && pathname === '/api/v1/audio/upload') {
+        const spaceType = opts.formData?.get('spaceType');
+        const skey = opts.formData?.get('skey');
+        const space =
+            typeof spaceType === 'string' && typeof skey === 'string' ? { type: spaceType, skey } : undefined;
+        if (space && !spaces.has(spaceId(space))) return errData(404, 'Space not found');
+
+        const cid = `stub-cid-blob-${Date.now()}-${++uploadCount}`;
+        blobSpaces.set(cid, space ?? null);
         return okData({
             blob: {
                 $type: 'blob',
-                ref: { $link: `stub-cid-blob-${Date.now()}` },
+                ref: { $link: cid },
                 mimeType: 'audio/webm',
                 size: 123456,
             },
+            ...(space ? { space } : {}),
         });
     }
 
@@ -330,9 +436,40 @@ export function stubUpstream(
             text?: string;
             title?: string;
             reply?: { root?: { uri?: string }; parent?: { uri?: string } };
-            embed?: { durationMs?: number };
+            embed?: { durationMs?: number; audio?: { ref?: { $link?: string } } };
+            space?: StubSpaceKey;
         };
         const isReply = !!body.reply;
+
+        // Placement, as `AudioPostService.createPost` decides it: a reply to a
+        // post in a space stays in that space (naming another is a 400); a
+        // prompt, or a reply to a flat post, may name a space, which must exist.
+        const parent = body.reply?.parent?.uri ? posts.get(postIdFromUri(body.reply.parent.uri)) : undefined;
+        if (isReply && !parent) return errData(404, 'Parent post not found');
+        if (parent?.space && body.space && !sameSpace(parent.space, body.space)) {
+            return errData(400, "A reply must be placed in its parent's space");
+        }
+        const space = parent?.space ?? body.space;
+        if (space && !parent?.space && !spaces.has(spaceId(space))) return errData(404, 'Space not found');
+
+        // The audio must be stored where the post goes. Audio the stub never
+        // saw (a hand-built ref) passes on a flat post, as on Antiphony.
+        const cid = body.embed?.audio?.ref?.$link;
+        if (cid !== undefined) {
+            const stored = blobSpaces.get(cid);
+            if (stored === undefined && space) return errData(400, 'Audio not found: upload it into the space first');
+            if (stored !== undefined && !sameSpace(stored ?? undefined, space)) {
+                return errData(
+                    400,
+                    space
+                        ? stored
+                            ? 'This audio was uploaded into a different space'
+                            : 'This audio was uploaded as public; upload it into the space to post it there'
+                        : "This audio was uploaded into a space; a public post can't use it",
+                );
+            }
+        }
+
         const postId = `stub-${isReply ? 'reply' : 'prompt'}-${++createdCount}`;
         posts.set(postId, {
             postId,
@@ -345,6 +482,7 @@ export function stubUpstream(
             parentUri: body.reply?.parent?.uri,
             audioUrl: SEED_AUDIO_URL,
             durationMs: body.embed?.durationMs,
+            ...(space ? { space } : {}),
         });
         return okData({ postId });
     }

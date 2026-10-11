@@ -47,7 +47,7 @@ const ExportDownloadSchema = z.object({
     /** Unique within an export: the single-download name plus a short id. */
     filename: z.string(),
     format: z.enum(['mp3', 'original']),
-    /** When `url` stops working (ISO 8601). Null for `original`, which carries no token of ours. */
+    /** When `url` stops working (ISO 8601). For `original`, the playback signature's expiry; null if unsigned. */
     expiresAt: z.string().nullable(),
 });
 
@@ -93,7 +93,8 @@ const exportRepliesRoute = createAppRoute({
         'The caller fetches the files; nothing is zipped or queued.\n\n' +
         '**Fetch a page before asking for the next.** `mp3` links point at `/api/v1/media/{token}` and expire ' +
         'five minutes after the page is served (`download.expiresAt`). If one lapses, request the same cursor ' +
-        'again for fresh links. `original` links are the stored blob, served when no mp3 rendition is available.\n\n' +
+        'again for fresh links. `original` links are the stored blob, served when no mp3 rendition is available; ' +
+        "a reply's is a signed playback URL that expires within the hour (also `download.expiresAt`).\n\n" +
         'Filenames follow the single download (`show-prompt-replier.mp3`) plus a short id, so no two files in an ' +
         'export collide. Accepts the feed filters `promptId` / `status` (default `all`) / `dateFrom` / `dateTo`.\n\n' +
         '**From a script:** make a key in Settings (or `POST /api/v1/users/me/api-keys`), exchange it at ' +

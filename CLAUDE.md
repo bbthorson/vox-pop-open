@@ -48,7 +48,7 @@ podcasters. It captures high-quality audio responses from their audience.
 *   **Validation:** Zod. Shared schemas in `packages/shared` (`@vox-pop/shared`)
     — records, views, request codecs. Its `types/audio.ts` and `types/blob.ts`
     re-export the upstream `@antiphony/shared` protocol contract (pinned
-    **exactly**, currently `0.8.0`). The two packages are different things: one
+    **exactly**, currently `0.9.0`). The two packages are different things: one
     is this app's schemas, the other is the platform wire contract.
 
 > **Protocol and platform work does not happen here.** The open-core
@@ -361,6 +361,9 @@ Before touching `.github/workflows/ci.yml`:
 *   **Organizations:** `specs/organizations.md` — orgs own their prompts under their
     own DID, each prompt's replies live in a reply space, and the org decides who
     hears them. Decided 2026-10-11; the container ships, nothing is scoped by it yet.
+    Reply spaces for personal prompts are built (`apps/vox-pop-api/src/lib/reply-space.ts`):
+    reply audio uploads name their parent, and reply playback URLs are signed and expire —
+    never store one.
 *   **Admin dashboard:** `specs/admin-dashboard.md` — P0 built (`requireAdmin()`
     on an `ADMIN_DIDS` allowlist, the `(admin)` route group, a live
     `GET /admin/overview`). Every other `/api/v1/admin/*` route is mounted and

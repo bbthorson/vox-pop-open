@@ -59,3 +59,16 @@ export function nsidForCollection(collection: string): NsidValue | undefined {
     const match = entries.find(([, col]) => col === collection);
     return match?.[0];
 }
+
+/**
+ * Space types Vox Pop names on Antiphony. A space is the triple
+ * (authority DID, space type, skey); these are the middle part.
+ *
+ * Rooted at `audio.voxpop`, the reverse of `voxpop.audio`, not the legacy
+ * `com.voxpop` root, which names a domain Vox Pop doesn't control
+ * (`specs/organizations.md` § 5).
+ */
+export const SPACE_NSID = {
+    /** One per prompt, keyed by the prompt's rkey: where its replies live. */
+    Replies: 'audio.voxpop.space.replies',
+} as const;

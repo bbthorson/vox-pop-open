@@ -3,6 +3,7 @@ import type { AudioEmbed, ReplyRef, StrongRef } from 'shared/types/audio';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { actingIdentity } from './acting-identity.js';
+import { ensureReplySpace } from './reply-space.js';
 import { runAfterResponse } from './after-response.js';
 import { notifyNewReply } from '../adapters/outbound/fcm/reply-notifications.js';
 import { getPromptAppState, incrementPromptReplyCount, setReplyRootPostId } from '../lib/ports/bindings.js';
@@ -155,11 +156,47 @@ export async function createReplyOrchestrated(
     // asserts the author's AT Proto DID when one is linked. For a voicemail the
     // author is the CALLER — a phone-minted uid with no DID — so this resolves
     // to nothing extra there, which is correct (see lib/acting-identity.ts).
-    const createResult = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
-        body: { text, embed, reply, langs, selfLabels, processing: { transcribe: true, denoise: true } },
-        ...(await actingIdentity(authorUid)),
+    const identity = await actingIdentity(authorUid);
+    const body = { text, embed, reply, langs, selfLabels, processing: { transcribe: true, denoise: true } };
+
+    // Every reply goes in its prompt's reply space (`lib/reply-space.ts`), keyed
+    // by the THREAD ROOT, so a reply-to-a-reply lands where its parent is (which
+    // Antiphony requires). Ensured here as well as at upload: a text-only reply
+    // never uploaded, and a prompt from before reply spaces gets its space now,
+    // lazily, on its first reply. Null means the space couldn't be had, and the
+    // reply is written flat, as every reply was before.
+    const space = await ensureReplySpace(c, postIdFromUri(reply.root.uri));
+
+    let createResult = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
+        body: space ? { ...body, space } : body,
+        ...identity,
         idempotencyKey,
     });
+
+    // Transitional: audio uploaded flat can't be posted into a space (Antiphony
+    // fixes a blob's visibility at its first upload and answers 400). That is a
+    // client built before reply spaces, which uploads without `parentPostId`, or
+    // an upload that ran while the space was unavailable. Write the reply flat
+    // rather than drop it. This can never publish private audio: Antiphony
+    // refuses spaced audio on a flat post just as firmly, so the retry only
+    // succeeds for audio that was already public. Antiphony has no error code
+    // for the placement check, so any 400 on a reply with audio retries once;
+    // other 400s fail the same way flat. A fresh idempotency key, because the
+    // first attempt's key belongs to a different request body.
+    if (space && embed && !createResult.ok && createResult.status === 400) {
+        logger.warn(
+            { requestId, parentPostId, error: createResult.errorBody?.error },
+            '[reply-creation] spaced reply refused; retrying flat (audio uploaded outside the reply space)',
+        );
+        const flatResult = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
+            body,
+            ...identity,
+            idempotencyKey: idempotencyKey ? `${idempotencyKey}:flat` : undefined,
+        });
+        // If flat fails too, placement wasn't the problem: the first error is
+        // the one that says what was.
+        if (flatResult.ok) createResult = flatResult;
+    }
 
     if (!createResult.ok || !createResult.data) {
         return createResult;

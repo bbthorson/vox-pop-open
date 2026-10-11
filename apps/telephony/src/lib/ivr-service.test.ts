@@ -367,6 +367,14 @@ describe('handleRecordingComplete', () => {
         expect(form.get('file')).toBeInstanceOf(Blob);
     });
 
+    it("uploads into the prompt's reply space by naming the prompt as the parent", async () => {
+        await ivr.handleRecordingComplete(ctx);
+
+        const upload = callTo('/api/v1/system/audio/upload');
+        const form = (upload.options as { formData: FormData }).formData;
+        expect(form.get('parentPostId')).toBe('post_ext');
+    });
+
     it('keys both writes on RecordingSid, so a retried Twilio webhook cannot duplicate the message', async () => {
         await ivr.handleRecordingComplete(ctx);
 

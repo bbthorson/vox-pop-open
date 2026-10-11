@@ -4,6 +4,7 @@ import type { AudioEmbed } from 'shared/types/audio';
 import { pendingUploadStore, stagedAudioStore } from './ports/bindings.js';
 import type { PendingUploadRecord } from './ports/pending-uploads.js';
 import { uploadBlobToAntiphony } from './antiphony-client.js';
+import { replySpaceForParent } from './reply-space.js';
 import { logger } from './logger.js';
 
 /**
@@ -204,10 +205,14 @@ export async function resolvePendingEmbed(
         return { ok: false, status: 502, message: 'Staged audio could not be read' };
     }
 
+    // Into the prompt's reply space, where the reply will be written. Null (the
+    // space couldn't be had) uploads flat, and the reply follows it there.
+    const space = await replySpaceForParent(c, input.parentPostId, input.actingActor);
     const upload = await uploadBlobToAntiphony(c, {
         file: staged,
         filename: `reply.${mimeTypeToExtension(pending.mimeType)}`,
         actingActor: input.actingActor,
+        ...(space ? { space } : {}),
     });
 
     if (!upload.ok || !upload.data) {

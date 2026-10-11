@@ -127,7 +127,7 @@
   },
   "//@antiphony/shared": "PINNED EXACTLY, not with a caret — this is a protocol contract, and an unattended minor bump is precisely what produced the drift `specs/antiphony-contract-adoption.md` exists to undo. `types/audio.ts` and `types/blob.ts` in this package are thin re-exports of it; raising this number is a deliberate act with a diff to read, not a side effect of `npm update`. Declared HERE rather than on the consuming apps because every one of them reaches the contract through `@vox-pop/shared`, and a workspace dependency's dependencies are installed with it — the one placement that survives the scoped `npm ci --workspace=apps/<app>` Workers Builds runs (same reasoning as the esbuild note below).",
   "dependencies": {
-    "@antiphony/shared": "0.8.0",
+    "@antiphony/shared": "0.9.0",
     "zod": "^4.0.0"
   },
   "//esbuild": "tsup bundles through `bundle-require`, which declares esbuild as a PEER and resolves it from wherever npm hoists bundle-require — the root. Nothing else guarantees a root esbuild: root vite 8 bundles with Rolldown, and Workers Builds installs SCOPED to one app (`npm ci --workspace=apps/<app>`, no workspace root), so a root-level devDependency never lands there. Declaring it on the package that runs tsup is the one placement that survives every install shape, because a workspace dependency's devDependencies are installed with it. Keep the range in step with the root `esbuild` entry.",

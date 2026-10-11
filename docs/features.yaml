@@ -274,6 +274,24 @@
   paid: false
   ties_into: [enrichment.ai-metadata, crm.people]
 
+- id: inbox.reply-spaces
+  name: Private reply spaces
+  description: >-
+    Each prompt's replies live in a private space on Antiphony, so a reply's audio plays only
+    from signed, expiring links and never through the public prompt.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/lib/reply-space.ts
+    - apps/vox-pop-api/src/lib/reply-creation.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/audio-upload.ts
+  status: building
+  paid: false
+  ties_into: [inbox.replies, capture.web-recording, telephony.ivr-door, organizations.create]
+  note: >-
+    Phase 5's first slice (specs/organizations.md § 9): personal prompts only. Who on a team may
+    hear an org prompt's replies, Request access, and the capture-surface consent line come later,
+    with org DIDs. Replies fall back to flat when Antiphony can't make the space.
+
 - id: inbox.bulk-export
   name: Bulk audio export
   description: Download the audio of every reply to your prompts through the API, named and as mp3.

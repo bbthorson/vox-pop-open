@@ -1,6 +1,6 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import type { Context } from 'hono';
-import { antiphonyStubEnabled, stubUpstream } from './antiphony-stub.js';
+import { antiphonyStubEnabled, resetAntiphonyStub, stubUpstream } from './antiphony-stub.js';
 
 /**
  * Unit tests for the local-dev Antiphony stub. `stubUpstream` only touches
@@ -171,5 +171,126 @@ describe('stubUpstream — writes', () => {
         expect(data.blob.$type).toBe('blob');
         expect(data.blob.ref.$link).toBeTruthy();
         expect(data.blob.mimeType).toBe('audio/webm');
+    });
+});
+
+describe('stubUpstream — reply spaces', () => {
+    const SPACE = { type: 'audio.voxpop.space.replies', skey: 'seed-prompt-replies' };
+    const SPACE_PATH = `/api/v1/spaces/${SPACE.type}/${SPACE.skey}`;
+    const ROOT_URI = `at://${DEV_USER}/dev.antiphony.audio.post/seed-prompt-replies`;
+    const reply = { root: { uri: ROOT_URI }, parent: { uri: ROOT_URI } };
+
+    interface Blob {
+        blob: { ref: { $link: string } };
+        space?: { type: string; skey: string };
+    }
+
+    beforeEach(() => resetAntiphonyStub());
+
+    const upload = (space?: typeof SPACE) => {
+        const formData = new FormData();
+        formData.append('file', new Blob(['x']), 'reply.webm');
+        if (space) {
+            formData.append('spaceType', space.type);
+            formData.append('skey', space.skey);
+        }
+        return stubUpstream(fakeCtx(), 'POST', '/api/v1/audio/upload', { actingActor: JANE, formData });
+    };
+    const embedOf = (b: Blob) => ({ $type: 'dev.antiphony.embed.audio', audio: { $type: 'blob', ...b.blob } });
+    const putSpace = () =>
+        stubUpstream(fakeCtx(), 'PUT', SPACE_PATH, {
+            body: { readPolicy: 'managing-app', writePolicy: 'managing-app' },
+        });
+
+    it('creates a space with PUT, idempotently, and reads it back', () => {
+        expect(stubUpstream(fakeCtx(), 'GET', SPACE_PATH, {}).status).toBe(404);
+        const created = okBody<{ uri: string; readPolicy: string; writePolicy: string }>(putSpace());
+        expect(created).toMatchObject({ readPolicy: 'managing-app', writePolicy: 'managing-app' });
+        expect(created.uri).toMatch(/^at:\/\/did:web:[^/]+\/space\/audio\.voxpop\.space\.replies\/seed-prompt-replies$/);
+        expect(okBody(putSpace())).toEqual(created);
+        expect(okBody(stubUpstream(fakeCtx(), 'GET', SPACE_PATH, {}))).toEqual(created);
+    });
+
+    it('refuses an upload into a space that does not exist', () => {
+        expect(upload(SPACE).status).toBe(404);
+    });
+
+    it('places a reply in the space, with a space URI and a signed playback URL', () => {
+        putSpace();
+        const blob = okBody<Blob>(upload(SPACE));
+        expect(blob.space).toEqual(SPACE);
+
+        const { postId } = okBody<{ postId: string }>(
+            stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
+                actingActor: JANE,
+                body: { text: '', reply, embed: embedOf(blob), space: SPACE },
+            }),
+        );
+        const view = okBody<StubPostView & { embed: { url: string } }>(
+            stubUpstream(fakeCtx(), 'GET', `/api/v1/posts/${postId}`, { actingActor: DEV_USER }),
+        );
+        expect(view.uri).toContain(`/space/${SPACE.type}/${SPACE.skey}/`);
+        expect(lastSeg(view.uri)).toBe(postId);
+        const url = new URL(view.embed.url);
+        expect(Number(url.searchParams.get('exp'))).toBeGreaterThan(Date.now() / 1000);
+        expect(url.searchParams.get('sig')).toBeTruthy();
+    });
+
+    it('refuses public audio in a space, and spaced audio on a flat post', () => {
+        putSpace();
+        const publicBlob = okBody<Blob>(upload());
+        const spacedBlob = okBody<Blob>(upload(SPACE));
+        const create = (embed: unknown, space?: typeof SPACE) =>
+            stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
+                actingActor: JANE,
+                body: { text: '', reply, embed, ...(space ? { space } : {}) },
+            });
+
+        expect(create(embedOf(publicBlob), SPACE).status).toBe(400);
+        expect(create(embedOf(spacedBlob)).status).toBe(400);
+        expect(create(embedOf(publicBlob)).status).toBe(200);
+    });
+
+    it('refuses a space that does not exist on create', () => {
+        const res = stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
+            actingActor: JANE,
+            body: { text: 'hi', reply, space: SPACE },
+        });
+        expect(res.status).toBe(404);
+    });
+
+    it("keeps a reply to a spaced reply in its parent's space", () => {
+        putSpace();
+        const { postId: parentId } = okBody<{ postId: string }>(
+            stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
+                actingActor: JANE,
+                body: { text: 'first', reply, space: SPACE },
+            }),
+        );
+        const parentUri = okBody<StubPostView>(stubUpstream(fakeCtx(), 'GET', `/api/v1/posts/${parentId}`, {})).uri;
+        const nested = { root: { uri: ROOT_URI }, parent: { uri: parentUri } };
+
+        const { postId } = okBody<{ postId: string }>(
+            stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
+                actingActor: DEV_USER,
+                body: { text: 'second', reply: nested },
+            }),
+        );
+        const view = okBody<StubPostView>(stubUpstream(fakeCtx(), 'GET', `/api/v1/posts/${postId}`, {}));
+        expect(view.uri).toContain(`/space/${SPACE.type}/${SPACE.skey}/`);
+
+        const elsewhere = stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
+            actingActor: DEV_USER,
+            body: { text: 'third', reply: nested, space: { type: SPACE.type, skey: 'another-prompt' } },
+        });
+        expect(elsewhere.status).toBe(400);
+    });
+
+    it('serves fixture replies (from before reply spaces) flat and unsigned', () => {
+        const view = okBody<StubPostView & { embed: { url: string } }>(
+            stubUpstream(fakeCtx(), 'GET', '/api/v1/posts/seed-reply-1', {}),
+        );
+        expect(view.uri).not.toContain('/space/');
+        expect(new URL(view.embed.url).searchParams.has('sig')).toBe(false);
     });
 });

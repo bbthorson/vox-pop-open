@@ -204,12 +204,16 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
     const uploaderAdapter = useMemo<AudioUploader>(
         () => ({
             async uploadAudio(blob: Blob) {
-                const audioRef = await uploadAudioViaBff(blob, authenticatedApi.raw, 'reply.webm');
+                // `parentPostId` stores the audio in the prompt's private reply
+                // space, where `submitReply` will place the reply.
+                const audioRef = await uploadAudioViaBff(blob, authenticatedApi.raw, 'reply.webm', {
+                    parentPostId: prompt.record.id,
+                });
                 return { url: '', path: '', audioRef };
             },
             getReplyStoragePath: () => '',
         }),
-        [authenticatedApi],
+        [authenticatedApi, prompt.record.id],
     );
     const authGateAdapter = useMemo<DotsAuthGate>(
         () => ({ requestAuth, dismissAuth, setMergeState }),

@@ -34,6 +34,13 @@ vi.mock('./enrichment-queue.js', () => ({
     enqueueReplyEnrichment: vi.fn(),
 }));
 
+// The space itself is `reply-space.test.ts`'s business. Mocked here so the
+// sequenced `callAntiphonyJson` answers below line up with the parent read and
+// the create, and so no test depends on another having warmed the space cache.
+vi.mock('./reply-space.js', () => ({
+    ensureReplySpace: vi.fn(),
+}));
+
 process.env.LOG_LEVEL = 'silent';
 
 const { callAntiphonyJson } = await import('./antiphony-client.js');
@@ -43,6 +50,13 @@ const { incrementPromptReplyCount, setReplyRootPostId, recordPersonReply, getPro
     './ports/bindings.js'
 );
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
+const { ensureReplySpace } = await import('./reply-space.js');
+
+const REPLY_SPACE = { type: 'audio.voxpop.space.replies', skey: 'p1' };
+const AUDIO_EMBED = {
+    $type: 'dev.antiphony.embed.audio' as const,
+    audio: { $type: 'blob' as const, ref: { $link: 'bafkreiaudio' }, mimeType: 'audio/webm', size: 1234 },
+};
 const { resolveReplyRefs, createReplyOrchestrated } = await import('./reply-creation.js');
 
 function fakeContext(requestId = 'req-1'): Context {
@@ -118,6 +132,135 @@ describe('createReplyOrchestrated', () => {
         // The default for a replier: no linked AT Proto identity, ever.
         vi.mocked(getLinkedDid).mockResolvedValue(null);
         vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, status: 'live' });
+        vi.mocked(ensureReplySpace).mockResolvedValue(REPLY_SPACE);
+    });
+
+    // ---- Reply spaces (specs/organizations.md § 5). Every reply goes in its
+    // prompt's reply space, keyed by the thread root.
+
+    it("places a direct reply in the prompt's reply space", async () => {
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'here is my answer',
+            embed: AUDIO_EMBED,
+        });
+
+        expect(ensureReplySpace).toHaveBeenCalledWith(expect.anything(), 'p1');
+        const createOpts = vi.mocked(callAntiphonyJson).mock.calls[1][3] as { body: Record<string, unknown> };
+        expect(createOpts.body.space).toEqual(REPLY_SPACE);
+    });
+
+    it('keys a reply-to-a-reply on the THREAD ROOT, so it lands in the same space as its parent', async () => {
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: replyView() })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-nested' } });
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'u-2',
+            parentPostId: 'r1',
+            text: 'jumping in',
+        });
+
+        expect(ensureReplySpace).toHaveBeenCalledWith(expect.anything(), 'p1');
+        expect(ensureReplySpace).not.toHaveBeenCalledWith(expect.anything(), 'r1');
+    });
+
+    it('writes the reply flat when the space cannot be had, rather than dropping it', async () => {
+        vi.mocked(ensureReplySpace).mockResolvedValue(null);
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'caller-uid',
+            parentPostId: 'p1',
+            text: '',
+            embed: AUDIO_EMBED,
+        });
+
+        expect(result.ok).toBe(true);
+        const createOpts = vi.mocked(callAntiphonyJson).mock.calls[1][3] as { body: Record<string, unknown> };
+        expect('space' in createOpts.body).toBe(false);
+    });
+
+    it('retries flat, under its own idempotency key, when audio uploaded outside the space is refused', async () => {
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+            .mockResolvedValueOnce({
+                ok: false,
+                status: 400,
+                errorBody: {
+                    success: false,
+                    error: { message: 'This audio was uploaded as public; upload it into the space to post it there' },
+                    requestId: 'up',
+                },
+            })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-flat' } });
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'caller-uid',
+            parentPostId: 'p1',
+            text: '',
+            embed: AUDIO_EMBED,
+            idempotencyKey: 'RE123',
+        });
+
+        expect(result).toEqual({ ok: true, status: 200, data: { postId: 'r-flat' } });
+        const [, spaced, flat] = vi.mocked(callAntiphonyJson).mock.calls.map((call) => call[3] as {
+            body: Record<string, unknown>;
+            idempotencyKey?: string;
+        });
+        expect(spaced.body.space).toEqual(REPLY_SPACE);
+        expect(spaced.idempotencyKey).toBe('RE123');
+        expect('space' in flat.body).toBe(false);
+        expect(flat.idempotencyKey).toBe('RE123:flat');
+    });
+
+    it('relays the spaced refusal, not the flat one, when the flat retry fails too', async () => {
+        const refusal = (message: string) => ({
+            ok: false,
+            status: 400,
+            errorBody: { success: false as const, error: { message }, requestId: 'up' },
+        });
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+            .mockResolvedValueOnce(refusal('reply.parent.cid does not match the parent'))
+            .mockResolvedValueOnce(refusal("This audio was uploaded into a space; a public post can't use it"));
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'caller-uid',
+            parentPostId: 'p1',
+            text: '',
+            embed: AUDIO_EMBED,
+        });
+
+        expect(result.status).toBe(400);
+        expect(result.errorBody?.error.message).toBe('reply.parent.cid does not match the parent');
+    });
+
+    it('does not retry a refused text-only reply: no audio, so placement is not why', async () => {
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+            .mockResolvedValueOnce({
+                ok: false,
+                status: 400,
+                errorBody: { success: false, error: { message: 'Validation failed' }, requestId: 'up' },
+            });
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'words only',
+        });
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(400);
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(2);
     });
 
     it('refuses a reply to a prompt an operator hid, before writing anything', async () => {

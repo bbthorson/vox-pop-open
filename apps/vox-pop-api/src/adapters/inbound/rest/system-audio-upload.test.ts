@@ -10,6 +10,11 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
     uploadBlobToAntiphony: vi.fn(),
 }));
 
+vi.mock('../../../lib/reply-space.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/reply-space.js')>()),
+    replySpaceForParent: vi.fn(),
+}));
+
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
@@ -19,6 +24,7 @@ process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { uploadBlobToAntiphony } = await import('../../../lib/antiphony-client.js');
+const { replySpaceForParent } = await import('../../../lib/reply-space.js');
 
 const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
 const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };
@@ -55,6 +61,32 @@ afterEach(() => {
 });
 
 describe('POST /system/audio/upload', () => {
+    it("stores a voicemail in its prompt's reply space, acting as the caller", async () => {
+        const space = { type: 'audio.voxpop.space.replies', skey: 'post_ext' };
+        vi.mocked(replySpaceForParent).mockResolvedValue(space);
+        const fd = form();
+        fd.append('parentPostId', 'post_ext');
+
+        const res = await post(fd);
+
+        expect(res.status).toBe(200);
+        expect(replySpaceForParent).toHaveBeenCalledWith(expect.anything(), 'post_ext', 'uid_caller');
+        expect(uploadBlobToAntiphony).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ actingActor: 'uid_caller', space }),
+        );
+    });
+
+    it('400s a malformed parentPostId', async () => {
+        const fd = form();
+        fd.append('parentPostId', 'a/b');
+
+        const res = await post(fd);
+
+        expect(res.status).toBe(400);
+        expect(uploadBlobToAntiphony).not.toHaveBeenCalled();
+    });
+
     it('401s without system-auth — and never touches Antiphony', async () => {
         const res = await post(form(), {});
         expect(res.status).toBe(401);

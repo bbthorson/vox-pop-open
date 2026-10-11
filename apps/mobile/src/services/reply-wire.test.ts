@@ -106,6 +106,12 @@ describe('ReplyWireSchema', () => {
 });
 
 describe('toInboxRow', () => {
+    it('never caches a signed playback URL, which expires within the hour', () => {
+        const signed = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fcid&exp=1760000000&sig=abc';
+        const row = toInboxRow(ReplyWireSchema.parse(wireFixture({ embed: { url: signed, durationMs: 4200 } })), 1_000);
+        expect(row.audio_url).toBeNull();
+    });
+
     it('maps a composed reply onto an inbox row', () => {
         const row = toInboxRow(ReplyWireSchema.parse(wireFixture()), 1_000);
 

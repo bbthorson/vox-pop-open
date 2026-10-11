@@ -9,6 +9,7 @@ import { Button } from '@vox-pop/ui/components/ui/button';
 import { Archive, ArrowLeft, BarChart3, Eye, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
+import { invalidateReplyCaches } from '@/hooks/reply-cache';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PaneSection } from '@/components/layout/PaneSection';
@@ -71,7 +72,12 @@ export function PromptDetailPanel({
     // Shared with the inbox — see `useAudioPlayback` for the single-element
     // rationale and the staleness guard.
     const { playingId, toggle, stop } = useAudioPlayback({
-        onError: () => toast.error('Playback failed'),
+        // Reply audio URLs are signed and expire; refetch so a retry plays.
+        // See `ReplyFeedPanel`.
+        onError: () => {
+            toast.error('Playback failed');
+            invalidateReplyCaches(queryClient);
+        },
     });
 
     // Stop playback when the panel switches prompts: the element outlives the

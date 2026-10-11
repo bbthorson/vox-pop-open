@@ -16064,7 +16064,7 @@
         ],
         "operationId": "uploadAudio",
         "summary": "Upload audio (authenticated)",
-        "description": "Authenticated multipart/form-data upload with a single `file` field (max 25MB; types: m4a, mp4, mpeg, webm, ogg, wav). Stores the bytes content-addressed in Antiphony and returns the blob ref to embed on a post.",
+        "description": "Authenticated multipart/form-data upload with a `file` field (max 25MB; types: m4a, mp4, mpeg, webm, ogg, wav). Stores the bytes content-addressed in Antiphony and returns the blob ref to embed on a post.\n\nFor a reply, also send `parentPostId` (the post being replied to): the audio is then stored privately in the prompt's reply space, where the reply will live, and plays only from signed, expiring URLs. Omit it for a prompt.",
         "responses": {
           "200": {
             "description": "Stored audio blob ref",
@@ -16134,7 +16134,7 @@
             }
           },
           "400": {
-            "description": "Missing/oversized file or unsupported audio type",
+            "description": "Missing/oversized file, unsupported audio type, or malformed `parentPostId`",
             "content": {
               "application/json": {
                 "schema": {
@@ -23252,7 +23252,7 @@
         ],
         "operationId": "exportReplies",
         "summary": "Export the audio of every reply to the viewer's prompts",
-        "description": "A paginated manifest of every reply to the viewer's prompts, newest first, each with a download link. The caller fetches the files; nothing is zipped or queued.\n\n**Fetch a page before asking for the next.** `mp3` links point at `/api/v1/media/{token}` and expire five minutes after the page is served (`download.expiresAt`). If one lapses, request the same cursor again for fresh links. `original` links are the stored blob, served when no mp3 rendition is available.\n\nFilenames follow the single download (`show-prompt-replier.mp3`) plus a short id, so no two files in an export collide. Accepts the feed filters `promptId` / `status` (default `all`) / `dateFrom` / `dateTo`.\n\n**From a script:** make a key in Settings (or `POST /api/v1/users/me/api-keys`), exchange it at `POST /api/v1/auth/token`, and send the returned `accessToken` as a Bearer token.",
+        "description": "A paginated manifest of every reply to the viewer's prompts, newest first, each with a download link. The caller fetches the files; nothing is zipped or queued.\n\n**Fetch a page before asking for the next.** `mp3` links point at `/api/v1/media/{token}` and expire five minutes after the page is served (`download.expiresAt`). If one lapses, request the same cursor again for fresh links. `original` links are the stored blob, served when no mp3 rendition is available; a reply's is a signed playback URL that expires within the hour (also `download.expiresAt`).\n\nFilenames follow the single download (`show-prompt-replier.mp3`) plus a short id, so no two files in an export collide. Accepts the feed filters `promptId` / `status` (default `all`) / `dateFrom` / `dateTo`.\n\n**From a script:** make a key in Settings (or `POST /api/v1/users/me/api-keys`), exchange it at `POST /api/v1/auth/token`, and send the returned `accessToken` as a Bearer token.",
         "parameters": [
           {
             "schema": {

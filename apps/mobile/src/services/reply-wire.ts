@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isSignedPlaybackUrl } from '@vox-pop/shared/utils/playback-url';
 import type { InboxRow } from '@/db';
 
 /**
@@ -163,7 +164,7 @@ export function toInboxRow(wire: ReplyWire, now: number = Date.now()): InboxRow 
         prompt_id: wire.record.reply ? postIdFromUri(wire.record.reply.root.uri) : null,
         caller_uid: wire.authorId,
         caller_label: wire.author.displayName || wire.author.handle || null,
-        audio_url: wire.embed?.url ?? null,
+        audio_url: cacheableAudioUrl(wire.embed?.url),
         duration_ms: wire.embed?.durationMs ?? null,
         transcript: wire.transcription ?? null,
         summary: wire.aiSummary ?? null,
@@ -174,6 +175,19 @@ export function toInboxRow(wire: ReplyWire, now: number = Date.now()): InboxRow 
         created_at: toEpochMs(wire.record.createdAt),
         updated_at: now,
     };
+}
+
+/**
+ * The audio URL as the cache may keep it. A reply's playback URL is signed and
+ * expires within the hour (it lives in its prompt's private reply space), so it
+ * is a credential, not an address, and never goes to disk: a row read back
+ * tomorrow would carry a dead link. Null rather than stale. Nothing on the
+ * device plays from this column yet; when something does, it should fetch the
+ * reply for a fresh URL at play time.
+ */
+function cacheableAudioUrl(url: string | undefined): string | null {
+    if (!url || isSignedPlaybackUrl(url)) return null;
+    return url;
 }
 
 /** Project a whole feed page. */

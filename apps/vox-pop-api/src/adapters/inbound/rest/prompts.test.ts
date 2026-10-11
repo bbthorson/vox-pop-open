@@ -145,6 +145,50 @@ describe('POST /api/v1/prompts', () => {
         );
     });
 
+    it("creates the prompt's reply space after the prompt, and keeps the prompt itself flat", async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p-spaced' } });
+
+        const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Who hears replies?' }));
+
+        expect(res.status).toBe(200);
+        const [create, put] = vi.mocked(callAntiphonyJson).mock.calls;
+        expect(create[1]).toBe('POST');
+        expect('space' in ((create[3] as { body: object }).body)).toBe(false);
+        expect(put.slice(1)).toEqual([
+            'PUT',
+            '/api/v1/spaces/audio.voxpop.space.replies/p-spaced',
+            { body: { readPolicy: 'managing-app', writePolicy: 'managing-app' } },
+        ]);
+    });
+
+    it('drops a client-supplied space: a prompt is public, always', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+
+        await app().request(
+            '/api/v1/prompts',
+            jsonInit({ text: 'Hidden?', space: { type: 'audio.voxpop.space.replies', skey: 'x' } }),
+        );
+
+        const create = vi.mocked(callAntiphonyJson).mock.calls[0];
+        expect(create[2]).toBe('/api/v1/posts');
+        expect('space' in (create[3] as { body: object }).body).toBe(false);
+    });
+
+    it('still creates the prompt when its reply space cannot be made (the first reply retries)', async () => {
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'p-nospace' } })
+            .mockResolvedValueOnce({
+                ok: false,
+                status: 503,
+                errorBody: { success: false, error: { message: 'Spaces unavailable' }, requestId: 'up' },
+            });
+
+        const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Still works?' }));
+
+        expect(res.status).toBe(200);
+        await expect(res.json()).resolves.toEqual({ success: true, data: { postId: 'p-nospace' } });
+    });
+
     /*
      * Creating a prompt is one of only two calls in the BFF that Antiphony
      * stamps an `authorDid` from, so this is where the DID has to actually reach

@@ -10,7 +10,8 @@ import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/com
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { checkCreatorPro } from '../../../middleware/require-tier.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
-import { antiphonyBlobPath, callAntiphonyJson, fetchAntiphonyAudio } from '../../../lib/antiphony-client.js';
+import { antiphonyAudioSource, callAntiphonyJson, fetchAntiphonyAudio } from '../../../lib/antiphony-client.js';
+import { ensureReplySpace } from '../../../lib/reply-space.js';
 import { MAX_AUDIO_SIZE } from '../../../lib/audio-validation.js';
 import { actingIdentity } from '../../../lib/acting-identity.js';
 import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
@@ -184,6 +185,14 @@ app.openapi(createRouteDef, async (c) => {
             (result.status || 502) as 400 | 401 | 403 | 404 | 409 | 429 | 500 | 502 | 503,
         );
     }
+
+    // The prompt stays flat and public; its replies get a space of their own
+    // (`lib/reply-space.ts`, `specs/organizations.md` § 6). Awaited so the space
+    // is normally there before the first reply's upload, but never fatal: the
+    // prompt already exists, and the reply path creates a missing space lazily,
+    // as it does for every prompt from before reply spaces. `ensureReplySpace`
+    // logs its own failure.
+    await ensureReplySpace(c, result.data!.postId);
 
     const responseBody = { success: true as const, data: result.data! };
     await saveIdempotencyResult(c, uid, responseBody);
@@ -642,12 +651,12 @@ app.openapi(promptAudioRoute, async (c) => {
     // Antiphony blob reference: either way there is nothing this route will
     // fetch. 404, as the reply download does for a reply with no audio.
     const embedUrl = owned.post.embed?.url;
-    const blobPath = embedUrl ? antiphonyBlobPath(embedUrl) : null;
-    if (!blobPath) {
+    const source = embedUrl ? antiphonyAudioSource(embedUrl) : null;
+    if (!source) {
         return c.json(errorEnvelope(c, 'This prompt has no audio to load', { code: 'NO_AUDIO' }), 404);
     }
 
-    const audio = await fetchAntiphonyAudio(c, blobPath, { actingActor: uid, maxBytes: MAX_AUDIO_SIZE });
+    const audio = await fetchAntiphonyAudio(c, source, { actingActor: uid, maxBytes: MAX_AUDIO_SIZE });
     if (!audio.ok) {
         return c.json(errorEnvelope(c, audio.message, { code: audio.code }), audio.status);
     }

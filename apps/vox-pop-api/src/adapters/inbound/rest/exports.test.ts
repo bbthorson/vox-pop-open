@@ -157,6 +157,23 @@ describe('GET /api/v1/exports/replies', () => {
         expect(item.download).toMatchObject({ url: SOURCE_URL, format: 'original', expiresAt: null });
     });
 
+    it("tells the caller when a reply's signed original link expires", async () => {
+        vi.mocked(isRenditionReady).mockResolvedValue(false);
+        const signed = `${SOURCE_URL}&exp=1760003600&sig=AbC_-123`;
+        vi.mocked(readInboxPage).mockResolvedValue({
+            ok: true,
+            items: [reply('r1', { audio: signed })],
+            nextCursor: null,
+        });
+
+        const body = await (await get()).json();
+        expect(body.data.items[0].download).toMatchObject({
+            url: signed,
+            format: 'original',
+            expiresAt: new Date(1760003600 * 1000).toISOString(),
+        });
+    });
+
     it('lists a reply with no audio with a null download', async () => {
         vi.mocked(readInboxPage).mockResolvedValue({
             ok: true,

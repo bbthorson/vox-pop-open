@@ -3,6 +3,7 @@ import { BlobRefSchema } from 'shared/types/blob';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
+import { readParentPostIdField, replySpaceForParent } from '../../../lib/reply-space.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -30,6 +31,14 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
  * have it bounced, and the client gets the same message it always did. The gate
  * itself lives in `lib/audio-validation.ts`, shared with the anonymous and
  * system-auth upload routes.
+ *
+ * **Reply audio names its parent.** A reply lives in its prompt's reply space
+ * (`lib/reply-space.ts`), and Antiphony fixes a blob's visibility at its first
+ * upload, so audio for a reply must be stored in that space now, not moved
+ * there later. A `parentPostId` field (the post the reply answers) does that:
+ * the BFF finds the thread's prompt, creates its reply space if needed, and
+ * uploads into it. Without the field the audio is stored public, which is right
+ * for a prompt.
  */
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
@@ -52,9 +61,12 @@ const uploadRoute = createAppRoute({
     operationId: 'uploadAudio',
     summary: 'Upload audio (authenticated)',
     description:
-        'Authenticated multipart/form-data upload with a single `file` field (max 25MB; types: m4a, ' +
+        'Authenticated multipart/form-data upload with a `file` field (max 25MB; types: m4a, ' +
         'mp4, mpeg, webm, ogg, wav). Stores the bytes content-addressed in Antiphony and returns the ' +
-        'blob ref to embed on a post.',
+        'blob ref to embed on a post.\n\n' +
+        'For a reply, also send `parentPostId` (the post being replied to): the audio is then stored ' +
+        "privately in the prompt's reply space, where the reply will live, and plays only from signed, " +
+        'expiring URLs. Omit it for a prompt.',
     // Responders reach this. apps/public uploads the recorded reply here
     // (`uploadAudioViaBff`) with the 12-hour token `POST /auth/otp/verify`
     // minted, before posting the reply itself. One of three routes that tier
@@ -65,7 +77,7 @@ const uploadRoute = createAppRoute({
     ] as const,
     responses: {
         200: jsonResponse(UploadResponseSchema, 'Stored audio blob ref'),
-        400: errorResponse('Missing/oversized file or unsupported audio type'),
+        400: errorResponse('Missing/oversized file, unsupported audio type, or malformed `parentPostId`'),
         401: errorResponse('Not authenticated'),
         502: errorResponse('Antiphony upstream error'),
         503: errorResponse('Antiphony client not configured'),
@@ -92,6 +104,12 @@ app.openapi(uploadRoute, async (c) => {
         return c.json(errorEnvelope(c, valid.message), 400);
     }
 
+    const parentPostId = readParentPostIdField(formData);
+    if (!parentPostId.ok) {
+        return c.json(errorEnvelope(c, 'Invalid "parentPostId" field'), 400);
+    }
+    const space = parentPostId.value ? await replySpaceForParent(c, parentPostId.value, uid) : null;
+
     // The `File` is forwarded as-is rather than buffered: `arrayBuffer()` would
     // pull the whole (up to 25MB) upload into memory on a service that fields
     // many of these. Antiphony derives the MIME from the blob's own type, which
@@ -100,6 +118,7 @@ app.openapi(uploadRoute, async (c) => {
         file,
         filename: file.name || 'audio',
         actingActor: uid,
+        ...(space ? { space } : {}),
     });
 
     if (!result.ok || !result.data) {

@@ -33,17 +33,24 @@ export function normalizeAudioMimeType(blobType: string | undefined, filename: s
  * back the ref. Callers embed what they're given and never construct a `BlobRef`
  * themselves — `mimeType`/`size` describe the bytes Antiphony actually stored,
  * so there is no MIME bookkeeping for the caller to keep in sync.
+ *
+ * **A reply's audio must pass `parentPostId`** (the post it answers). Replies
+ * live in their prompt's private reply space, and Antiphony fixes a blob's
+ * visibility at its first upload, so the BFF has to store it in that space now.
+ * Audio uploaded without it is public, which is right for a prompt.
  */
 export async function uploadAudioViaBff(
     blob: Blob,
     raw: (path: string, init?: RequestInit) => Promise<Response>,
     filename = 'audio.webm',
+    opts: { parentPostId?: string } = {},
 ): Promise<BlobRef> {
     const mimeType = normalizeAudioMimeType(blob.type, filename);
     const uploadBlob = blob.type === mimeType ? blob : new Blob([blob], { type: mimeType });
 
     const formData = new FormData();
     formData.append('file', uploadBlob, filename);
+    if (opts.parentPostId) formData.append('parentPostId', opts.parentPostId);
 
     const res = await raw('/audio/upload', { method: 'POST', body: formData });
 

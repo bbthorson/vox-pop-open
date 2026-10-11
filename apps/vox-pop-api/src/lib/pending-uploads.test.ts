@@ -33,11 +33,14 @@ vi.mock('../adapters/outbound/postgres/pending-upload-store.js', () => ({
     },
 }));
 
+const readObjectSpy = vi.fn(async () => new Uint8Array([1, 2, 3]));
+
 vi.mock('../adapters/outbound/r2/staged-audio-store.js', () => ({
-    r2StagedAudioStore: { save: vi.fn(), read: vi.fn(), delete: deleteObjectSpy },
+    r2StagedAudioStore: { save: vi.fn(), read: readObjectSpy, delete: deleteObjectSpy },
 }));
 
 vi.mock('./antiphony-client.js', () => ({ uploadBlobToAntiphony: vi.fn() }));
+vi.mock('./reply-space.js', () => ({ replySpaceForParent: vi.fn() }));
 
 process.env.LOG_LEVEL = 'silent';
 
@@ -49,7 +52,9 @@ process.env.R2_ACCOUNT_ID = 'test-account';
 process.env.R2_ACCESS_KEY_ID = 'test-key';
 process.env.R2_SECRET_ACCESS_KEY = 'test-secret';
 
-const { resolvePendingUpload, consumePendingUpload } = await import('./pending-uploads.js');
+const { resolvePendingUpload, consumePendingUpload, resolvePendingEmbed } = await import('./pending-uploads.js');
+const { uploadBlobToAntiphony } = await import('./antiphony-client.js');
+const { replySpaceForParent } = await import('./reply-space.js');
 
 const inTenMinutes = () => new Date(Date.now() + 10 * 60 * 1000);
 
@@ -124,5 +129,41 @@ describe('consumePendingUpload', () => {
         await expect(
             consumePendingUpload('pend_abc', 'pending/pend_abc.webm'),
         ).resolves.toBeUndefined();
+    });
+});
+
+describe('resolvePendingEmbed', () => {
+    const ctx = { get: () => 'req-1' } as unknown as import('hono').Context;
+    const BLOB = { $type: 'blob' as const, ref: { $link: 'bafkreistaged' }, mimeType: 'audio/webm', size: 3 };
+
+    it("uploads the staged bytes into the prompt's reply space, as the now-authenticated replier", async () => {
+        rows.set('pend_abc', stagedRecord());
+        const space = { type: 'audio.voxpop.space.replies', skey: 'post-1' };
+        vi.mocked(replySpaceForParent).mockResolvedValue(space);
+        vi.mocked(uploadBlobToAntiphony).mockResolvedValue({ ok: true, status: 200, data: { blob: BLOB, space } });
+
+        const bound = await resolvePendingEmbed(ctx, {
+            pendingUploadId: 'pend_abc',
+            parentPostId: 'post-1',
+            actingActor: 'u-replier',
+        });
+
+        expect(bound).toMatchObject({ ok: true, embed: { audio: BLOB } });
+        expect(replySpaceForParent).toHaveBeenCalledWith(ctx, 'post-1', 'u-replier');
+        expect(uploadBlobToAntiphony).toHaveBeenCalledWith(
+            ctx,
+            expect.objectContaining({ actingActor: 'u-replier', space }),
+        );
+    });
+
+    it('uploads flat when the space cannot be had', async () => {
+        rows.set('pend_abc', stagedRecord());
+        vi.mocked(replySpaceForParent).mockResolvedValue(null);
+        vi.mocked(uploadBlobToAntiphony).mockResolvedValue({ ok: true, status: 200, data: { blob: BLOB } });
+
+        await resolvePendingEmbed(ctx, { pendingUploadId: 'pend_abc', parentPostId: 'post-1', actingActor: 'u-replier' });
+
+        const [, arg] = vi.mocked(uploadBlobToAntiphony).mock.calls[0];
+        expect('space' in arg).toBe(false);
     });
 });

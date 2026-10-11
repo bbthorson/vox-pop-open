@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import type { ProfileView } from 'shared/types/views';
-import { buildAudioDownloadFilename, phoneLastFour } from 'shared/utils';
+import { buildAudioDownloadFilename, phoneLastFour, playbackUrlExpiresAt } from 'shared/utils';
 import { buildRenditionDownloadUrl, isRenditionReady } from './audio-rendition.js';
 import { MEDIA_TOKEN_TTL_SECONDS, mediaDownloadUrl, mintMediaToken } from './media-token.js';
 
@@ -45,7 +45,11 @@ export interface ResolvedReplyDownload {
     url: string;
     filename: string;
     format: 'mp3' | 'original';
-    /** When `url` stops working. Null for the `original` fallback, which carries no token of ours. */
+    /**
+     * When `url` stops working: the media token's expiry for `mp3`, the playback
+     * signature's for an `original` reply in a space (signed, about an hour).
+     * Null only for unsigned audio, which never expires.
+     */
     expiresAt: string | null;
 }
 
@@ -83,6 +87,8 @@ export async function resolveReplyDownload(
 
     // The safety net: a webm blob named after its CID is a bad download, and a
     // bad download beats a broken one. No token is minted — there is nothing for
-    // the media route to stream.
-    return { url: sourceUrl, filename, format: 'original', expiresAt: null };
+    // the media route to stream. A reply's source URL is Antiphony's signed
+    // playback URL, so it expires on its own clock, and the caller is told when.
+    const signedUntil = playbackUrlExpiresAt(sourceUrl);
+    return { url: sourceUrl, filename, format: 'original', expiresAt: signedUntil?.toISOString() ?? null };
 }

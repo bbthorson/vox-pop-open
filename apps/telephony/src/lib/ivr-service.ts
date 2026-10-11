@@ -519,6 +519,9 @@ export class IvrService {
         const formData = new FormData();
         formData.append('file', audio, `voicemail.mp3`);
         formData.append('authorUid', callerUid);
+        // Stores the recording in the prompt's private reply space, where the
+        // reply below is written. Without it the audio would be public.
+        formData.append('parentPostId', ctx.promptPostId);
 
         const upload = await apiRequest<Envelope<{ blob: unknown }>>('/api/v1/system/audio/upload', {
             method: 'POST',

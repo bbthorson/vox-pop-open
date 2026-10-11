@@ -5,8 +5,9 @@ last_validated: 2026-10-11
 
 # Organizations
 
-> **Status:** design, decided 2026-10-11; not built. The org *container* (CRUD, members,
-> roles, invites, context switching) ships and works; nothing it contains is scoped by it yet.
+> **Status:** design, decided 2026-10-11. The org *container* (CRUD, members, roles,
+> invites, context switching) ships and works; nothing it contains is scoped by it yet. The
+> first slice of phase 5 is built: **reply spaces for personal prompts** (§ 5, § 6).
 > **Owner:** Brad. **Companions:** [`data-separation.md`](data-separation.md) (which tier owns
 > what), [`archive/people-enrichment-split.md`](archive/people-enrichment-split.md) (the CRM
 > storage this builds on), and Antiphony's
@@ -49,6 +50,7 @@ on AT Protocol, owns what it publishes, and decides who on the team hears what.
 | Org switcher in the dashboard header (renders at 2+ orgs) | `OrgContextSwitcher.tsx` |
 | Settings section with "Soon" rows for create, members, org profile | `/settings/organizations` (registered in `packages/shared/types/settings.ts`) |
 | Public org profile route + page | `GET /organizations/slug/{slug}/profile`, `OrgPublicProfile.tsx` |
+| A reply space per prompt; every reply's audio uploaded into it and the reply created there | `apps/vox-pop-api/src/lib/reply-space.ts`, `apps/vox-pop-api/src/lib/reply-creation.ts` |
 
 Roles are `owner` / `admin` / `member`; invites carry `admin` / `member` with a
 `pending` / `accepted` / `expired` / `revoked` lifecycle.
@@ -233,9 +235,23 @@ thread's root author and updates the personal rollup. Add:
 | **2** | Org prompt reads: the org's prompt list and the public profile | Yes: orgs stop lying |
 | **3** | Org people rollup on the reply path + org-scoped People tab | Yes: the actual feature |
 | **4** | Org-scoped notes and tags | Yes: team CRM |
-| **5** | Reply spaces for every prompt; reply access settings and Request access; the capture-surface line | Yes |
+| **5** | Reply spaces for every prompt; reply access settings and Request access; the capture-surface line | Yes. Reply spaces for personal prompts are built; the rest is not |
 | **6** | Org DIDs: minting at the first kept org post, prompts under the org's authority, org URLs and branding | Yes |
 | — | Org create/manage UI. Ordinary CRUD over routes that already work; blocks nothing | Yes |
+
+**Phase 5 as built (2026-10-11), personal prompts only.** Prompt create `PUT`s the prompt's
+reply space with both policies `managing-app`; the prompt stays flat. Reply audio names its
+parent at upload (`parentPostId` on `POST /audio/upload` and `/system/audio/upload`; the
+pending-upload bind knows it already), because Antiphony fixes a blob's visibility at its first
+upload; the BFF stores it in the root prompt's space and `createReplyOrchestrated` places the
+reply there. Prompts from before this get their space lazily, on their first reply. Two
+deliberate fallbacks to a flat reply, both logged: when the space can't be had (Antiphony
+without a playback secret answers 503), and when a spaced create is refused with audio uploaded
+flat (a client from before this change). Antiphony refuses spaced audio on a flat post, so the
+fallback never publishes private audio. Reply playback URLs are signed and expiring and are
+never stored. Not built: org DIDs, per-prompt reply access and Request access, the consent line.
+The exact `@antiphony/shared` pin moved to 0.9.0 with it (API contract 0.9.x), the first
+release exporting the space shapes; Vox Pop re-exports them from `packages/shared/types/spaces.ts`.
 
 Phases 5 and 6 need Antiphony first: a reply placed in a space when its prompt isn't, writes
 under an authority other than Vox Pop's pinned DID, org DID minting, and `checkUserAccess`.

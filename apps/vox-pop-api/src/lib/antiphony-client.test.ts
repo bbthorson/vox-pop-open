@@ -5,6 +5,7 @@ import {
     proxyGetToAntiphony,
     callAntiphonyJson,
     uploadBlobToAntiphony,
+    antiphonyAudioSource,
     antiphonyBaseUrl,
     antiphonyServiceDid,
     looksLikePersonalIdentifier,
@@ -349,6 +350,33 @@ describe('callAntiphonyJson', () => {
     });
 });
 
+describe('antiphonyAudioSource', () => {
+    const PROXY = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreicid';
+
+    it('reads the blob path of an unsigned (public) URL', () => {
+        expect(antiphonyAudioSource(PROXY)).toEqual({ blobPath: 'blobs/voxpop/bafkreicid', signature: null });
+    });
+
+    it('carries the playback signature of a signed URL', () => {
+        expect(antiphonyAudioSource(`${PROXY}&exp=1760003600&sig=AbC_-123`)).toEqual({
+            blobPath: 'blobs/voxpop/bafkreicid',
+            signature: { exp: '1760003600', sig: 'AbC_-123' },
+        });
+    });
+
+    it('drops a signature that is not shaped like one, rather than forwarding it', () => {
+        expect(antiphonyAudioSource(`${PROXY}&exp=soon&sig=abc`)?.signature).toBeNull();
+        expect(antiphonyAudioSource(`${PROXY}&exp=1760003600&sig=a%26url%3Dx`)?.signature).toBeNull();
+        expect(antiphonyAudioSource(`${PROXY}&exp=1760003600`)?.signature).toBeNull();
+    });
+
+    it('is null for anything that is not an Antiphony blob URL', () => {
+        expect(antiphonyAudioSource('https://storage.googleapis.com/b/o?X-Goog-Signature=x')).toBeNull();
+        expect(antiphonyAudioSource('https://api.antiphony.dev/api/v1/audio?url=blobs%2F..%2Fx')).toBeNull();
+        expect(antiphonyAudioSource('not a url')).toBeNull();
+    });
+});
+
 describe('uploadBlobToAntiphony', () => {
     beforeEach(() => {
         vi.unstubAllGlobals();
@@ -396,6 +424,33 @@ describe('uploadBlobToAntiphony', () => {
         expect(file).toBeInstanceOf(File);
         expect((file as File).name).toBe('reply.webm');
         expect((file as File).type).toBe('audio/webm');
+    });
+
+    it('names the space in the form when one is given, and leaves the fields out otherwise', async () => {
+        const fetchMock = vi.fn().mockImplementation(async () => jsonUpstream({ success: true, data: { blob: BLOB } }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const a = new Hono();
+        a.use('*', requestId());
+        a.post('/u', async (c) => {
+            const file = new File([new Uint8Array([1])], 'reply.webm', { type: 'audio/webm' });
+            await uploadBlobToAntiphony(c, {
+                file,
+                filename: 'reply.webm',
+                actingActor: 'u-1',
+                space: { type: 'audio.voxpop.space.replies', skey: 'p1' },
+            });
+            await uploadBlobToAntiphony(c, { file, filename: 'prompt.webm', actingActor: 'u-1' });
+            return c.json({});
+        });
+        await a.request('/u', { method: 'POST' });
+
+        const spaced = fetchMock.mock.calls[0][1].body as FormData;
+        expect(spaced.get('spaceType')).toBe('audio.voxpop.space.replies');
+        expect(spaced.get('skey')).toBe('p1');
+        const flat = fetchMock.mock.calls[1][1].body as FormData;
+        expect(flat.has('spaceType')).toBe(false);
+        expect(flat.has('skey')).toBe(false);
     });
 
     it('relays an upstream failure instead of throwing', async () => {

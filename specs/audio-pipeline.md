@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-10-11
 ---
 
 # Spec: Audio Pipeline
@@ -73,7 +73,18 @@ Nor the plan gate: scoring only runs when the prompt author is on `creator_pro` 
   ([`audio-upload-pending.ts`](../apps/vox-pop-api/src/adapters/inbound/rest/audio-upload-pending.ts)),
   which stages the bytes until the listener completes OTP on the prompt page and the
   authenticated `POST /replies` binds them.
-- **Record Creation:** Client calls `POST /api/v1/replies` with the blob ref as the audio embed. The BFF forwards the canonical write to Antiphony, and performs local app-enrichment record creation.
+- **Reply audio names its parent.** Every reply lives in its prompt's private **reply space** on
+  Antiphony (`audio.voxpop.space.replies/{promptRkey}`, [`organizations.md`](organizations.md) § 5),
+  and Antiphony fixes a blob's visibility at its first upload. So a reply's upload sends
+  `parentPostId`, and the BFF stores the audio in that space
+  ([`reply-space.ts`](../apps/vox-pop-api/src/lib/reply-space.ts)); a prompt's upload sends none
+  and stays public. The telephony upload and the pending-upload bind do the same. If the space
+  can't be had, the upload and the reply fall back to flat, as before reply spaces, and log it.
+- **Record Creation:** Client calls `POST /api/v1/replies` with the blob ref as the audio embed. The BFF forwards the canonical write to Antiphony, placed in the prompt's reply space (created lazily for prompts from before reply spaces), and performs local app-enrichment record creation.
+- **Playback URLs for replies are signed.** A reply's `embed.url` carries `exp` + `sig` and
+  expires within the hour. It is a credential, not an address: nothing stores one (the mobile
+  inbox cache drops it), and the BFF's own byte fetches and mp3 renditions carry the signature
+  through for that one request. Prompts are flat, so their URLs are unsigned and stable.
 
 ### Storage Layout
 There is no Vox Pop storage layout for canonical audio: Antiphony owns the blob, addressed by

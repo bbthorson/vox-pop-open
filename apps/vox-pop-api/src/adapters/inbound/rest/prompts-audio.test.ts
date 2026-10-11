@@ -117,6 +117,16 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         expect(headers.get('x-antiphony-acting-actor')).toBe('owner-uid');
     });
 
+    it("carries a signed embed URL's exp + sig through, so audio in a space still loads", async () => {
+        postRead(promptPost({ audioUrl: `${EMBED_URL}&exp=1760003600&sig=AbC_-123` }));
+        fetchMock.mockResolvedValue(audioResponse(audioBytes()));
+
+        const res = await get();
+
+        expect(res.status).toBe(200);
+        expect(upstreamCall().url).toBe(`${BASE}/api/v1/audio?url=${encodeURIComponent(BLOB)}&exp=1760003600&sig=AbC_-123`);
+    });
+
     it('ignores anything the client adds to the request: only the prompt decides what is fetched', async () => {
         postRead(promptPost());
         fetchMock.mockResolvedValue(audioResponse(audioBytes()));

@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { BlobRef } from 'shared/types/blob';
+import type { SpaceKey } from 'shared/types/spaces';
 import { logger } from './logger.js';
 import { signAntiphonyServiceAuth } from './antiphony-service-auth.js';
 import { errorEnvelope } from './error-envelope.js';
@@ -87,6 +88,9 @@ function antiphonyServiceToken(): string | undefined {
     return process.env.ANTIPHONY_SERVICE_TOKEN;
 }
 
+/** The HTTP methods the BFF calls Antiphony with. `PUT` is for spaces (`ensureReplySpace`). */
+export type AntiphonyMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
+
 export interface ProxyOptions {
     /**
      * The BFF's own end-user uid to assert as the acting actor, sent as
@@ -155,7 +159,7 @@ type UpstreamOutcome =
 async function upstreamHeaders(
     serviceToken: string,
     requestId: string | undefined,
-    method: 'GET' | 'POST' | 'PATCH',
+    method: AntiphonyMethod,
     path: string,
     opts: CallOptions,
     accept: string,
@@ -218,7 +222,7 @@ export function looksLikePersonalIdentifier(value: string): boolean {
  */
 async function fetchUpstream(
     c: Context | null,
-    method: 'GET' | 'POST' | 'PATCH',
+    method: AntiphonyMethod,
     path: string,
     opts: CallOptions,
 ): Promise<UpstreamOutcome> {
@@ -343,7 +347,7 @@ export async function proxyGetToAntiphony(
 }
 
 /**
- * Call the Antiphony platform (GET, POST or PATCH) and return a parsed,
+ * Call the Antiphony platform (GET, POST, PATCH or PUT) and return a parsed,
  * inspectable
  * result instead of relaying straight to the client — for handlers that need
  * to branch on the response (e.g. a create-reply orchestration that resolves
@@ -356,7 +360,7 @@ export async function proxyGetToAntiphony(
  */
 export async function callAntiphonyJson<T>(
     c: Context | null,
-    method: 'GET' | 'POST' | 'PATCH',
+    method: AntiphonyMethod,
     path: string,
     opts: CallOptions = {},
 ): Promise<AntiphonyResult<T>> {
@@ -412,18 +416,28 @@ export async function callAntiphonyJson<T>(
  *
  * `actingActor` is required: Antiphony's `/audio/upload` is behind `requireAuth`,
  * which 401s a service token that asserts no acting user.
+ *
+ * `space` stores the blob privately in that space (Antiphony contract 0.8.0):
+ * it then plays only from signed, expiring URLs, and only a post in the same
+ * space may embed it. **The first upload of a CID decides its visibility**, so
+ * reply audio has to name its prompt's reply space here, at upload, not later
+ * at reply creation. Build it with `replySpaceForParent` (`lib/reply-space.ts`).
  */
 export async function uploadBlobToAntiphony(
     c: Context,
-    input: { file: Blob; filename: string; actingActor: string },
-): Promise<AntiphonyResult<{ blob: BlobRef }>> {
+    input: { file: Blob; filename: string; actingActor: string; space?: SpaceKey },
+): Promise<AntiphonyResult<{ blob: BlobRef; space?: SpaceKey }>> {
     const formData = new FormData();
     // Appended as-is. The inbound `File` is already a streamable handle on the
     // bytes, so we never materialize the (up to 25MB) body as an ArrayBuffer —
     // `FormData`/`fetch` read it directly. The blob carries its own MIME type.
     formData.append('file', input.file, input.filename);
+    if (input.space) {
+        formData.append('spaceType', input.space.type);
+        formData.append('skey', input.space.skey);
+    }
 
-    return callAntiphonyJson<{ blob: BlobRef }>(c, 'POST', '/api/v1/audio/upload', {
+    return callAntiphonyJson<{ blob: BlobRef; space?: SpaceKey }>(c, 'POST', '/api/v1/audio/upload', {
         formData,
         actingActor: input.actingActor,
         timeoutMs: ANTIPHONY_UPLOAD_TIMEOUT_MS,
@@ -448,17 +462,42 @@ const ANTIPHONY_AUDIO_TIMEOUT_MS = 30_000;
 const BLOB_PATH = /^blobs\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/;
 
 /**
- * The blob path an `AudioEmbedView.url` names, or null when the URL is not one
- * of Antiphony's audio-proxy URLs.
+ * A playback signature, as Antiphony appends it to a spaced post's
+ * `AudioEmbedView.url` (contract 0.8.0): `exp` in Unix seconds, `sig` an
+ * HMAC in base64url. Only the shapes are checked here; Antiphony verifies.
+ */
+export interface PlaybackSignature {
+    exp: string;
+    sig: string;
+}
+
+/** What `fetchAntiphonyAudio` needs from an embed URL: the blob, and its signature if it has one. */
+export interface AntiphonyAudioSource {
+    blobPath: string;
+    /** Null for public audio (a flat prompt). Present for anything stored in a space. */
+    signature: PlaybackSignature | null;
+}
+
+const PLAYBACK_EXP = /^\d{1,12}$/;
+const PLAYBACK_SIG = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * The blob (and playback signature) an `AudioEmbedView.url` names, or null
+ * when the URL is not one of Antiphony's audio-proxy URLs.
  *
  * Since contract `0.5.0` that URL is `…/api/v1/audio?url=blobs/{app}/{cid}`,
- * composed by Antiphony from its own public base. Only the `url` parameter is
- * kept: the host is thrown away and `fetchAntiphonyAudio` dials the BFF's own
- * configured Antiphony base instead, so no value that arrived in a record —
- * let alone from a client — ever chooses where the BFF connects. A legacy
- * signed-storage URL (pre-0.5.0) is not an Antiphony path and comes back null.
+ * composed by Antiphony from its own public base. Since `0.8.0` audio stored in
+ * a space (every reply) adds `exp` + `sig`, without which the proxy answers 404.
+ * Only those three parameters are kept: the host is thrown away and
+ * `fetchAntiphonyAudio` dials the BFF's own configured Antiphony base instead,
+ * so no value that arrived in a record — let alone from a client — ever chooses
+ * where the BFF connects. A legacy signed-storage URL (pre-0.5.0) is not an
+ * Antiphony path and comes back null.
+ *
+ * The signature is carried through for one request and never stored: it
+ * expires within the hour, so the next caller re-reads the post for a fresh one.
  */
-export function antiphonyBlobPath(embedUrl: string): string | null {
+export function antiphonyAudioSource(embedUrl: string): AntiphonyAudioSource | null {
     let url: URL;
     try {
         url = new URL(embedUrl);
@@ -468,7 +507,11 @@ export function antiphonyBlobPath(embedUrl: string): string | null {
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
     if (!url.pathname.endsWith('/api/v1/audio')) return null;
     const blobPath = url.searchParams.get('url');
-    return blobPath && BLOB_PATH.test(blobPath) ? blobPath : null;
+    if (!blobPath || !BLOB_PATH.test(blobPath)) return null;
+    const exp = url.searchParams.get('exp');
+    const sig = url.searchParams.get('sig');
+    const signature = exp && sig && PLAYBACK_EXP.test(exp) && PLAYBACK_SIG.test(sig) ? { exp, sig } : null;
+    return { blobPath, signature };
 }
 
 /**
@@ -528,9 +571,9 @@ export type AntiphonyAudioResult =
  * than access — but the bytes come to the BFF, never to a browser, which is
  * what Antiphony's no-CORS posture on that route asks for.
  *
- * The URL is always `antiphonyBaseUrl()` + `/api/v1/audio?url=<blobPath>`, with
- * `blobPath` re-checked against the blob namespace here as well as by the
- * caller. This helper cannot be pointed at another host.
+ * The URL is always `antiphonyBaseUrl()` + `/api/v1/audio?url=<blobPath>` (plus
+ * `exp` + `sig` for audio in a space), with every part re-checked here as well
+ * as by `antiphonyAudioSource`. This helper cannot be pointed at another host.
  *
  * A redirect (Antiphony may answer with a short-lived signed storage URL) is
  * followed once, by hand, WITHOUT our headers: the signed URL needs none, and
@@ -539,12 +582,14 @@ export type AntiphonyAudioResult =
  */
 export async function fetchAntiphonyAudio(
     c: Context,
-    blobPath: string,
+    source: AntiphonyAudioSource,
     opts: { actingActor: string; maxBytes: number },
 ): Promise<AntiphonyAudioResult> {
     const requestId = c.get('requestId');
+    const { blobPath, signature } = source;
     const notFound = { ok: false, status: 404, code: 'AUDIO_NOT_FOUND', message: 'Audio not found' } as const;
     if (!BLOB_PATH.test(blobPath)) return notFound;
+    if (signature && (!PLAYBACK_EXP.test(signature.exp) || !PLAYBACK_SIG.test(signature.sig))) return notFound;
 
     // Same fail-closed PII check as `fetchUpstream`, and for the same reason:
     // the acting actor is an opaque uid, never a phone number or an email.
@@ -571,7 +616,14 @@ export async function fetchAntiphonyAudio(
         return { ok: false, status: 503, code: 'UPSTREAM_NOT_CONFIGURED', message: 'Antiphony client not configured' };
     }
 
-    const path = `/api/v1/audio?url=${encodeURIComponent(blobPath)}`;
+    // The signature rides along when there is one: audio in a space is a 404
+    // without it, whatever credentials the request carries.
+    const query = new URLSearchParams({ url: blobPath });
+    if (signature) {
+        query.set('exp', signature.exp);
+        query.set('sig', signature.sig);
+    }
+    const path = `/api/v1/audio?${query.toString()}`;
     const headers = await upstreamHeaders(serviceToken, requestId, 'GET', path, { actingActor: opts.actingActor }, 'audio/*');
     const signal = AbortSignal.timeout(ANTIPHONY_AUDIO_TIMEOUT_MS);
     const unavailable = {

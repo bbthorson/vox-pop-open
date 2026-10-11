@@ -3,7 +3,9 @@
 import React, { useCallback, useState } from 'react';
 import { Inbox, Search, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
+import { invalidateReplyCaches } from '@/hooks/reply-cache';
 import { preferredAudioUrl } from '@/lib/reply-audio';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelFilter } from '@/components/layout/PanelFilter';
@@ -92,8 +94,15 @@ export function ReplyFeedPanel({
 }: ReplyFeedPanelProps) {
     // Playback (including failure handling and the shared-element staleness
     // guard) lives in `useAudioPlayback`, shared with the Prompts tab's panel.
+    const queryClient = useQueryClient();
     const { playingId, toggle } = useAudioPlayback({
-        onError: () => toast.error('Playback failed'),
+        // A reply's audio URL is signed and expires within the hour, so a tab
+        // left open that long holds dead links. Refetch the replies on failure
+        // so the next press plays from a fresh URL.
+        onError: () => {
+            toast.error('Playback failed');
+            invalidateReplyCaches(queryClient);
+        },
     });
 
     const togglePlay = useCallback(
