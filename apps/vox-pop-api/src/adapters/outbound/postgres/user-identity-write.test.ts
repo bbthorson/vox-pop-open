@@ -30,7 +30,7 @@ vi.mock('../../../lib/neon.js', () => harness.neonModule());
 const write = await import('./user-identity-write.js');
 const read = await import('./user-profile-read.js');
 const auth = await import('./user-auth.js');
-const { ConflictError } = await import('shared/errors');
+const { ConflictError, NotFoundError } = await import('shared/errors');
 
 beforeEach(async () => {
     await harness.reset();
@@ -212,7 +212,7 @@ describe('the bluesky identity pair', () => {
     it('throws on a uid with no row, matching the route s 404', async () => {
         await expect(
             write.setBlueskyIdentity('ghost', { handle: 'x', did: 'did:plc:x' }),
-        ).rejects.toThrow();
+        ).rejects.toBeInstanceOf(NotFoundError);
     });
 
     it('leaves a disconnected account looking like one that never connected', async () => {

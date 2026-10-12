@@ -110,6 +110,11 @@ apps/web/public/sw.js
 # this file that intent exists nowhere reviewable — which is the whole reason
 # it was written. Tracked, and re-run whenever build config changes.
 !/scripts/workers-builds-config.mjs
+# Run by the root `npm test` (and so by CI): fails if a workspace's test suite
+# is not covered by the root vitest projects run.
+!/scripts/check-test-workspaces.mjs
+# Run by ci.yml after the tests: posts the per-workspace coverage table.
+!/scripts/coverage-summary.mjs
 
 # log files
 *.log

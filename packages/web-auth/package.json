@@ -11,9 +11,9 @@
   },
   "//@vox-pop/shared": "Type-only today (one `import type` in http-otp-adapter.ts, which erases before bundling), and declared anyway. It has been resolving by accident: `@vox-pop/bff-client` depends on it, so a transitive copy has always been on disk. Leaning on that is what left apps/telephony importing `shared/*` undeclared until `@vox-pop/shared` gained a runtime dependency of its own and the scoped Workers Builds install failed on it (#933). Declare what you import.",
   "dependencies": {
+    "@vox-pop/bff-client": "*",
     "@vox-pop/shared": "*",
     "@vox-pop/ui": "*",
-    "@vox-pop/bff-client": "*",
     "firebase": "^12.19.0",
     "zod": "^4.0.0"
   },
@@ -24,7 +24,6 @@
   "devDependencies": {
     "@eslint/js": "^9.39.2",
     "@testing-library/dom": "^10.4.2",
-    "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

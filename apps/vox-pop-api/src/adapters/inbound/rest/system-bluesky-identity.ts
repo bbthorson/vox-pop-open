@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { ConflictError } from 'shared/errors';
+import { ConflictError, NotFoundError } from 'shared/errors';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import {
@@ -98,11 +98,11 @@ app.put('/:uid/bluesky-identity', requireSystemAuth({ callers: ['web'] }), async
         if (err instanceof ConflictError) {
             return c.json(errorEnvelope(c, err.message, { code: 'DID_ALREADY_LINKED' }), 409);
         }
-        // Firestore `update` on a missing doc throws NOT_FOUND (code 5).
-        // Surface as 404 so the apps/web callback can redirect with a
-        // meaningful error reason instead of 500.
-        const code = (err as { code?: unknown })?.code;
-        if (code === 5 || code === 'NOT_FOUND') {
+        // No `users` row for the uid. Surface as 404 so the apps/web callback
+        // can redirect with a meaningful error reason instead of 500. (This
+        // used to match Firestore's gRPC NOT_FOUND, `code: 5`, which the
+        // Postgres writer never raised — so the real miss came out as a 500.)
+        if (err instanceof NotFoundError) {
             return c.json(errorEnvelope(c, 'User not found'), 404);
         }
         throw err;

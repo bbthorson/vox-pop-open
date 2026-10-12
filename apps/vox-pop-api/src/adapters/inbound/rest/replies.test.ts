@@ -17,7 +17,7 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
 
 // The composition (identity + enrichment merge) has its own unit test
 // (`composed-reply-view.test.ts`); here we stub it to a passthrough so the feed
-// route's own relay/paging concerns are isolated from Firestore.
+// route's own relay/paging concerns are isolated from the database.
 vi.mock('../../../lib/composed-reply-view.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../lib/composed-reply-view.js')>();
     return { ...actual, composeRepliesForView: vi.fn() };
@@ -25,7 +25,7 @@ vi.mock('../../../lib/composed-reply-view.js', async (importOriginal) => {
 
 // App-action writers: the author-tier guard has its own unit test
 // (`reply-ownership.test.ts`) and the enrichment binding its own
-// (`reply-app-enrichment-firebase.test.ts`); here we stub both to isolate the
+// (`adapters/outbound/postgres/reply-app-enrichment.test.ts`); here we stub both to isolate the
 // route wiring (auth → guard → merge-write).
 vi.mock('../../../lib/reply-ownership.js', () => ({ assertViewerOwnsThreadRoot: vi.fn() }));
 // Pending-upload binding (F7 D pt.2). The staging/storage internals have their

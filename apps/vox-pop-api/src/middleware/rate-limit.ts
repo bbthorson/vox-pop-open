@@ -4,6 +4,7 @@ import { RateLimitContentionError } from '../lib/ports/rate-limit.js';
 import { extractClientIp } from '../lib/client-ip.js';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
+import { isRateLimitDisabledForLocalStack } from '../lib/runtime-env.js';
 
 import { tagEffect } from '../lib/route-effects.js';
 /**
@@ -190,6 +191,8 @@ export async function checkRateLimit(
  */
 export const rateLimit = (options: RateLimitOptions, customKey?: string): MiddlewareHandler => {
     return tagEffect(async (c, next) => {
+        // The e2e stack only — see `isRateLimitDisabledForLocalStack()`.
+        if (isRateLimitDisabledForLocalStack()) return next();
         const ip = extractClientIp(c.req.raw);
         // H5 hop-count detector: emits the raw XFF chain + the IP we extracted,
         // so a known-source request can confirm the TRUSTED_PROXY_HOPS offset in

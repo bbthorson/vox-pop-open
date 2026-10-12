@@ -23,7 +23,7 @@
     "prebuild": "npm run build:packages",
     "build": "node -e \"const ws = process.env.VOXPOP_BUILD_WORKSPACE || 'web'; require('child_process').execSync('npm run build -w @vox-pop/' + ws, {stdio: 'inherit'})\"",
     "pretest": "npm run build:packages",
-    "test": "npm run test:eslint-rules && npm run test --workspaces --if-present",
+    "test": "node scripts/check-test-workspaces.mjs && npm run test:eslint-rules && npm run test -w @vox-pop/design-tokens && vitest run",
     "test:eslint-rules": "node --test eslint-rules/*.test.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "icons:check": "node scripts/generate-icons.mjs && git diff --exit-code -- apps/web/public/favicon.svg apps/web/public/favicon.ico apps/web/public/icons apps/public/public/favicon.svg apps/public/public/favicon.ico apps/public/public/icons",
@@ -36,7 +36,9 @@
     "deadcode:all": "knip"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
     "@vitejs/plugin-react": "^5.2.0",
+    "@vitest/coverage-v8": "^4.1.11",
     "concurrently": "^9.1.2",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.2",
@@ -44,6 +46,7 @@
     "twilio": "^5.12.0",
     "typescript": "^6.0.3",
     "vite": "^8.3.1",
+    "vitest": "^4.1.11",
     "zod": "^4.0.0"
   },
   "engines": {
@@ -52,6 +55,7 @@
   "volta": {
     "node": "22.22.3"
   },
+  "//jest-dom": "A ROOT devDependency for the same reason as @vitejs/plugin-react below: `vitest-config/jsdom-setup.ts` is a root-level file (not a workspace), shared by every React vitest preset, so `@testing-library/jest-dom` resolves from the root node_modules. The workspaces that also declare it keep theirs; this one guarantees the root slot.",
   "//vite": "Nothing at the root imports vite. It is a ROOT devDependency so that Vite 8 (the major astro 7 runs `astro dev` with) wins the root node_modules slot, because root direct deps always win the hoist. @cloudflare/vite-plugin hoists to the root (via @astrojs/cloudflare) and resolves `vite` from ITS location — the root — to decide which module-runner worker to inject into workerd. When apps/embed's vite ^6 held the root slot instead, the plugin saw 6.4.3, injected its LEGACY runner, and every `astro dev` in apps/public crashed before ready with `Missing field moduleType` (the vite 8 dev server speaks a newer invoke protocol; `astro build` never noticed — the runner worker is dev-only). Keep this in step with the vite major astro ships; embed/vitest consumers of older vite nest cleanly. See docs/local-dev.md § The root vite devDependency is load-bearing.",
   "//esbuild": "Nothing at the root imports esbuild. It is a ROOT devDependency so that a copy tsup's `bundle-require` can see lands in the root node_modules. bundle-require hoists to the root and resolves its `esbuild` peer from ITS location — the root. Before the root `vite` above moved to 8 (which bundles with Rolldown, not esbuild), the root esbuild slot was filled as a side effect by whichever workspace's vite hoisted; after it, the only root copy was apps/embed's then-vite-6 dependency (0.25.x — flagged invalid for vite 8; embed moved to vite 8 in the same change that added this). Workers Builds and the CI mirror run a clean install SCOPED to one app, which prunes apps/embed and takes that esbuild with it, so `build:packages` (packages/shared → tsup) died with `Cannot find module 'esbuild'` on every vox-pop-public and vox-pop-inbox build after #927. ^0.28 matches what apps/vox-pop-api, apps/telephony and astro already resolve, and satisfies vite 8's `^0.27 || ^0.28`. The declaration that actually saves the scoped builds is the one on packages/shared (the tsup user) — a root devDependency is skipped by `npm ci --workspace=<app>` without `--include-workspace-root`, which is what Workers Builds runs. This root entry keeps the full-tree install resolving the same 0.28 copy so local and scoped trees agree.",
   "//plugin-react": "Nothing at the root imports @vitejs/plugin-react either — except `vitest-config/react.ts`, which is a root-level file (not a workspace) shared by every React vitest preset, so it resolves from the root node_modules. The #927 bump from ^4 to ^5.2.0 left npm with the plugin NESTED under all seven consuming workspaces and nothing at the root, and `npm run typecheck` in packages/bff-client and packages/web-auth failed with TS2307 on that import. A root devDependency on the same range forces the single hoisted copy back into the slot the shared config reads from.",

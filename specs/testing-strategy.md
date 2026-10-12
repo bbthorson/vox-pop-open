@@ -37,10 +37,21 @@ Used for testing BFF API routes, outbound adapters, and backend logic.
 
 ## Running Tests
 
-**Important:** Run vitest through the workspace target, or run all workspace tests from root:
+Every workspace's vitest suite is a **project** of the root `vitest.config.ts`,
+so `npm run test` is one vitest run across the monorepo (plus the `node --test`
+suites in `eslint-rules/` and `packages/design-tokens`).
+`scripts/check-test-workspaces.mjs` runs first and fails if a workspace's
+`test` script would not be covered. Each workspace keeps its own config and
+`test` script, so per-workspace runs work as before:
 ```bash
 # Run all workspace test suites
 npm run test
+
+# Only the suites a change touches, across workspace lines
+npx vitest run --changed
+
+# One project from the root
+npx vitest run --project @vox-pop/api
 
 # Run tests in specific workspaces
 npm run test -w @vox-pop/web
@@ -49,6 +60,19 @@ npm run test -w @vox-pop/bff-client
 
 # Run a specific test file
 npm run test -w @vox-pop/web -- src/hooks/use-audio-playback.test.tsx
+```
+
+## Coverage numbers
+
+Coverage is configured once, in the root `vitest.config.ts` (it is a run-level
+option, so project configs cannot set it). CI runs the suite with `--coverage`
+and `scripts/coverage-summary.mjs` posts a per-workspace line/branch table to
+the run's summary page. It is **report-only** — no thresholds — so it shows
+where the gaps are without gating merges on a number. Locally:
+
+```bash
+npx vitest run --coverage        # HTML report in coverage/index.html
+node scripts/coverage-summary.mjs
 ```
 
 ## Test Coverage Areas
@@ -61,11 +85,35 @@ npm run test -w @vox-pop/web -- src/hooks/use-audio-playback.test.tsx
 | Hooks | `apps/web/src/hooks/*.test.ts` | Frontend custom hook logic |
 | E2E | `apps/web/e2e/*.spec.ts` | End-to-end auth, dashboard protection, layout, and performance |
 
+## Browser end-to-end tests (Playwright)
+
+```bash
+npm run test:e2e -w @vox-pop/web
+```
+
+`apps/web/playwright.config.ts` starts everything the specs need: the BFF on a
+freshly seeded PGlite database (`.pglite/e2e` under the BFF workspace, gitignored, wiped each run)
+with the Antiphony stub, and the web dev server. A running `dev:stack` is
+reused locally instead. Chromium only. `e2e/global-setup.ts` requests each
+route once before the specs run, because `next dev` compiles on first hit and a
+click during that compile is lost.
+
+The BFF runs with `VOXPOP_DISABLE_RATE_LIMIT=true`, which `rateLimit()` honours
+only alongside `VOXPOP_LOCAL_DEV`: locally every request is loopback, so the
+whole suite would share one `read` bucket and start getting 429s mid-run.
+`dev:stack` does not set it.
+
+Specs sign in with `page.request.post('/api/auth/dev-login')` (or `e2e-login`
+for a named uid) and fail, never skip, when that route is missing.
+
+CI runs the suite in the `e2e` job of `ci.yml`. It is **not** a required check.
+
 ## CI/CD
 All in `.github/workflows/ci.yml`, on every push and pull request:
 -   **Linting**: `npm run lint` (which includes `npm run lint:docs`).
 -   **Type Checking**: `npm run typecheck` ensures monorepo type safety across all workspaces.
--   **Tests**: `npm run test`, plus the generated-file checks (`openapi:check -w @vox-pop/api`, `theme:check -w @vox-pop/mobile`).
+-   **Tests**: `npm run test -- --coverage`, plus the generated-file checks (`openapi:check -w @vox-pop/api`, `theme:check -w @vox-pop/mobile`).
+-   **E2E**: the `e2e` job runs `npm run test:e2e -w @vox-pop/web` (not required; see above).
 -   **Build**: the `build` job builds the BFF Worker bundle (`build:cf -w @vox-pop/api`); the `Build <app> for Cloudflare (mirrors Workers Builds)` jobs do a scoped `npm ci` plus `build:cf` and a `wrangler deploy --dry-run` for web, public and embed. Root `npm run build` builds only one workspace and is not what CI relies on.
 
 ## Local Stack Testing (Dashboard UI)

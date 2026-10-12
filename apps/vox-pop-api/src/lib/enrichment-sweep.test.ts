@@ -80,7 +80,7 @@ describe('runEnrichmentSweep', () => {
         listByAiStatus.mockResolvedValue(records(3));
         runReplyEnrichment
             .mockResolvedValueOnce({ status: 'scored' })
-            .mockRejectedValueOnce(new Error('firestore exploded'))
+            .mockRejectedValueOnce(new Error('database exploded'))
             .mockResolvedValueOnce({ status: 'scored' });
 
         const result = await runEnrichmentSweep({ concurrency: 1 });

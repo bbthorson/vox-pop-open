@@ -232,17 +232,33 @@ jobs:
     #   1. Typecheck MUST stay above this. Reorder them and the suite runs
     #      against stale or missing `dist/`, which fails as a confusing import
     #      error rather than an honest one.
-    #   2. npm propagates `--ignore-scripts` to the child `npm run test
-    #      --workspaces` invocations, so a `pretest` added to any WORKSPACE
-    #      would be silently skipped too. No workspace has one (verified). If
-    #      one is ever added, run it explicitly here rather than dropping this
-    #      flag and paying for the double build again.
+    #   2. The vitest suites run as projects of ONE root `vitest run` (see
+    #      the root vitest.config.ts), so a workspace's own `test` script — and
+    #      any `pretest` it grew — is never invoked here at all; and npm
+    #      propagates `--ignore-scripts` to the `npm run test -w
+    #      @vox-pop/design-tokens` child, which skips its hooks too. No
+    #      workspace has a `pretest` (verified). If one is ever added, run it
+    #      explicitly here rather than dropping this flag and paying for the
+    #      double build again. `scripts/check-test-workspaces.mjs`, the first
+    #      thing `npm test` runs, fails if a workspace's suite is not covered.
     #
     # The package.json hooks are deliberately left alone: they are what makes a
     # bare `npm test` work from a clean tree locally, which is worth keeping.
+    #
+    # `-- --coverage` lands on the final `vitest run` of the root `test`
+    # script (npm appends extra args to the end of the script string). The
+    # coverage settings live in the root vitest.config.ts; they are
+    # report-only — no thresholds — so this cannot fail a PR on a number.
     - name: Run Tests
       if: steps.filter.outputs.code == 'true'
-      run: npm run test --ignore-scripts
+      run: npm run test --ignore-scripts -- --coverage
+
+    # Per-workspace coverage table on the run's summary page. `always()` so a
+    # red suite still shows what it covered; skipped quietly if the test step
+    # never got far enough to write the report.
+    - name: Coverage summary
+      if: always() && steps.filter.outputs.code == 'true' && hashFiles('coverage/coverage-summary.json') != ''
+      run: node scripts/coverage-summary.mjs
 
     # The BFF's OpenAPI document is generated from its Zod route definitions and
     # committed at apps/vox-pop-api/openapi.json, so a contract change shows up
@@ -557,3 +573,65 @@ jobs:
       working-directory: apps/${{ matrix.app }}
       env:
         WRANGLER_SEND_METRICS: 'false'
+
+  # Browser end-to-end tests for apps/web (`apps/web/e2e/`).
+  #
+  # DELIBERATELY NOT A REQUIRED CHECK. The required set is `build` plus the
+  # three Workers Build mirrors (see CLAUDE.md § How work lands on master).
+  # This job drives two `dev` servers and a real browser, so it is the slowest
+  # and least deterministic thing in the workflow; it reports on every PR so a
+  # regression is visible, without making a cold runner able to block a merge.
+  # Promote it to required only once it has a clean record.
+  #
+  # The suite never ran anywhere before this job existed: its config started
+  # only the web dev server, so every signed-in spec failed or silently
+  # skipped. `apps/web/playwright.config.ts` now starts the BFF too (seeded
+  # PGlite, Antiphony stub) — this job only has to provide a browser.
+  e2e:
+    runs-on: ubuntu-latest
+    # Two dev servers plus a cold compile per route. ~5 minutes in practice;
+    # this is a ceiling on a hang, not a budget.
+    timeout-minutes: 20
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 2
+
+    # Same prose-only guard as `build` (see its comment): skip the work, still
+    # report a conclusion.
+    - name: Is this commit anything but prose?
+      id: filter
+      run: |
+        if ! git rev-parse -q --verify "HEAD^" >/dev/null; then
+          echo "code=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        CODE=$(git diff --name-only HEAD^ HEAD | grep -vE '\.md$|^docs/archive/ux-audit-2026-06/' || true)
+        if [ -z "$CODE" ]; then
+          echo "code=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::Prose-only change — skipping e2e."
+        else
+          echo "code=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - uses: ./.github/actions/setup-node
+      if: steps.filter.outputs.code == 'true'
+
+    - name: Install dependencies
+      if: steps.filter.outputs.code == 'true'
+      run: npm ci
+
+    # The browser matching the installed @playwright/test, plus its system
+    # libraries. Not cached: a cache keyed on the Playwright version saves
+    # ~30s and has to be kept in step with every bump.
+    - name: Install Chromium
+      if: steps.filter.outputs.code == 'true'
+      run: npx playwright install --with-deps chromium
+      working-directory: apps/web
+
+    # `test:e2e`'s pre-hook builds the workspace packages, then Playwright
+    # starts the BFF and web dev servers itself (see playwright.config.ts).
+    - name: Run e2e
+      if: steps.filter.outputs.code == 'true'
+      run: npm run test:e2e -w @vox-pop/web

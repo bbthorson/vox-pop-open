@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { loadMigrations } from '../../../../../migrations/load.js';
+import { createPgHarness } from './harness.js';
 
 /**
  * The migration loader and the DDL it loads.
@@ -62,7 +63,10 @@ describe('loadMigrations', () => {
 });
 
 describe('the DDL', () => {
-    it('applies to an empty database, and applies again without error', async () => {
+    // An explicit timeout because this is the one test that must boot an EMPTY
+    // cluster (`initdb`, ~2.5s of CPU on its own), and it applies the DDL
+    // twice. On a loaded runner with coverage on that passed the 5s default.
+    it('applies to an empty database, and applies again without error', { timeout: 30_000 }, async () => {
         const db = new PGlite();
         try {
             for (const { sql } of loadMigrations()) await db.exec(sql);
@@ -127,9 +131,10 @@ describe('the DDL', () => {
      * eleven would not notice.
      */
     it('constrains every deferred uid column to users', async () => {
-        const db = new PGlite();
+        // Needs a migrated database, not an empty one, so it takes the
+        // harness's snapshot rather than paying for another `initdb`.
+        const { db } = await createPgHarness();
         try {
-            for (const { sql } of loadMigrations()) await db.exec(sql);
 
             const { rows } = await db.query<{ conname: string }>(
                 `SELECT c.conname

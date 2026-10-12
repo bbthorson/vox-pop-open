@@ -46,7 +46,7 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
 
 // The reply composition (identity + enrichment merge) has its own unit test
 // (`composed-reply-view.test.ts`); stub it to a passthrough here so the thread
-// route's own relay/paging/owner-resolution concerns stay isolated from Firestore.
+// route's own relay/paging/owner-resolution concerns stay isolated from the database.
 vi.mock('../../../lib/composed-reply-view.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../lib/composed-reply-view.js')>();
     return { ...actual, composeRepliesForView: vi.fn() };

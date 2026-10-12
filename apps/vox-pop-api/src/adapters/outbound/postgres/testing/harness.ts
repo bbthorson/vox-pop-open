@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { inject } from 'vitest';
 import { loadMigrations } from '../../../../../migrations/load.js';
 
 /**
@@ -96,6 +98,25 @@ interface PoolClientStub {
 }
 
 /**
+ * A migrated database: loaded from the run's snapshot when `global-setup.ts`
+ * built one, otherwise booted and migrated here. Either way the schema is the
+ * one in `migrations/*.sql` right now — the snapshot is rebuilt every run.
+ */
+async function bootMigrated(): Promise<PGlite> {
+    const snapshot = inject('pgSnapshotPath');
+    if (snapshot) {
+        const db = new PGlite({ loadDataDir: new Blob([readFileSync(snapshot)]) });
+        await db.waitReady;
+        return db;
+    }
+    const db = new PGlite();
+    for (const migration of loadMigrations()) {
+        await db.exec(migration.sql);
+    }
+    return db;
+}
+
+/**
  * Boot a database and apply `migrations/*.sql` to it.
  *
  * The migrations are the real ones, read off disk — so a column added to the
@@ -104,10 +125,7 @@ interface PoolClientStub {
  * DDL right up until the first time someone edited one of them.
  */
 export async function createPgHarness(): Promise<PgHarness> {
-    const db = new PGlite();
-    for (const migration of loadMigrations()) {
-        await db.exec(migration.sql);
-    }
+    const db = await bootMigrated();
 
     const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
         // Rebuild the template as a parameterized statement, which is what the

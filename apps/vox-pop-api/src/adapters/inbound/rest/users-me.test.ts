@@ -170,7 +170,7 @@ describe('PATCH /api/v1/users/me', () => {
         const res = await app().request('/api/v1/users/me', authed('PATCH', {}));
 
         expect(res.status).toBe(200);
-        // No Firestore write for a body that asks for nothing.
+        // No database write for a body that asks for nothing.
         expect(updateUserProfile).not.toHaveBeenCalled();
     });
 

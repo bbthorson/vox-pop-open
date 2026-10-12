@@ -12,6 +12,7 @@
     "analyze": "ANALYZE=true next build",
     "depcheck": "depcheck",
     "test": "vitest run",
+    "pretest:e2e": "npm --prefix ../.. run build:packages",
     "test:e2e": "playwright test"
   },
   "//--webpack": "`next dev` and `next build` run Turbopack by default from Next 16, and refuse a config with a custom `webpack()` hook. next.config.mjs has one: it pins `jose` to its WebCrypto build, which Bluesky sign-in on the Worker depends on. `--webpack` keeps the Next 15 bundler until that pin has a Turbopack equivalent (`turbopack.resolveAlias`) and OpenNext's Turbopack output is checked. See docs/tech-debt.md § Next 15 → 16.",
@@ -59,7 +60,6 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
-    "@vitest/coverage-v8": "^4.1.9",
     "autoprefixer": "^10.6.1",
     "depcheck": "^1.4.7",
     "dotenv": "^16.4.7",

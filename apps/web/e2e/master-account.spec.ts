@@ -13,12 +13,9 @@ test('Master Account Programmatic Login', async ({ page }) => {
         data: { uid: masterUid },
     });
 
-    if (loginRes.status() === 404) {
-        test.skip(true, '/api/auth/e2e-login not available (needs NODE_ENV=development|test and NEXT_PUBLIC_DEV_LOGIN=true)');
-        return;
-    }
-
-    expect(loginRes.ok(), `Login failed: ${await loginRes.text()}`).toBeTruthy();
+    // No skip on a 404: playwright.config.ts starts the stack with dev-login
+    // enabled, so a missing route here is a broken setup, not an optional one.
+    expect(loginRes.ok(), `e2e-login failed (${loginRes.status()}): ${await loginRes.text()}`).toBeTruthy();
 
     // `page.request` shares its cookie jar with `page`, so the session set by
     // the call above is already attached to this navigation.

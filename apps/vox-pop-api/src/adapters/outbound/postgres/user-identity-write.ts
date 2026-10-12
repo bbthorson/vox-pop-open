@@ -1,4 +1,4 @@
-import { ConflictError } from 'shared/errors';
+import { ConflictError, NotFoundError } from 'shared/errors';
 import { getPool, getSql } from '../../../lib/neon.js';
 import { logger } from '../../../lib/logger.js';
 import {
@@ -461,7 +461,7 @@ export async function setBlueskyIdentity(
         }
         throw err;
     }
-    if (rows.length === 0) throw new Error(`No users row for uid ${uid}`);
+    if (rows.length === 0) throw new NotFoundError(`No users row for uid ${uid}`);
 }
 
 /**

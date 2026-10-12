@@ -137,7 +137,7 @@ describe('POST /api/v1/system/enrichment/sweep', () => {
     // Scheduler retries on 5xx. Swallowing the error would make a broken sweep
     // indistinguishable from an idle one.
     it('500s when the pass throws, so Scheduler records the failure', async () => {
-        vi.mocked(runEnrichmentSweep).mockRejectedValue(new Error('firestore down'));
+        vi.mocked(runEnrichmentSweep).mockRejectedValue(new Error('database down'));
 
         const res = await post();
 

@@ -569,9 +569,9 @@ const unreadRoute = createAppRoute({
 app.openapi(unreadRoute, async (c) => {
     const uid = c.get('viewerUid')!;
     const { postId } = c.req.valid('param');
-    // `null` is the port's clear-this-field signal; the Firebase binding turns
-    // it into a real `FieldValue.delete()` so "never read" and "marked unread"
-    // are the same stored state.
+    // `null` is the port's clear-this-field signal; the Postgres binding
+    // stores it as SQL NULL, so "never read" and "marked unread" are the same
+    // stored state.
     const result = await applyReplyAction(c, postId, uid, { readAt: null });
     if (!result.ok) {
         return c.json(result.errorBody, narrowUpstreamStatus(result.status, [400, 401, 403, 404, 503] as const));

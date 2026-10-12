@@ -591,7 +591,7 @@ describe('POST /api/v1/organizations', () => {
     it('still surfaces a non-conflict failure rather than masking it as 409', async () => {
         vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-creator', audience: 'creator' });
         vi.mocked(organizationService.getOrganizationBySlug).mockResolvedValue(null);
-        vi.mocked(organizationService.createOrganization).mockRejectedValue(new Error('firestore down'));
+        vi.mocked(organizationService.createOrganization).mockRejectedValue(new Error('database down'));
 
         const res = await app().request('/api/v1/organizations', jsonInit(validBody));
 

@@ -1,10 +1,13 @@
-import '@testing-library/jest-dom/vitest';
+// Types only: gives `tsc -p tsconfig.test.json` the jest-dom matchers. The
+// runtime import lives in vitest-config/jsdom-setup.ts, outside this package.
+/// <reference types="@testing-library/jest-dom/vitest" />
 import { vi, beforeEach } from 'vitest';
 
 /**
- * jsdom implements neither media playback nor ResizeObserver, and both are
- * load-bearing for the dot family: `ListenDot` calls `play()` on every tap and
- * `useContainerSize` observes the dot to size its glyph and ripple.
+ * jest-dom and the generic jsdom shims (ResizeObserver among them) come from
+ * vitest-config/jsdom-setup.ts. What is left here is specific to the dot
+ * family: jsdom implements no media playback, and `ListenDot` calls `play()`
+ * on every tap.
  *
  * `play()` defaults to resolving. Tests that care about the failure path
  * override it per-case (`mockRejectedValue(new DOMException(…, 'NotAllowedError'))`)
@@ -37,13 +40,3 @@ urlStatics.revokeObjectURL = () => {};
 // null context, so hand them one and keep the test output readable.
 window.HTMLCanvasElement.prototype.getContext = (() =>
     null) as unknown as HTMLCanvasElement['getContext'];
-
-class ResizeObserverStub {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-}
-
-if (!('ResizeObserver' in globalThis)) {
-    globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
-}

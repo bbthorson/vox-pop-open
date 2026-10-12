@@ -19,8 +19,8 @@ vi.mock('../adapters/outbound/fcm/reply-notifications.js', () => ({
 }));
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
-// at either binding, so the test says nothing about whether Firebase or
-// Postgres is live. Spread rather than replaced: `app.ts` mounts every router,
+// at the Postgres adapter, so the test stays about orchestration rather than
+// storage. Spread rather than replaced: `app.ts` mounts every router,
 // and they all read this module.
 vi.mock('./ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('./ports/bindings.js')>()),
@@ -533,7 +533,7 @@ describe('createReplyOrchestrated', () => {
         vi.mocked(callAntiphonyJson)
             .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
             .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
-        vi.mocked(recordPersonReply).mockRejectedValue(new Error('Firestore is down'));
+        vi.mocked(recordPersonReply).mockRejectedValue(new Error('database is down'));
 
         const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'responder-uid',
@@ -549,7 +549,7 @@ describe('createReplyOrchestrated', () => {
         vi.mocked(callAntiphonyJson)
             .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
             .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
-        vi.mocked(incrementPromptReplyCount).mockRejectedValue(new Error('Firestore is down'));
+        vi.mocked(incrementPromptReplyCount).mockRejectedValue(new Error('database is down'));
 
         const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'responder-uid',

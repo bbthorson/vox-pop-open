@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ConflictError } from 'shared/errors';
+import { ConflictError, NotFoundError } from 'shared/errors';
 
 /**
  * Tests for `PUT /api/v1/system/users/:uid/bluesky-identity`.
  *
- * System-auth-gated. Validates uid + body shape. Maps Firestore
- * NOT_FOUND (`update` on missing doc) to 404 with a clean envelope so
+ * System-auth-gated. Validates uid + body shape. Maps the writer's
+ * NotFoundError (no `users` row) to 404 with a clean envelope so
  * apps/web's callback can redirect with a meaningful error reason.
  *
  * Ported off core-api alongside the route (Stream 4 F7 A2); the write is
@@ -124,11 +124,10 @@ describe('PUT /api/v1/system/users/:uid/bluesky-identity', () => {
         });
     });
 
-    it('404s when the user doc is missing (NOT_FOUND from Firestore update)', async () => {
-        const err = Object.assign(new Error('NOT_FOUND: No document to update'), {
-            code: 5, // gRPC NOT_FOUND
-        });
-        setBlueskyIdentity.mockRejectedValueOnce(err);
+    it('404s when the user has no users row', async () => {
+        // The error the Postgres writer actually raises — see
+        // user-identity-write.test.ts, which pins it against PGlite.
+        setBlueskyIdentity.mockRejectedValueOnce(new NotFoundError('No users row for uid missing-uid'));
 
         const res = await app().request('/api/v1/system/users/missing-uid/bluesky-identity', {
             method: 'PUT',
@@ -167,7 +166,7 @@ describe('PUT /api/v1/system/users/:uid/bluesky-identity', () => {
     });
 
     it('passes unexpected errors through to the error handler as 500', async () => {
-        setBlueskyIdentity.mockRejectedValueOnce(new Error('firestore offline'));
+        setBlueskyIdentity.mockRejectedValueOnce(new Error('database offline'));
 
         const res = await app().request('/api/v1/system/users/user-1/bluesky-identity', {
             method: 'PUT',

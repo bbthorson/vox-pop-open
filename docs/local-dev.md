@@ -535,4 +535,15 @@ the dev server keeps serving the old `dist` until you restart it. See
   On `:3002` the culprit is often a detached Astro daemon from before the fix
   above, which no `Ctrl-C` ever reached — stop that one properly with
   `npm exec -w @vox-pop/public -- astro dev stop`.
+- **429s from the BFF, or the dashboard bouncing to "couldn't load your
+  profile"** — the rate limiter. It keys on client IP, and every local request
+  comes from loopback, which `apps/vox-pop-api/src/lib/client-ip.ts` refuses to
+  key on, so all local traffic shares one `unknown` bucket: 60 reads a minute
+  for the whole stack. Normal clicking rarely reaches it; parallel tests or a
+  script do. It resets within a minute. To switch the limiter off for a
+  session, start the stack with `VOXPOP_DISABLE_RATE_LIMIT=true npm run dev:stack`
+  (honoured only alongside `dev:stack`'s `VOXPOP_LOCAL_DEV`, never in
+  production). The Playwright config sets it for e2e runs. Production is not
+  affected: apps/web and the BFF share a zone, so Cloudflare passes each
+  visitor's IP through on apps/web's server-side calls.
 - **Replies show "Transcription pending…" / reply search returns nothing** — The seed didn't write the reply enrichments. Re-run `npm run seed:dev -w @vox-pop/api`.

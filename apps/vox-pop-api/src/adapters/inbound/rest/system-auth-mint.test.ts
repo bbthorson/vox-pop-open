@@ -413,7 +413,7 @@ describe('POST /api/v1/system/auth/session/refresh', () => {
         // The privilege tier is fixed at login and stored on the record. A
         // responder holding a refresh token must not be able to rotate its way
         // up to a creator access token — which is the whole reason the audience
-        // round-trips through Firestore instead of through the request body.
+        // round-trips through the database instead of through the request body.
         vi.mocked(rotateRefreshToken).mockResolvedValueOnce({
             ok: true,
             uid: 'u-9',

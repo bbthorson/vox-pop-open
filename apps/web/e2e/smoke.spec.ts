@@ -1,25 +1,41 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+
+/**
+ * Click a link and wait until the URL matches, re-clicking if the click was lost.
+ *
+ * `next dev` compiles a route on its first request and can answer the first
+ * client navigation to it with a full document reload; a click that lands while
+ * the old document is being torn down simply vanishes. Retrying the click until
+ * the URL moves is the standard Playwright answer to that, and it cannot mask a
+ * real broken link: a link that never navigates still fails, at the timeout.
+ */
+async function clickUntilUrl(page: Page, link: Locator, url: RegExp) {
+  await expect(async () => {
+    await link.click();
+    // Long enough for a navigation that is genuinely in flight to land:
+    // re-clicking sooner restarts it, and a slow route never arrives.
+    await expect(page).toHaveURL(url, { timeout: 15_000 });
+  }).toPass({ timeout: 50_000 });
+  await page.waitForLoadState('load');
+}
 
 /**
  * Smoke test using standardized data-testid identifiers.
  * This verifies that the UI is "agent-friendly" and observable.
  */
 test.describe('Dashboard Smoke Test (via data-testid)', () => {
-  
   test.beforeEach(async ({ page }) => {
-    // Navigate to the app
+    // Sign in through the API, as the other specs do. This used to click a
+    // "Dev Login" button only `if (await button.isVisible())` — a check that
+    // races page load, so the test sometimes never signed in at all.
+    const login = await page.request.post('/api/auth/dev-login');
+    expect(login.ok(), `dev-login failed (${login.status()})`).toBeTruthy();
+
     await page.goto('/');
-    
-    // Perform Dev Login to reach dashboard
-    // Using the bypass logic if available or just clicking the dev login button
-    await page.goto('/login');
-    const devLoginButton = page.locator('button:has-text("Dev Login")');
-    if (await devLoginButton.isVisible()) {
-      await devLoginButton.click();
-    }
-    
-    // Wait for redirect to dashboard
-    await expect(page).toHaveURL(/\/(?:\?.*)?$/);
+    // Wait for the dashboard to settle on its canonical URL. AppLayout's mount
+    // effect rewrites a bare `/` to `/?tab=inbox` with `replaceState`; a click
+    // that lands before that runs can have its navigation clobbered by it.
+    await expect(page).toHaveURL(/\/\?tab=inbox/);
   });
 
   test('should navigate global layout components', async ({ page }) => {
@@ -34,7 +50,9 @@ test.describe('Dashboard Smoke Test (via data-testid)', () => {
     
     // Check Header
     await expect(page.getByTestId('header-container')).toBeVisible();
-    await expect(page.getByTestId('header-logo')).toBeVisible();
+    // The header logo is mobile-only (`md:hidden`); at this desktop viewport the
+    // sidebar carries the brand, checked above.
+    await expect(page.getByTestId('header-logo')).toBeHidden();
     await expect(page.getByTestId('header-settings-button')).toBeVisible();
     
     // Check Main Layout
@@ -43,8 +61,7 @@ test.describe('Dashboard Smoke Test (via data-testid)', () => {
 
   test('should navigate settings hub → profile section and back', async ({ page }) => {
     // Click settings button in header
-    await page.getByTestId('header-settings-button').click();
-    await expect(page).toHaveURL(/\/settings/);
+    await clickUntilUrl(page, page.getByTestId('header-settings-button'), /\/settings$/);
 
     // The hub is a list of section rows, not a single stacked form. Sign-out
     // lives here so it's one tap from anywhere.
@@ -55,22 +72,17 @@ test.describe('Dashboard Smoke Test (via data-testid)', () => {
     await expect(page.getByTestId('settings-logout-button')).toBeVisible();
 
     // Drill into the public-profile section — the fields moved here.
-    await page.getByTestId('settings-section-profile').click();
-    await expect(page).toHaveURL(/\/settings\/profile/);
+    await clickUntilUrl(page, page.getByTestId('settings-section-profile'), /\/settings\/profile/);
     await expect(page.getByTestId('settings-handle-input')).toBeVisible();
     await expect(page.getByTestId('settings-bio-input')).toBeVisible();
     await expect(page.getByTestId('settings-save-button')).toBeVisible();
 
     // …and back up to the hub.
-    await page.getByTestId('settings-back-link').click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await clickUntilUrl(page, page.getByTestId('settings-back-link'), /\/settings$/);
   });
 
   test('should navigate to new prompt flow', async ({ page }) => {
-    // Dashboard header usually has "New Prompt" button
-    await page.getByTestId('header-new-prompt-button').click();
-    
-    await expect(page).toHaveURL(/\/prompts\/new/);
+    await clickUntilUrl(page, page.getByTestId('header-new-prompt-button'), /\/prompts\/new/);
     await expect(page.getByTestId('create-prompt-container')).toBeVisible();
     await expect(page.getByTestId('record-audio-button')).toBeVisible();
   });

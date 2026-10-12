@@ -38,3 +38,22 @@ export function isLocalDevStack(): boolean {
 export function isProduction(): boolean {
     return process.env.NODE_ENV === 'production';
 }
+
+/**
+ * True when the BFF's per-IP rate limits should be skipped.
+ *
+ * Only for the Playwright e2e stack (`apps/web/playwright.config.ts` is the one
+ * place that sets `VOXPOP_DISABLE_RATE_LIMIT`). Locally every request comes from
+ * loopback, which `lib/client-ip.ts` deliberately refuses to key on, so the
+ * whole browser suite shares ONE `unknown` bucket and trips `read` (60/min)
+ * within a run — the failure then surfaces as a 429 on `/users/me` rendering
+ * the settings error page, nothing like its cause.
+ *
+ * Doubly gated, and both halves are deliberate: the flag alone does nothing
+ * unless `isLocalDevStack()` is also true, so it cannot switch limits off on
+ * anything that deploys; and `dev:stack` does not set it, so ordinary local
+ * development still exercises the limiter.
+ */
+export function isRateLimitDisabledForLocalStack(): boolean {
+    return isLocalDevStack() && process.env.VOXPOP_DISABLE_RATE_LIMIT === 'true';
+}

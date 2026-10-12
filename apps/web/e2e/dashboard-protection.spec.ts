@@ -25,12 +25,9 @@ test.describe('Dashboard Route Protection & Redirection', () => {
       data: { uid: newUid },
     });
 
-    if (loginRes.status() === 404) {
-      test.skip(true, '/api/auth/e2e-login not available (needs NODE_ENV=development|test)');
-      return;
-    }
-
-    expect(loginRes.ok(), `Login failed: ${await loginRes.text()}`).toBeTruthy();
+    // No skip on a 404: playwright.config.ts starts the stack with dev-login
+    // enabled, so a missing route here is a broken setup, not an optional one.
+    expect(loginRes.ok(), `e2e-login failed (${loginRes.status()}): ${await loginRes.text()}`).toBeTruthy();
 
     await page.goto('/people');
 

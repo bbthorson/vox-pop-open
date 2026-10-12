@@ -1,7 +1,4 @@
 import { reactPreset } from '../../vitest-config/react';
 
-export default reactPreset({
-    test: {
-        setupFiles: './src/test/setup.ts',
-    },
-});
+// No local setup file: jest-dom and the Radix jsdom shims come from the preset.
+export default reactPreset();

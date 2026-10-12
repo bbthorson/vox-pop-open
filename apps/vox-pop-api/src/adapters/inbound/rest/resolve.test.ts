@@ -110,7 +110,7 @@ describe('GET /api/v1/resolve/:handle', () => {
         expect(body.data.org.record.id).toBe('org-1');
     });
 
-    it('short-circuits a slash-bearing handle to null WITHOUT touching Firestore', async () => {
+    it('short-circuits a slash-bearing handle to null WITHOUT touching the database', async () => {
         const res = await app().request('/api/v1/resolve/a%2F..%2Fadmin');
         expect(res.status).toBe(200);
         const body = await res.json();

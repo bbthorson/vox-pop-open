@@ -9,10 +9,4 @@ export default reactPreset({
             'server-only': path.resolve(__dirname, './test/empty.ts'),
         },
     },
-    test: {
-        env: {
-            // Required by ai.ts (VertexAI) at module load time.
-            GCLOUD_PROJECT: 'vox-pop-simple',
-        },
-    },
 });

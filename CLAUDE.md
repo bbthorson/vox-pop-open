@@ -176,7 +176,7 @@ apps/vox-pop-api/src/
     outbound/postgres/   # Neon-wired bindings (app data, enrichment, rate limits)
     outbound/r2/         # Cloudflare R2 blob storage
     outbound/fcm/        # push
-    outbound/memory/     # in-memory fakes used by the test suite
+    outbound/memory/     # in-memory blob stores, used when R2 is unbound (local dev)
   lib/                   # antiphony-client, auth, idempotency, composed-reply-view,
                          #   prompt-ownership, error-envelope, openapi-route, …
   middleware/            # Hono middleware (auth, rate-limit, request-id)

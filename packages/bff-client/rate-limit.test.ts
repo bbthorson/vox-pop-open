@@ -82,8 +82,8 @@ describe('extractClientIp', () => {
         expect(withClient('::ffff:203.0.113.7')).toBe('203.0.113.7');
     });
 
-    // A slash is illegal in a Firestore doc id, so junk reaching the key makes
-    // the BFF's check endpoint 400 — which this shim books as a failure,
+    // The BFF's check endpoint validates the key and 400s on junk (a holdover
+    // from Firestore doc ids, which cannot hold a slash) — which this shim books as a failure,
     // tripping the circuit breaker and disabling rate limiting for 30s.
     // Collapsing to 'unknown' keeps the request in a real bucket.
     it.each([

@@ -52,7 +52,10 @@ process.env.R2_ACCOUNT_ID = 'test-account';
 process.env.R2_ACCESS_KEY_ID = 'test-key';
 process.env.R2_SECRET_ACCESS_KEY = 'test-secret';
 
-const { resolvePendingUpload, consumePendingUpload, resolvePendingEmbed } = await import('./pending-uploads.js');
+const { createPendingUpload, resolvePendingUpload, consumePendingUpload, resolvePendingEmbed } = await import(
+    './pending-uploads.js'
+);
+const { r2StagedAudioStore } = await import('../adapters/outbound/r2/staged-audio-store.js');
 const { uploadBlobToAntiphony } = await import('./antiphony-client.js');
 const { replySpaceForParent } = await import('./reply-space.js');
 
@@ -165,5 +168,84 @@ describe('resolvePendingEmbed', () => {
 
         const [, arg] = vi.mocked(uploadBlobToAntiphony).mock.calls[0];
         expect('space' in arg).toBe(false);
+    });
+
+    // The anonymous half of this flow staged bytes under a post id; binding is
+    // where that scope is enforced. Uploading first and checking after would
+    // put a stranger's recording into Antiphony under the wrong thread.
+    it('404s a staged upload scoped to a different post, and uploads nothing', async () => {
+        rows.set('pend_abc', stagedRecord({ parentPostId: 'post-1' }));
+
+        const bound = await resolvePendingEmbed(ctx, {
+            pendingUploadId: 'pend_abc',
+            parentPostId: 'post-OTHER',
+            actingActor: 'u-replier',
+        });
+
+        expect(bound).toMatchObject({ ok: false, status: 404 });
+        expect(readObjectSpy).not.toHaveBeenCalled();
+        expect(uploadBlobToAntiphony).not.toHaveBeenCalled();
+    });
+
+    it('502s when the staged bytes cannot be read, and uploads nothing', async () => {
+        rows.set('pend_abc', stagedRecord());
+        readObjectSpy.mockRejectedValueOnce(new Error('R2 unavailable'));
+
+        const bound = await resolvePendingEmbed(ctx, {
+            pendingUploadId: 'pend_abc',
+            parentPostId: 'post-1',
+            actingActor: 'u-replier',
+        });
+
+        expect(bound).toMatchObject({ ok: false, status: 502 });
+        expect(uploadBlobToAntiphony).not.toHaveBeenCalled();
+    });
+
+    it('502s when Antiphony rejects the bytes, and leaves the row for a retry', async () => {
+        rows.set('pend_abc', stagedRecord());
+        vi.mocked(replySpaceForParent).mockResolvedValue(null);
+        vi.mocked(uploadBlobToAntiphony).mockResolvedValue({ ok: false, status: 413 });
+
+        const bound = await resolvePendingEmbed(ctx, {
+            pendingUploadId: 'pend_abc',
+            parentPostId: 'post-1',
+            actingActor: 'u-replier',
+        });
+
+        expect(bound).toMatchObject({ ok: false, status: 502 });
+        expect(rows.has('pend_abc')).toBe(true);
+        expect(deleteRowSpy).not.toHaveBeenCalled();
+    });
+});
+
+describe('createPendingUpload', () => {
+    it('stages the bytes, then records a row scoped to the post that resolves', async () => {
+        const bytes = new Uint8Array([1, 2, 3, 4]);
+
+        const { pendingId } = await createPendingUpload({
+            bytes,
+            mimeType: 'audio/webm',
+            parentPostId: 'post-1',
+            ipHash: 'iphash',
+        });
+
+        expect(pendingId).toMatch(/^pend_/);
+        const storagePath = `pending/${pendingId}.webm`;
+        expect(r2StagedAudioStore.save).toHaveBeenCalledWith(storagePath, bytes, 'audio/webm');
+        expect(rows.get(pendingId)).toMatchObject({ storagePath, sizeBytes: 4, parentPostId: 'post-1' });
+
+        expect(await resolvePendingUpload(pendingId, 'post-1')).not.toBeNull();
+        expect(await resolvePendingUpload(pendingId, 'post-2')).toBeNull();
+    });
+
+    it('writes no row when staging the bytes fails', async () => {
+        // Bytes first, by design: a row pointing at bytes that never landed
+        // would resolve, then 502 at bind time.
+        vi.mocked(r2StagedAudioStore.save).mockRejectedValueOnce(new Error('R2 unavailable'));
+
+        await expect(
+            createPendingUpload({ bytes: new Uint8Array([1]), mimeType: 'audio/webm', parentPostId: 'post-1', ipHash: 'h' }),
+        ).rejects.toThrow('R2 unavailable');
+        expect(rows.size).toBe(0);
     });
 });

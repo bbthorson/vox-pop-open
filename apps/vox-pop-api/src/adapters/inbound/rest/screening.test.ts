@@ -3,7 +3,7 @@ import { NotFoundError } from 'shared/errors';
 
 /**
  * Tests for `/api/v1/users/me/screening/*` — the screening-allowlist CRUD.
- * Auth-required; mock the service (no Firestore) and the session-verifier
+ * Auth-required; mock the service (no database) and the session-verifier
  * (a Bearer header resolves to a fixed uid). Mirrors the people.test harness.
  */
 
