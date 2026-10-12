@@ -484,7 +484,11 @@ function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; prompt
                     </p>
                 </div>
                 {hasValidCreatedAt && (
-                    <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
+                    <span
+                        className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0"
+                        // Wall-clock-dependent; see ReplyListItem's timestamp.
+                        suppressHydrationWarning
+                    >
                         {formatDistanceToNow(createdAt, { addSuffix: true })}
                     </span>
                 )}

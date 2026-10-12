@@ -262,7 +262,21 @@ function PromptMetaLine({ prompt }: { prompt: PromptView }) {
                 {replyCount} {replyCount === 1 ? 'reply' : 'replies'}
             </span>,
         );
-        if (lastReply) segments.push(<span key="last">{lastReply}</span>);
+        if (lastReply) {
+            segments.push(
+                <span
+                    key="last"
+                    title={new Date(tsMs(prompt.lastReplyAt)).toISOString()}
+                    // Wall-clock-dependent, so the server and the client can
+                    // render "just now" and "1m ago" for the same instant if
+                    // hydration straddles a minute. Same handling as
+                    // ReplyListItem's timestamp.
+                    suppressHydrationWarning
+                >
+                    {lastReply}
+                </span>,
+            );
+        }
         if (avgScore != null) {
             segments.push(
                 <span key="score" className="tabular-nums" title="Average engagement score (1-10)">

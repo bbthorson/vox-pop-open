@@ -31,8 +31,6 @@ interface AppHeaderProps {
     actions?: React.ReactNode;
     /** Whether to show the settings button (dashboard only) */
     showSettings?: boolean;
-    /** Callback to open settings overlay instead of navigating (dashboard only) */
-    onSettingsClick?: () => void;
     /** Additional CSS classes */
     className?: string;
 }
@@ -58,7 +56,6 @@ export function AppHeader({
     center,
     actions,
     showSettings = false,
-    onSettingsClick,
     className,
 }: AppHeaderProps) {
     const pathname = usePathname();
@@ -144,25 +141,14 @@ export function AppHeader({
 
                         {/* Settings (dashboard only) */}
                         {isDashboard && showSettings && (
-                            onSettingsClick ? (
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="text-muted-foreground"
-                                    onClick={onSettingsClick}
-                                    title="Settings"
-                                    aria-label="Settings"
-                                    data-testid="header-settings-button"
-                                >
+                            // A real link, not an onClick button: it works before
+                            // hydration (a JS-only button silently drops clicks
+                            // until then), and keeps middle-click and URL-on-hover.
+                            <Button variant="ghost" size="icon" className="text-muted-foreground" asChild>
+                                <Link href="/settings" title="Settings" aria-label="Settings" data-testid="header-settings-button">
                                     <Settings className="h-5 w-5" />
-                                </Button>
-                            ) : (
-                                <Button variant="ghost" size="icon" className="text-muted-foreground" asChild>
-                                    <Link href="/settings" title="Settings" aria-label="Settings" data-testid="header-settings-button">
-                                        <Settings className="h-5 w-5" />
-                                    </Link>
-                                </Button>
-                            )
+                                </Link>
+                            </Button>
                         )}
 
                         {/* Close Button (Focus Mode) */}

@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import Shell from '@/components/layout/Shell';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { AppSidebar } from '@/components/layout/AppSidebar';
@@ -56,7 +56,6 @@ function resolveTab(raw: string | null): DashboardTab {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
-    const router = useRouter();
 
     // Variant detection lives in `useLayoutVariant` — keyed off the active
     // route group. Post apps/public split, the inbox only has dashboard, focus,
@@ -177,16 +176,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         [activeTab, switchTab, resetNonce]
     );
 
-    // =========================================================================
-    // Header-action navigation: dedicated pages instead of sheet overlays.
-    //
-    // `goToSettings` is a callback (passed through AppHeader.onSettingsClick),
-    // so it stays as router.push. The "New Prompt" entries are direct anchors,
-    // so they render as <Link> via the Button/asChild pattern — preserves
-    // middle-click, target=_blank, and URL-on-hover.
-    // =========================================================================
-    const goToSettings = useCallback(() => router.push('/settings'), [router]);
-
     // The operator console renders bare. Its own layout supplies the shell, the
     // header, and the warning strip (`specs/admin-dashboard.md` § 9) — wrapping
     // it in the product's chrome would put the Vox Pop header above a screen
@@ -240,7 +229,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     variant={variant}
                     showSettings={isDashboard}
                     actions={isDashboard ? dashboardActions : undefined}
-                    onSettingsClick={isDashboard ? goToSettings : undefined}
                 />
 
                 {/* Workspace / Main
