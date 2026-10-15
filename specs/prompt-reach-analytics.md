@@ -436,7 +436,7 @@ additive and independently droppable.
 | `views`/`listens` on the composed wire | `lib/antiphony-post-view.ts` + the three composition sites |
 | `analytics` populated at last | `packages/bff-client/antiphony-view-adapter.ts` |
 | The client beacon | `apps/public/src/lib/reach.ts` |
-| The § 10 display rules | `apps/web/src/lib/prompt-reach.ts` |
+| The § 10 display rules | `packages/shared/types/prompt-performance.ts` |
 | The panel section | `apps/web/.../panels/PromptDetailPanel.tsx` |
 
 Three things came out differently from the design above, all of them tightenings:

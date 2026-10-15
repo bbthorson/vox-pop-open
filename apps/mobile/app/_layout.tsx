@@ -30,6 +30,9 @@ export default function RootLayout() {
                     to disable the dismiss gesture mid-publish); this entry is
                     only here for the presentation. */}
                 <Stack.Screen name="prompts/new" options={{ presentation: 'modal' }} />
+                {/* Per-prompt performance, pushed from a Prompts-tab row. Sets
+                    its own header, like the reply detail. */}
+                <Stack.Screen name="prompts/[id]" />
                 {/* Pushed from the gear in the tab header. Sets its own
                     `headerShown` — see the note in settings.tsx. */}
                 <Stack.Screen name="settings" />

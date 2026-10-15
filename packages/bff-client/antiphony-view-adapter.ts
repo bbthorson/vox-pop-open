@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AudioPostViewSchema } from 'shared/types/audio';
 import { TimestampSchema } from 'shared/types/records';
+import { promptAnalyticsFromWire } from 'shared/types/prompt-performance';
 import { ProfileViewSchema } from 'shared/types/views';
 import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
 
@@ -206,25 +207,7 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
         // observed, so a prompt that predates the counters renders "not
         // tracked" rather than a zero it never earned. `PromptDetailPanel`
         // discriminates the two with `replyCount` — see the spec's § 10.
-        analytics: composeAnalytics(v),
-    };
-}
-
-function composeAnalytics(v: PromptSummaryWire): PromptView['analytics'] {
-    const { views, listens, engagement } = v;
-    if (views === undefined && listens === undefined && engagement === undefined) return undefined;
-    return {
-        views,
-        listens,
-        ...(engagement && {
-            avgEngagementScore: engagement.avgEngagementScore,
-            sentimentBreakdown: engagement.sentimentBreakdown,
-            enrichment: {
-                scored: engagement.scored,
-                pending: engagement.pending,
-                gated: engagement.gated,
-            },
-        }),
+        analytics: promptAnalyticsFromWire(v),
     };
 }
 

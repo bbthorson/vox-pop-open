@@ -1,0 +1,13 @@
+# Sign in -> Relationships -> open a person -> back.
+appId: com.voxpop.mobile
+---
+- runFlow: subflows/sign-in.yaml
+
+- tapOn:
+    id: tab-relationships
+- assertVisible: "Jane Q. Replier"
+- tapOn: "Jane Q. Replier"
+# Person detail is keyed by uid; it shows the rollup and the viewer's own notes.
+- assertVisible: "Jane Q. Replier"
+- back
+- assertVisible: "Jane Q. Replier"

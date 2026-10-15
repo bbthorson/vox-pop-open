@@ -1,3 +1,5 @@
+import { promptAnalyticsFromWire } from '@vox-pop/shared/types/prompt-performance';
+import type { PromptView } from '@vox-pop/shared/types/views';
 import { newestLivePrompt } from '@vox-pop/shared/types/voicemail';
 import { z } from 'zod';
 import { postIdFromUri, toEpochMs } from './reply-wire';
@@ -38,6 +40,23 @@ export const PromptWireSchema = z.object({
     /** App-layer lifecycle, never a protocol field — archiving leaves the
      *  Antiphony record untouched (see the BFF's `prompt-app-state.ts`). */
     status: z.enum(['live', 'archived']).default('live'),
+    /** Reach counters — absent means "never observed", NOT zero. Advisory only. */
+    views: z.number().int().min(0).optional(),
+    listens: z.number().int().min(0).optional(),
+    /** Author-only AI rollup; see the BFF's `PromptEngagementSchema`. */
+    engagement: z
+        .object({
+            avgEngagementScore: z.number().nullable(),
+            sentimentBreakdown: z.object({
+                positive: z.number().int().min(0),
+                neutral: z.number().int().min(0),
+                negative: z.number().int().min(0),
+            }),
+            scored: z.number().int().min(0),
+            pending: z.number().int().min(0),
+            gated: z.number().int().min(0),
+        })
+        .optional(),
 });
 export type PromptWire = z.infer<typeof PromptWireSchema>;
 
@@ -65,6 +84,12 @@ export interface PromptItem {
     status: 'live' | 'archived';
     createdAt: number;
     lastReplyAt: number | null;
+    /**
+     * Same shape as web's `PromptView['analytics']`, so the shared helpers in
+     * `@vox-pop/shared/types/prompt-performance` (`summarizeReach`,
+     * `engagementState`) take a `PromptItem` as-is.
+     */
+    analytics?: PromptView['analytics'];
 }
 
 /**
@@ -85,6 +110,7 @@ export function toPromptItem(wire: PromptWire): PromptItem {
         status: wire.status,
         createdAt: toEpochMs(wire.record.createdAt),
         lastReplyAt: wire.lastReplyAt != null ? toEpochMs(wire.lastReplyAt) : null,
+        analytics: promptAnalyticsFromWire(wire),
     };
 }
 

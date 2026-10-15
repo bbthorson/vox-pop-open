@@ -85,7 +85,8 @@ scripts/
   generate-theme.mjs       # design-tokens -> tokens.css + theme.generated.ts
   theme-tokens.mjs         # its pure helpers, split out to be testable
 eslint.config.mjs          # the import firewall (see below)
-vitest.config.ts           # pure-module tests only (see below)
+vitest.config.ts           # pure-module tests (node)
+vitest.screens.config.ts   # screen tests (jsdom + react-native-web) — see Testing
 ```
 
 ## Styling
@@ -380,6 +381,46 @@ session — the disable route is auth-gated, so the order is load-bearing.
 so a channel created here could never be the one a tray notification lands in;
 expo-notifications' fallback channel handles delivery. Create one to match if
 the server ever starts naming a channel.
+
+## Testing
+
+```bash
+npm run test -w @vox-pop/mobile   # pure-module tests, then the screen tests
+```
+
+- **Pure modules** (`*.test.ts`, node): wire adapters, sync, libs. No React Native.
+- **Screens** (`src/test/screens/*.screen.test.tsx`, `vitest.screens.config.ts`):
+  render a real `app/` route with `@testing-library/react`. `react-native` is
+  aliased to `react-native-web`, `@/tw` and `lucide-react-native` to stubs in
+  `src/test/`, and `screen-setup.ts` mocks the native modules. Mock the app's
+  data hooks per test (`vi.mock('@/hooks/…')`) and use `router` /
+  `setParams` from `src/test/expo-router-stub.tsx` to assert navigation.
+  Test files live under `src/`, not `app/` — expo-router would treat them as routes.
+- **On a device — Maestro** (`.maestro/`, `npm run e2e -w @vox-pop/mobile`):
+  the flows drive the real app, so they cover what the two above cannot —
+  native audio and the mic permission, op-sqlite, navigation, layout.
+
+  | Flow | Covers |
+  |---|---|
+  | `01-triage-reply.yaml` | dev sign-in → open a reply → play → reply→prompt link → archive → restore |
+  | `02-record-prompt.yaml` | record (mic prompt) → title → publish → share sheet → the new prompt's performance screen |
+  | `03-relationships.yaml` | Relationships tab → person detail → back |
+
+  **In CI** they run in `.github/workflows/mobile-e2e.yml` (an Android emulator,
+  a Gradle debug build, Metro and the seeded `dev:stack`): on PRs touching
+  mobile, shared, bff-client, ui or the BFF; nightly; and on demand. It is
+  deliberately **not a required check** — see the workflow header. **By hand** you
+  need an emulator or device with a debug build (`npm run android`, which has the
+  `__DEV__` dev-login button), Metro running, and the seeded local stack
+  (`npm run dev:stack` at the repo root) with `EXPO_PUBLIC_DEV_LOGIN=true` in `.env`. Install the CLI from
+  <https://maestro.mobile.dev>. Flows assume the seed data in
+  `apps/vox-pop-api/scripts/seed-dev.ts` (devtester, Jane's replies);
+  `02` creates a prompt on every run, so use a disposable database. Selectors
+  are `testID`s (`id:`) wherever one exists — the tab bar has `tab-inbox`,
+  `tab-prompts`, `tab-relationships` for exactly this reason — and visible text
+  otherwise, so a copy change can break a flow.
+- **Not covered by anything:** className styling in isolation, and any visual
+  regression.
 
 ## Running against the local stack
 

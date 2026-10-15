@@ -10,6 +10,7 @@ export default nodePreset({
     },
     test: {
         include: ['**/*.test.{ts,tsx,mjs}'],
-        exclude: [...sharedExclude, 'android/**', 'ios/**', '.expo/**'],
+        // `*.screen.test.tsx` need a DOM and run under vitest.screens.config.ts.
+        exclude: [...sharedExclude, '**/*.screen.test.tsx', 'android/**', 'ios/**', '.expo/**'],
     },
 });

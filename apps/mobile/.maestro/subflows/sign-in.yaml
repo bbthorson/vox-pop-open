@@ -1,0 +1,40 @@
+# Fresh install -> signed in as the seeded dev user (devtester), on the Inbox.
+#
+# Needs a __DEV__ build with EXPO_PUBLIC_DEV_LOGIN=true pointed at a local stack
+# that has been seeded (`npm run dev:stack` from the repo root). The button does
+# not exist in a production bundle, so this never runs against real accounts.
+#
+# DEV_CLIENT_URL: the app is an Expo dev client, which opens on a launcher
+# rather than the app, and `clearState` forgets the bundler it last used. CI
+# passes the deep link that points it at Metro; run by hand against a dev build
+# that already remembers Metro, leave it empty and this step is skipped.
+appId: com.voxpop.mobile
+env:
+  DEV_CLIENT_URL: ""
+---
+- launchApp:
+    clearState: true
+    # Revoked on every run so the mic prompt is part of the flow under test.
+    permissions: { all: deny }
+- runFlow:
+    when:
+      true: ${DEV_CLIENT_URL != ''}
+    commands:
+      - openLink: ${DEV_CLIENT_URL}
+      # First launch of a dev client shows its "developer menu" intro sheet.
+      - runFlow:
+          when:
+            visible: "Continue"
+          commands:
+            - tapOn: "Continue"
+- extendedWaitUntil:
+    visible:
+      id: dev-login-button
+    # Includes the first Metro bundle load.
+    timeout: 180000
+- tapOn:
+    id: dev-login-button
+- extendedWaitUntil:
+    visible:
+      id: tab-inbox
+    timeout: 20000

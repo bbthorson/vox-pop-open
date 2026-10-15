@@ -39,6 +39,7 @@ const entry = [
   'types/envelope.ts',
   'types/features.ts',
   'types/people.ts',
+  'types/prompt-performance.ts',
   'types/prompt-share.ts',
   'types/prompts.ts',
   'types/records.ts',

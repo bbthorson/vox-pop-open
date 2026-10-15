@@ -21,8 +21,7 @@ import { ReplyList } from '../ReplyList';
 import { AudioDot, DOT_SIZE, EditorialMeta } from '@vox-pop/brand-ui';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
-import { summarizeReach, formatReplyRate } from '@/lib/prompt-reach';
-import { engagementState } from '@/lib/prompt-engagement';
+import { describePromptPerformance, type PromptPerformance } from 'shared/types/prompt-performance';
 import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
 
 interface PromptDetailPanelProps {
@@ -109,21 +108,7 @@ export function PromptDetailPanel({
     }
 
     const isActive = prompt.record.status === 'live';
-    const avgScore = prompt.analytics?.avgEngagementScore;
-    const breakdown = prompt.analytics?.sentimentBreakdown;
-    const replyCount = prompt.replyCount ?? 0;
-    const totalSentimentCounted = breakdown
-        ? breakdown.positive + breakdown.neutral + breakdown.negative
-        : 0;
-    const scoring = engagementState(prompt);
-    // What the two AI sections say while there is no number to show. Never the
-    // pending copy for a gated account: nothing is coming for them.
-    const unscoredHint =
-        scoring === 'gated'
-            ? 'Not included in your plan'
-            : scoring === 'pending'
-              ? 'Scoring replies…'
-              : 'No scored replies yet';
+    const performance = describePromptPerformance(prompt);
 
     const handleToggleStatus = async () => {
         setIsUpdatingStatus(true);
@@ -244,35 +229,31 @@ export function PromptDetailPanel({
                     </div>
                 )}
 
-                <ReachSection prompt={prompt} />
+                <ReachSection reach={performance.reach} />
 
                 <PaneSection title="Summary metrics" srOnlyTitle>
                     <div className="grid grid-cols-2 gap-4">
-                        <Stat label="Replies" value={replyCount} />
+                        <Stat label="Replies" value={performance.summary.replies} />
                         <Stat
                             label="Avg engagement"
-                            value={avgScore != null ? `${avgScore.toFixed(1)} / 10` : null}
-                            hint={avgScore == null ? unscoredHint : undefined}
+                            value={performance.summary.avgEngagement}
+                            hint={performance.summary.avgEngagementHint}
                         />
                     </div>
                 </PaneSection>
 
                 <PaneSection title="Sentiment">
-                    {breakdown && totalSentimentCounted > 0 ? (
+                    {performance.sentiment.kind === 'chart' ? (
                         <div className="space-y-2">
-                            <SentimentStackedBar breakdown={breakdown} />
-                            <SentimentLegend breakdown={breakdown} />
+                            <SentimentStackedBar sentiment={performance.sentiment} />
+                            <SentimentLegend sentiment={performance.sentiment} />
                         </div>
-                    ) : scoring === 'gated' ? (
+                    ) : performance.sentiment.kind === 'gated' ? (
                         // The gate is at the enrichment, not here — this panel
                         // only surfaces it. See `dashboard-prompt-analytics.md`.
                         <FeatureUpsell feature="enrichment.ai-metadata" />
                     ) : (
-                        <p className="text-sm text-muted-foreground">
-                            {scoring === 'pending'
-                                ? 'No sentiment data yet. Replies are scored when AI enrichment completes.'
-                                : 'No sentiment data yet.'}
-                        </p>
+                        <p className="text-sm text-muted-foreground">{performance.sentiment.message}</p>
                     )}
                 </PaneSection>
 
@@ -328,16 +309,11 @@ export function PromptDetailPanel({
  * (spec § 8), so nothing here may become an input to billing, gating or
  * ranking.
  */
-function ReachSection({ prompt }: { prompt: PromptView }) {
-    const reach = summarizeReach(prompt);
-
-    if (reach.state === 'untracked') {
+function ReachSection({ reach }: { reach: PromptPerformance['reach'] }) {
+    if (reach.kind === 'untracked') {
         return (
             <PaneSection title="Reach">
-                <p className="text-sm text-muted-foreground">
-                    Not tracked — this prompt was published before view counting existed. New
-                    prompts, and any new views of this one, are counted from now on.
-                </p>
+                <p className="text-sm text-muted-foreground">{reach.message}</p>
             </PaneSection>
         );
     }
@@ -346,48 +322,43 @@ function ReachSection({ prompt }: { prompt: PromptView }) {
         <PaneSection title="Reach">
             {/* Two columns, or three once listens exist — matching the summary
                 grid below rather than inventing a second column rhythm. */}
-            <div className={`grid gap-4 ${reach.listens === undefined ? 'grid-cols-2' : 'grid-cols-3'}`}>
-                <Stat label="Views" value={reach.views} />
-                {reach.listens !== undefined && <Stat label="Listens" value={reach.listens} />}
-                <Stat
-                    label="Reply rate"
-                    /* Unknown, not "0%": below the floor we do not know the
-                       rate, and 0% is a claim about it. `Stat` draws the dash. */
-                    value={reach.replyRate === null ? null : formatReplyRate(reach.replyRate)}
-                />
+            <div className={`grid gap-4 ${reach.stats.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                {reach.stats.map((s) => (
+                    <Stat key={s.label} label={s.label} value={s.value} />
+                ))}
             </div>
             {reach.note && <p className="mt-2 text-sm text-muted-foreground">{reach.note}</p>}
         </PaneSection>
     );
 }
 
-interface SentimentProps {
-    breakdown: { positive: number; neutral: number; negative: number };
-}
+type SentimentChart = Extract<PromptPerformance['sentiment'], { kind: 'chart' }>;
 
-function SentimentStackedBar({ breakdown }: SentimentProps) {
-    const total = breakdown.positive + breakdown.neutral + breakdown.negative;
-    if (total === 0) return null;
-    const pct = (n: number) => (n / total) * 100;
+const SENTIMENT_COLOR = { positive: 'bg-success', neutral: 'bg-warning', negative: 'bg-destructive' } as const;
+
+function SentimentStackedBar({ sentiment }: { sentiment: SentimentChart }) {
     return (
         <div
             className="flex h-3 w-full overflow-hidden rounded-full bg-muted"
             role="img"
-            aria-label={`Sentiment breakdown: ${breakdown.positive} positive, ${breakdown.neutral} neutral, ${breakdown.negative} negative`}
+            aria-label={sentiment.ariaLabel}
         >
-            {breakdown.positive > 0 && <div className="bg-success" style={{ width: `${pct(breakdown.positive)}%` }} />}
-            {breakdown.neutral > 0 && <div className="bg-warning" style={{ width: `${pct(breakdown.neutral)}%` }} />}
-            {breakdown.negative > 0 && <div className="bg-destructive" style={{ width: `${pct(breakdown.negative)}%` }} />}
+            {sentiment.segments.map(
+                (seg) =>
+                    seg.count > 0 && (
+                        <div key={seg.key} className={SENTIMENT_COLOR[seg.key]} style={{ width: `${seg.percent}%` }} />
+                    ),
+            )}
         </div>
     );
 }
 
-function SentimentLegend({ breakdown }: SentimentProps) {
+function SentimentLegend({ sentiment }: { sentiment: SentimentChart }) {
     return (
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <LegendItem color="bg-success" label="Positive" count={breakdown.positive} />
-            <LegendItem color="bg-warning" label="Neutral" count={breakdown.neutral} />
-            <LegendItem color="bg-destructive" label="Negative" count={breakdown.negative} />
+            {sentiment.segments.map((seg) => (
+                <LegendItem key={seg.key} color={SENTIMENT_COLOR[seg.key]} label={seg.label} count={seg.count} />
+            ))}
         </div>
     );
 }

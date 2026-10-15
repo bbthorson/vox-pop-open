@@ -1,0 +1,55 @@
+# Sign in -> record a prompt -> publish it -> get the share sheet -> see its
+# performance screen.
+#
+# Needs a microphone: an emulator with "Virtual microphone uses host audio
+# input" on, or a device. Creates a prompt on every run (the seeded database is
+# disposable; this is not for a shared environment).
+appId: com.voxpop.mobile
+---
+- runFlow: subflows/sign-in.yaml
+
+- tapOn:
+    id: tab-prompts
+- assertVisible: "Callers currently hear"
+- tapOn: "New prompt"
+
+# Recording asks for the mic only when you tap record, never on screen load.
+- assertVisible: "Ask a question"
+- tapOn:
+    id: prompt-record-toggle
+- runFlow:
+    when:
+      visible: "While using the app"
+    commands:
+      - tapOn: "While using the app"
+- extendedWaitUntil:
+    visible:
+      id: prompt-record-toggle
+    timeout: 5000
+# Talk for a few seconds, then stop.
+- waitForAnimationToEnd:
+    timeout: 4000
+- tapOn:
+    id: prompt-record-toggle
+- assertVisible:
+    id: prompt-recording-preview
+
+- tapOn:
+    id: prompt-title-input
+- inputText: "Maestro smoke prompt"
+- hideKeyboard
+- tapOn:
+    id: prompt-submit-button
+
+# Publishing lands on Prompts with the share sheet open.
+- extendedWaitUntil:
+    visible: "Share link"
+    timeout: 30000
+- back  # closes the share sheet
+
+# The new prompt is in the list, and opens to its performance screen.
+- assertVisible: "Maestro smoke prompt"
+- tapOn: "Maestro smoke prompt"
+- assertVisible: "Reach"
+- assertVisible: "Not tracked|Views"
+- assertVisible: "No replies yet.*"

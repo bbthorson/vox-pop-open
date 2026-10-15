@@ -1,3 +1,4 @@
+import { engagementState, summarizeReach } from '@vox-pop/shared/types/prompt-performance';
 import { describe, expect, it } from 'vitest';
 import {
     PromptListSchema,
@@ -58,6 +59,35 @@ describe('PromptWireSchema', () => {
     });
 });
 
+describe('toPromptItem analytics', () => {
+    it('carries reach and the engagement rollup in the shape the shared helpers read', () => {
+        const p = toPromptItem(
+            PromptWireSchema.parse(
+                wireFixture({
+                    views: 40,
+                    listens: 12,
+                    engagement: {
+                        avgEngagementScore: 7.5,
+                        sentimentBreakdown: { positive: 2, neutral: 1, negative: 0 },
+                        scored: 3,
+                        pending: 0,
+                        gated: 0,
+                    },
+                }),
+            ),
+        );
+        expect(summarizeReach(p)).toMatchObject({ state: 'tracked', views: 40, listens: 12, replies: 3 });
+        expect(engagementState(p)).toBe('scored');
+        expect(p.analytics?.sentimentBreakdown).toEqual({ positive: 2, neutral: 1, negative: 0 });
+    });
+
+    it('keeps analytics undefined when nothing was observed (untracked, not zero)', () => {
+        const p = toPromptItem(PromptWireSchema.parse(wireFixture()));
+        expect(p.analytics).toBeUndefined();
+        expect(summarizeReach(p)).toEqual({ state: 'untracked' });
+    });
+});
+
 describe('toPromptItem', () => {
     it('flattens the wire shape', () => {
         const p = toPromptItem(PromptWireSchema.parse(wireFixture()));
@@ -71,6 +101,7 @@ describe('toPromptItem', () => {
             status: 'live',
             createdAt: Date.parse('2026-08-01T09:00:00.000Z'),
             lastReplyAt: null,
+            analytics: undefined,
         });
     });
 

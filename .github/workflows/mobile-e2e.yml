@@ -1,0 +1,218 @@
+name: Mobile E2E
+
+# The Maestro flows in apps/mobile/.maestro, run against a real debug build on an
+# Android emulator, talking to the real local stack (BFF + web on PGlite, seeded).
+#
+# ⚠️ NOT A REQUIRED CHECK, AND IT MUST STAY THAT WAY.
+# ci.yml's header explains why a required check can never sit behind a
+# workflow-level `paths:` filter: a check that doesn't run never reports, and
+# GitHub blocks the PR. This workflow DOES use a positive `paths:` filter — it
+# builds an Android app and boots an emulator, ~25 minutes, which a docs-only
+# or web-only PR must not pay for. That is only safe because the master ruleset
+# requires `build` and the three Cloudflare jobs and nothing here. Do not add
+# this to the ruleset; if it ever needs to gate merges, move the path filter into
+# the job (the pattern ci.yml uses) first.
+#
+# Also runs on demand (Actions tab -> Mobile E2E -> Run workflow) and nightly,
+# so a regression that slips past the path filter is caught the next morning.
+on:
+  pull_request:
+    branches: [ "master" ]
+    paths:
+      - "apps/mobile/**"
+      - "packages/shared/**"
+      - "packages/bff-client/**"
+      - "packages/ui/**"
+      - "apps/vox-pop-api/**"
+      - "apps/web/src/app/api/auth/**"
+      - ".github/workflows/mobile-e2e.yml"
+  push:
+    branches: [ "master" ]
+    paths:
+      - "apps/mobile/**"
+      - "packages/shared/**"
+      - "packages/bff-client/**"
+      - "packages/ui/**"
+      - "apps/vox-pop-api/**"
+      - "apps/web/src/app/api/auth/**"
+      - ".github/workflows/mobile-e2e.yml"
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+# Same floor as ci.yml: nothing here writes back to the repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Maestro's own release tag. Pinned so a new Maestro cannot change what a flow
+  # means overnight. NOT checksum-verified: Maestro publishes no checksums to
+  # compare against, so bumping this is a read-the-changelog act.
+  MAESTRO_VERSION: "2.0.0"
+  ANDROID_API: "34"
+  # The emulator reaches the host at 10.0.2.2 (see apps/mobile/.env.example).
+  HOST_FROM_EMULATOR: "10.0.2.2"
+
+jobs:
+  maestro:
+    name: Maestro flows (Android emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The first run died mid-Gradle (`:app:mergeExtDexDebug`, then "the runner
+      # has received a shutdown signal"): a stalled daemon and a killed runner is
+      # what running out of disk or memory looks like. This job holds node_modules,
+      # an Android system image, the Gradle caches and a native build at once, so
+      # free the space the hosted image spends on toolchains this repo never uses.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/node_modules/.cache "$AGENT_TOOLSDIRECTORY/CodeQL" 2>/dev/null || true
+          df -h /
+
+      - uses: ./.github/actions/setup-node
+
+      - name: Install
+        run: npm ci
+
+      # The runner image ships JDK 17, the Android SDK and the emulator; using
+      # them instead of a marketplace action keeps every action in this repo
+      # SHA-pinned (see .github/dependabot.yml).
+      - name: Use JDK 17
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+
+      # Hardware acceleration for the emulator; without KVM it is unusably slow.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # ── The app ─────────────────────────────────────────────────────────────
+      - name: Point the app at the stack
+        working-directory: apps/mobile
+        run: |
+          cat > .env <<ENV
+          EXPO_PUBLIC_API_URL=http://${HOST_FROM_EMULATOR}:8091
+          EXPO_PUBLIC_WEB_URL=http://${HOST_FROM_EMULATOR}:3000
+          EXPO_PUBLIC_TELEPHONY_URL=http://${HOST_FROM_EMULATOR}:8092
+          EXPO_PUBLIC_DEV_LOGIN=true
+          ENV
+
+      - name: Prebuild and assemble the debug APK
+        working-directory: apps/mobile
+        run: |
+          npm run prebuild
+          # x86_64 only: the emulator is x86_64, and building the other three
+          # ABIs is most of the Gradle time. Heap and workers are capped so the
+          # JVM, the Kotlin daemon and CMake do not all peak together (the first
+          # run's daemon vanished at the dexing step).
+          (cd android && ./gradlew assembleDebug \
+            -PreactNativeArchitectures=x86_64 \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" \
+            -Pkotlin.daemon.jvm.options="-Xmx1g" \
+            --max-workers=2 --no-daemon --console=plain)
+          echo "APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n1)" >> "$GITHUB_ENV"
+          free -m; df -h /
+
+      # ── The local stack ─────────────────────────────────────────────────────
+      # Started only AFTER the APK is built, on purpose. The first two runs died
+      # inside Gradle ("the daemon has disappeared", then "the runner has
+      # received a shutdown signal") with the stack's BFF, Next dev server,
+      # telephony and tsup watchers all resident alongside it: the usual shape of
+      # running a 7 GB runner out of memory. The build needs the machine to
+      # itself; the stack only has to be up by the time the emulator is.
+      # `dev:stack` is the supported way to run it: migrate + seed PGlite, then
+      # BFF :8091, web :3000 (dev-login lives there), telephony and public.
+      - name: Start the local stack
+        run: |
+          nohup npm run dev:stack > stack.log 2>&1 &
+          echo "STACK_PID=$!" >> "$GITHUB_ENV"
+
+      - name: Wait for the BFF and web
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsS http://localhost:8091/health >/dev/null 2>&1 \
+              && curl -fsS -o /dev/null http://localhost:3000/login 2>&1; then
+              echo "stack up after $((i * 5))s"; exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::stack did not come up"; tail -n 80 stack.log; exit 1
+
+      # ── The emulator ────────────────────────────────────────────────────────
+      - name: Create and boot the emulator
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "system-images;android-${ANDROID_API};google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n ci -k "system-images;android-${ANDROID_API};google_apis;x86_64" -d pixel_6
+          nohup emulator -avd ci -no-window -no-audio -no-snapshot -no-boot-anim \
+            -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
+          adb wait-for-device
+          until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 3; done
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Install the APK
+        run: adb install -r "$APK"
+
+      # Metro serves the debug bundle to the dev client. Warmed with one request
+      # so the first launch does not sit on a cold multi-minute bundle and trip
+      # the flow's timeouts.
+      - name: Start Metro and warm the bundle
+        working-directory: apps/mobile
+        run: |
+          nohup npx expo start --dev-client --port 8081 > ../../metro.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:8081/status 2>/dev/null | grep -q running && break
+            sleep 3
+          done
+          curl -fsS -m 600 -o /dev/null \
+            "http://localhost:8081/node_modules/expo-router/entry.bundle?platform=android&dev=true&minify=false"
+
+      # ── Maestro ─────────────────────────────────────────────────────────────
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip" -o maestro.zip
+          unzip -q maestro.zip -d "$HOME"
+          echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Run the flows
+        working-directory: apps/mobile
+        run: |
+          maestro test \
+            -e DEV_CLIENT_URL="exp+mobile://expo-development-client/?url=http%3A%2F%2F${HOST_FROM_EMULATOR}%3A8081" \
+            --format junit --output "$GITHUB_WORKSPACE/maestro-report.xml" \
+            .maestro
+
+      # No artifact upload: that needs a third-party action pinned to a SHA, and
+      # one has not been vetted for this repo yet. The logs go to the job log
+      # instead, and the screenshots Maestro takes on a failure are listed so a
+      # re-run with an upload step added can find them.
+      - name: Diagnostics
+        if: failure()
+        run: |
+          echo "::group::maestro report"; cat maestro-report.xml 2>/dev/null || true; echo "::endgroup::"
+          echo "::group::maestro failure artifacts"; find "$HOME/.maestro/tests" -type f 2>/dev/null | head -n 50; echo "::endgroup::"
+          echo "::group::stack.log (tail)"; tail -n 120 stack.log || true; echo "::endgroup::"
+          echo "::group::metro.log (tail)"; tail -n 80 metro.log || true; echo "::endgroup::"
+          echo "::group::logcat (app, tail)"; adb logcat -d -t 400 ReactNativeJS:V AndroidRuntime:E '*:S' || true; echo "::endgroup::"
+
+      - name: Stop the stack
+        if: always()
+        run: |
+          kill "$STACK_PID" 2>/dev/null || true
+          adb emu kill 2>/dev/null || true

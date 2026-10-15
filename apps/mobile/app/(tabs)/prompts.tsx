@@ -9,6 +9,7 @@ import { Button } from '@/components/Button';
 import { DashboardListRow } from '@/components/DashboardListRow';
 import { EmptyState } from '@/components/EmptyState';
 import { SharePromptSheet } from '@/components/SharePromptSheet';
+import { ShareNeedsHandleNotice } from '@/components/ShareNeedsHandleNotice';
 import { SheetPicker, type PickerOption } from '@/components/SheetPicker';
 import { Skeleton } from '@/components/Skeleton';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -272,10 +273,13 @@ export default function PromptsScreen() {
     // The share link is `/@handle/promptId` and every prompt here belongs to
     // the viewer, so one handle covers the whole screen. A null profile is
     // "signed in, not onboarded" — no handle claimed, nothing shareable yet.
-    const { data: profile } = useProfile();
+    const { data: profile, isSuccess: profileLoaded } = useProfile();
     // Set by `/prompts/new` on a successful publish — see the effect below.
     const { share: shareParam } = useLocalSearchParams<{ share?: string }>();
     const viewerHandle = profile?.handle ?? null;
+    // Only once the profile has actually loaded: while it is in flight there is
+    // no handle *yet*, and flashing the notice would be a false alarm.
+    const needsHandle = profileLoaded && !viewerHandle;
     const [shareTarget, setShareTarget] = useState<PromptShareTarget | null>(null);
     // Shares a query key with `/settings/calls`, so React Query dedupes this to
     // one request rather than fetching the routing twice.
@@ -341,6 +345,7 @@ export default function PromptsScreen() {
             return (
                 <DashboardListRow
                     emphasis={isArchived ? 'subtle' : 'default'}
+                    onSelect={() => router.push(`/prompts/${item.id}`)}
                     title={item.title}
                     titleBadges={<StatusBadge status={isArchived ? 'archived' : 'active'} />}
                     metaLine={
@@ -377,7 +382,7 @@ export default function PromptsScreen() {
                 />
             );
         },
-        [setStatus, toShareTarget],
+        [router, setStatus, toShareTarget],
     );
 
     if (isLoading && items.length === 0) {
@@ -401,23 +406,30 @@ export default function PromptsScreen() {
                 // it is context for the list, not a permanent header.
                 ListHeaderComponent={
                     items.length > 0 ? (
-                        target.kind === 'none' ? (
-                            <NoGreetingCard />
-                        ) : (
-                            <GreetingCard
-                                target={target}
-                                options={pickerOptions}
-                                defaultPromptId={defaultPromptId}
-                                onChange={onGreetingChange}
-                                shareTarget={toShareTarget(target.prompt)}
-                                onShare={setShareTarget}
-                                error={
-                                    setDefault.isError
-                                        ? greetingErrorText(setDefault.error)
-                                        : undefined
-                                }
-                            />
-                        )
+                        <>
+                            {needsHandle ? (
+                                <View className="border-b border-border p-4">
+                                    <ShareNeedsHandleNotice />
+                                </View>
+                            ) : null}
+                            {target.kind === 'none' ? (
+                                <NoGreetingCard />
+                            ) : (
+                                <GreetingCard
+                                    target={target}
+                                    options={pickerOptions}
+                                    defaultPromptId={defaultPromptId}
+                                    onChange={onGreetingChange}
+                                    shareTarget={toShareTarget(target.prompt)}
+                                    onShare={setShareTarget}
+                                    error={
+                                        setDefault.isError
+                                            ? greetingErrorText(setDefault.error)
+                                            : undefined
+                                    }
+                                />
+                            )}
+                        </>
                     ) : null
                 }
                 refreshControl={

@@ -339,7 +339,7 @@
   surfaces:
     - apps/vox-pop-api/src/adapters/inbound/rest/reach.ts
     - apps/public/src/lib/reach.ts
-    - apps/web/src/lib/prompt-reach.ts
+    - packages/shared/types/prompt-performance.ts
     - apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx
   status: shipped
   paid: false

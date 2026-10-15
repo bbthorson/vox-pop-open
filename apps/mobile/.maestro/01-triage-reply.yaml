@@ -1,0 +1,43 @@
+# Sign in -> open a reply -> play it -> follow the link to its prompt ->
+# come back -> archive it -> restore it.
+#
+# Leaves the seed data as it found it (the reply is restored), so the flow can
+# be re-run against the same database.
+appId: com.voxpop.mobile
+---
+- runFlow: subflows/sign-in.yaml
+
+# Inbox: the seeded replies to "One thing you believed at 18…" are from Jane.
+- assertVisible: "Jane Q. Replier"
+- tapOn: "Jane Q. Replier"
+
+# Reply detail: the prompt it answers, and playback.
+- assertVisible:
+    id: reply-detail-prompt-link
+- assertVisible: "Reply to.*believed at 18.*"
+- tapOn:
+    id: reply-audio-toggle
+# Playback itself is native audio on a seeded URL; this only checks that tapping
+# play does not crash the screen. It is a smoke step, not an audio assertion.
+- assertVisible:
+    id: reply-audio
+
+# The sender links into Relationships when they are in the audience rollup.
+- assertVisible:
+    id: reply-detail-sender-link
+
+# Reply -> prompt performance.
+- tapOn:
+    id: reply-detail-prompt-link
+- assertVisible: "Reach"
+- assertVisible: "Sentiment"
+- assertVisible: "Replies"
+- back
+
+# Archive from the detail's action sheet, then restore from the banner.
+- tapOn:
+    id: reply-detail-actions
+- tapOn: "Archive"
+- assertVisible: "This voicemail is archived"
+- tapOn: "Restore"
+- assertNotVisible: "This voicemail is archived"

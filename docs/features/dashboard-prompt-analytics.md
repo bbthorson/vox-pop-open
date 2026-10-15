@@ -64,7 +64,7 @@ Those two states must not render the same. "No sentiment data yet. Replies are
 scored when AI enrichment completes" is true of a pending reply and a lie to a
 free account, where nothing is coming. `PromptView.analytics.enrichment`
 (`{ scored, pending, gated }`, counted from each reply's `aiStatus`) carries
-the distinction, `engagementState` in `apps/web/src/lib/prompt-engagement.ts`
+the distinction, `engagementState` in `packages/shared/types/prompt-performance.ts`
 turns it into a state, and the panel renders the shared `FeatureUpsell` for the
 gated case and the pending copy only while replies are actually pending.
 

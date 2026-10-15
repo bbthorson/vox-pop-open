@@ -81,6 +81,8 @@ export default function TabsLayout() {
                 name="inbox"
                 options={{
                     title: 'Inbox',
+                    // Stable handle for Maestro: the header repeats the title text.
+                    tabBarButtonTestID: 'tab-inbox',
                     tabBarIcon: ({ color, size }) => <Voicemail color={color} size={size} />,
                     // `undefined` hides the badge entirely; 0 would render a "0".
                     tabBarBadge: unread > 0 ? unread : undefined,
@@ -90,6 +92,8 @@ export default function TabsLayout() {
                 name="prompts"
                 options={{
                     title: 'Prompts',
+                    // Stable handle for Maestro: the header repeats the title text.
+                    tabBarButtonTestID: 'tab-prompts',
                     tabBarIcon: ({ color, size }) => <MessageSquareQuote color={color} size={size} />,
                 }}
             />
@@ -102,6 +106,8 @@ export default function TabsLayout() {
                 name="relationships"
                 options={{
                     title: RELATIONSHIPS_TAB_LABEL,
+                    // Stable handle for Maestro: the header repeats the title text.
+                    tabBarButtonTestID: 'tab-relationships',
                     tabBarIcon: ({ color, size }) => <Users color={color} size={size} />,
                 }}
             />

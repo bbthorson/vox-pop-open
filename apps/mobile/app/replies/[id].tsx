@@ -1,6 +1,7 @@
+import { RELATIONSHIPS_TAB_LABEL } from '@vox-pop/shared/types/people';
 import { formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowDown, ArrowUp, Download, MoreVertical } from 'lucide-react-native';
+import { ArrowDown, ArrowRight, ArrowUp, Download, MoreVertical } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioPlayer } from '@/components/AudioPlayer';
 import { Avatar } from '@/components/Avatar';
@@ -16,6 +17,7 @@ import {
     useReplyStatus,
     useSaveReplyNotes,
 } from '@/hooks/use-inbox';
+import { usePerson } from '@/hooks/use-people';
 import { usePrompts } from '@/hooks/use-prompts';
 import { useReplyDownload } from '@/hooks/use-reply-download';
 import { useThemeColors } from '@/hooks/use-theme-colors';
@@ -91,6 +93,10 @@ export default function ReplyDetail() {
      * "Untitled prompt" over a title we simply have not fetched.
      */
     const { data: prompts } = usePrompts();
+    // The sender's row in the audience rollup, if they have one. Web links only
+    // accounts it can resolve (by handle); here a link to a uid that is not in
+    // the roster would open an empty person screen, so no row, no link.
+    const { row: sender } = usePerson(reply?.caller_uid ?? undefined);
     const promptTitle = useMemo(
         () => prompts?.find((p) => p.id === reply?.prompt_id)?.title ?? null,
         [prompts, reply?.prompt_id],
@@ -206,14 +212,21 @@ export default function ReplyDetail() {
 
             {/* Prompt context — the first thing on screen, because "which prompt
                 is this answering?" is the question the detail view used to leave
-                unanswered. Plain text, not a link: mobile has a prompts LIST but
-                no per-prompt route to deep-link into yet. */}
-            {promptTitle != null ? (
-                <View className="border-b border-border/50 px-6 py-2">
+                unanswered. Links to the prompt's performance screen, as web's
+                panel links to its prompt pane. */}
+            {promptTitle != null && reply.prompt_id ? (
+                <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel={`Open prompt ${promptTitle}`}
+                    onPress={() => router.push(`/prompts/${reply.prompt_id}`)}
+                    className="border-b border-border/50 px-6 py-2 active:bg-accent/10"
+                    testID="reply-detail-prompt-link"
+                >
                     <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-                        Reply to <Text className="font-medium text-foreground">{promptTitle}</Text>
+                        Reply to{' '}
+                        <Text className="font-medium text-foreground underline">{promptTitle}</Text>
                     </Text>
-                </View>
+                </Pressable>
             ) : null}
 
             {isArchived ? (
@@ -237,6 +250,17 @@ export default function ReplyDetail() {
                             <Text className="text-sm text-muted-foreground">{when}</Text>
                         ) : null}
                     </View>
+                    {sender ? (
+                        <Pressable
+                            accessibilityRole="link"
+                            onPress={() => router.push(`/people/${reply.caller_uid}`)}
+                            className="flex-row items-center gap-1 py-1"
+                            testID="reply-detail-sender-link"
+                        >
+                            <Text className="text-sm text-primary">View in {RELATIONSHIPS_TAB_LABEL}</Text>
+                            <ArrowRight size={14} color={colors.primary} />
+                        </Pressable>
+                    ) : null}
                 </View>
 
                 {reply.audio_url ? (

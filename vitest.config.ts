@@ -18,7 +18,12 @@ import { defineConfig } from 'vitest/config';
  */
 export default defineConfig({
     test: {
-        projects: ['apps/*/vitest.config.{ts,mts}', 'packages/*/vitest.config.ts'],
+        projects: [
+            'apps/*/vitest.config.{ts,mts}',
+            // apps/mobile's screen tests need jsdom, so they are a second project.
+            'apps/mobile/vitest.screens.config.ts',
+            'packages/*/vitest.config.ts',
+        ],
 
         /**
          * Coverage is a run-level option in vitest — it is not read from a
