@@ -117,9 +117,9 @@ export const OPENAPI_INFO = {
     /**
      * Default-secure: every operation requires a bearer unless it explicitly
      * opts out with `security: []`. Declaring it document-wide rather than on
-     * each of the 49 `createRoute` definitions means a *forgotten* annotation
-     * reads as "needs auth" instead of "public" — the safe direction to fail.
-     * Today the only opt-out is the anonymous embed staging upload.
+     * each `createAppRoute` definition means a *forgotten* annotation reads as
+     * "needs auth" instead of "public" — the safe direction to fail. The
+     * opt-outs are pinned in `openapi-contract.test.ts`.
      */
     security: [{ bearerAuth: [] as string[] }],
     /**
@@ -143,10 +143,10 @@ export const OPENAPI_INFO = {
      *
      * Keep in step with the `tags:` on the route definitions. A tag used by a
      * route but missing here still renders (undeclared, unordered, at the end);
-     * a tag declared here but used by nothing renders as an empty group. Neither
-     * fails the build, so the check is this comment plus review — the exact
-     * gap that let `auth` and `Auth` coexist as two separate nav sections until
-     * the OTP routes were repointed at the capitalized one.
+     * a tag declared here but used by nothing renders as an empty group. That
+     * is the gap that let `auth` and `Auth` coexist as two nav sections, and
+     * later left `API keys` and `Exports` undeclared, so
+     * `openapi-contract.test.ts` now fails on either.
      */
     tags: [
         { name: 'Auth', description: 'Phone OTP sign-in and AT Protocol identity linking.' },
@@ -161,6 +161,8 @@ export const OPENAPI_INFO = {
         { name: 'Screening', description: "The viewer's allowlist rules for who may reach them." },
         { name: 'Connectors', description: 'Per-connector control plane: config, status, and enable/disable.' },
         { name: 'Notifications', description: 'Push (FCM) device-token registration.' },
+        { name: 'API keys', description: 'Personal API keys for scripted access, exchanged at `POST /api/v1/auth/token`.' },
+        { name: 'Exports', description: 'Bulk export of reply audio as a paginated manifest of download links.' },
     ],
 };
 

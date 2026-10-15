@@ -45,6 +45,8 @@ const tokenRoute = createAppRoute({
     description:
         'Returns a Bearer token valid for 15 minutes on the routes that accept API access (the bulk export). ' +
         'Exchange the key again when it expires. A revoked or unknown key gets 401.',
+    // The key in the body is the credential; no bearer is read.
+    security: [],
     middleware: [rateLimit(RATE_LIMITS.auth)] as const,
     request: { body: { content: { 'application/json': { schema: TokenRequestSchema } } } },
     responses: {

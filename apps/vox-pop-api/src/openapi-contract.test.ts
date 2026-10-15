@@ -112,6 +112,19 @@ describe('OpenAPI contract', () => {
         expect(bad).toEqual([]);
     });
 
+    /**
+     * Every tag a route uses is declared in `OPENAPI_INFO.tags`, and every
+     * declared tag is used. An undeclared tag renders unordered and without a
+     * description at the end of the nav; a declared-but-unused one renders as
+     * an empty group. Both went unnoticed until this check existed.
+     */
+    it('declares exactly the tags the routes use', () => {
+        const declared = new Set(OPENAPI_INFO.tags.map((t) => t.name));
+        const used = new Set(operations().flatMap((o) => o.op.tags ?? []));
+        expect([...used].filter((t) => !declared.has(t)).sort()).toEqual([]);
+        expect([...declared].filter((t) => !used.has(t)).sort()).toEqual([]);
+    });
+
     it('documents every operation with a tag and a summary', () => {
         const undocumented = operations()
             .filter((o) => !o.op.tags?.length || !o.op.summary)
@@ -159,10 +172,17 @@ describe('OpenAPI contract', () => {
             // token in the path is the credential. `bearerAuth` is the only scheme
             // the document declares, so there is nothing truer to say here.
             'GET /api/v1/media/{token}',
+            // no auth middleware at all — the anonymous public org page
+            'GET /api/v1/organizations/slug/{slug}/profile',
             'GET /api/v1/resolve/{handle}',
             'GET /api/v1/users/handles',
             'GET /api/v1/users/{handle}',
             'POST /api/v1/audio/upload-pending',
+            // Sign-in and key exchange: the caller has no session yet. The
+            // phone code, or the API key in the body, is the credential.
+            'POST /api/v1/auth/otp/send',
+            'POST /api/v1/auth/otp/verify',
+            'POST /api/v1/auth/token',
             'POST /api/v1/reach',
         ]);
     });

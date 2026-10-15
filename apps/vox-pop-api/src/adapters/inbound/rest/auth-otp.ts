@@ -237,6 +237,8 @@ authOtpRouter.openapi(
         summary: 'Send phone OTP code',
         description: 'Sends a 6-digit SMS verification code to an E.164 phone number via Twilio Verify API.',
         tags: ['Auth'],
+        // Unauthenticated: this is how a responder gets a session at all.
+        security: [],
         middleware: [rateLimit(RATE_LIMITS.auth)],
         request: {
             body: {
@@ -354,6 +356,8 @@ authOtpRouter.openapi(
         summary: 'Verify phone OTP code',
         description: 'Verifies the 6-digit code, ensures the user profile exists, and returns a session token.',
         tags: ['Auth'],
+        // Unauthenticated: this is how a responder gets a session at all.
+        security: [],
         middleware: [rateLimit(RATE_LIMITS.auth)],
         request: {
             body: {

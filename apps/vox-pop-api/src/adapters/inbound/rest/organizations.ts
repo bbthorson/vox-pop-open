@@ -108,6 +108,7 @@ const orgProfileRoute = createAppRoute({
     description:
         'Public (no auth). Returns the organization plus its public prompts. `prompts` is currently ' +
         'always empty pending the `orgId` post facet — see the note above this route.',
+    security: [],
     middleware: [rateLimit(RATE_LIMITS.read)] as const,
     request: { params: SlugParam },
     responses: {

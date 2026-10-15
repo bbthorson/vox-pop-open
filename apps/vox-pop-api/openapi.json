@@ -68,6 +68,14 @@
     {
       "name": "Notifications",
       "description": "Push (FCM) device-token registration."
+    },
+    {
+      "name": "API keys",
+      "description": "Personal API keys for scripted access, exchanged at `POST /api/v1/auth/token`."
+    },
+    {
+      "name": "Exports",
+      "description": "Bulk export of reply audio as a paginated manifest of download links."
     }
   ],
   "components": {
@@ -3719,6 +3727,7 @@
         "operationId": "getOrganizationProfileBySlug",
         "summary": "Public organization profile payload",
         "description": "Public (no auth). Returns the organization plus its public prompts. `prompts` is currently always empty pending the `orgId` post facet — see the note above this route.",
+        "security": [],
         "parameters": [
           {
             "schema": {
@@ -14327,6 +14336,7 @@
         "tags": [
           "Auth"
         ],
+        "security": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -14569,6 +14579,7 @@
         "tags": [
           "Auth"
         ],
+        "security": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -15226,6 +15237,7 @@
         "operationId": "exchangeApiKey",
         "summary": "Exchange an API key for an access token",
         "description": "Returns a Bearer token valid for 15 minutes on the routes that accept API access (the bulk export). Exchange the key again when it expires. A revoked or unknown key gets 401.",
+        "security": [],
         "requestBody": {
           "content": {
             "application/json": {
