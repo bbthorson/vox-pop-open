@@ -26,7 +26,7 @@ import type { SessionAudience } from '@vox-pop/shared';
 /** Non-enumerable marker key, so a tag never shows up in logs or serialization. */
 const ROUTE_EFFECT = Symbol.for('voxpop.routeEffect');
 
-type RouteEffect =
+export type RouteEffect =
     /**
      * Rejects unauthenticated callers with 401, and callers whose credential
      * was minted for an audience outside `audiences` with 403.
@@ -36,8 +36,13 @@ type RouteEffect =
      * normal case, not the exception. See `middleware/auth.ts`.
      */
     | { kind: 'auth-required'; audiences: readonly SessionAudience[] }
-    /** Accepts anonymous callers; never 401s on its own. */
-    | { kind: 'auth-optional' }
+    /**
+     * Accepts anonymous callers; never 401s on its own. `audiences` are the
+     * session tiers whose bearer is honoured — any other tier is treated as
+     * anonymous rather than refused. Carried so a route's audience set is
+     * knowable for every auth-bearing route, not only the required ones.
+     */
+    | { kind: 'auth-optional'; audiences: readonly SessionAudience[] }
     /** Can reject with 429 once the caller exceeds `limit` per `windowMs`. */
     | { kind: 'rate-limited'; limit?: number; windowMs?: number };
 

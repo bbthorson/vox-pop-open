@@ -115,11 +115,13 @@ export const OPENAPI_INFO = {
         { url: 'http://localhost:8091', description: 'Local dev (`npm run dev:stack`)' },
     ],
     /**
-     * Default-secure: every operation requires a bearer unless it explicitly
-     * opts out with `security: []`. Declaring it document-wide rather than on
-     * each `createAppRoute` definition means a *forgotten* annotation reads as
-     * "needs auth" instead of "public" — the safe direction to fail. The
-     * opt-outs are pinned in `openapi-contract.test.ts`.
+     * Default-secure backstop. `createAppRoute` now writes `security` onto
+     * every operation, derived from its auth middleware (`requireAuth()` →
+     * bearer, `optionalAuth()` → optional bearer, none → an explicit
+     * `security: []` the route must declare), so this default only matters
+     * for an operation registered without the helper — and then it reads as
+     * "needs auth" rather than "public", the safe direction to fail. The
+     * credential-free routes are pinned in `openapi-contract.test.ts`.
      */
     security: [{ bearerAuth: [] as string[] }],
     /**
@@ -176,8 +178,9 @@ export function app(): OpenAPIHono {
     const a = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
     // Bearer auth for the app surface (the BFF-issued session JWT).
-    // Declared once here rather than per-route; individual `createRoute` defs
-    // opt in with `security: [{ bearerAuth: [] }]`.
+    // Declared once here; `createAppRoute` references it from each operation's
+    // derived `security`, and `lib/public-openapi.ts` swaps in a caller-facing
+    // description for the public document.
     a.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {
         type: 'http',
         scheme: 'bearer',

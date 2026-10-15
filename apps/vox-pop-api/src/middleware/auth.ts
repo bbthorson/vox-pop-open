@@ -81,8 +81,9 @@ function setAnonymous(
 /**
  * Optional auth — never errors; just decorates the context.
  *
- * Tagged `auth-optional` so `createAppRoute` knows NOT to document a 401 here
- * (see `lib/route-effects.ts`).
+ * Tagged `auth-optional` with its audiences, so `createAppRoute` knows NOT to
+ * document a 401 here and can still emit which tiers the route honours (see
+ * `lib/route-effects.ts`).
  */
 export const optionalAuth = (options: RequireAuthOptions = {}): MiddlewareHandler => {
     const audiences = options.audiences ?? DEFAULT_AUDIENCES;
@@ -134,7 +135,7 @@ export const optionalAuth = (options: RequireAuthOptions = {}): MiddlewareHandle
         }
 
         return next();
-    }, { kind: 'auth-optional' });
+    }, { kind: 'auth-optional', audiences });
 };
 
 /**

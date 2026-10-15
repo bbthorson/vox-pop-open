@@ -96,6 +96,7 @@ and build all pass with it stale, which is exactly how it gets missed.
 | Artifact | Regenerate with | Triggered by |
 |---|---|---|
 | `apps/vox-pop-api/openapi.json` | `npm run openapi -w @vox-pop/api` | **Any** BFF route change, or any schema a route references — including changes that look internal (a new response field, an extended shared Zod schema, a renamed `operationId`) |
+| `apps/vox-pop-api/openapi.public.json` | `npm run openapi -w @vox-pop/api` (same command) | Any change to a route that accepts the `api` audience or carries `x-voxpop-public`, or to a schema one references, or adding `'api'` to a route's audiences — **a diff here is a public contract change** |
 | `package-lock.json` | `npm install` | **Any** `package.json` edit |
 | `apps/mobile/src/styles/tokens.css`, `apps/mobile/src/theme.generated.ts` | `npm run theme -w @vox-pop/mobile` | Mobile design-token changes |
 

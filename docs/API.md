@@ -25,7 +25,7 @@ Internal endpoints, webhooks, and BFF (Backend-for-Frontend) endpoints are docum
 *   **App API / BFF Gateway (`apps/vox-pop-api/`)**:
     *   The single `/api/v1/*` API origin for every client (`apps/web`, `apps/public`, `apps/embed`, `apps/mobile`).
     *   Serves prompts, replies, pending/direct audio uploads, people CRM (`/api/v1/people/*`), screening rules, notifications, connectors, organizations, and user sessions.
-    *   **OpenAPI Specification**: Emitted at [`apps/vox-pop-api/openapi.json`](../apps/vox-pop-api/openapi.json) (regenerate with `npm run openapi -w @vox-pop/api`).
+    *   **OpenAPI Specification**: Emitted at [`apps/vox-pop-api/openapi.json`](../apps/vox-pop-api/openapi.json) (regenerate with `npm run openapi -w @vox-pop/api`). The partner-facing subset — routes accepting the `api` audience, plus flagged anonymous entry points — is emitted beside it at [`apps/vox-pop-api/openapi.public.json`](../apps/vox-pop-api/openapi.public.json) by the same command.
     *   **Location**: [apps/vox-pop-api/](../apps/vox-pop-api/) (Hono route declarations in `src/adapters/inbound/rest/`).
 *   **Internal System API (`/api/v1/system/*`)**:
     *   Shared-secret bearer authenticated callbacks between trusted sibling services (`apps/web`, `apps/telephony`).

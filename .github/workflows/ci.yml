@@ -262,8 +262,10 @@ jobs:
 
     # The BFF's OpenAPI document is generated from its Zod route definitions and
     # committed at apps/vox-pop-api/openapi.json, so a contract change shows up
-    # as a reviewable diff. This regenerates and fails if the committed snapshot
-    # no longer matches the code — without it the snapshot rots silently, which
+    # as a reviewable diff. The public subset (`api`-audience routes plus the
+    # flagged anonymous entry points) is committed beside it as
+    # openapi.public.json. This regenerates both and fails if either committed
+    # snapshot no longer matches the code — without it the snapshot rots silently, which
     # is the one failure the whole "commit the spec" approach exists to prevent.
     #
     # Fix a failure by running `npm run openapi -w @vox-pop/api` and committing

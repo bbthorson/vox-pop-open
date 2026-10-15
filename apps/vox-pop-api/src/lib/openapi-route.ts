@@ -1,7 +1,7 @@
 import { createRoute } from '@hono/zod-openapi';
 import { errorResponse } from './openapi-envelopes.js';
-import { effectsOf } from './route-effects.js';
-import { SESSION_AUDIENCES } from '@vox-pop/shared';
+import { effectsOf, type RouteEffect } from './route-effects.js';
+import { SESSION_AUDIENCES, type SessionAudience } from '@vox-pop/shared';
 
 /** Every audience name, for deciding whether a route is actually restricted. */
 const ALL_AUDIENCE_NAMES = Object.keys(SESSION_AUDIENCES);
@@ -33,6 +33,27 @@ const ALL_AUDIENCE_NAMES = Object.keys(SESSION_AUDIENCES);
  *
  * Explicit entries always win, so a route that documents a more specific reason
  * for one of these codes keeps its own wording.
+ *
+ * ── Audiences and security, from the same tag ───────────────────────
+ * The auth tag also decides two things a caller reads, so they cannot be
+ * hand-written wrong (see `specs/drafts/public-api-spec.md`, step 1):
+ *
+ *   - `x-voxpop-audiences` on every operation: the session tiers the route's
+ *     auth middleware accepts, or `['anonymous']` for a route with none. The
+ *     public spec (`lib/public-openapi.ts`) filters on this array, which is the
+ *     same one `requireAuth` enforces — so the docs cannot drift from access.
+ *   - `security`: `requireAuth()` → bearer; `optionalAuth()` → bearer OR
+ *     nothing (`[{}, { bearerAuth: [] }]`); no auth middleware → `[]`.
+ *
+ * A route with no auth middleware must SAY it is anonymous with `security: []`,
+ * and a route with auth middleware must not write `security` at all. Either
+ * mistake throws at module load, so "absence of `requireAuth()`" can no longer
+ * quietly mean "public" — the forgotten-middleware case fails the build.
+ *
+ * `x-voxpop-public: true` is the one hand-written opt-in, and only an anonymous
+ * route may carry it: it admits a credential-free entry point (the key
+ * exchange, the download link target) to the public spec. An authenticated
+ * route gets in only by accepting the `api` audience.
  *
  * Use this instead of `createRoute` for every app-facing route. The point is
  * that the NEXT route added is correct without anyone remembering to be.
@@ -80,16 +101,83 @@ function derivedResponses(middleware: unknown): Record<number, ReturnType<typeof
     return out;
 }
 
+/** Audience value for a route with no auth middleware. Not a session tier. */
+export const ANONYMOUS_AUDIENCE = 'anonymous';
+
+export type RouteAudience = SessionAudience | typeof ANONYMOUS_AUDIENCE;
+
+/** The bearer requirement, as every authenticated operation states it. */
+const BEARER: Record<string, string[]> = { bearerAuth: [] };
+
+type AuthEffect = Extract<RouteEffect, { kind: 'auth-required' | 'auth-optional' }>;
+
 /**
- * Typed passthrough to `createRoute` with the derived responses merged in.
+ * Derive `x-voxpop-audiences` and `security` from the route's auth tag, or
+ * throw when the route's declaration contradicts it. `label` names the route
+ * in the error, since this runs at module load with no stack worth reading.
+ */
+function derivedAccess(
+    config: { middleware?: unknown; security?: unknown; [key: string]: unknown },
+    label: string,
+): { audiences: RouteAudience[]; security: Record<string, string[]>[] } {
+    const auth = effectsOf(config.middleware).find(
+        (e): e is AuthEffect => e.kind === 'auth-required' || e.kind === 'auth-optional',
+    );
+
+    if ('x-voxpop-audiences' in config) {
+        throw new Error(`${label}: x-voxpop-audiences is derived from the auth middleware; do not set it`);
+    }
+
+    if (auth) {
+        if (config.security !== undefined) {
+            throw new Error(
+                `${label}: security is derived from ${auth.kind === 'auth-required' ? 'requireAuth()' : 'optionalAuth()'}; remove the explicit value`,
+            );
+        }
+        if (config['x-voxpop-public'] !== undefined) {
+            throw new Error(
+                `${label}: x-voxpop-public is only for anonymous routes; an authenticated route is public iff it accepts the 'api' audience`,
+            );
+        }
+        return {
+            audiences: [...auth.audiences],
+            // `{}` first: an empty requirement means "no credential", so the
+            // pair reads "anonymous, or a bearer" — which is exactly optionalAuth.
+            security: auth.kind === 'auth-required' ? [BEARER] : [{}, BEARER],
+        };
+    }
+
+    if (!Array.isArray(config.security) || config.security.length !== 0) {
+        throw new Error(
+            `${label}: no requireAuth()/optionalAuth() in middleware. Add one, or declare the route anonymous with \`security: []\``,
+        );
+    }
+    if (config['x-voxpop-public'] !== undefined && config['x-voxpop-public'] !== true) {
+        throw new Error(`${label}: x-voxpop-public must be \`true\` or absent`);
+    }
+    return { audiences: [ANONYMOUS_AUDIENCE], security: [] };
+}
+
+/**
+ * Typed passthrough to `createRoute` with the derived responses, audiences and
+ * security merged in.
  *
  * The generic keeps the caller's literal config type flowing through, so
  * `app.openapi(route, handler)` still type-checks the handler exactly as it
  * did with a bare `createRoute`.
  */
 export function createAppRoute<R extends Parameters<typeof createRoute>[0]>(config: R) {
+    const label = `${config.method.toUpperCase()} ${config.path} (${config.operationId ?? 'no operationId'})`;
+    const { audiences, security } = derivedAccess(config as unknown as Parameters<typeof derivedAccess>[0], label);
     return createRoute({
         ...config,
+        security,
+        // Passed through verbatim by zod-to-openapi's `generatePath`, which
+        // spreads every unrecognised route key onto the operation object.
+        // `openapi-contract.test.ts` asserts it survives, so a library upgrade
+        // that starts dropping `x-` keys fails there rather than emptying the
+        // public spec silently.
+        'x-voxpop-audiences': audiences,
         responses: {
             ...derivedResponses((config as { middleware?: unknown }).middleware),
             ...config.responses,

@@ -1842,6 +1842,14 @@
         "operationId": "getConnectorConfig",
         "summary": "Get the viewer's connector config",
         "description": "Returns the authenticated viewer's `ConnectorConfigRecord` for the connector, or 404 if none is set.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -2103,6 +2111,14 @@
         "operationId": "replaceConnectorConfig",
         "summary": "Create or replace the viewer's connector config",
         "description": "Idempotent full write of the config envelope. `settings` is an opaque, connector-specific blob; `secretRef` references a secret store (never a raw secret). Server stamps `createdAt`/`updatedAt`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -2390,6 +2406,14 @@
         "operationId": "updateConnectorConfig",
         "summary": "Partially update the viewer's connector config",
         "description": "Merge-update config fields (`settings`, `secretRef`, `enabled`, `status`). 404 if no config exists yet.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -2717,6 +2741,14 @@
         "operationId": "deleteConnectorConfig",
         "summary": "Delete the viewer's connector config",
         "description": "Removes the config record. Idempotent — succeeds even if none exists. Any connector-side teardown (e.g. releasing a provisioned resource) is the connector's responsibility before calling this.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -2938,6 +2970,14 @@
         "operationId": "getConnectorStatus",
         "summary": "Get the connector's status",
         "description": "Returns the connector-reported `status` for the viewer's config, or 404 if none is set.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -3201,6 +3241,14 @@
         "operationId": "enableConnector",
         "summary": "Enable the connector",
         "description": "Flip the viewer's connector `enabled` flag to `true`. 404 if no config exists yet.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -3464,6 +3512,14 @@
         "operationId": "disableConnector",
         "summary": "Disable the connector",
         "description": "Flip the viewer's connector `enabled` flag to `false`. 404 if no config exists yet.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -3728,6 +3784,9 @@
         "summary": "Public organization profile payload",
         "description": "Public (no auth). Returns the organization plus its public prompts. `prompts` is currently always empty pending the `orgId` post facet — see the note above this route.",
         "security": [],
+        "x-voxpop-audiences": [
+          "anonymous"
+        ],
         "parameters": [
           {
             "schema": {
@@ -3914,6 +3973,15 @@
         "operationId": "getOrganizationBySlug",
         "summary": "Resolve an organization by slug",
         "description": "Public — auth optional. When authenticated, `currentUserRole` on the returned view reflects the viewer's membership.",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -4087,6 +4155,14 @@
         "operationId": "listOrganizationMembers",
         "summary": "List organization members",
         "description": "Requires membership (owner, admin, or member).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -4507,6 +4583,14 @@
         "operationId": "addOrganizationMember",
         "summary": "Directly add a member",
         "description": "Admin+ only. Bypasses the email-invite flow (caller already knows the target UID).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -4791,6 +4875,14 @@
         "operationId": "listOrganizationPrompts",
         "summary": "List the viewer's prompts in an organization context",
         "description": "Requires membership of `{orgId}` (403 otherwise). Returns the viewer's own prompts, composed with the BFF's `replyCount`/`lastReplyAt` app-enrichment — the same wire shape as `GET /api/v1/prompts`. Org-WIDE listing (other members' posts created under this org) is pending an `orgId` filter on the platform; see the note above this route.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -5172,6 +5264,14 @@
         "operationId": "getOrganization",
         "summary": "Get organization details",
         "description": "Requires membership (owner, admin, or member).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -5427,6 +5527,14 @@
         "operationId": "updateOrganization",
         "summary": "Update an organization",
         "description": "Admin+ only. A slug rename is collision-checked against other orgs (409 on conflict).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -5780,6 +5888,14 @@
         "operationId": "listOrganizations",
         "summary": "List the authenticated viewer's organizations",
         "description": "Returns every organization the viewer is a member of (owner, admin, or member). Scoped to the caller's own uid; empty array when they belong to none.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "responses": {
           "200": {
             "description": "The viewer's organizations",
@@ -5986,6 +6102,14 @@
         "operationId": "createOrganization",
         "summary": "Create an organization",
         "description": "Any authenticated user can create an org and becomes its owner. The slug is reserved transactionally; a collision returns 409.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6313,6 +6437,14 @@
         "operationId": "updateOrganizationMemberRole",
         "summary": "Change a member's role",
         "description": "Admin+ only. The owner's role cannot be changed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -6597,6 +6729,14 @@
         "operationId": "removeOrganizationMember",
         "summary": "Remove a member",
         "description": "Self-removal (leave) is allowed for any member; admin+ can remove others. The owner cannot be removed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -6820,6 +6960,14 @@
         "operationId": "createOrganizationInvite",
         "summary": "Create an invite",
         "description": "Admin+ only. 7-day expiry.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -7229,6 +7377,14 @@
         "operationId": "acceptOrganizationInvite",
         "summary": "Accept an invite",
         "description": "Any authenticated user can accept an invite addressed to them. Returns the new membership.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -7453,6 +7609,14 @@
         "operationId": "registerFcmToken",
         "summary": "Register a device for push",
         "description": "Appends an FCM device token to the viewer's token list. Idempotent — re-registering a token already on the list is a no-op, so a client may call this on every app start.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "description": "The FCM device token",
           "content": {
@@ -7720,6 +7884,14 @@
         "operationId": "disableFcmToken",
         "summary": "Deregister a device from push",
         "description": "Removes an FCM device token from the viewer's token list. Idempotent — disabling a token that is not on the list is a no-op.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "description": "The FCM device token",
           "content": {
@@ -7987,6 +8159,14 @@
         "operationId": "fcmTokenStatus",
         "summary": "Is this device registered for push?",
         "description": "Reports whether an FCM device token is on the viewer's token list. Lets a client show an accurate notifications toggle without reading the private token document directly.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "description": "The FCM device token",
           "content": {
@@ -8262,6 +8442,14 @@
         "operationId": "listScreeningRules",
         "summary": "List the viewer's screening rules",
         "description": "Every screening rule the viewer owns, newest first. A rule decides whether a known caller rings through (`allow`) or drops straight to async voicemail (`screen`).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "responses": {
           "200": {
             "description": "The viewer's rules, newest first",
@@ -8468,6 +8656,14 @@
         "operationId": "createScreeningRule",
         "summary": "Create a screening rule",
         "description": "Creates a `manual`-source rule for one E.164 caller number. `expiresAt` makes it a self-expiring exception; omit it for a permanent rule.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "description": "The rule to create",
           "content": {
@@ -8762,6 +8958,14 @@
         "operationId": "updateScreeningRule",
         "summary": "Update a screening rule",
         "description": "Partial update of `label`, `action`, `e164`, or `expiresAt`. Omitted fields are left as they are. Rules are viewer-scoped, so another owner's rule id reads as not found.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -9104,6 +9308,14 @@
         "operationId": "deleteScreeningRule",
         "summary": "Delete a screening rule",
         "description": "Removes a rule. Idempotent from the caller's perspective — the callers this rule covered fall back to the default screening behavior.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -9364,6 +9576,14 @@
         "operationId": "listChannels",
         "summary": "List the viewer's inbound & outbound channels",
         "description": "Uniform read-model over the viewer's channel state — the connector envelopes, SIP enrichment, linked Bluesky identity, and always-on web/RSS/embed surfaces — grouped by direction. Read-only (Phase 1 of specs/channels.md).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "responses": {
           "200": {
             "description": "The viewer's channels, grouped by direction",
@@ -9611,6 +9831,14 @@
         "operationId": "getVoicemailRouting",
         "summary": "Get the viewer's voicemail routing",
         "description": "The default prompt an un-targeted voicemail lands on, plus the keypad-extension map. This is the owner-facing view of what an inbound channel reads from the system voicemail route.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "responses": {
           "200": {
             "description": "The current routing config",
@@ -9836,6 +10064,14 @@
         "operationId": "setDefaultVoicemailPrompt",
         "summary": "Set the default voicemail prompt",
         "description": "Chooses where a voicemail with no keypad extension lands. Passing null reverts to the newest-prompt fallback. The prompt must be one the viewer authored.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "description": "The prompt to default to, or null to clear",
           "content": {
@@ -10160,6 +10396,14 @@
         "operationId": "setPromptExtension",
         "summary": "Set or clear a prompt's keypad extension",
         "description": "Gives one of the viewer's prompts a keypad code a caller can dial to reach it directly, or clears it with null. Codes are unique per owner — reusing one that is already assigned is a conflict rather than a silent reassignment.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "description": "The prompt and the extension to give it",
           "content": {
@@ -10537,6 +10781,14 @@
         "operationId": "uploadAvatar",
         "summary": "Upload the viewer's avatar",
         "description": "Authenticated multipart/form-data upload with a single `file` field (max 5MB; types: jpeg, png, webp, gif). Stores the image under a uid-derived key and returns its public URL.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "responses": {
           "200": {
             "description": "Stored avatar URL",
@@ -10794,6 +11046,14 @@
         "operationId": "listApiKeys",
         "summary": "List the viewer's API keys",
         "description": "Every key the viewer has made, revoked ones included, newest first. Never returns a secret.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "responses": {
           "200": {
             "description": "The viewer's API keys",
@@ -11008,6 +11268,14 @@
         "operationId": "createApiKey",
         "summary": "Create an API key",
         "description": "Returns the new key in `key`. **This is the only time the key is shown**: only a hash is stored. Exchange it at `POST /api/v1/auth/token` for a short-lived token the export routes accept. At most 10 live keys per account.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -11332,6 +11600,14 @@
         "operationId": "revokeApiKey",
         "summary": "Revoke an API key",
         "description": "Stops the key being exchanged for new tokens. A token already issued from it stays valid until it expires, at most 15 minutes later.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -11599,6 +11875,15 @@
         "operationId": "getCurrentUser",
         "summary": "Get the authenticated viewer's profile",
         "description": "Returns the viewer's own `users/{uid}` profile, or null when no profile exists yet (signed in but not onboarded — not an error).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator",
+          "responder"
+        ],
         "responses": {
           "200": {
             "description": "The viewer profile, or null if not onboarded",
@@ -11812,6 +12097,14 @@
         "operationId": "updateCurrentUser",
         "summary": "Update the authenticated viewer's profile",
         "description": "Partial update of profile fields (display name, bio, handle, email, …). A handle change is a transactional claim-and-release against the `handles` index. Returns `data: null`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -12199,6 +12492,14 @@
         "operationId": "checkHandleAvailability",
         "summary": "Check handle availability",
         "description": "Whether `candidate` is free, taken by someone else, already owned by the viewer, or malformed. Authenticated so \"already yours\" is distinguishable from \"someone else has it\".",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -12434,6 +12735,14 @@
         "operationId": "claimHandle",
         "summary": "Claim (or re-affirm) the viewer's handle",
         "description": "Reserves the handle for the viewer in one transaction, releasing their previous one. Re-claiming a handle the viewer already holds succeeds as a no-op; a handle held by anyone else is a 409.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -12751,6 +13060,14 @@
         "operationId": "unlinkCurrentUserPhone",
         "summary": "Unlink the viewer's phone number",
         "description": "Clears the second-factor phone number on the viewer. Idempotent: unlinking when no number is on file is a 200. Refused with 409 when the viewer has no Bluesky identity, since the number would then be their only way to sign in.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "responses": {
           "200": {
             "description": "Phone number unlinked",
@@ -13006,6 +13323,14 @@
         "operationId": "deleteCurrentUser",
         "summary": "Deactivate the viewer's account",
         "description": "Soft-delete: marks the user doc deactivated, releases the handle, and revokes every refresh token. Prompts, replies and org memberships are left intact — this is deactivate, not erase.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -13273,6 +13598,14 @@
         "operationId": "switchActiveOrganization",
         "summary": "Switch active organization context",
         "description": "Verifies the viewer's membership of the target organization and returns their full org map. **Does not yet persist the selection** — see the handler note.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -13558,6 +13891,14 @@
         "operationId": "resetNotificationBadge",
         "summary": "Reset a notification badge counter",
         "description": "Resets the `new_replier` or `unread_reply` badge for the authenticated viewer.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -13827,6 +14168,9 @@
         "summary": "List every public handle",
         "description": "Flat list of every claimed handle, for sitemap enumeration. Reads the `handles` collection doc ids only — no profile bodies — so it stays cheap as the handle space grows.",
         "security": [],
+        "x-voxpop-audiences": [
+          "anonymous"
+        ],
         "responses": {
           "200": {
             "description": "Every claimed handle",
@@ -13955,6 +14299,9 @@
         "summary": "Get an actor's public profile",
         "description": "One actor's profile in the PII-free basic projection — email, phone, settings, and blocked users never cross this anonymous boundary. Misses return 404 rather than a null payload, which is what apps/web's `allowNull` read maps to null.",
         "security": [],
+        "x-voxpop-audiences": [
+          "anonymous"
+        ],
         "parameters": [
           {
             "schema": {
@@ -14131,6 +14478,14 @@
         "operationId": "disconnectAtprotoIdentity",
         "summary": "Disconnect the linked AT Protocol identity",
         "description": "Removes the viewer's linked AT Protocol identity (DID + handle) from their profile. Does NOT revoke the PDS-side OAuth session — that's the PDS's to revoke, via its own logout flow.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "responses": {
           "200": {
             "description": "AT Protocol identity disconnected",
@@ -14337,6 +14692,9 @@
           "Auth"
         ],
         "security": [],
+        "x-voxpop-audiences": [
+          "anonymous"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -14580,6 +14938,9 @@
           "Auth"
         ],
         "security": [],
+        "x-voxpop-audiences": [
+          "anonymous"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -14915,6 +15276,14 @@
         "tags": [
           "Auth"
         ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -15238,6 +15607,10 @@
         "summary": "Exchange an API key for an access token",
         "description": "Returns a Bearer token valid for 15 minutes on the routes that accept API access (the bulk export). Exchange the key again when it expires. A revoked or unknown key gets 401.",
         "security": [],
+        "x-voxpop-public": true,
+        "x-voxpop-audiences": [
+          "anonymous"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -15525,6 +15898,9 @@
         "summary": "Resolve a handle to a user or org (public)",
         "description": "Looks a handle up across the unified handle space — it may name a user or an org slug, users first. Public and unauthenticated; the user case is projected to the PII-free basic profile shape. A handle matching neither resolves to `data: null` with a 200, not a 404, so callers can distinguish \"no such handle\" from a transport failure.",
         "security": [],
+        "x-voxpop-audiences": [
+          "anonymous"
+        ],
         "parameters": [
           {
             "schema": {
@@ -15916,6 +16292,9 @@
         "summary": "Record a prompt view or listen (public beacon)",
         "description": "Fire-and-forget audience counter behind the creator performance panel. Public and unauthenticated — responders have no account. Always answers 200 with `{ recorded }`: an unknown prompt is `recorded: false`, not a 404, because a beacon must never tell an anonymous caller which post ids exist, and a client that cannot act on the answer should not be handed an error to log.",
         "security": [],
+        "x-voxpop-audiences": [
+          "anonymous"
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -16077,6 +16456,15 @@
         "operationId": "uploadAudio",
         "summary": "Upload audio (authenticated)",
         "description": "Authenticated multipart/form-data upload with a `file` field (max 25MB; types: m4a, mp4, mpeg, webm, ogg, wav). Stores the bytes content-addressed in Antiphony and returns the blob ref to embed on a post.\n\nFor a reply, also send `parentPostId` (the post being replied to): the audio is then stored privately in the prompt's reply space, where the reply will live, and plays only from signed, expiring URLs. Omit it for a prompt.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator",
+          "responder"
+        ],
         "responses": {
           "200": {
             "description": "Stored audio blob ref",
@@ -16451,6 +16839,9 @@
         "security": [],
         "summary": "Upload audio (anonymous, embed)",
         "description": "Anonymous multipart/form-data upload for the embed-redirect flow. Fields: `file` (512B–25MB; types: m4a, mp4, mpeg, webm, ogg, wav) and `promptId` (the Antiphony post being replied to). Stages a post-scoped pending upload and returns its `pendingId`; the authenticated `POST /api/v1/replies` later binds it and moves the bytes to Antiphony. Rate-limited per IP.",
+        "x-voxpop-audiences": [
+          "anonymous"
+        ],
         "responses": {
           "200": {
             "description": "Pending upload id",
@@ -16665,6 +17056,14 @@
         "operationId": "createPrompt",
         "summary": "Create a prompt (root audio post)",
         "description": "Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. Use `POST /api/v1/replies` to reply to an existing prompt or reply. Supports `Idempotency-Key`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -17253,6 +17652,14 @@
         "operationId": "listPrompts",
         "summary": "List the viewer's own prompts",
         "description": "Paginated list of the viewer's own root posts (kind=prompt), composed with the BFF's own `replyCount`/`lastReplyAt` app-enrichment. Cursor-paginated by post id.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -17626,6 +18033,15 @@
         "operationId": "getPrompt",
         "summary": "Get a prompt by id (public)",
         "description": "Returns the composed `PromptSummaryView` (Antiphony's hydrated post + the BFF's own reply-count app-enrichment). 404s if the post exists but is a reply, not a prompt — fetch replies via `GET /api/v1/prompts/:postId/replies` instead. Public: a prompt is readable without a session (this is what the capture surface renders to an anonymous visitor). A signed-in caller additionally gets a populated `viewer` state.",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -17927,6 +18343,14 @@
         "operationId": "updatePromptStatus",
         "summary": "Archive or re-activate the viewer's own prompt",
         "description": "Sets the app-layer lifecycle status. `archived` hides the prompt from the public read (`GET /prompts/:id` 404s for everyone but the author, which is what closes it to new replies) while leaving it in the owner's own list. The Antiphony post is NOT mutated — archiving is Vox Pop policy, not a protocol fact.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -18261,6 +18685,15 @@
         "operationId": "listPromptsByAuthor",
         "summary": "List a user's prompts (public)",
         "description": "Paginated list of the live root posts (kind=prompt) authored by `authorId`, composed with the BFF's own `replyCount`/`lastReplyAt` app-enrichment. Public — this is what the creator's public profile renders to anonymous visitors. Cursor-paginated by post id.",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -18560,6 +18993,14 @@
         "operationId": "getPromptAudio",
         "summary": "Stream the viewer's own prompt audio",
         "description": "Serves the stored audio of one of the viewer's own prompts, fetched from Antiphony by this service. For clients that must read the bytes (the dashboard renders a share video from them in the browser); playback should keep using `embed.url`. Antiphony's audio route sends no CORS headers, so a browser cannot read those bytes directly.\n\n**Author only.** The caller must be the prompt's author; the route takes no URL or blob reference, only the prompt id, and resolves which blob to serve from the prompt itself.\n\nResponds with the upstream content type (an `audio/*` type), `Content-Length` when Antiphony sent one, and `Cache-Control: private, no-store`. Capped at 25 MB, the same ceiling as uploads. `Range` is not supported. Errors are the standard envelope; `error.code` is one of `NO_AUDIO`, `AUDIO_NOT_FOUND`, `AUDIO_TOO_LARGE`, `UPSTREAM_UNAVAILABLE`, `UPSTREAM_NOT_CONFIGURED`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -18931,6 +19372,14 @@
         "operationId": "listPromptReplies",
         "summary": "List replies to a prompt (or another reply) — thread order",
         "description": "Returns the post's direct replies (posts whose `reply.parent` is this post), oldest first, cursor-paginated. Works for any post id, not only prompts — a reply can itself have replies, same as Antiphony's own thread endpoint. Each item is a `ComposedReplyView` (Antiphony post + hydrated replier identity + app-enrichment + read-state); the owner-tier private cluster (notes, sentiment/AI, PII, read-state, inbox status) is populated only when the viewer owns the thread root.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -19356,6 +19805,15 @@
         "operationId": "createReply",
         "summary": "Reply to a prompt or another reply",
         "description": "Creates a `dev.antiphony.audio.post` with a `reply` reference to `parentPostId`, authored by the viewer. Only the thread participants may reply past the first turn (403 otherwise). Supports `Idempotency-Key`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator",
+          "responder"
+        ],
         "parameters": [
           {
             "schema": {
@@ -19899,6 +20357,14 @@
         "operationId": "listReplyFeed",
         "summary": "List all replies to the viewer's prompts (inbox), newest first",
         "description": "The dashboard's cross-prompt Replies feed. Fronts Antiphony `GET /api/v1/posts?rootAuthor=<viewer>` (\"replies whose thread-root was authored by the viewer\"), cursor-paginated, reverse-chronological. Each item is a `ComposedReplyView`: Antiphony's post + hydrated replier identity + the viewer's app-enrichment (read-state, sentiment/AI, notes, inbox status). The viewer owns every thread root here (that IS the query), so the owner-tier private cluster is always populated. Accepts the app-layer filters `promptId` / `status` (default `live`) / `readStatus` / `dateFrom` / `dateTo`, applied in-process after composition (they have no Antiphony analogue). Filtered pages are back-filled upstream so a page returns up to `limit` matches; `nextCursor` is null only when the inbox is exhausted. There is intentionally no sort/order param — see the schema note.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -20330,6 +20796,14 @@
         "operationId": "searchReplies",
         "summary": "Search the transcripts of replies to the viewer's prompts",
         "description": "Case-insensitive substring match on the transcript, with the same app-layer filters as the feed (prompt, status, read-state, date range). Scans the most recent 100 replies — it is a bounded scan, not a search index.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -20745,6 +21219,14 @@
         "operationId": "getReply",
         "summary": "Fetch a single reply by id (deep-link recovery)",
         "description": "Powers the dashboard's deep-link recovery when a `?replyId=` lives past the loaded feed pages. Fronts Antiphony `GET /api/v1/posts/{id}` (visibility enforced by Antiphony via the acting actor — a reply the viewer may not see comes back 404) and returns a `ComposedReplyView`: the post + hydrated replier identity + the viewer's app-enrichment. The owner-tier private cluster (notes/sentiment/AI, author PII) is populated ONLY when the viewer owns the thread root (the prompt); a non-owner gets the PII-stripped basic shape with no private cluster — same tiering as the thread + inbox reads.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -21087,6 +21569,14 @@
         ],
         "operationId": "updateReplyNotes",
         "summary": "Save the prompt owner's private notes on a reply",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -21498,6 +21988,14 @@
         "operationId": "updateReplyStatus",
         "summary": "Set a reply's inbox triage status (live/archived)",
         "description": "App-layer triage only — archiving hides the reply from the default inbox; it does NOT delete the Antiphony post.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -21912,6 +22410,14 @@
         "operationId": "markReplyRead",
         "summary": "Mark a reply read by the prompt owner",
         "description": "Sets `readAt` so the composed view reports `isRead: true`. Idempotent. Reversible via `DELETE` on the same path.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -22303,6 +22809,14 @@
         "operationId": "markReplyUnread",
         "summary": "Mark a reply unread again",
         "description": "Clears `readAt` so the composed view reports `isRead: false`. Idempotent — clearing an already-unread reply is a no-op. The undo for `POST` on the same path: without it, marking read is a one-way door and a misclick permanently drains the Unread view.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -22696,6 +23210,14 @@
         "operationId": "getReplyDownload",
         "summary": "Resolve a named, editor-importable download for a reply",
         "description": "Returns the URL and filename the dashboard should download a reply under. Replies are recorded by `MediaRecorder`, so the stored blob is webm/opus named after its content address — a format Premiere, Pro Tools, and Logic cannot import, under a name no creator can find again. This resolves an mp3 rendition (transcoded and cached upstream; the canonical blob is never re-encoded, because its CID is the atproto blob ref) and returns a `/api/v1/media/{token}` URL that streams it as an attachment named `show-prompt-replier.mp3`.\n\n**Two steps because the fetch cannot carry a bearer.** This call is bearer-authenticated; the URL it returns is not, and does not need to be — it carries a short-lived token scoped to this one reply. That is what lets an `<a href>` (web) or an OS download manager (mobile) fetch the bytes at all.\n\nAuthor-tier: only the PROMPT owner may download, same actor as the notes/status/read writers. Degrades rather than fails — if no rendition provider is configured, or the transcode fails, the response carries the raw stored URL with `format: 'original'` and no token (the client then names it from the URL, since `download` on an anchor is ignored cross-origin).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -23103,6 +23625,10 @@
         "summary": "Stream a reply's mp3 as a named attachment",
         "description": "Serves the mp3 rendition of one reply with `Content-Disposition: attachment; filename=\"show-prompt-replier.mp3\"`. The URL is what `GET /replies/{postId}/download` returns; it is meant to be navigated to or handed to an OS download manager, not fetched programmatically.\n\n**Authorized by the path token, not by a bearer** — an `<a href>` cannot carry one and neither can a system download manager. The token names a single reply and the creator it was minted for, expires in five minutes, and this route re-checks that creator's ownership of the thread before serving a byte.\n\nEvery failure — malformed, expired, or forged token; a reply that no longer resolves; an ownership check that no longer passes — is one indistinguishable `404`, so a probing client learns nothing about which check it failed or whether a given reply exists. `Range` is not supported: these are voicemail-length files, and a restart from zero is cheaper than the code to resume one (RFC 9110 permits ignoring the header).",
         "security": [],
+        "x-voxpop-public": true,
+        "x-voxpop-audiences": [
+          "anonymous"
+        ],
         "parameters": [
           {
             "schema": {
@@ -23265,6 +23791,15 @@
         "operationId": "exportReplies",
         "summary": "Export the audio of every reply to the viewer's prompts",
         "description": "A paginated manifest of every reply to the viewer's prompts, newest first, each with a download link. The caller fetches the files; nothing is zipped or queued.\n\n**Fetch a page before asking for the next.** `mp3` links point at `/api/v1/media/{token}` and expire five minutes after the page is served (`download.expiresAt`). If one lapses, request the same cursor again for fresh links. `original` links are the stored blob, served when no mp3 rendition is available; a reply's is a signed playback URL that expires within the hour (also `download.expiresAt`).\n\nFilenames follow the single download (`show-prompt-replier.mp3`) plus a short id, so no two files in an export collide. Accepts the feed filters `promptId` / `status` (default `all`) / `dateFrom` / `dateTo`.\n\n**From a script:** make a key in Settings (or `POST /api/v1/users/me/api-keys`), exchange it at `POST /api/v1/auth/token`, and send the returned `accessToken` as a Bearer token.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator",
+          "api"
+        ],
         "parameters": [
           {
             "schema": {
@@ -23680,6 +24215,14 @@
         "operationId": "listPeople",
         "summary": "List the viewer's audience",
         "description": "Everyone who has replied to the authenticated viewer's prompts, most recently active first, with all-time per-person rollups (totalReplies, firstReplyAt, lastReplyDate). Carries phone numbers for lite repliers — author-only data, scoped to the caller.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "responses": {
           "200": {
             "description": "The viewer's audience",
@@ -24046,6 +24589,14 @@
         "operationId": "getPersonMergeMap",
         "summary": "Get the viewer's identity-merge map",
         "description": "Map of `primaryUid → aliases[]` for every person this viewer has merged. Clients apply the collapse over the un-merged people list; the canonical tier stays ignorant of this app-layer state.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "responses": {
           "200": {
             "description": "The merge map",
@@ -24257,6 +24808,14 @@
         "operationId": "getPersonNotes",
         "summary": "Get the viewer's notes, tags and label for a person",
         "description": "Private, per-viewer CRM state. Returns empty defaults (`{ notes: '', tags: [], displayName: '' }`) rather than 404 when the viewer has never annotated this person — the UI relies on that.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -24493,6 +25052,14 @@
         "operationId": "updatePersonNotes",
         "summary": "Update the viewer's notes, tags and label for a person",
         "description": "Merge-write: omitting `notes`, `tags` or `displayName` leaves that field untouched rather than clearing it, so the notes autosave, the tag editor and the name field can write independently. Send `displayName: \"\"` to clear the label.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {
@@ -24781,6 +25348,14 @@
         "operationId": "mergePerson",
         "summary": "Declare another uid to be the same person",
         "description": "Viewer-scoped identity merge: records `alternateUid` as an alias of the target. Creator-side only — it does not propagate to the canonical tier. Merging a person into themselves is a 400.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
         "parameters": [
           {
             "schema": {

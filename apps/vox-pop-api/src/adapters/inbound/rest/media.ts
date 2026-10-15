@@ -88,6 +88,8 @@ const streamRoute = createAppRoute({
     // *forgotten* annotation reads as "needs auth" rather than "public".
     middleware: [rateLimit(RATE_LIMITS.read)] as const,
     security: [],
+    // In the public spec: the export manifest's download links point here.
+    'x-voxpop-public': true,
     request: { params: TokenParamSchema },
     responses: {
         200: {

@@ -20,8 +20,14 @@ precedes it. So the first public spec is small, and that is the right size.
 Audited at `ec919306` (master, 2026-10-14). Snapshot: 63 paths, 77 operations,
 17 named components, `info.version` `0.1.0`.
 
-> Draft. Nothing here is built except the four metadata fixes listed in
-> § What this PR already fixed. Every other change is a proposal.
+> Draft. Built so far: the four metadata fixes in § What this PR already
+> fixed, and Phase 1 item 1 — steps 1 and 2 of the proposal (derived
+> `x-voxpop-audiences` and `security` in
+> `apps/vox-pop-api/src/lib/openapi-route.ts`, the filter in
+> `apps/vox-pop-api/src/lib/public-openapi.ts`, and the committed
+> `apps/vox-pop-api/openapi.public.json`). Step 1.4 (a separate public
+> `apiToken` scheme) is not built: the public document keeps `bearerAuth` with
+> a caller-facing description. Every other change is a proposal.
 
 ---
 

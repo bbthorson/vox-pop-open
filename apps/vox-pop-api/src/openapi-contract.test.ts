@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { app, OPENAPI_INFO } from './app.js';
+import { buildPublicOpenApi, isPublicOperation, PUBLIC_OPENAPI_INFO } from './lib/public-openapi.js';
 
 /**
  * Invariants on the emitted OpenAPI document.
@@ -23,15 +24,20 @@ interface Operation {
     tags?: string[];
     summary?: string;
     description?: string;
+    'x-voxpop-audiences'?: string[];
+    'x-voxpop-public'?: boolean;
 }
 
-function operations(): { path: string; method: string; op: Operation }[] {
+function fullDocument(): Record<string, unknown> & { paths: Record<string, Record<string, Operation>> } {
     const instance = app() as unknown as {
-        getOpenAPI31Document: (c: typeof OPENAPI_INFO) => {
+        getOpenAPI31Document: (c: typeof OPENAPI_INFO) => Record<string, unknown> & {
             paths: Record<string, Record<string, Operation>>;
         };
     };
-    const doc = instance.getOpenAPI31Document(OPENAPI_INFO);
+    return instance.getOpenAPI31Document(OPENAPI_INFO);
+}
+
+function operations(doc = fullDocument()): { path: string; method: string; op: Operation }[] {
     const out: { path: string; method: string; op: Operation }[] = [];
     for (const [path, item] of Object.entries(doc.paths ?? {})) {
         for (const [method, op] of Object.entries(item)) out.push({ path, method, op });
@@ -57,41 +63,110 @@ describe('OpenAPI contract', () => {
     });
 
     /**
-     * The inverse of the 401 check: rather than asserting every route declares
-     * one, pin the exact set that does NOT. Each is genuinely reachable without
-     * credentials (`optionalAuth`, or no auth at all), so a NEW entry appearing
-     * here means an authenticated route lost its 401 — or, worse, that a route
-     * meant to be authenticated isn't.
+     * `createAppRoute` writes `x-voxpop-audiences` onto the route config, and
+     * relies on zod-to-openapi's `generatePath` spreading unknown route keys
+     * onto the operation object. Nothing in the library's types promises that,
+     * so pin it: if an upgrade starts dropping `x-` keys, this fails loudly
+     * instead of the public spec quietly emptying out.
      */
-    it('omits 401 only on the known-anonymous routes', () => {
-        const anonymous = operations()
-            .filter((o) => !o.op.responses?.['401'])
-            .map(label)
-            .sort();
-        expect(anonymous).toEqual([
-            // no bearer, but NOT unauthenticated — the path token is the
+    it('carries x-voxpop-audiences through to every operation', () => {
+        const missing = operations()
+            .filter((o) => !Array.isArray(o.op['x-voxpop-audiences']) || o.op['x-voxpop-audiences'].length === 0)
+            .map(label);
+        expect(missing).toEqual([]);
+    });
+
+    /**
+     * `security` and the 401 are both derived from the auth tag that produced
+     * the audiences, so they must agree with it on every operation:
+     *
+     *   - anonymous (no auth middleware) → `security: []`
+     *   - `optionalAuth()`               → `[{}, { bearerAuth: [] }]`
+     *   - `requireAuth()`                → `[{ bearerAuth: [] }]`, and a 401
+     *
+     * A 401 on a non-required route is allowed — `exchangeApiKey` 401s an
+     * unknown key, and `getPrompt` passes an upstream 401 through — but a
+     * required route without one would mean the derivation broke.
+     */
+    it('derives security from the auth middleware', () => {
+        const BEARER = [{ bearerAuth: [] }];
+        const OPTIONAL = [{}, { bearerAuth: [] }];
+        const bad: string[] = [];
+        for (const o of operations()) {
+            const audiences = o.op['x-voxpop-audiences'] ?? [];
+            const security = JSON.stringify(o.op.security);
+            if (audiences.includes('anonymous')) {
+                if (audiences.length !== 1) bad.push(`${label(o)}: anonymous mixed with ${audiences.join(',')}`);
+                if (security !== '[]') bad.push(`${label(o)}: anonymous but security ${security}`);
+            } else if (security === JSON.stringify(BEARER)) {
+                if (!o.op.responses?.['401']) bad.push(`${label(o)}: requireAuth() but no 401`);
+            } else if (security !== JSON.stringify(OPTIONAL)) {
+                bad.push(`${label(o)}: unexpected security ${security}`);
+            }
+        }
+        expect(bad).toEqual([]);
+    });
+
+    /**
+     * Everything reachable with NO credential, read off the derivation rather
+     * than inferred from a missing 401. A new entry means a route was declared
+     * anonymous (`security: []`, no auth middleware) or optional — review
+     * whether it should have been authenticated.
+     */
+    it('admits credential-free callers only on the known routes', () => {
+        const byAccess = (want: (o: Operation) => boolean) =>
+            operations()
+                .filter((o) => want(o.op))
+                .map(label)
+                .sort();
+        const isAnonymous = (op: Operation) => op['x-voxpop-audiences']?.includes('anonymous') === true;
+        const isOptional = (op: Operation) =>
+            JSON.stringify(op.security) === JSON.stringify([{}, { bearerAuth: [] }]);
+
+        expect(byAccess(isAnonymous)).toEqual([
+            // No bearer, but NOT unauthenticated — the path token is the
             // credential, because an `<a href>` and an OS download manager can
             // carry one and cannot carry a bearer. Scoped to one reply, five-minute
             // TTL, and the route re-checks ownership. See rest/media.ts.
             'GET /api/v1/media/{token}',
-            // optionalAuth — public org pages, owner-aware when a bearer is sent
-            'GET /api/v1/organizations/slug/{slug}',
+            // the anonymous public org page
             'GET /api/v1/organizations/slug/{slug}/profile',
-            // optionalAuth — a creator's public prompt list
-            'GET /api/v1/prompts/by-author/{authorId}',
-            // no auth at all — public identity surface (Stance A)
+            // public identity surface (Stance A)
             'GET /api/v1/resolve/{handle}',
             'GET /api/v1/users/handles',
             'GET /api/v1/users/{handle}',
-            // no auth at all — the off-site embed has no actor yet
+            // the off-site embed has no actor yet
             'POST /api/v1/audio/upload-pending',
-            // no auth at all — phone OTP endpoints for public capture flow
+            // Sign-in and key exchange: the caller has no session yet. The
+            // phone code, or the API key in the body, is the credential.
             'POST /api/v1/auth/otp/send',
             'POST /api/v1/auth/otp/verify',
-            // no auth at all — the reach beacon counts anonymous responders,
-            // who are the majority of the people it exists to count
+            'POST /api/v1/auth/token',
+            // the reach beacon counts anonymous responders, who are the
+            // majority of the people it exists to count
             'POST /api/v1/reach',
         ]);
+
+        // optionalAuth — public pages that are owner-aware when a bearer is sent
+        expect(byAccess(isOptional)).toEqual([
+            'GET /api/v1/organizations/slug/{slug}',
+            'GET /api/v1/prompts/by-author/{authorId}',
+            'GET /api/v1/prompts/{postId}',
+        ]);
+    });
+
+    /**
+     * `x-voxpop-public` admits a credential-free entry point to the public
+     * spec. An authenticated route must get in through its audience instead,
+     * so the flag on one would be a second, drifting declaration. Also enforced
+     * at module load by `createAppRoute`; this checks the emitted result.
+     */
+    it('flags x-voxpop-public only on anonymous routes', () => {
+        const flagged = operations().filter((o) => o.op['x-voxpop-public'] !== undefined);
+        expect(
+            flagged.filter((o) => JSON.stringify(o.op['x-voxpop-audiences']) !== '["anonymous"]').map(label),
+        ).toEqual([]);
+        expect(flagged.map((o) => o.op.operationId).sort()).toEqual(['exchangeApiKey', 'streamReplyDownload']);
     });
 
     it('keeps every response enveloped', () => {
@@ -257,5 +332,69 @@ describe('OpenAPI contract', () => {
             '/api/v1/users/me ⟷ /api/v1/users/{handle}',
             '/api/v1/users/switch-org ⟷ /api/v1/users/{handle}',
         ]);
+    });
+});
+
+describe('public OpenAPI document', () => {
+    const full = fullDocument();
+    const pub = buildPublicOpenApi(full) as Record<string, unknown> & {
+        paths: Record<string, Record<string, Operation>>;
+        servers: { url: string }[];
+        tags: { name: string }[];
+        components?: Record<string, Record<string, unknown>>;
+    };
+
+    /**
+     * Membership is DERIVED — accepts `api`, or anonymous and flagged — so this
+     * pin is a review signal, not the source of truth. A new id here means a
+     * route started accepting API tokens, which publishes it.
+     */
+    it('contains exactly the api-audience and flagged anonymous operations', () => {
+        const ids = operations(pub).map((o) => o.op.operationId).sort();
+        const derived = operations(full)
+            .filter((o) => isPublicOperation(o.op as Record<string, unknown>))
+            .map((o) => o.op.operationId)
+            .sort();
+        expect(ids).toEqual(derived);
+        expect(ids).toEqual(['exchangeApiKey', 'exportReplies', 'streamReplyDownload']);
+    });
+
+    it('carries no internal bookkeeping keys', () => {
+        expect(JSON.stringify(pub)).not.toContain('x-voxpop-');
+    });
+
+    it('replaces info and keeps only the production server', () => {
+        expect(pub.info).toEqual(PUBLIC_OPENAPI_INFO);
+        expect(pub.servers.map((s) => s.url)).toEqual(['https://api.voxpop.audio']);
+    });
+
+    it('keeps exactly the tags its operations use', () => {
+        const used = new Set(operations(pub).flatMap((o) => o.op.tags ?? []));
+        expect(pub.tags.map((t) => t.name).sort()).toEqual([...used].sort());
+    });
+
+    /** Pruning must not cut a referenced component, nor keep an orphan. */
+    it('resolves every $ref and keeps no unreferenced schema', () => {
+        const refs = new Set<string>();
+        const walk = (v: unknown): void => {
+            if (Array.isArray(v)) v.forEach(walk);
+            else if (v && typeof v === 'object') {
+                for (const [k, x] of Object.entries(v)) {
+                    if (k === '$ref' && typeof x === 'string') refs.add(x);
+                    else walk(x);
+                }
+            }
+        };
+        walk(pub);
+        const dangling = [...refs].filter((r) => {
+            const [, , type, name] = r.split('/');
+            return pub.components?.[type]?.[name] === undefined;
+        });
+        expect(dangling).toEqual([]);
+
+        const orphans = Object.keys(pub.components?.schemas ?? {}).filter(
+            (name) => !refs.has(`#/components/schemas/${name}`),
+        );
+        expect(orphans).toEqual([]);
     });
 });

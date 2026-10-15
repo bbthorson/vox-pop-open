@@ -47,6 +47,8 @@ const tokenRoute = createAppRoute({
         'Exchange the key again when it expires. A revoked or unknown key gets 401.',
     // The key in the body is the credential; no bearer is read.
     security: [],
+    // In the public spec: a partner calls this before it holds any token.
+    'x-voxpop-public': true,
     middleware: [rateLimit(RATE_LIMITS.auth)] as const,
     request: { body: { content: { 'application/json': { schema: TokenRequestSchema } } } },
     responses: {
