@@ -81,6 +81,13 @@ jobs:
         run: |
           df -h /
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/node_modules/.cache "$AGENT_TOOLSDIRECTORY/CodeQL" 2>/dev/null || true
+          # The emulator's userdata partition needs the most room of anything
+          # here: run 38961275567 died with "Not enough space to create userdata
+          # partition. Available: 2602.87 MB, need 7372.80 MB". More toolchains
+          # this repo never uses (node stays: setup-node reads the tool cache).
+          sudo rm -rf /usr/local/.ghcup /usr/share/swift /usr/local/julia* /opt/az /opt/microsoft \
+            /usr/lib/google-cloud-sdk /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy /opt/hostedtoolcache/Ruby 2>/dev/null || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
           df -h /
 
       - uses: ./.github/actions/setup-node
@@ -143,7 +150,11 @@ jobs:
             -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" \
             -Pkotlin.daemon.jvm.options="-Xmx1g" \
             --max-workers=2 --no-daemon --build-cache --console=plain)
-          echo "APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n1)" >> "$GITHUB_ENV"
+          # Copied out with an absolute path: the build outputs are deleted after
+          # the cache save to free disk, and "Install the APK" runs from the repo
+          # root, where a path relative to apps/mobile does not resolve.
+          cp "$(ls android/app/build/outputs/apk/debug/*.apk | head -n1)" "$RUNNER_TEMP/app-debug.apk"
+          echo "APK=$RUNNER_TEMP/app-debug.apk" >> "$GITHUB_ENV"
           # --no-daemon still leaves the Kotlin compile daemon resident, and the
           # emulator needs that memory: after the build the 7.9 GB runner was
           # already 2.5 GB into swap.
@@ -159,6 +170,14 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+      # The native build leaves several GB of intermediates the emulator needs
+      # the room for. After the cache save, so nothing it saves is lost.
+      - name: Drop the native build outputs
+        working-directory: apps/mobile
+        run: |
+          rm -rf android/app/build android/build android/app/.cxx
+          df -h /
 
       # ── The emulator ────────────────────────────────────────────────────────
       # Booted BEFORE the stack, so it boots on a machine with free memory (after
@@ -183,6 +202,10 @@ jobs:
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo no | avdmanager create avd -n ci -k "system-images;android-${ANDROID_API};google_apis;x86_64" \
             -d pixel_6 -p "$ANDROID_AVD_HOME/ci.avd"
+          # The pixel_6 profile asks for a ~7 GB data partition; the flows need a
+          # fraction of that. 3 GB fits the disk left after the build.
+          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/ci.avd/config.ini"
+          echo "disk.dataPartition.size=3G" >> "$ANDROID_AVD_HOME/ci.avd/config.ini"
           if ! emulator -list-avds | grep -qx ci; then
             echo "::error::the emulator cannot see the AVD it was just given"
             ls -la "$ANDROID_AVD_HOME" || true; emulator -list-avds || true
