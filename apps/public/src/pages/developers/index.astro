@@ -1,0 +1,71 @@
+---
+export const prerender = true;
+
+import DevelopersLayout from '@/layouts/DevelopersLayout.astro';
+import { developerGuides, developerReference, developersIntro } from '@/copy/developers';
+import { PUBLIC_SPEC_PATH, apiBaseUrl } from '@/lib/developers/public-spec';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import CodeBlock from '@/components/developers/CodeBlock.astro';
+
+/**
+ * The `/developers` index: what the API covers today, then the contents
+ * listing in the same Directory treatment as `/help`.
+ */
+const entries = [...developerGuides, developerReference];
+---
+
+<DevelopersLayout title={developersIntro.title} description={developersIntro.subtitle} slug="">
+  <p>
+    The API is in preview. Today it covers one job: downloading the audio of every reply to your
+    prompts, from a script, without opening the dashboard. Requests go to <code>{apiBaseUrl}</code>,
+    and every response comes back as JSON.
+  </p>
+  <p>
+    Preview means request and response shapes can still change from one version to the next. The
+    version number is at the top of every page here. Questions, or something you need the API to
+    do, go to <a href={`mailto:${APP_CONFIG.SUPPORT_EMAIL}`}>{APP_CONFIG.SUPPORT_EMAIL}</a>.
+  </p>
+
+  <h2>Guides</h2>
+  <div class="rounded-plate border border-rule bg-surface-raised">
+    {entries.map((entry, i) => (
+      <a
+        href={`/developers/${entry.slug}`}
+        class="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 border-b border-border p-4 !no-underline transition-colors last:border-b-0 hover:bg-surface-sunken/60 md:px-5"
+      >
+        <span class="font-mono text-2xs text-primary">{String(i + 1).padStart(2, '0')}</span>
+        <span class="font-heading font-bold text-foreground">{entry.title}</span>
+        <span class="hidden font-mono text-2xs uppercase tracking-meta text-ink-subtle transition-colors group-hover:text-foreground sm:inline">Read →</span>
+        <span class="col-start-2 text-sm leading-relaxed text-muted-foreground">{entry.summary}</span>
+      </a>
+    ))}
+  </div>
+
+  <h2>The response envelope</h2>
+  <p>
+    Every JSON response has the same outer shape. A success carries <code>success: true</code> and
+    the payload in <code>data</code>:
+  </p>
+  <CodeBlock label="Success" code={`{ "success": true, "data": { ... } }`} />
+  <p>
+    A failure carries <code>success: false</code>, an <code>error</code> with a readable{' '}
+    <code>message</code> and usually a <code>code</code>, and a <code>requestId</code>. Branch on the
+    HTTP status; the reference lists what each endpoint can return. Include the{' '}
+    <code>requestId</code> if you write to us about a failed call.
+  </p>
+  <CodeBlock
+    label="Failure"
+    code={`{
+  "success": false,
+  "error": { "message": "...", "code": "..." },
+  "requestId": "..."
+}`}
+  />
+
+  <h2>The OpenAPI document</h2>
+  <p>
+    The reference is generated from an OpenAPI 3.1 document. Download it from{' '}
+    <a href={PUBLIC_SPEC_PATH}>{PUBLIC_SPEC_PATH}</a> to generate a client or import it into a tool
+    like Postman.
+  </p>
+</DevelopersLayout>

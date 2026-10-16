@@ -1,0 +1,166 @@
+---
+export const prerender = true;
+
+import DevelopersLayout from '@/layouts/DevelopersLayout.astro';
+import CodeBlock from '@/components/developers/CodeBlock.astro';
+import { developerGuides, apiUrl } from '@/copy/developers';
+import { apiBaseUrl } from '@/lib/developers/public-spec';
+
+const page = developerGuides.find((g) => g.slug === 'export')!;
+const exportUrl = apiUrl(apiBaseUrl, 'exportReplies');
+
+const firstPage = `curl "${exportUrl}?limit=25" \\
+  -H "Authorization: Bearer $ACCESS_TOKEN"`;
+
+const pageResponse = `{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "postId": "3mj2k7wq4xa2c",
+        "promptId": "3mi5a5dynk2n3",
+        "promptTitle": "What should we cover next season?",
+        "createdAt": "2026-10-14T09:12:44.000Z",
+        "durationMs": 41200,
+        "replier": "Sam Rivera",
+        "download": {
+          "url": "${apiBaseUrl}/api/v1/media/eyJ...",
+          "filename": "my-show-what-should-we-cover-next-season-sam-rivera-7wq4xa2c.mp3",
+          "format": "mp3",
+          "expiresAt": "2026-10-16T18:05:00.000Z"
+        }
+      }
+    ],
+    "nextCursor": "eyJ0IjoxNzI..."
+  }
+}`;
+
+const nextPage = `curl "${exportUrl}?limit=25&cursor=$NEXT_CURSOR" \\
+  -H "Authorization: Bearer $ACCESS_TOKEN"`;
+
+const script = `// Downloads every reply into ./replies. Node 18+.
+// getAccessToken() is the helper from the Authentication guide.
+import { mkdir, writeFile } from 'node:fs/promises';
+
+const EXPORT_URL = '${exportUrl}';
+
+async function getPage(cursor) {
+  const url = new URL(EXPORT_URL);
+  url.searchParams.set('limit', '25');
+  if (cursor) url.searchParams.set('cursor', cursor);
+  const res = await fetch(url, {
+    headers: { Authorization: \`Bearer \${await getAccessToken()}\` },
+  });
+  const body = await res.json();
+  if (!body.success) {
+    throw new Error(\`Export failed (\${res.status}): \${body.error.message}\`);
+  }
+  return body.data;
+}
+
+await mkdir('replies', { recursive: true });
+let cursor = null;
+
+do {
+  const page = await getPage(cursor);
+
+  // Download this page's files BEFORE asking for the next page:
+  // the links expire a few minutes after the page is served.
+  for (const item of page.items) {
+    if (!item.download) continue; // a reply with no audio
+    const file = await fetch(item.download.url);
+    if (!file.ok) throw new Error(\`\${item.download.filename}: \${file.status}\`);
+    await writeFile(\`replies/\${item.download.filename}\`, Buffer.from(await file.arrayBuffer()));
+  }
+
+  cursor = page.nextCursor;
+} while (cursor);`;
+---
+
+<DevelopersLayout title={page.title} description={page.summary} slug={page.slug}>
+  <p>
+    <code>GET /api/v1/exports/replies</code> returns a list of every reply to your prompts, newest
+    first, a page at a time. Each entry has a download link. Your script fetches the files itself;
+    nothing is zipped up or queued on our side.
+  </p>
+  <p>
+    You need an access token first. The <a href="/developers/authentication">Authentication</a> guide
+    shows how to get one.
+  </p>
+
+  <h2>Fetch the first page</h2>
+  <CodeBlock label="curl" code={firstPage} />
+  <CodeBlock label="Response" code={pageResponse} />
+  <p>Each item is one reply:</p>
+  <ul>
+    <li><code>postId</code> is the reply's id, and <code>promptId</code> the prompt it answers.</li>
+    <li><code>promptTitle</code> is the prompt's title, or its text if it has no title.</li>
+    <li>
+      <code>replier</code> is the listener's handle or display name. For a reply left by phone it's a
+      label like <code>caller 1234</code>; the full number is never included.
+    </li>
+    <li><code>durationMs</code> is the length of the recording, when it's known.</li>
+    <li><code>download</code> is <code>null</code> when a reply has no audio. Skip those.</li>
+  </ul>
+
+  <h2>Download links expire</h2>
+  <p>
+    <strong>Fetch a page's files before you ask for the next page.</strong> The links aren't meant to
+    be stored.
+  </p>
+  <ul>
+    <li>
+      An <code>mp3</code> link (<code>download.format</code> is <code>"mp3"</code>) works for five
+      minutes after the page is served. It needs no <code>Authorization</code> header, because the
+      token in the URL is the permission.
+    </li>
+    <li>
+      An <code>original</code> link is the file as it was recorded, used when there's no MP3 version
+      of it. It expires within the hour.
+    </li>
+  </ul>
+  <p>
+    <code>download.expiresAt</code> tells you when each link stops working. If a link has lapsed,
+    request the same page again (same <code>cursor</code>) and you'll get fresh links. An expired MP3
+    link answers <code>404</code>.
+  </p>
+  <p>
+    <code>download.filename</code> is unique within an export, so you can save every file into one
+    folder without collisions.
+  </p>
+
+  <h2>Ask for the next page</h2>
+  <p>
+    When <code>nextCursor</code> is a string, pass it back as <code>cursor</code> to get the next
+    page. When it's <code>null</code>, you have everything.
+  </p>
+  <CodeBlock label="curl" code={nextPage} />
+  <p>
+    <code>limit</code> sets the page size, from 1 to 50. The default is 25. Smaller pages leave you
+    more time per link if your downloads are slow.
+  </p>
+
+  <h2>Filters</h2>
+  <ul>
+    <li><code>promptId</code>: only replies to one prompt.</li>
+    <li>
+      <code>status</code>: <code>live</code>, <code>archived</code> or <code>all</code>. The default
+      is <code>all</code>, so replies you've archived in the inbox are included unless you say
+      otherwise.
+    </li>
+    <li>
+      <code>dateFrom</code> and <code>dateTo</code>: an ISO 8601 date or timestamp, like{' '}
+      <code>2026-10-01</code>.
+    </li>
+  </ul>
+
+  <h2>Rate limits</h2>
+  <p>
+    The export allows 10 page requests a minute, and the MP3 links 60 downloads a minute. Over
+    either limit you get a <code>429</code>. Wait a minute and retry.
+  </p>
+
+  <h2>A complete script</h2>
+  <p>This downloads every reply into a <code>replies</code> folder:</p>
+  <CodeBlock label="JavaScript" code={script} />
+</DevelopersLayout>

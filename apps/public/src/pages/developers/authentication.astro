@@ -1,0 +1,110 @@
+---
+export const prerender = true;
+
+import DevelopersLayout from '@/layouts/DevelopersLayout.astro';
+import CodeBlock from '@/components/developers/CodeBlock.astro';
+import { developerGuides, apiUrl } from '@/copy/developers';
+import { apiBaseUrl } from '@/lib/developers/public-spec';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+
+const page = developerGuides.find((g) => g.slug === 'authentication')!;
+const tokenUrl = apiUrl(apiBaseUrl, 'token');
+const exportUrl = apiUrl(apiBaseUrl, 'exportReplies');
+const settingsUrl = `${APP_CONFIG.INBOX_BASE_URL}/settings/account`;
+
+const exchangeCurl = `curl -X POST ${tokenUrl} \\
+  -H "Content-Type: application/json" \\
+  -d '{"apiKey": "'"$VOXPOP_API_KEY"'"}'`;
+
+const exchangeResponse = `{
+  "success": true,
+  "data": {
+    "accessToken": "eyJhbGciOi...",
+    "tokenType": "Bearer",
+    "expiresAt": "2026-10-16T18:15:00.000Z"
+  }
+}`;
+
+const useToken = `curl ${exportUrl} \\
+  -H "Authorization: Bearer $ACCESS_TOKEN"`;
+
+const nodeHelper = `// Node 18+ or any runtime with fetch.
+let cached = null;
+
+async function getAccessToken() {
+  // Reuse the token until a minute before it expires.
+  if (cached && Date.parse(cached.expiresAt) - Date.now() > 60_000) {
+    return cached.accessToken;
+  }
+  const res = await fetch('${tokenUrl}', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ apiKey: process.env.VOXPOP_API_KEY }),
+  });
+  const body = await res.json();
+  if (!body.success) {
+    throw new Error(\`Token exchange failed (\${res.status}): \${body.error.message}\`);
+  }
+  cached = body.data;
+  return cached.accessToken;
+}`;
+---
+
+<DevelopersLayout title={page.title} description={page.summary} slug={page.slug}>
+  <p>
+    A script signs in with a personal API key. You don't send the key on every request. Instead you
+    exchange it for an access token that lasts 15 minutes, and send that token. When it runs out,
+    exchange the key again.
+  </p>
+
+  <h2>1. Make an API key</h2>
+  <ol>
+    <li>
+      Sign in to Vox Pop and open <a href={settingsUrl}>Settings → Account &amp; security</a>.
+    </li>
+    <li>Under <strong>API keys</strong>, give the key a name you'll recognise later, like "Export script on my laptop".</li>
+    <li>Copy the key straight away. It's shown once. Vox Pop stores only a hash of it.</li>
+  </ol>
+  <p>
+    Keys start with <code>vpk_</code>. You can have up to 10 active keys, and you can revoke one
+    from the same screen at any time. A revoked key can't be exchanged again, and any token already
+    made from it runs out within 15 minutes.
+  </p>
+  <p>
+    Treat a key like a password. Keep it in an environment variable or a secrets manager, not in
+    source control. The examples below read it from <code>VOXPOP_API_KEY</code>.
+  </p>
+
+  <h2>2. Exchange it for an access token</h2>
+  <p>
+    Send the key to <code>POST /api/v1/auth/token</code>. This is the only endpoint that takes the
+    key itself, and it needs no <code>Authorization</code> header.
+  </p>
+  <CodeBlock label="curl" code={exchangeCurl} />
+  <p>The token is in <code>data.accessToken</code>:</p>
+  <CodeBlock label="Response" code={exchangeResponse} />
+  <p>
+    <code>expiresAt</code> is 15 minutes after the exchange. A key you've revoked, or one that
+    doesn't exist, gets a <code>401</code>. The exchange is limited to 5 calls a minute, so cache the
+    token rather than exchanging the key before every request.
+  </p>
+
+  <h2>3. Send the token</h2>
+  <p>Put the token in the <code>Authorization</code> header as a Bearer token:</p>
+  <CodeBlock label="curl" code={useToken} />
+  <p>
+    When the token has expired you get a <code>401</code>. Exchange the key again and retry the
+    request.
+  </p>
+
+  <h3>A token helper</h3>
+  <p>A small function that exchanges the key once and reuses the token until it's close to expiring:</p>
+  <CodeBlock label="JavaScript" code={nodeHelper} />
+
+  <h2>What a token can do</h2>
+  <p>
+    An access token made from an API key works only on the endpoints listed in the{' '}
+    <a href="/developers/reference">API reference</a>. Today that's the reply export. Anything else
+    answers <code>403</code>, and a token can never be used to make or revoke API keys.
+  </p>
+</DevelopersLayout>

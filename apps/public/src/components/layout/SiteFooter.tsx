@@ -17,8 +17,12 @@ const footerColumns: { title: string; links: FooterLink[] }[] = [
     ],
   },
   {
-    title: 'Open Source',
+    // The footer, not the header: the header nav is for podcasters deciding
+    // whether to sign up, and the API and embed docs are for whoever builds
+    // on top of them.
+    title: 'Developers',
     links: [
+      { label: 'API & embeds', href: '/developers' },
       { label: 'Antiphony Docs', href: APP_CONFIG.DOCS_URL, external: true },
     ],
   },

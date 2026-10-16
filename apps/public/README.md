@@ -25,6 +25,8 @@ src/pages/
   pricing.astro  growth.astro          marketing                  (prerendered)
   help.astro  help/[slug].astro        help centre                (prerendered)
   privacy.astro  terms.astro           legal                      (prerendered)
+  developers/*.astro                   API, oEmbed + embed guides, Scalar reference (prerendered)
+  developers/openapi.json.ts           public OpenAPI doc, copied in at build time (prerendered)
   404.astro                            editorial not-found        (prerendered)
   robots.txt.ts                        indexable (contrast apps/web)
   sitemap.xml.ts                       profile + prompt URLs         (on demand)
@@ -102,7 +104,7 @@ the one real cost of this setup, so they are written down here:
 | Root directory | `apps/public` |
 | Build command | `npm run build:cf` |
 | Deploy command | `npx wrangler deploy` |
-| Build watch paths | `apps/public/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/bff-client/*`, `packages/web-auth/*`, `packages/brand-ui/*` |
+| Build watch paths | `apps/public/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/bff-client/*`, `packages/web-auth/*`, `packages/brand-ui/*`, `apps/vox-pop-api/openapi.public.json` |
 | Build variables | none |
 
 `build:cf` builds this app's workspace packages first, then the app. Two things
@@ -135,6 +137,16 @@ in `wrangler.jsonc` and both verified with `wrangler dev`:
   files and are served without waking the Worker, `/@handle` and `/api/*` have
   no matching file and fall through to SSR). It is in `.assetsignore` so it is
   not published.
+
+## `/developers`
+
+The public API docs. The reference renders `apps/vox-pop-api/openapi.public.json`
+with a pinned Scalar from jsDelivr, and that file is **imported at build time**
+(`src/lib/developers/public-spec.ts`), not fetched from the API, so the page
+cannot describe a route newer than the build. It is why the API's spec is in the
+watch paths above: without it, a public contract change would not redeploy the
+docs. `src/copy/developers.test.ts` fails if a guide names a route the public
+spec does not declare. Every page is marked Preview while the contract is 0.x.
 
 ## One header, two surfaces
 

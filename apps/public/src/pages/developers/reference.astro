@@ -1,0 +1,120 @@
+---
+export const prerender = true;
+
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import { Container } from '@/components/layout/Container';
+import { developerReference } from '@/copy/developers';
+import { PUBLIC_SPEC_PATH, specVersion } from '@/lib/developers/public-spec';
+
+/**
+ * The public API reference: Scalar rendering `openapi.public.json`.
+ *
+ * ── Where the document comes from ───────────────────────────────────
+ * `/developers/openapi.json`, a static file this app emits at BUILD time from
+ * the committed `apps/vox-pop-api/openapi.public.json`
+ * (`pages/developers/openapi.json.ts`). Not fetched from the API at runtime,
+ * so this page can never describe a route newer than the build it shipped in.
+ * Whatever that file contains is what renders: descriptions, error codes and
+ * the version all come from it, never from this page.
+ *
+ * ── Why the CDN shell ───────────────────────────────────────────────
+ * Same choice as the API's own internal `/docs`
+ * (`apps/vox-pop-api/src/lib/docs-page.ts`): a pinned `<script>` from
+ * jsDelivr, not the npm package. The page is prerendered, so this adds nothing
+ * to the Worker bundle and no dependency to the lockfile. `is:inline` is
+ * required: without it Astro compiles and re-hosts the script tag.
+ *
+ * The version is PINNED, and matches `docs-page.ts`. `@latest` would let a
+ * Scalar release change this page without a deploy. Bump the two together.
+ *
+ * Scalar brings its own sidebar and layout, so this page skips
+ * DevelopersLayout's contents rail and keeps only the site header and a
+ * one-line PREVIEW strip. Colours and fonts are mapped onto the editorial
+ * tokens through Scalar's CSS variables below.
+ */
+const SCALAR_VERSION = '1.63.0';
+
+const scalarConfig = JSON.stringify({
+  theme: 'default',
+  layout: 'modern',
+  withDefaultFonts: false,
+  hideDarkModeToggle: true,
+  // Scalar's "Ask AI" and "Generate MCP" hand the document and the reader
+  // to Scalar's hosted services. Off: nothing on this site sends a reader to
+  // a third-party service they didn't choose.
+  agent: { disabled: true },
+  mcp: { disabled: true },
+  // Scalar's own toolbar (Configure / Share / Deploy). It shows on localhost
+  // by default, so it never reaches production either way; off so local
+  // review matches what ships.
+  showDeveloperTools: 'never',
+});
+---
+
+<MarketingLayout
+  title={`${developerReference.title} | Developers | Vox Pop`}
+  description={developerReference.summary}
+>
+  <div class="border-b border-rule bg-surface-raised">
+    <Container size="lg" className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+      <a
+        href="/developers"
+        class="font-mono text-2xs uppercase tracking-meta text-ink-subtle transition-colors hover:text-foreground"
+      >
+        ← Developers
+      </a>
+      <span class="rounded-full border border-primary px-2 py-0.5 font-mono text-2xs uppercase tracking-meta text-primary">
+        Preview
+      </span>
+      <span class="font-mono text-2xs uppercase tracking-meta text-ink-subtle">API version {specVersion}</span>
+      <a
+        href={PUBLIC_SPEC_PATH}
+        class="font-mono text-2xs uppercase tracking-meta text-ink-subtle underline transition-colors hover:text-foreground sm:ml-auto"
+      >
+        openapi.json
+      </a>
+    </Container>
+  </div>
+
+  <div class="developers-reference">
+    <script
+      is:inline
+      id="api-reference"
+      data-url={PUBLIC_SPEC_PATH}
+      data-configuration={scalarConfig}
+    ></script>
+    <script is:inline src={`https://cdn.jsdelivr.net/npm/@scalar/api-reference@${SCALAR_VERSION}`}></script>
+  </div>
+</MarketingLayout>
+
+<style is:global>
+  /*
+   * Scalar's theme variables, pointed at the editorial tokens so the
+   * reference reads as part of the site in both light and dark mode.
+   * Scalar themes on `.light-mode` / `.dark-mode`; scoping to the wrapper
+   * keeps these from leaking anywhere else.
+   */
+  .developers-reference .light-mode,
+  .developers-reference .dark-mode,
+  .developers-reference .scalar-app {
+    --scalar-font: var(--font-rubik), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --scalar-font-code: var(--font-courier), ui-monospace, SFMono-Regular, Menlo, monospace;
+    --scalar-color-1: hsl(var(--foreground));
+    --scalar-color-2: hsl(var(--ink-muted));
+    --scalar-color-3: hsl(var(--ink-subtle));
+    --scalar-color-accent: hsl(var(--primary));
+    --scalar-background-1: hsl(var(--background));
+    --scalar-background-2: hsl(var(--surface-sunken));
+    --scalar-background-3: hsl(var(--surface-sunken));
+    --scalar-background-accent: hsl(var(--primary) / 0.08);
+    --scalar-border-color: hsl(var(--rule));
+    --scalar-radius: 0.75rem;
+    --scalar-radius-lg: 1rem;
+  }
+
+  .developers-reference h1,
+  .developers-reference h2,
+  .developers-reference h3 {
+    font-family: var(--font-arvo), Georgia, 'Times New Roman', serif;
+  }
+</style>

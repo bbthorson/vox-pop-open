@@ -312,6 +312,27 @@
     Account & security), exchanged for a 15-minute token only the export route
     accepts. Audio only; listener-CRM export is a later addition.
 
+- id: developers.docs
+  name: Developer docs
+  description: >-
+    The /developers section of the public site — guides for API keys, the reply export,
+    oEmbed and the embed widget, plus a reference rendered from the public OpenAPI document.
+  layer: client
+  surfaces:
+    - apps/public/src/pages/developers/index.astro
+    - apps/public/src/pages/developers/reference.astro
+    - apps/public/src/layouts/DevelopersLayout.astro
+    - apps/public/src/lib/developers/public-spec.ts
+    - apps/vox-pop-api/openapi.public.json
+  status: shipped
+  paid: false
+  ties_into: [inbox.bulk-export, capture.embed-widget]
+  note: >-
+    Every page is marked Preview while the public contract is 0.x. The reference renders a
+    build-time copy of openapi.public.json (served at /developers/openapi.json), so it cannot
+    describe a route newer than the build. src/copy/developers.test.ts fails if a guide names a
+    route the public spec does not declare.
+
 - id: dashboard.prompt-analytics
   name: Prompt analytics
   description: Per-prompt reply counts, engagement scoring, and sentiment breakdown.

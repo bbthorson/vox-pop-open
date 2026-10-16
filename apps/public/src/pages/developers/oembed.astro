@@ -1,0 +1,90 @@
+---
+export const prerender = true;
+
+import DevelopersLayout from '@/layouts/DevelopersLayout.astro';
+import CodeBlock from '@/components/developers/CodeBlock.astro';
+import { developerGuides } from '@/copy/developers';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { promptPublicUrl } from 'shared/types/prompt-share';
+
+/**
+ * Documents `pages/api/oembed.ts`. The sample response mirrors what that
+ * handler builds; change the two together.
+ */
+const page = developerGuides.find((g) => g.slug === 'oembed')!;
+const base = APP_CONFIG.PUBLIC_BASE_URL;
+const embedBase = APP_CONFIG.EMBED_BASE_URL;
+const endpoint = `${base}/api/oembed`;
+const sample = { handle: 'myshow', promptId: '3mi5a5dynk2n3' };
+const promptUrl = promptPublicUrl(sample, base);
+
+const request = `curl "${endpoint}?url=${encodeURIComponent(promptUrl)}&maxwidth=400"`;
+
+const response = `{
+  "version": "1.0",
+  "type": "rich",
+  "provider_name": "${APP_CONFIG.NAME}",
+  "provider_url": "${base}",
+  "title": "What should we cover next season?",
+  "author_name": "My Show",
+  "author_url": "${base}/@${sample.handle}",
+  "width": 400,
+  "height": 600,
+  "html": "<iframe src=\\"${embedBase}/${sample.handle}/${sample.promptId}\\" width=\\"400\\" height=\\"600\\" frameborder=\\"0\\" allow=\\"microphone\\" ...></iframe>",
+  "thumbnail_url": "${base}/og/${sample.handle}/${sample.promptId}.png",
+  "thumbnail_width": 1200,
+  "thumbnail_height": 630
+}`;
+---
+
+<DevelopersLayout title={page.title} description={page.summary} slug={page.slug}>
+  <p>
+    If you run a CMS, a newsletter tool or anything else that turns pasted links into embeds, you can
+    support Vox Pop prompt links with <a href="https://oembed.com" rel="noopener noreferrer">oEmbed</a>.
+    Give the endpoint a prompt's URL and it returns the HTML for a working recorder, plus a title and
+    a preview image.
+  </p>
+  <p>The endpoint needs no API key.</p>
+
+  <h2>The endpoint</h2>
+  <CodeBlock label="Endpoint" code={`GET ${endpoint}`} />
+  <ul>
+    <li>
+      <code>url</code> (required): a prompt link, in the form{' '}
+      <code>{base}/@handle/promptId</code>. That's the link podcasters share.
+    </li>
+    <li><code>maxwidth</code>: the widest the embed may be, in pixels. Default and maximum 480.</li>
+    <li><code>maxheight</code>: the tallest the embed may be, in pixels. Default and maximum 600.</li>
+    <li><code>format</code>: only <code>json</code> is supported, which is the default.</li>
+  </ul>
+
+  <h2>Example</h2>
+  <CodeBlock label="curl" code={request} />
+  <CodeBlock label="Response" code={response} />
+  <p>
+    Insert <code>html</code> into your page as it is. It's an iframe pointing at{' '}
+    <code>{embedBase}</code>, which is built to be framed by any site. Keep the{' '}
+    <code>allow="microphone"</code> attribute: without it the browser won't let a listener record.
+  </p>
+  <p>
+    Use <code>thumbnail_url</code> when you show a link preview instead of the live recorder. It's a
+    1200 × 630 PNG.
+  </p>
+  <p>
+    Responses can be cached for five minutes. The endpoint allows 60 requests a minute from one
+    client.
+  </p>
+
+  <h2>Errors</h2>
+  <p>Errors come back as JSON, with these statuses:</p>
+  <ul>
+    <li><code>400</code>: no <code>url</code> parameter.</li>
+    <li><code>404</code>: the URL isn't a Vox Pop prompt link, or the prompt doesn't exist.</li>
+    <li><code>501</code>: a <code>format</code> other than <code>json</code>.</li>
+    <li><code>429</code>: too many requests. Wait a minute and retry.</li>
+  </ul>
+  <p>
+    If you only want the recorder on a page you control, the <a href="/developers/embed">embed
+    widget</a> is simpler.
+  </p>
+</DevelopersLayout>

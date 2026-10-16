@@ -1,0 +1,26 @@
+---
+/**
+ * A code sample on the `/developers` pages. Plain `<pre>`, no highlighter:
+ * the samples are short, and a build-time highlighter would bake hex colours
+ * into the markup that ignore the editorial tokens and dark mode.
+ *
+ * Scrolls sideways inside its own box, so a long `curl` line never widens
+ * the page at phone width.
+ */
+interface Props {
+  /** Shown above the block in the mono meta layer, e.g. "curl" or "HTML". */
+  label?: string;
+  code: string;
+}
+
+const { label, code } = Astro.props;
+---
+
+<figure class="my-6 overflow-hidden rounded-plate border border-rule bg-surface-sunken">
+  {label && (
+    <figcaption class="border-b border-rule px-4 py-2 font-mono text-2xs uppercase tracking-meta text-ink-subtle">
+      {label}
+    </figcaption>
+  )}
+  <pre class="overflow-x-auto p-4 text-sm leading-relaxed text-foreground"><code class="font-mono">{code}</code></pre>
+</figure>
