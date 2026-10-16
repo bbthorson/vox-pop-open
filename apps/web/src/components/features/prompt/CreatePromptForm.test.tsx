@@ -51,7 +51,6 @@ const baseMockActions = {
 
 describe('CreatePromptForm', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockViewerTier.mockReturnValue({ tier: 'free', isCreatorPro: false, isLoading: false });
   });
 

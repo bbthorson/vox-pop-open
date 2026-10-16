@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `POST /api/v1/system/ttl/sweep` — the scheduler trigger for
@@ -12,8 +12,6 @@ vi.mock('../../../lib/ttl-sweep.js', () => ({ runTtlSweep: vi.fn() }));
 vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
-
-process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { runTtlSweep } = await import('../../../lib/ttl-sweep.js');
@@ -45,17 +43,11 @@ const post = (token: string | null, body?: string) =>
     });
 
 beforeEach(() => {
-    vi.clearAllMocks();
     // Per-caller secrets, so "ops only" is tested as the route states it
     // rather than through the legacy shared token every caller falls back to.
-    process.env.SYSTEM_AUTH_TOKEN_OPS = OPS_TOKEN;
-    process.env.SYSTEM_AUTH_TOKEN_TELEPHONY = TELEPHONY_TOKEN;
+    vi.stubEnv('SYSTEM_AUTH_TOKEN_OPS', OPS_TOKEN);
+    vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', TELEPHONY_TOKEN);
     vi.mocked(runTtlSweep).mockResolvedValue(RESULT);
-});
-
-afterEach(() => {
-    delete process.env.SYSTEM_AUTH_TOKEN_OPS;
-    delete process.env.SYSTEM_AUTH_TOKEN_TELEPHONY;
 });
 
 describe('POST /api/v1/system/ttl/sweep', () => {

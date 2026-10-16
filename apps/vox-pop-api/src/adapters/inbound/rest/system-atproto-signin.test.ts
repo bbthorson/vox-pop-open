@@ -46,7 +46,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-process.env.LOG_LEVEL = 'silent';
 process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
 
 const { app } = await import('../../../app.js');

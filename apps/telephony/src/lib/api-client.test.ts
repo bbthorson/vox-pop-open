@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { apiRequest, ApiClientError, withQuery } from './api-client.js';
 
 /**
@@ -9,31 +9,12 @@ import { apiRequest, ApiClientError, withQuery } from './api-client.js';
  * envelope-passthrough, and the two auth modes.
  */
 
-const originalFetch = globalThis.fetch;
-const originalBase = process.env.VOXPOP_API_BASE_URL;
-const originalToken = process.env.SYSTEM_AUTH_TOKEN;
-
 const BASE = 'https://vox-pop-api.test.example';
 const SYSTEM_TOKEN = 'test-system-token-xyz-abcdef-1234'; // 32 chars
 
 beforeEach(() => {
-    process.env.VOXPOP_API_BASE_URL = BASE;
-    process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
-    process.env.LOG_LEVEL = 'silent';
-});
-
-afterEach(() => {
-    globalThis.fetch = originalFetch;
-    if (originalBase === undefined) {
-        delete process.env.VOXPOP_API_BASE_URL;
-    } else {
-        process.env.VOXPOP_API_BASE_URL = originalBase;
-    }
-    if (originalToken === undefined) {
-        delete process.env.SYSTEM_AUTH_TOKEN;
-    } else {
-        process.env.SYSTEM_AUTH_TOKEN = originalToken;
-    }
+    vi.stubEnv('VOXPOP_API_BASE_URL', BASE);
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
 });
 
 function mockFetch(response: { status?: number; body?: unknown }): ReturnType<typeof vi.fn> {
@@ -44,7 +25,7 @@ function mockFetch(response: { status?: number; body?: unknown }): ReturnType<ty
             { status, headers: { 'content-type': 'application/json' } },
         );
     });
-    globalThis.fetch = fn as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fn);
     return fn;
 }
 
@@ -139,7 +120,7 @@ describe('apiRequest', () => {
     });
 
     it('throws when VOXPOP_API_BASE_URL is unset', async () => {
-        delete process.env.VOXPOP_API_BASE_URL;
+        vi.stubEnv('VOXPOP_API_BASE_URL', undefined);
 
         await expect(
             apiRequest('/api/v1/anything', { auth: { mode: 'system' } }),
@@ -147,8 +128,8 @@ describe('apiRequest', () => {
     });
 
     it('throws when no system-auth secret is set', async () => {
-        delete process.env.SYSTEM_AUTH_TOKEN;
-        delete process.env.SYSTEM_AUTH_TOKEN_TELEPHONY;
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', undefined);
 
         await expect(
             apiRequest('/api/v1/anything', { auth: { mode: 'system' } }),
@@ -161,8 +142,8 @@ describe('apiRequest', () => {
         // business reaching (session minting, tier grants, OAuth state). That
         // only works if this Worker actually sends its own secret once it has
         // one — the fallback below is for the window before it does.
-        process.env.SYSTEM_AUTH_TOKEN = 'legacy-shared-secret-abcdefghijklm';
-        process.env.SYSTEM_AUTH_TOKEN_TELEPHONY = 'telephony-only-secret-abcdefghijkl';
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'legacy-shared-secret-abcdefghijklm');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', 'telephony-only-secret-abcdefghijkl');
         const fn = mockFetch({ body: { ok: true } });
 
         await apiRequest('/api/v1/anything', { auth: { mode: 'system' } });
@@ -170,11 +151,11 @@ describe('apiRequest', () => {
         expect(fn.mock.calls[0][1].headers.authorization).toBe(
             'Bearer telephony-only-secret-abcdefghijkl',
         );
-        delete process.env.SYSTEM_AUTH_TOKEN_TELEPHONY;
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', undefined);
     });
 
     it('normalizes trailing slash on base + leading slash on path', async () => {
-        process.env.VOXPOP_API_BASE_URL = `${BASE}/`;
+        vi.stubEnv('VOXPOP_API_BASE_URL', `${BASE}/`);
         const fn = mockFetch({ body: { ok: true } });
 
         await apiRequest('/api/v1/health', { auth: { mode: 'none' } });
@@ -200,8 +181,8 @@ describe('apiRequest', () => {
     // ServiceTarget. With one upstream left there is nothing to degrade TO, so an
     // unset base must fail loudly at request time rather than silently addressing
     // a decommissioned backend.
-    it('throws when VOXPOP_API_BASE_URL is unset', async () => {
-        delete process.env.VOXPOP_API_BASE_URL;
+    it('throws when VOXPOP_API_BASE_URL is unset rather than falling back to a retired upstream', async () => {
+        vi.stubEnv('VOXPOP_API_BASE_URL', undefined);
         const fn = mockFetch({ body: { success: true } });
 
         await expect(

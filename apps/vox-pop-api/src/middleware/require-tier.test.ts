@@ -19,8 +19,6 @@ vi.mock('../adapters/outbound/postgres/user-profile-read.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { requireCreatorPro } = await import('./require-tier.js');
 const { loadUserProfile } = await import('../adapters/outbound/postgres/user-profile-read.js');
 

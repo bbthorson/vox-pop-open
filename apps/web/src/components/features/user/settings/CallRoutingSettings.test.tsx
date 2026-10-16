@@ -38,7 +38,6 @@ function renderScreen(prompts: VoicemailPromptCandidate[] = PROMPTS) {
 
 describe('CallRoutingSettings', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     getData.mockResolvedValue({ defaultPromptId: null, extensions: {} });
   });
 

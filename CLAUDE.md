@@ -299,12 +299,18 @@ presets: `write` (10/15min), `read` (60/min), `auth` (5/min), `hourly` (20/hr),
     shortcut. Tiers are granted by `scripts/grant-tier.mjs` (no Stripe yet).
     **`tier` means three unrelated things** — user plan, call-forwarding number
     kind, org plan. Check which one you're reading.
+*   **Tests:** colocated `*.test.ts`. Import `describe`/`it`/`expect`/`vi` from
+    `'vitest'`, since there are no globals. Use `it`, not `test`. Never write
+    mock or env cleanup: the presets in `vitest-config/` restore mocks, env
+    and globals before every test. The full conventions are in
+    `specs/testing-strategy.md` § Writing a test, and lint enforces them.
 *   **Custom ESLint rules** in `eslint-rules/` are the repo's own enforcement:
     `require-success-envelope` + `no-success-envelope-extras` (the envelope),
     `no-firebase-data-access`, `prefer-https-url` (no bare
     `z.string().url()`), `no-hardcoded-colors` + `no-arbitrary-font-size` (design
     tokens), `use-create-app-route` (BFF routes declare middleware-derived
-    responses). Read the rule's header comment before working around it — each
+    responses), `prefer-vi-stub` (tests change env and globals through
+    `vi.stubEnv` / `vi.stubGlobal`). Read the rule's header comment before working around it — each
     one documents the drift it was written to stop.
 
 ---

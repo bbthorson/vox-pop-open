@@ -35,8 +35,6 @@ vi.mock('./ports/bindings.js', async (orig) => ({
     idempotencyStore: { claim, complete, release },
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { checkIdempotency, saveIdempotencyResult, failIdempotency, IdempotencyInProgressError } =
     await import('./idempotency.js');
 
@@ -51,7 +49,6 @@ function makeCtx(idempotencyKey: string | null) {
 }
 
 beforeEach(() => {
-    vi.clearAllMocks();
     claim.mockResolvedValue({ outcome: 'claimed' });
 });
 

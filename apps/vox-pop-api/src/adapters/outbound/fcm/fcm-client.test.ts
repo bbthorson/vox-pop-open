@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { resetAccessTokenCache } from '../../../lib/google-access-token.js';
 
 /**
@@ -63,12 +63,7 @@ beforeEach(() => {
     resetAccessTokenCache();
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
-    process.env.ADMIN_SERVICE_ACCOUNT_JSON = SERVICE_ACCOUNT;
-});
-
-afterEach(() => {
-    vi.unstubAllGlobals();
-    delete process.env.ADMIN_SERVICE_ACCOUNT_JSON;
+    vi.stubEnv('ADMIN_SERVICE_ACCOUNT_JSON', SERVICE_ACCOUNT);
 });
 
 describe('sendEach', () => {
@@ -189,14 +184,14 @@ describe('sendEach', () => {
     });
 
     it('refuses to send when no service account is configured', async () => {
-        delete process.env.ADMIN_SERVICE_ACCOUNT_JSON;
+        vi.stubEnv('ADMIN_SERVICE_ACCOUNT_JSON', undefined);
 
         await expect(sendEach(['tok'], {})).rejects.toThrow(/ADMIN_SERVICE_ACCOUNT_JSON is not set/);
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('never quotes the key material when the JSON is malformed', async () => {
-        process.env.ADMIN_SERVICE_ACCOUNT_JSON = '{not json, -----BEGIN PRIVATE KEY-----secret';
+        vi.stubEnv('ADMIN_SERVICE_ACCOUNT_JSON', '{not json, -----BEGIN PRIVATE KEY-----secret');
 
         await expect(sendEach(['tok'], {})).rejects.toThrow(
             /ADMIN_SERVICE_ACCOUNT_JSON is not valid JSON/,

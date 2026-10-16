@@ -25,8 +25,6 @@ vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
     callAntiphonyJson: (...args: unknown[]) => callAntiphonyJson(...args),
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 
 function post(body: unknown) {

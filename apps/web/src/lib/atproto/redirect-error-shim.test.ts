@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     installRedirectErrorShim,
     __resetRedirectErrorShimForTests,
@@ -44,8 +44,8 @@ class WorkerdLikeRequest extends RealRequest {
  * the set. Everything must be staged before `installRedirectErrorShim()`.
  */
 function setupWorkerd(underlying = new Response(null, { status: 302 })) {
-    globalThis.Request = WorkerdLikeRequest as unknown as typeof Request;
-    globalThis.fetch = vi.fn(async () => underlying.clone()) as never;
+    vi.stubGlobal('Request', WorkerdLikeRequest);
+    vi.stubGlobal('fetch', vi.fn(async () => underlying.clone()));
     installRedirectErrorShim();
 }
 
@@ -54,10 +54,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    globalThis.Request = RealRequest;
-    globalThis.fetch = realFetch;
     __resetRedirectErrorShimForTests();
-    vi.restoreAllMocks();
 });
 
 describe('installRedirectErrorShim', () => {
@@ -75,7 +72,7 @@ describe('installRedirectErrorShim', () => {
 
     describe('on a runtime that rejects it (workerd)', () => {
         it('installs, and redirect: "error" then constructs', () => {
-            globalThis.Request = WorkerdLikeRequest as unknown as typeof Request;
+            vi.stubGlobal('Request', WorkerdLikeRequest);
             expect(installRedirectErrorShim()).toBe(true);
             expect(
                 () =>

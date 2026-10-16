@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { resetR2Client } from '../../../lib/r2.js';
 
 /**
@@ -22,17 +22,10 @@ beforeEach(() => {
     resetR2Client();
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
-    process.env.R2_ACCOUNT_ID = 'acct123';
-    process.env.R2_ACCESS_KEY_ID = 'ak';
-    process.env.R2_SECRET_ACCESS_KEY = 'sk';
-    delete process.env.R2_STAGED_AUDIO_BUCKET;
-});
-
-afterEach(() => {
-    vi.unstubAllGlobals();
-    for (const k of ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_STAGED_AUDIO_BUCKET']) {
-        delete process.env[k];
-    }
+    vi.stubEnv('R2_ACCOUNT_ID', 'acct123');
+    vi.stubEnv('R2_ACCESS_KEY_ID', 'ak');
+    vi.stubEnv('R2_SECRET_ACCESS_KEY', 'sk');
+    vi.stubEnv('R2_STAGED_AUDIO_BUCKET', undefined);
 });
 
 /** The single Request aws4fetch handed to `fetch`. */
@@ -78,7 +71,7 @@ describe('r2StagedAudioStore.save', () => {
     });
 
     it('honours R2_STAGED_AUDIO_BUCKET when set', async () => {
-        process.env.R2_STAGED_AUDIO_BUCKET = 'staging-bucket';
+        vi.stubEnv('R2_STAGED_AUDIO_BUCKET', 'staging-bucket');
         fetchMock.mockResolvedValue(new Response('', { status: 200 }));
 
         await r2StagedAudioStore.save('pending/a.webm', new Uint8Array([1]), 'audio/webm');
@@ -147,8 +140,8 @@ describe('r2StagedAudioStore.delete', () => {
 
 describe('configuration', () => {
     it('names the missing variables when R2 is not configured', async () => {
-        delete process.env.R2_ACCESS_KEY_ID;
-        delete process.env.R2_SECRET_ACCESS_KEY;
+        vi.stubEnv('R2_ACCESS_KEY_ID', undefined);
+        vi.stubEnv('R2_SECRET_ACCESS_KEY', undefined);
 
         await expect(
             r2StagedAudioStore.save('pending/a.webm', new Uint8Array([1]), 'audio/webm'),
@@ -157,7 +150,7 @@ describe('configuration', () => {
     });
 
     it('never quotes the secret when a value is blank', async () => {
-        process.env.R2_SECRET_ACCESS_KEY = '   ';
+        vi.stubEnv('R2_SECRET_ACCESS_KEY', '   ');
 
         await expect(
             r2StagedAudioStore.save('pending/a.webm', new Uint8Array([1]), 'audio/webm'),

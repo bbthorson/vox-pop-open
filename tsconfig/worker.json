@@ -5,6 +5,6 @@
         "declaration": false,
         "noEmit": true,
         "sourceMap": true,
-        "types": ["node", "vitest/globals"]
+        "types": ["node"]
     }
 }

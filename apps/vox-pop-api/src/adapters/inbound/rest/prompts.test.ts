@@ -62,8 +62,6 @@ vi.mock('../../outbound/postgres/user-profile-read.js', async (importOriginal) =
     return { ...actual, getLinkedDid: vi.fn() };
 });
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await import('../../../lib/idempotency.js');

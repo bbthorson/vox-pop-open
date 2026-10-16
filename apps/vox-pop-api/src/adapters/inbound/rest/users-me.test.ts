@@ -52,8 +52,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { loadUserProfile } = await import('../../outbound/postgres/user-profile-read.js');
 const { updateUserProfile, claimHandle, resolveHandleOwner, deactivateUser } = await import(

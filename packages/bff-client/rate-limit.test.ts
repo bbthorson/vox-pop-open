@@ -130,7 +130,6 @@ describe('extractClientIp — CLIENT_IP_SOURCE=cf', () => {
     }
 
     afterEach(() => {
-        vi.unstubAllEnvs();
         vi.resetModules();
     });
 
@@ -196,13 +195,8 @@ describe('bucketFor', () => {
 
 describe('rateLimit key construction', () => {
     beforeEach(() => {
-        process.env.VOXPOP_API_BASE_URL = 'https://api.test';
-        process.env.SYSTEM_AUTH_TOKEN = 'system-token';
-    });
-
-    afterEach(() => {
-        vi.unstubAllGlobals();
-        vi.clearAllMocks();
+        vi.stubEnv('VOXPOP_API_BASE_URL', 'https://api.test');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'system-token');
     });
 
     it('sends different keys for read and write from the same IP', async () => {

@@ -22,8 +22,6 @@ const verifySessionCookie = vi.fn();
  * on a function nobody can call would pass trivially.
  */
 
-process.env.LOG_LEVEL = 'silent';
-
 const { sessionVerifier } = await import('./session-verifier.js');
 
 /** A syntactically valid, entirely unsigned JWT carrying an arbitrary uid. */
@@ -45,7 +43,6 @@ function firebaseShapedToken(): string {
 
 describe('sessionVerifier', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         // Resolve, not reject: see the mock note above.
         verifyIdToken.mockResolvedValue({ uid: 'uid-from-firebase' });
         verifySessionCookie.mockResolvedValue({ uid: 'uid-from-cookie' });

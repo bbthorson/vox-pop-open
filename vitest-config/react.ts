@@ -2,7 +2,8 @@ import { defineConfig, type ViteUserConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sharedExclude, workspaceAliases } from './aliases';
+import { workspaceAliases } from './aliases';
+import { sharedTestDefaults } from './defaults';
 
 /** Always runs first, so a workspace's own setup can override any stub in it. */
 const jsdomSetup = path.join(path.dirname(fileURLToPath(import.meta.url)), 'jsdom-setup.ts');
@@ -35,9 +36,8 @@ export function reactPreset(overrides: ViteUserConfig = {}): ViteUserConfig {
             alias: { ...workspaceAliases, ...(resolveOverrides?.alias as object) },
         },
         test: {
-            globals: true,
+            ...sharedTestDefaults,
             environment: 'jsdom',
-            exclude: sharedExclude,
             ...testRest,
             setupFiles: [jsdomSetup, ...(Array.isArray(setupFiles) ? setupFiles : [setupFiles])],
         },

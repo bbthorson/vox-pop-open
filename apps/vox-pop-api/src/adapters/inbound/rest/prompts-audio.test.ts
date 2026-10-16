@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `GET /api/v1/prompts/{postId}/audio` — the author's own prompt audio,
@@ -17,8 +17,6 @@ vi.mock('../../../lib/antiphony-client.js', async (importOriginal) => {
     return { ...actual, callAntiphonyJson: vi.fn() };
 });
 vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
-
-process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
@@ -70,16 +68,10 @@ beforeEach(() => {
     vi.resetAllMocks();
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
-    process.env.ANTIPHONY_API_BASE_URL = BASE;
-    process.env.ANTIPHONY_SERVICE_TOKEN = 'svc-token';
-    delete process.env.VOXPOP_ANTIPHONY_STUB;
+    vi.stubEnv('ANTIPHONY_API_BASE_URL', BASE);
+    vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'svc-token');
+    vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
     vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-uid', audience: 'creator' });
-});
-
-afterEach(() => {
-    vi.unstubAllGlobals();
-    delete process.env.ANTIPHONY_API_BASE_URL;
-    delete process.env.ANTIPHONY_SERVICE_TOKEN;
 });
 
 describe('GET /api/v1/prompts/{postId}/audio', () => {
@@ -320,7 +312,7 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
 
     it('503s when the Antiphony service token is not configured', async () => {
         postRead(promptPost());
-        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', undefined);
 
         const res = await get();
         expect(res.status).toBe(503);
@@ -329,7 +321,7 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
     });
 
     it('serves the generated tone from the local stub', async () => {
-        process.env.VOXPOP_ANTIPHONY_STUB = 'true';
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
         postRead(promptPost());
 
         const res = await get();

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { resolveBase, resolveTelephonyBase, isSameOriginPath, api, telephonyApi, ApiError } from './client';
 
 // Since F7 H the ONE browser base is the Vox Pop BFF
@@ -55,14 +55,6 @@ describe('resolveTelephonyBase', () => {
     // reads it as "no data" rather than "misconfigured". Keep the fallback
     // (dev needs it) but make it announce itself in a production build.
     describe('unset in production', () => {
-        const originalNodeEnv = process.env.NODE_ENV;
-
-        afterEach(() => {
-            vi.unstubAllEnvs();
-            vi.restoreAllMocks();
-            process.env.NODE_ENV = originalNodeEnv;
-        });
-
         it('logs an actionable error naming the missing env var', () => {
             vi.stubEnv('NODE_ENV', 'production');
             const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -198,8 +190,6 @@ describe('isSameOriginPath', () => {
 // Envelope-aware *Data methods
 // ---------------------------------------------------------------------------
 
-const originalFetch = globalThis.fetch;
-
 function mockFetch(response: { status?: number; body?: unknown }): ReturnType<typeof vi.fn> {
     const fn = vi.fn(async () => {
         const status = response.status ?? 200;
@@ -208,13 +198,9 @@ function mockFetch(response: { status?: number; body?: unknown }): ReturnType<ty
             { status, headers: { 'content-type': 'application/json' } },
         );
     });
-    globalThis.fetch = fn as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fn);
     return fn;
 }
-
-afterEach(() => {
-    globalThis.fetch = originalFetch;
-});
 
 describe('api.getData', () => {
     beforeEach(() => {
@@ -371,7 +357,7 @@ describe('api.getBlob', () => {
     it('returns the body as a Blob typed by the response Content-Type', async () => {
         const bytes = new Uint8Array([82, 73, 70, 70, 1, 2, 3]);
         const fn = vi.fn(async () => new Response(bytes, { status: 200, headers: { 'content-type': 'audio/webm' } }));
-        globalThis.fetch = fn as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fn);
 
         const blob = await api.getBlob('/prompts/p1/audio');
 
@@ -401,7 +387,7 @@ describe('authenticatedApi.getBlob', () => {
     it('attaches the bearer from the token provider, and retries a 401 once with a fresh token', async () => {
         const { createAuthenticatedApi } = await import('./authenticated-client');
         const seen: (string | null)[] = [];
-        globalThis.fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+        vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
             const auth = new Headers(init?.headers).get('authorization');
             seen.push(auth);
             return auth === 'Bearer fresh'
@@ -410,7 +396,7 @@ describe('authenticatedApi.getBlob', () => {
                       status: 401,
                       headers: { 'content-type': 'application/json' },
                   });
-        }) as unknown as typeof fetch;
+        }));
 
         const authed = createAuthenticatedApi({
             getToken: async (forceRefresh) => (forceRefresh ? 'fresh' : 'stale'),

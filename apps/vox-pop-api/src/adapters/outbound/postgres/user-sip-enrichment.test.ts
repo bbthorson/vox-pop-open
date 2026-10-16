@@ -13,8 +13,6 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-process.env.LOG_LEVEL = 'silent';
-
 const { hasSipEnrichment } = await import('./user-sip-enrichment.js');
 
 beforeEach(async () => {

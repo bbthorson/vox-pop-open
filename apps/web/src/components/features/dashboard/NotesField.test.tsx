@@ -17,7 +17,6 @@ describe('NotesField', () => {
 
     afterEach(() => {
         vi.useRealTimers();
-        vi.restoreAllMocks();
     });
 
     /** Type into the textarea and run out the debounce. */

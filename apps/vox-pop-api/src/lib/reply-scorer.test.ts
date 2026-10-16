@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { activeReplyScorer, clefReplyScorer, scoringConfigured } from './reply-scorer.js';
 import { bindWorkersAi, setWorkersAiForTest } from './workers-ai.js';
 
@@ -22,7 +22,6 @@ beforeEach(() => {
 
 afterEach(() => {
     setWorkersAiForTest(undefined);
-    vi.unstubAllEnvs();
 });
 
 describe('activeReplyScorer', () => {

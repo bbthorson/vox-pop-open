@@ -1,5 +1,6 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
+import vitest from "@vitest/eslint-plugin";
 import voxPop from "../eslint-rules/index.mjs";
 
 /**
@@ -39,6 +40,13 @@ import voxPop from "../eslint-rules/index.mjs";
  *     `data:` — was unpoliced in every app.
  *
  * A rule that is enabled nowhere is documentation, not enforcement.
+ *
+ * ## Test files
+ *
+ * Every vitest file in every workspace gets the same lint block, for the same
+ * reason the floor above exists: before it, nothing said how a test should be
+ * written, so each workspace grew its own answer. The conventions it enforces
+ * are written up in specs/testing-strategy.md § Writing a test.
  */
 
 /** Build artefacts and vendored trees no workspace should lint. */
@@ -59,6 +67,40 @@ export const unusedVarsOptions = {
     argsIgnorePattern: "^_",
     varsIgnorePattern: "^_",
     caughtErrorsIgnorePattern: "^_",
+};
+
+/**
+ * vitest files. `.mjs` because apps/mobile's theme-generator test is plain ESM.
+ *
+ * Two trees are `node --test`, not vitest — `eslint-rules/` (no workspace
+ * config lints it) and `packages/design-tokens`, whose config turns this
+ * block's vitest rules back off for its own tests.
+ */
+export const testFiles = ["**/*.test.{ts,tsx,mts,mjs}"];
+
+const testConfig = {
+    files: testFiles,
+    plugins: { vitest, "vox-pop": voxPop },
+    rules: {
+        // The presets run with `globals: false`; this says why at lint time
+        // instead of as a ReferenceError at run time.
+        "vitest/prefer-importing-vitest-globals": "error",
+        // `it`, never `test` — the whole tree already agrees.
+        "vitest/consistent-test-it": ["error", { fn: "it", withinDescribe: "it" }],
+        // A committed `.only` silently skips the rest of the file in CI.
+        "vitest/no-focused-tests": "error",
+        // A skip is sometimes right, but it should be visible every lint run.
+        "vitest/no-disabled-tests": "warn",
+        "vitest/no-identical-title": "error",
+        "vitest/no-import-node-test": "error",
+        "vitest/no-standalone-expect": "error",
+        "vitest/valid-describe-callback": "error",
+        // `maxArgs: 2`: vitest takes a failure message as `expect(value, message)`.
+        "vitest/valid-expect": ["error", { maxArgs: 2 }],
+        // env and globals change through vi.stubEnv / vi.stubGlobal, which the
+        // presets undo before every test. See the rule's header.
+        "vox-pop/prefer-vi-stub": "error",
+    },
 };
 
 /**
@@ -90,6 +132,7 @@ export const baseConfig = [
             "@typescript-eslint/no-unused-vars": ["warn", unusedVarsOptions],
         },
     },
+    testConfig,
 ];
 
 export default baseConfig;

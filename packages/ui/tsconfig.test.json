@@ -1,0 +1,10 @@
+{
+    "//": "Typechecks the tests, which tsconfig.json excludes so they never land in dist. vitest strips types without checking them, so without this file nothing would. Same arrangement as packages/brand-ui and packages/hosted.",
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "noEmit": true,
+        "types": []
+    },
+    "include": ["src/**/*"],
+    "exclude": ["node_modules", "dist"]
+}

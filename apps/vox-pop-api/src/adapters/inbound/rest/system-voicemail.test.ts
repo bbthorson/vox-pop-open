@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `GET /api/v1/system/voicemail/routing` (Stream 4 F7 C) — the one
@@ -29,8 +29,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { getVoicemailRouting } = await import('../../../lib/ports/bindings.js');
@@ -54,13 +52,9 @@ function post(id: string, over: Record<string, unknown> = {}) {
 const ok = (data: unknown) => ({ ok: true, status: 200, data });
 const notFound = () => ({ ok: false, status: 404, errorBody: undefined });
 
-const originalToken = process.env.SYSTEM_AUTH_TOKEN;
 beforeEach(() => {
     vi.resetAllMocks();
-    process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
-});
-afterEach(() => {
-    process.env.SYSTEM_AUTH_TOKEN = originalToken;
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
 });
 
 const call = (qs = '?uid=owner') =>

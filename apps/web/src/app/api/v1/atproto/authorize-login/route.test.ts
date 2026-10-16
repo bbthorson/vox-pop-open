@@ -47,7 +47,6 @@ function capturedState(): Record<string, unknown> {
 
 describe('POST /api/v1/atproto/authorize-login', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         vi.mocked(rateLimit).mockResolvedValue(null);
         mockAuthorize.mockResolvedValue(new URL('https://bsky.social/oauth/authorize?x=1'));
     });

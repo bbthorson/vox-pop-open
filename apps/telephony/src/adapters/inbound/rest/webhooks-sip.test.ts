@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createHmac } from 'node:crypto';
 
 vi.mock('../../../lib/ivr-service.js', () => ({
@@ -14,8 +14,6 @@ vi.mock('../../../lib/forwarding.js', () => ({
     updateVerificationStatus: vi.fn(),
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const ivrServiceMod = await import('../../../lib/ivr-service.js');
 const forwardingMod = await import('../../../lib/forwarding.js');
@@ -23,9 +21,6 @@ const forwardingMod = await import('../../../lib/forwarding.js');
 const AUTH_TOKEN = 'test-twilio-auth-token-abcdef123456';
 const BASE = 'https://telephony.test';
 const formContent = 'application/x-www-form-urlencoded';
-
-const originalToken = process.env.TWILIO_AUTH_TOKEN;
-const originalBase = process.env.TELEPHONY_PUBLIC_BASE_URL;
 
 /**
  * Recompute the X-Twilio-Signature the same way Twilio (and our middleware)
@@ -53,15 +48,8 @@ function signedPost(path: string, params: Record<string, string> = {}) {
 
 beforeEach(() => {
     vi.resetAllMocks();
-    process.env.TWILIO_AUTH_TOKEN = AUTH_TOKEN;
-    process.env.TELEPHONY_PUBLIC_BASE_URL = BASE;
-});
-
-afterEach(() => {
-    if (originalToken === undefined) delete process.env.TWILIO_AUTH_TOKEN;
-    else process.env.TWILIO_AUTH_TOKEN = originalToken;
-    if (originalBase === undefined) delete process.env.TELEPHONY_PUBLIC_BASE_URL;
-    else process.env.TELEPHONY_PUBLIC_BASE_URL = originalBase;
+    vi.stubEnv('TWILIO_AUTH_TOKEN', AUTH_TOKEN);
+    vi.stubEnv('TELEPHONY_PUBLIC_BASE_URL', BASE);
 });
 
 describe('POST /webhooks/sip — Twilio signature auth', () => {
@@ -86,7 +74,7 @@ describe('POST /webhooks/sip — Twilio signature auth', () => {
     });
 
     it('returns 503 when TWILIO_AUTH_TOKEN is unset', async () => {
-        delete process.env.TWILIO_AUTH_TOKEN;
+        vi.stubEnv('TWILIO_AUTH_TOKEN', undefined);
         const res = await signedPost('/webhooks/sip', { To: 'sip:alice@voxpop' });
         expect(res.status).toBe(503);
     });

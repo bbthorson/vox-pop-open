@@ -10,8 +10,6 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-process.env.LOG_LEVEL = 'silent';
-
 const { createApiKey, listApiKeys, revokeApiKey, redeemApiKey, isApiKey, MAX_ACTIVE_API_KEYS } = await import(
     './api-keys.js'
 );

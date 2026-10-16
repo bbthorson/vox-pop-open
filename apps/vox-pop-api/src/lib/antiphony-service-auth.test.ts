@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { generateKeyPair, exportJWK, jwtVerify, decodeProtectedHeader } from 'jose';
 import {
     signAntiphonyServiceAuth,
@@ -12,22 +12,21 @@ async function configureKey(): Promise<{ publicKey: CryptoKey }> {
     const { publicKey, privateKey } = await generateKeyPair('ES256', {
         extractable: true,
     });
-    process.env.APP_DID_SIGNING_KEY = JSON.stringify({
+    vi.stubEnv('APP_DID_SIGNING_KEY', JSON.stringify({
         ...(await exportJWK(privateKey)),
         kid: '#atproto',
         alg: 'ES256',
-    });
+    }));
     resetAppDidKeyForTests();
     return { publicKey: publicKey as CryptoKey };
 }
 
 describe('signAntiphonyServiceAuth', () => {
     beforeEach(() => {
-        delete process.env.APP_DID_SIGNING_KEY;
+        vi.stubEnv('APP_DID_SIGNING_KEY', undefined);
         resetAppDidKeyForTests();
     });
     afterEach(() => {
-        delete process.env.APP_DID_SIGNING_KEY;
         resetAppDidKeyForTests();
     });
 
@@ -131,7 +130,7 @@ describe('signAntiphonyServiceAuth', () => {
 
     it('rejects a public JWK — the half that belongs in did.json, not the secret', async () => {
         const { publicKey } = await generateKeyPair('ES256', { extractable: true });
-        process.env.APP_DID_SIGNING_KEY = JSON.stringify(await exportJWK(publicKey));
+        vi.stubEnv('APP_DID_SIGNING_KEY', JSON.stringify(await exportJWK(publicKey)));
         resetAppDidKeyForTests();
 
         // Misconfiguration is logged and degrades to the token rather than
@@ -150,7 +149,7 @@ describe('signAntiphonyServiceAuth', () => {
             extractable: true,
             crv: 'Ed25519',
         });
-        process.env.APP_DID_SIGNING_KEY = JSON.stringify(await exportJWK(privateKey));
+        vi.stubEnv('APP_DID_SIGNING_KEY', JSON.stringify(await exportJWK(privateKey)));
         resetAppDidKeyForTests();
 
         expect(
@@ -165,11 +164,10 @@ describe('signAntiphonyServiceAuth', () => {
 
 describe('appDidKeyHealth', () => {
     beforeEach(() => {
-        delete process.env.APP_DID_SIGNING_KEY;
+        vi.stubEnv('APP_DID_SIGNING_KEY', undefined);
         resetAppDidKeyForTests();
     });
     afterEach(() => {
-        delete process.env.APP_DID_SIGNING_KEY;
         resetAppDidKeyForTests();
     });
 
@@ -200,7 +198,7 @@ describe('appDidKeyHealth', () => {
     });
 
     it('reports a malformed secret instead of throwing, since /health is what probes hit', () => {
-        process.env.APP_DID_SIGNING_KEY = 'not json';
+        vi.stubEnv('APP_DID_SIGNING_KEY', 'not json');
         resetAppDidKeyForTests();
 
         const health = appDidKeyHealth();
@@ -211,7 +209,7 @@ describe('appDidKeyHealth', () => {
 
     it('flags a public JWK pasted into the secret, which would sign nothing', async () => {
         const { publicKey } = await generateKeyPair('ES256', { extractable: true });
-        process.env.APP_DID_SIGNING_KEY = JSON.stringify(await exportJWK(publicKey));
+        vi.stubEnv('APP_DID_SIGNING_KEY', JSON.stringify(await exportJWK(publicKey)));
         resetAppDidKeyForTests();
 
         expect(appDidKeyHealth()).toMatchObject({ configured: true, valid: false });

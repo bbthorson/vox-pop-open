@@ -25,8 +25,6 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     avatarStore: { save, publicUrl: (key: string) => `https://avatars.example/${key}` },
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 

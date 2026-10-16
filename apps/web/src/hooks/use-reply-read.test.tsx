@@ -169,7 +169,6 @@ describe('isReplyUnreadInCaches', () => {
 
 describe('useReplyRead', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         post.mockResolvedValue(null);
         authStatus = 'signed-in';
     });
@@ -242,7 +241,6 @@ describe('useReplyRead', () => {
 
 describe('useReplyRead — markUnread', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         post.mockResolvedValue(null);
         del.mockResolvedValue(null);
         authStatus = 'signed-in';
@@ -308,7 +306,6 @@ describe('useReplyRead — markUnread', () => {
 
 describe('useClearUnreadBadgeOnMount', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         post.mockResolvedValue(null);
         authStatus = 'signed-in';
     });

@@ -52,7 +52,6 @@ function setSessionCookie(token: string) {
 
 describe('SessionTokenAuthAdapter', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         clearCookies();
     });
     afterEach(clearCookies);

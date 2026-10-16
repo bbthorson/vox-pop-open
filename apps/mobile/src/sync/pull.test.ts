@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import type { InboxRow, OutboxRow, ScreeningRow } from '@/db';
 import type { OutboxEntity, SyncDeps } from './ports';
 import { pullDeltas } from './pull';

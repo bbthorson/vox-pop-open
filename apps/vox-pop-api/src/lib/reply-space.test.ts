@@ -6,8 +6,6 @@ vi.mock('./antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 const {
     ensureReplySpace,

@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
-import { vi } from 'vitest';
+import { cleanup } from '@testing-library/react';
+import { afterEach, vi } from 'vitest';
 
 /**
  * The jsdom shims every React workspace needs, installed by `reactPreset`
@@ -15,6 +16,17 @@ import { vi } from 'vitest';
  * a real browser would have; they only stop components from throwing on
  * missing APIs.
  */
+
+/**
+ * Unmount whatever the last test rendered.
+ *
+ * Testing Library registers this itself — but only when it finds a global
+ * `afterEach`, and the presets run with `globals: false`. Without this line
+ * every render would stay mounted into the next test's `document.body`.
+ */
+afterEach(() => {
+    cleanup();
+});
 
 /** Radix UI primitives dispatch and read PointerEvents; jsdom has none. */
 class MockPointerEvent extends Event {

@@ -144,21 +144,4 @@ export default [
             "vox-pop/no-arbitrary-font-size": "off",
         },
     },
-    {
-        // Test files run under vitest (globals: true) in a jsdom environment.
-        files: ["**/*.test.ts", "**/*.test.tsx", "src/test/**"],
-        languageOptions: {
-            globals: {
-                describe: "readonly",
-                it: "readonly",
-                test: "readonly",
-                expect: "readonly",
-                vi: "readonly",
-                beforeAll: "readonly",
-                afterAll: "readonly",
-                beforeEach: "readonly",
-                afterEach: "readonly",
-            },
-        },
-    },
 ];

@@ -41,8 +41,6 @@ vi.mock('./reply-space.js', () => ({
     ensureReplySpace: vi.fn(),
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/postgres/user-profile-read.js');
 const { notifyNewReply } = await import('../adapters/outbound/fcm/reply-notifications.js');

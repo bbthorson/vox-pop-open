@@ -36,9 +36,7 @@
         "../../packages/web-auth/*"
       ]
     },
-    "types": [
-      "vitest/globals"
-    ]
+    "types": []
   },
   "include": [
     "next-env.d.ts",

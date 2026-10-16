@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `POST /api/v1/system/replies` (system-auth create-reply, for
@@ -23,8 +23,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { createReplyOrchestrated } = await import('../../../lib/reply-creation.js');
 const { checkIdempotency, failIdempotency } = await import('../../../lib/idempotency.js');
@@ -38,14 +36,10 @@ const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
     body: JSON.stringify(body),
 });
 
-const originalToken = process.env.SYSTEM_AUTH_TOKEN;
 beforeEach(() => {
     vi.resetAllMocks();
-    process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
     vi.mocked(checkIdempotency).mockResolvedValue(null);
-});
-afterEach(() => {
-    process.env.SYSTEM_AUTH_TOKEN = originalToken;
 });
 
 describe('POST /api/v1/system/replies', () => {
@@ -60,7 +54,7 @@ describe('POST /api/v1/system/replies', () => {
     });
 
     it('503s when SYSTEM_AUTH_TOKEN is unset (fail-closed)', async () => {
-        delete process.env.SYSTEM_AUTH_TOKEN;
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
         const res = await app().request(
             '/api/v1/system/replies',
             jsonInit({ authorUid: 'u-1', parentPostId: 'p1', text: 'hi' }),

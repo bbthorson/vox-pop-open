@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { ReplyAppEnrichmentService } from './reply-app-enrichment';
-import type { ReplyAppEnrichmentDependencies } from '../ports/reply-app-enrichment-dependencies';
+import type {
+    ReplyAppEnrichmentDependencies,
+    ReplyEnrichmentPipelineCounts,
+} from '../ports/reply-app-enrichment-dependencies';
 import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
 
 /**
@@ -9,6 +12,15 @@ import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
  * so these mostly confirm the delegation + the empty-input short-circuit on
  * `getForThread` (mirrors `getPromptAppStates`'s empty-array guard).
  */
+
+const ZERO_COUNTS: ReplyEnrichmentPipelineCounts = {
+    pending: 0,
+    stuck: 0,
+    scoredRecently: 0,
+    retrying: 0,
+    errors: 0,
+    gated: 0,
+};
 
 function fakeDeps(initial: ReplyAppEnrichmentRecord[] = []) {
     const store = new Map<string, ReplyAppEnrichmentRecord>(initial.map((r) => [r.id, r]));
@@ -27,8 +39,18 @@ function fakeDeps(initial: ReplyAppEnrichmentRecord[] = []) {
         },
         async setEnrichment(postId, update) {
             setCalls.push({ postId, update });
-            const existing = store.get(postId) ?? { id: postId };
-            store.set(postId, { ...existing, ...update });
+            // `aiError: null` is the port's "clear it"; the record type has no null.
+            const { aiError, ...rest } = update;
+            const next: ReplyAppEnrichmentRecord = { ...(store.get(postId) ?? { id: postId }), ...rest };
+            if (aiError === null) delete next.aiError;
+            else if (aiError !== undefined) next.aiError = aiError;
+            store.set(postId, next);
+        },
+        async listByAiStatus(aiStatus, limit) {
+            return [...store.values()].filter((r) => r.aiStatus === aiStatus).slice(0, limit);
+        },
+        async countPipeline() {
+            return ZERO_COUNTS;
         },
     };
     return { deps, store, setCalls };
@@ -55,6 +77,8 @@ describe('ReplyAppEnrichmentService', () => {
             async getEnrichment() { return null; },
             async getEnrichments() { called = true; return new Map(); },
             async setEnrichment() {},
+            async listByAiStatus() { return []; },
+            async countPipeline() { return ZERO_COUNTS; },
         };
         const svc = new ReplyAppEnrichmentService(deps);
 

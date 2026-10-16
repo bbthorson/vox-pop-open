@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import type { ProfileViewSelf } from '@vox-pop/shared/types/views';
 import {
     NEW_ACCOUNT_WINDOW_MS,

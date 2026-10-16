@@ -116,7 +116,7 @@ describe('parseAllowedOrigins', () => {
 describe('CORS', () => {
     it('responds to preflight on /users/me/* with allowlisted headers', async () => {
         const originalOrigins = process.env.ALLOWED_ORIGINS;
-        process.env.ALLOWED_ORIGINS = 'https://voxpop.example';
+        vi.stubEnv('ALLOWED_ORIGINS', 'https://voxpop.example');
 
         try {
             const res = await app().request('/users/me/call-forwarding', {
@@ -136,11 +136,7 @@ describe('CORS', () => {
             expect(res.headers.get('access-control-allow-methods')).toContain('GET');
             expect(res.headers.get('access-control-allow-methods')).toContain('POST');
         } finally {
-            if (originalOrigins === undefined) {
-                delete process.env.ALLOWED_ORIGINS;
-            } else {
-                process.env.ALLOWED_ORIGINS = originalOrigins;
-            }
+            vi.stubEnv('ALLOWED_ORIGINS', originalOrigins);
         }
     });
 

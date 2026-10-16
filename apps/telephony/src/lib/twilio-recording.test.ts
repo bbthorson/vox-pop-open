@@ -10,12 +10,6 @@ import { fetchTwilioRecording, RecordingFetchError } from './twilio-recording.js
  * on one attempt says nothing about the next.
  */
 
-process.env.LOG_LEVEL = 'silent';
-
-const originalFetch = globalThis.fetch;
-const originalSid = process.env.TWILIO_ACCOUNT_SID;
-const originalToken = process.env.TWILIO_AUTH_TOKEN;
-
 const URL_NO_EXT = 'https://api.twilio.com/2010-04-01/Accounts/AC123/Recordings/RE1';
 
 const audioResponse = () =>
@@ -23,15 +17,12 @@ const audioResponse = () =>
 
 beforeEach(() => {
     vi.useFakeTimers();
-    process.env.TWILIO_ACCOUNT_SID = 'AC123';
-    process.env.TWILIO_AUTH_TOKEN = 'secret';
+    vi.stubEnv('TWILIO_ACCOUNT_SID', 'AC123');
+    vi.stubEnv('TWILIO_AUTH_TOKEN', 'secret');
 });
 
 afterEach(() => {
     vi.useRealTimers();
-    globalThis.fetch = originalFetch;
-    process.env.TWILIO_ACCOUNT_SID = originalSid;
-    process.env.TWILIO_AUTH_TOKEN = originalToken;
 });
 
 /** Drive the fetch + the backoff sleeps to completion under fake timers. */
@@ -47,7 +38,7 @@ async function run(promise: Promise<unknown>) {
 describe('fetchTwilioRecording', () => {
     it('asks for .mp3 with basic auth and returns the bytes as an audio/mpeg blob', async () => {
         const fetchMock = vi.fn(async () => audioResponse());
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await run(fetchTwilioRecording(URL_NO_EXT));
 
@@ -65,7 +56,7 @@ describe('fetchTwilioRecording', () => {
 
     it('does not double-suffix a url that already names a format', async () => {
         const fetchMock = vi.fn(async () => audioResponse());
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await run(fetchTwilioRecording(`${URL_NO_EXT}.wav`));
 
@@ -78,7 +69,7 @@ describe('fetchTwilioRecording', () => {
             .mockResolvedValueOnce(new Response('', { status: 404 }))
             .mockResolvedValueOnce(new Response('', { status: 404 }))
             .mockResolvedValueOnce(audioResponse());
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await run(fetchTwilioRecording(URL_NO_EXT));
 
@@ -93,7 +84,7 @@ describe('fetchTwilioRecording', () => {
             .fn()
             .mockRejectedValueOnce(new Error('ECONNRESET'))
             .mockResolvedValueOnce(audioResponse());
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await run(fetchTwilioRecording(URL_NO_EXT));
 
@@ -106,7 +97,7 @@ describe('fetchTwilioRecording', () => {
             .fn()
             .mockResolvedValueOnce(new Response(new Uint8Array([]), { status: 200 }))
             .mockResolvedValueOnce(audioResponse());
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await run(fetchTwilioRecording(URL_NO_EXT));
 
@@ -116,7 +107,7 @@ describe('fetchTwilioRecording', () => {
 
     it('fails fast on a non-404 error — a 401 will not fix itself by waiting', async () => {
         const fetchMock = vi.fn(async () => new Response('', { status: 401 }));
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await run(fetchTwilioRecording(URL_NO_EXT));
 
@@ -127,7 +118,7 @@ describe('fetchTwilioRecording', () => {
 
     it('gives up after the retry budget, reporting the transport cause when we never reached Twilio', async () => {
         const fetchMock = vi.fn().mockRejectedValue(new Error('EAI_AGAIN'));
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await run(fetchTwilioRecording(URL_NO_EXT));
 

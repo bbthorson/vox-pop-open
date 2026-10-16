@@ -13,8 +13,6 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-process.env.LOG_LEVEL = 'silent';
-
 const { recordPersonReply, listPeople } = await import('./people-projection.js');
 
 beforeEach(async () => {

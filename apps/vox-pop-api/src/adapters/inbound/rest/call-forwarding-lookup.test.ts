@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `/api/v1/call-forwarding/by-phone` + `/by-dedicated`.
@@ -23,8 +23,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { callForwardingService } = await import('../../../lib/ports/bindings.js');
 
@@ -32,19 +30,9 @@ const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
 const authHeader = { authorization: `Bearer ${SYSTEM_TOKEN}` };
 
 describe('GET /api/v1/call-forwarding/by-phone', () => {
-    const originalToken = process.env.SYSTEM_AUTH_TOKEN;
-
     beforeEach(() => {
         vi.resetAllMocks();
-        process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
-    });
-
-    afterEach(() => {
-        if (originalToken === undefined) {
-            delete process.env.SYSTEM_AUTH_TOKEN;
-        } else {
-            process.env.SYSTEM_AUTH_TOKEN = originalToken;
-        }
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
     });
 
     it('returns the uid when a verified+enabled config matches', async () => {
@@ -99,19 +87,9 @@ describe('GET /api/v1/call-forwarding/by-phone', () => {
 });
 
 describe('GET /api/v1/call-forwarding/by-dedicated', () => {
-    const originalToken = process.env.SYSTEM_AUTH_TOKEN;
-
     beforeEach(() => {
         vi.resetAllMocks();
-        process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
-    });
-
-    afterEach(() => {
-        if (originalToken === undefined) {
-            delete process.env.SYSTEM_AUTH_TOKEN;
-        } else {
-            process.env.SYSTEM_AUTH_TOKEN = originalToken;
-        }
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
     });
 
     it('returns the uid when a paid-tier verified config matches', async () => {

@@ -41,7 +41,6 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
 }));
 vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
 
-process.env.LOG_LEVEL = 'silent';
 // The only rendition provider since `apps/audio-rendition` was deleted. This
 // used to set `AUDIO_RENDITION_FUNCTION_URL` instead.
 process.env.ANTIPHONY_RENDITIONS = 'true';

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { extractClientIp } from './client-ip.js';
 
 /**
@@ -29,10 +29,6 @@ const chain = (...entries: string[]) =>
 function req(headers: Record<string, string>): Request {
     return new Request('https://api.voxpop.audio/api/v1/prompts', { headers });
 }
-
-afterEach(() => {
-    delete process.env.CLIENT_IP_SOURCE;
-});
 
 describe('extractClientIp — trusted-hop offset', () => {
     it('reads the client entry two hops in from the right', () => {
@@ -103,12 +99,12 @@ describe('extractClientIp — non-routable ranges', () => {
  */
 describe('extractClientIp — CLIENT_IP_SOURCE=cf', () => {
     it('reads CF-Connecting-IP', () => {
-        process.env.CLIENT_IP_SOURCE = 'cf';
+        vi.stubEnv('CLIENT_IP_SOURCE', 'cf');
         expect(extractClientIp(req({ 'cf-connecting-ip': '203.0.113.5' }))).toBe('203.0.113.5');
     });
 
     it('ignores X-Forwarded-For entirely — the edge sets CF-Connecting-IP and overwrites it', () => {
-        process.env.CLIENT_IP_SOURCE = 'cf';
+        vi.stubEnv('CLIENT_IP_SOURCE', 'cf');
         // A client that forges XFF gets nothing: on this path the header is
         // never read, so there is no chain to walk and no hop count to fool.
         const r = req({
@@ -119,7 +115,7 @@ describe('extractClientIp — CLIENT_IP_SOURCE=cf', () => {
     });
 
     it('applies the same literal/routable contract as the XFF path', () => {
-        process.env.CLIENT_IP_SOURCE = 'cf';
+        vi.stubEnv('CLIENT_IP_SOURCE', 'cf');
         expect(extractClientIp(req({ 'cf-connecting-ip': 'evil/../../foo' }))).toBe('unknown');
         expect(extractClientIp(req({ 'cf-connecting-ip': '127.0.0.1' }))).toBe('unknown');
         expect(extractClientIp(req({ 'cf-connecting-ip': '::ffff:203.0.113.7' }))).toBe('203.0.113.7');
@@ -128,13 +124,13 @@ describe('extractClientIp — CLIENT_IP_SOURCE=cf', () => {
     it('returns unknown when the header is missing, rather than falling back to XFF', () => {
         // Falling back would be a bypass on any ingress reachable without
         // traversing the Cloudflare edge: the attacker supplies the XFF chain.
-        process.env.CLIENT_IP_SOURCE = 'cf';
+        vi.stubEnv('CLIENT_IP_SOURCE', 'cf');
         expect(extractClientIp(req({ 'x-forwarded-for': `203.0.113.5, ${GCLB}, ${GFE}` }))).toBe('unknown');
     });
 
     it('keeps the XFF path when the var is unset or typo\'d', () => {
         expect(extractClientIp(chain('203.0.113.5'))).toBe('203.0.113.5');
-        process.env.CLIENT_IP_SOURCE = 'CF';
+        vi.stubEnv('CLIENT_IP_SOURCE', 'CF');
         expect(extractClientIp(chain('203.0.113.5'))).toBe('203.0.113.5');
         expect(extractClientIp(req({ 'cf-connecting-ip': '198.51.100.9' }))).toBe('unknown');
     });
@@ -147,7 +143,7 @@ describe('extractClientIp — CLIENT_IP_SOURCE=cf', () => {
  */
 describe('extractClientIp — a Cloudflare-shaped request', () => {
     it('resolves to a real address instead of the shared unknown bucket', () => {
-        process.env.CLIENT_IP_SOURCE = 'cf';
+        vi.stubEnv('CLIENT_IP_SOURCE', 'cf');
         // Exactly what a live `wrangler tail` capture showed on 2026-08-10:
         // CF-Connecting-IP present, X-Forwarded-For absent.
         const cloudflare = req({ 'cf-connecting-ip': '71.246.108.43' });

@@ -11,7 +11,7 @@
       "@vox-pop/bff-client/*": ["../../packages/bff-client/*"],
       "@vox-pop/web-auth/*": ["../../packages/web-auth/*"]
     },
-    "types": ["vitest/globals"]
+    "types": []
   },
   "include": [
     ".astro/types.d.ts",

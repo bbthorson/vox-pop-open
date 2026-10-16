@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
     useQuery,
     useInfiniteQuery,
@@ -27,7 +27,6 @@ function setAuth(status: 'hydrating' | 'signed-in' | 'signed-out' | 'refresh-fai
 
 describe('useAuthedQuery', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         vi.mocked(useQuery).mockReturnValue({
             data: undefined,
             isLoading: false,
@@ -76,7 +75,6 @@ describe('useAuthedQuery', () => {
 
 describe('useAuthedInfiniteQuery', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         vi.mocked(useInfiniteQuery).mockReturnValue({
             data: undefined,
             isLoading: false,

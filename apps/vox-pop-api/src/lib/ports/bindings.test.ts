@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 /**
  * The binding surface.
@@ -28,13 +28,7 @@ const fcmTokens = {
 
 vi.mock('../../adapters/outbound/postgres/fcm-token-store.js', () => fcmTokens);
 
-process.env.LOG_LEVEL = 'silent';
-
 const { registerFcmToken, disableFcmToken, listFcmTokens } = await import('./bindings.js');
-
-beforeEach(() => {
-    vi.clearAllMocks();
-});
 
 describe('delegation', () => {
     it('routes writes to the Postgres adapter', async () => {
@@ -68,13 +62,13 @@ describe('no store switch', () => {
     it('reaches the same adapter regardless of DATABASE_URL', async () => {
         // The old behaviour was that changing this mid-process changed the
         // destination. There is only one destination now.
-        delete process.env.DATABASE_URL;
+        vi.stubEnv('DATABASE_URL', undefined);
         await registerFcmToken('u-1', 'before');
 
-        process.env.DATABASE_URL = 'postgresql://u:p@ep-x-pooler.us-east-1.aws.neon.tech/neondb';
+        vi.stubEnv('DATABASE_URL', 'postgresql://u:p@ep-x-pooler.us-east-1.aws.neon.tech/neondb');
         await registerFcmToken('u-1', 'after');
 
         expect(fcmTokens.registerFcmToken).toHaveBeenCalledTimes(2);
-        delete process.env.DATABASE_URL;
+        vi.stubEnv('DATABASE_URL', undefined);
     });
 });

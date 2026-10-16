@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 vi.mock('react', () => ({
@@ -59,16 +59,9 @@ const sessionAbsent = () => {
  * is forwarded as a Bearer token, and a bad response fails loudly.
  */
 describe('serverProxy transport (getJson)', () => {
-    const originalFetch = global.fetch;
-    const originalVoxpop = process.env.VOXPOP_API_BASE_URL;
-
     beforeEach(() => {
         sessionAbsent();
-        process.env.VOXPOP_API_BASE_URL = 'https://bff.example.com';
-    });
-    afterEach(() => {
-        global.fetch = originalFetch;
-        process.env.VOXPOP_API_BASE_URL = originalVoxpop;
+        vi.stubEnv('VOXPOP_API_BASE_URL', 'https://bff.example.com');
     });
 
     const okJson = (data: unknown) =>
@@ -77,7 +70,7 @@ describe('serverProxy transport (getJson)', () => {
     it('hits the configured BFF base, forwards the session as Bearer, and sets no-store', async () => {
         sessionPresent('session-token');
         const fetchMock = okJson({ type: 'user', profile: { id: 'u1' } });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await httpImpl.feeds!.getCachedHandleResolution!('alice');
 
@@ -90,7 +83,7 @@ describe('serverProxy transport (getJson)', () => {
     it('url-encodes path segments', async () => {
         sessionAbsent();
         const fetchMock = okJson(null);
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await httpImpl.feeds!.getCachedHandleResolution!('name with spaces');
 
@@ -103,7 +96,7 @@ describe('serverProxy transport (getJson)', () => {
         // spoof through — a session is set here only to exercise the authed path.
         sessionPresent('victim-session');
         const fetchMock = okJson(null);
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await httpImpl.feeds!.getCachedHandleResolution!('spoofy');
 
@@ -115,7 +108,7 @@ describe('serverProxy transport (getJson)', () => {
     it('omits Authorization entirely when there is no session', async () => {
         sessionAbsent();
         const fetchMock = okJson(null);
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await httpImpl.feeds!.getCachedHandleResolution!('anon');
 
@@ -142,7 +135,7 @@ describe('serverProxy transport (getJson)', () => {
         otherInstance.setBearerTokenResolver(() => 'token-from-instrumentation');
 
         const fetchMock = okJson(null);
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         // …and read through THIS one (the "render" side).
         await httpImpl.feeds!.getCachedHandleResolution!('cross-bundle');
@@ -154,26 +147,26 @@ describe('serverProxy transport (getJson)', () => {
 
     it('throws on a non-ok response', async () => {
         sessionAbsent();
-        global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) }) as unknown as typeof fetch;
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) }));
         await expect(httpImpl.feeds!.getCachedHandleResolution!('non-ok-handle')).rejects.toThrow();
     });
 
     it('throws on a malformed envelope', async () => {
         sessionAbsent();
-        global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ nope: 1 }) }) as unknown as typeof fetch;
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ nope: 1 }) }));
         await expect(httpImpl.feeds!.getCachedHandleResolution!('malformed-handle')).rejects.toThrow(/malformed envelope/);
     });
 
     it('throws on a success:false body', async () => {
         sessionAbsent();
-        global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ success: false, error: 'nope' }) }) as unknown as typeof fetch;
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ success: false, error: 'nope' }) }));
         await expect(httpImpl.feeds!.getCachedHandleResolution!('unsuccess-handle')).rejects.toThrow(/non-success/);
     });
 
     it('throws when the inner data fails its schema', async () => {
         sessionAbsent();
         // HandleResolutionSchema needs a discriminant; a bare object fails it.
-        global.fetch = okJson({ garbage: true }) as unknown as typeof fetch;
+        vi.stubGlobal('fetch', okJson({ garbage: true }));
         await expect(httpImpl.feeds!.getCachedHandleResolution!('badschema-handle')).rejects.toThrow(/invalid data/);
     });
 });
@@ -190,16 +183,8 @@ describe('serverProxy transport (getJson)', () => {
  * addressable fallback to silently answer it).
  */
 describe('serverProxy httpImpl — BFF reads', () => {
-    const originalFetch = global.fetch;
-    const originalVoxpop = process.env.VOXPOP_API_BASE_URL;
-
     beforeEach(() => {
         sessionAbsent();
-    });
-
-    afterEach(() => {
-        global.fetch = originalFetch;
-        process.env.VOXPOP_API_BASE_URL = originalVoxpop;
     });
 
     // Flat authorId/authorDid — the real deployed Antiphony shape (headless; no
@@ -252,7 +237,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: { items: [promptSummaryWire('prompt1')], nextCursor: null } }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.prompts!.getPromptsForUser!('ignored-uid', 20);
 
@@ -274,7 +259,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: { items: [replyPostWire('reply1', 'prompt1')], nextCursor: null } }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.replies!.getRepliesForPrompt!('prompt1', 'viewer-uid');
 
@@ -302,7 +287,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
                 status: 200,
                 json: async () => ({ success: true, data: { items: [replyPostWire('reply2', 'prompt1')], nextCursor: null } }),
             });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.replies!.getRepliesForPrompt!('prompt1', 'viewer-uid');
 
@@ -323,7 +308,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
                 data: { items: [replyPostWire('reply1', 'prompt1'), replyPostWire('reply2', 'prompt7')], nextCursor: 'reply2' },
             }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.replies!.getFeed!(
             { status: 'live', readStatus: 'all', promptId: 'prompt1' },
@@ -352,7 +337,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             // The BFF returns a SINGLE composed reply as `data` (not `{ items }`).
             json: async () => ({ success: true, data: replyPostWire('reply1', 'prompt1') }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.replies!.getById!('reply1');
 
@@ -371,7 +356,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 404,
             json: async () => ({ success: false, error: { message: 'Reply not found' } }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.replies!.getById!('gone');
 
@@ -380,7 +365,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
     });
 
     it('throws when VOXPOP_API_BASE_URL is unset — there is no core-api fallback to degrade to', async () => {
-        delete process.env.VOXPOP_API_BASE_URL;
+        vi.stubEnv('VOXPOP_API_BASE_URL', undefined);
         sessionPresent('any-session');
         // A missing base must fail LOUDLY at the first read, not silently point
         // at a service that was deleted in E2.
@@ -396,7 +381,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: { type: 'user', profile: { id: 'u1', handle: 'brad' } } }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.feeds!.getCachedHandleResolution!('brad');
 
@@ -411,7 +396,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: { id: 'u1', handle: 'brad', displayName: 'Brad' } }),
         });
-        global.fetch = okMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', okMock);
         const found = await httpImpl.users!.getCachedUserData!('brad');
         expect(okMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/users/brad');
         expect(found!.id).toBe('u1');
@@ -421,7 +406,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 404,
             json: async () => ({ success: false, error: { message: 'User not found' } }),
         });
-        global.fetch = missMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', missMock);
         const gone = await httpImpl.users!.getCachedUserData!('nobody');
         expect(gone).toBeNull();
     });
@@ -433,7 +418,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: ['brad', 'alice'] }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.users!.getAllPublicHandles!();
 
@@ -448,7 +433,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 404,
             json: async () => ({ success: false, error: { message: 'Org not found' } }),
         });
-        global.fetch = missMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', missMock);
 
         // Unique slug: getCachedOrgProfileData is `cache()`-wrapped and the
         // describe block above already memoized the common slugs.
@@ -484,7 +469,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
                 },
             }),
         });
-        global.fetch = hitMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', hitMock);
 
         const result = await httpImpl.feeds!.getCachedOrgProfileData!('acme-live');
 
@@ -500,7 +485,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: { items: [], nextCursor: null } }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await httpImpl.prompts!.getPromptsForOrgContext!('org-1', 20);
 
@@ -523,7 +508,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
                 data: { items: [promptSummaryWire('org-prompt-1')], nextCursor: null },
             }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.prompts!.getPromptsForOrgContext!('org-1', 20);
 
@@ -569,7 +554,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: profileWire }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.users!.getCachedUserByUid!('user-uid');
 
@@ -591,7 +576,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: profileWire }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await httpImpl.users!.getUserDataByUid!('header-uid');
 
@@ -606,7 +591,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
         // worst failure available — so it throws. (Read others by handle.)
         sessionPresent(jwtWithSub('user-uid'));
         const fetchMock = vi.fn();
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await expect(httpImpl.users!.getUserDataByUid!('someone-else')).rejects.toThrow(
             /viewer-scoped/,
@@ -620,7 +605,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
         // we must not answer as if it were.
         sessionPresent('opaque-not-a-jwt');
         const fetchMock = vi.fn();
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await expect(httpImpl.users!.getUserDataByUid!('user-uid')).rejects.toThrow(/viewer-scoped/);
         expect(fetchMock).not.toHaveBeenCalled();
@@ -633,7 +618,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: [] }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await httpImpl.organizations!.getUserOrganizations!('ignored-uid');
 
@@ -653,7 +638,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: [] }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         await httpImpl.feeds!.getPeopleList!('ignored-uid', null);
 
@@ -668,7 +653,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 200,
             json: async () => ({ success: true, data: [] }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         // Orgs are deferred and the write-time rollup is keyed by owner uid only;
         // `orgId` existed to point core-api's per-request recompute at an org's
@@ -704,7 +689,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
                 json: async () => ({ success: true, data: { items: [promptSummaryWire('prompt1')], nextCursor: null } }),
             };
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.feeds!.getCachedUserProfileData!('brad');
 
@@ -737,7 +722,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
             status: 404,
             json: async () => ({ success: false, error: { message: 'not found' }, requestId: 'r' }),
         });
-        global.fetch = fetchMock as unknown as typeof fetch;
+        vi.stubGlobal('fetch', fetchMock);
 
         const result = await httpImpl.feeds!.getCachedUserProfileData!('ghostprof');
 

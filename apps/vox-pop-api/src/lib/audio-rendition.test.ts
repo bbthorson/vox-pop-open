@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 /**
  * Tests for the rendition-provider selection in `lib/audio-rendition.ts`.
@@ -20,19 +20,12 @@ const ANTIPHONY_PROXY = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxp
 const SIGNED_GCS =
     'https://storage.googleapis.com/antiphony-core.firebasestorage.app/blobs/voxpop/bafkreiabc?X-Goog-Signature=abc';
 
-const originalEnv = { ...process.env };
-
 beforeEach(() => {
     // `AUDIO_RENDITION_FUNCTION_URL` was seeded here until `apps/audio-rendition`
     // was deleted. Nothing reads it now; a leftover value in a developer's shell
     // must not resurrect a provider that no longer exists.
-    delete process.env.AUDIO_RENDITION_FUNCTION_URL;
-    delete process.env.ANTIPHONY_RENDITIONS;
-});
-
-afterEach(() => {
-    process.env = { ...originalEnv };
-    vi.restoreAllMocks();
+    vi.stubEnv('AUDIO_RENDITION_FUNCTION_URL', undefined);
+    vi.stubEnv('ANTIPHONY_RENDITIONS', undefined);
 });
 
 describe('antiphonyServesRenditions', () => {
@@ -41,11 +34,11 @@ describe('antiphonyServesRenditions', () => {
 
         // A half-set flag must not half-cut-over, so every near-miss reads as off.
         for (const value of ['1', 'yes', 'TRUE', 'True', 'false', '']) {
-            process.env.ANTIPHONY_RENDITIONS = value;
+            vi.stubEnv('ANTIPHONY_RENDITIONS', value);
             expect(antiphonyServesRenditions()).toBe(false);
         }
 
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
         expect(antiphonyServesRenditions()).toBe(true);
     });
 });
@@ -110,7 +103,7 @@ describe('buildRenditionDownloadUrl', () => {
     });
 
     it('returns Antiphony\'s URL once the flag is set', () => {
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
         const url = buildRenditionDownloadUrl(ANTIPHONY_PROXY);
         expect(url).toContain('api.antiphony.dev');
         expect(url).toContain('format=mp3');
@@ -125,7 +118,7 @@ describe('buildRenditionDownloadUrl', () => {
         // A legacy record carrying a signed storage URL used to fall THROUGH to
         // that service; there is nothing to fall through to now, so it degrades
         // to `original`. Serving the webm under an `.mp3` name would be worse.
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
         expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
     });
 
@@ -134,10 +127,10 @@ describe('buildRenditionDownloadUrl', () => {
         // wrangler entry, a developer's shell — it must have no effect at all,
         // because the host it names is gone and a URL pointing there would fail
         // the probe on every download instead of degrading cleanly.
-        process.env.AUDIO_RENDITION_FUNCTION_URL = 'https://fn.example/audioRendition';
+        vi.stubEnv('AUDIO_RENDITION_FUNCTION_URL', 'https://fn.example/audioRendition');
         expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
 
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
         expect(buildRenditionDownloadUrl(ANTIPHONY_PROXY)).toContain('api.antiphony.dev');
         expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
     });

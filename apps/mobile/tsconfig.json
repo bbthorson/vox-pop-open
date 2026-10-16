@@ -40,13 +40,11 @@
       ]
     },
 
-    // Matches apps/vox-pop-api. `vitest/globals` types the bare
-    // `describe`/`it`/`expect` the suites use (vitest.config.ts sets
-    // `globals: true`); `node` is for vitest.config.ts itself, which is a .ts
-    // file in `include` and uses `node:path` and `__dirname`.
+    // `node` is for vitest.config.ts itself, which is a .ts file in
+    // `include` and uses `node:path` and `__dirname`. No `vitest/globals`:
+    // tests import `describe`/`it`/`expect` from 'vitest' explicitly.
     "types": [
-      "node",
-      "vitest/globals"
+      "node"
     ]
   },
   "include": [

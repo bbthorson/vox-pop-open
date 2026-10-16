@@ -77,7 +77,6 @@ describe('ReplyDetailPanel prompt context (R9)', () => {
  */
 describe('ReplyDetailPanel download', () => {
     beforeEach(() => {
-        vi.restoreAllMocks();
         getData.mockReset();
     });
 

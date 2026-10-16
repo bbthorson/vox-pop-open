@@ -45,5 +45,12 @@ export default [
                 process: "readonly",
             },
         },
+        // The shared test-file block in eslint-config/base.mjs is for vitest;
+        // these are `node --test` on purpose (the package builds first, before
+        // anything a vitest config could import), so its vitest rules do not apply.
+        rules: {
+            "vitest/no-import-node-test": "off",
+            "vitest/prefer-importing-vitest-globals": "off",
+        },
     },
 ];

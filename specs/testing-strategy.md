@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-10-15
 ---
 
 # Testing Strategy
@@ -61,6 +61,87 @@ npm run test -w @vox-pop/bff-client
 # Run a specific test file
 npm run test -w @vox-pop/web -- src/hooks/use-audio-playback.test.tsx
 ```
+
+## Writing a test
+
+These conventions hold in every workspace. The vitest presets enforce most of
+them, the lint block in `eslint-config/base.mjs` enforces the rest, and
+`npm run lint` fails on a violation.
+
+**Where it goes.** Next to the code, as `foo.test.ts` (or `.tsx`). There are no
+`__tests__/` folders. `.spec.ts` is only for Playwright, in `apps/web/e2e/`.
+
+**The config.** A workspace's `vitest.config.*` calls `nodePreset()`
+(`vitest-config/node.ts`) or `reactPreset()` (`vitest-config/react.ts`) and
+passes only what is local to it: an `include`, a setup file, an alias. The
+options every workspace shares live in `vitest-config/defaults.ts`. Put a new
+cross-workspace option there, not in each config.
+
+**Imports, not globals.** The presets run with `globals: false`, so start every
+file with `import { describe, it, expect, vi } from 'vitest'`. A missing import
+is a lint error (`vitest/prefer-importing-vitest-globals`), and a
+ReferenceError if it gets past lint. Use `it`, never `test`
+(`vitest/consistent-test-it`).
+
+**Cleanup is automatic, so don't write it.** Before every test the presets
+clear every mock's call history, restore every `vi.spyOn`, and undo every
+`vi.stubEnv` and `vi.stubGlobal`. React workspaces also unmount whatever the
+last test rendered (`vitest-config/jsdom-setup.ts`). So:
+
+- Don't write `afterEach(() => vi.restoreAllMocks())`,
+  `beforeEach(() => vi.clearAllMocks())` or a manual unstub. They are no-ops.
+  `vi.resetAllMocks()` is different: it also drops implementations, so keep it
+  where a file wants that.
+- Stub inside a test or a `beforeEach`, never at module scope or in
+  `beforeAll`. Cleanup runs before each test, so a module-scope stub is undone
+  before the first one runs.
+
+**Env and globals: `vi.stubEnv` and `vi.stubGlobal`.**
+
+```typescript
+beforeEach(() => {
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', 'x'.repeat(32));
+    vi.stubGlobal('fetch', fetchMock);
+});
+
+it('fails closed when the base URL is unset', () => {
+    vi.stubEnv('VOXPOP_API_BASE_URL', undefined); // unsets it
+    // ...
+});
+```
+
+No `const original = process.env.X` plus a restore in `afterEach`, and no
+`as unknown as typeof fetch`: `vi.stubGlobal` takes any value. The
+`vox-pop/prefer-vi-stub` rule (`eslint-rules/prefer-vi-stub.mjs`) reports:
+
+- `process.env.X = …` or `delete process.env.X` inside any function.
+- An assignment to a `globalThis` / `global` / `window` property.
+- Replacing `process.env` wholesale. That one is a correctness bug: `vi.stubEnv`
+  writes through the env object vitest captured at startup, so after a swap
+  every later stub misses.
+
+The one exception is `process.env.X = …` at **module scope**, for a module that
+reads env at import time and so needs the value before the file's
+`await import(...)`. Each file runs in its own module graph, so a module-scope
+assignment cannot leak into another file.
+
+**`LOG_LEVEL`** is `silent` for every suite (the presets' `env`). Don't set it
+in a test file.
+
+**Types are checked.** vitest strips types without checking them, so every
+workspace's `typecheck` script covers its tests. Packages that keep tests out
+of their build `tsconfig.json` (`packages/ui`, `packages/brand-ui`,
+`packages/hosted`) check them with a sibling `tsconfig.test.json`. A new
+package that excludes tests from its build needs one too.
+
+**Real Postgres, not a mocked `getSql()`.** Adapter tests in
+`apps/vox-pop-api` boot PGlite through `createPgHarness()`
+(`apps/vox-pop-api/src/adapters/outbound/postgres/testing/harness.ts`). Its
+header explains why asserting on SQL strings proves nothing.
+
+**Not vitest.** `eslint-rules/` and `packages/design-tokens` use `node --test`
+on purpose, and `packages/design-tokens/eslint.config.mjs` turns the vitest
+rules off for its tests.
 
 ## Coverage numbers
 

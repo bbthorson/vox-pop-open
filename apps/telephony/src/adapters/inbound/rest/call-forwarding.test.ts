@@ -26,8 +26,6 @@ vi.mock('../../../lib/config.js', () => ({
     getTelephonyBaseUrl: () => 'https://telephony.test',
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const forwardingMod = await import('../../../lib/forwarding.js');
 const twilioNumbersMod = await import('../../../lib/twilio-numbers.js');

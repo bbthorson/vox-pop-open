@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { ApiError } from './api-error';
 import { isSuccessEnvelope, unwrapEnvelope } from './envelope';
 

@@ -54,8 +54,6 @@ vi.mock('jose', async (importOriginal) => {
     };
 });
 
-const ORIGINAL_ENV = { ...process.env };
-
 const { sessionVerifier, verifySessionCookie, resetJwksCacheForTests } = await import(
     './session-verifier'
 );
@@ -95,14 +93,13 @@ async function makeToken(overrides: TokenOverrides = {}): Promise<string> {
 }
 
 beforeEach(async () => {
-    process.env = { ...ORIGINAL_ENV, VOXPOP_API_BASE_URL: 'https://api.example.test' };
+    vi.stubEnv('VOXPOP_API_BASE_URL', 'https://api.example.test');
     jwksCalls.length = 0;
     resetJwksCacheForTests();
     await useFreshKeypair();
 });
 
 afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
     resetJwksCacheForTests();
 });
 
@@ -224,7 +221,7 @@ describe('JWKS configuration', () => {
     });
 
     it('throws a named error when VOXPOP_API_BASE_URL is unset', async () => {
-        delete process.env.VOXPOP_API_BASE_URL;
+        vi.stubEnv('VOXPOP_API_BASE_URL', undefined);
         resetJwksCacheForTests();
 
         await expect(verifySessionCookie(await makeToken())).rejects.toThrow(
@@ -236,7 +233,7 @@ describe('JWKS configuration', () => {
         // We sign our own tokens locally, so dev and prod run identical
         // verification code — and a forged token must not become acceptable
         // just because a dev flag is set.
-        process.env.NEXT_PUBLIC_DEV_LOGIN = 'true';
+        vi.stubEnv('NEXT_PUBLIC_DEV_LOGIN', 'true');
         resetJwksCacheForTests();
 
         const { privateKey } = await generateKeyPair('EdDSA', { extractable: true });

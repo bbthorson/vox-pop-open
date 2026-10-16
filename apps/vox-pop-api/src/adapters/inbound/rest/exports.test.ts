@@ -22,7 +22,6 @@ vi.mock('../../../lib/audio-rendition.js', async (importOriginal) => {
 vi.mock('../../../lib/antiphony-client.js', () => ({ callAntiphonyJson: vi.fn() }));
 vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
 
-process.env.LOG_LEVEL = 'silent';
 process.env.ANTIPHONY_RENDITIONS = 'true';
 
 const { app } = await import('../../../app.js');

@@ -58,8 +58,6 @@ vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
     }),
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 
 describe('POST /api/v1/auth/otp/send', () => {
@@ -217,7 +215,6 @@ describe('POST /api/v1/auth/otp/link', () => {
 
     beforeEach(() => {
         instance = app();
-        vi.clearAllMocks();
         // Default: nobody owns the number yet, so the link succeeds.
         linkPhoneToUser.mockResolvedValue(undefined);
     });
@@ -288,21 +285,18 @@ describe('POST /api/v1/auth/otp/link', () => {
  */
 describe('OTP routes with Twilio unconfigured in production', () => {
     let instance: ReturnType<typeof app>;
-    const originalNodeEnv = process.env.NODE_ENV;
 
     beforeEach(() => {
         instance = app();
-        vi.clearAllMocks();
         localDev.enabled = false;
         // Cast: `NODE_ENV` is typed as the literal union, and 'production' is
         // exactly the value under test.
-        process.env.NODE_ENV = 'production' as typeof process.env.NODE_ENV;
+        vi.stubEnv('NODE_ENV', 'production' as typeof process.env.NODE_ENV);
         ensureUserForPhone.mockResolvedValue({ uid: 'mock-user-123', created: false });
     });
 
     afterEach(() => {
         localDev.enabled = true;
-        process.env.NODE_ENV = originalNodeEnv;
     });
 
     // The regression this replaces: `verifyTurnstileToken` used to fail closed
@@ -312,7 +306,7 @@ describe('OTP routes with Twilio unconfigured in production', () => {
     // reaching Twilio, and apps/public rendered that as "That phone number
     // doesn't look right" — an accusation aimed at a number that was fine.
     it('does not reject on captcha when Turnstile is unconfigured in production', async () => {
-        delete process.env.TURNSTILE_SECRET_KEY;
+        vi.stubEnv('TURNSTILE_SECRET_KEY', undefined);
         const res = await instance.request('/api/v1/auth/otp/send', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -328,7 +322,7 @@ describe('OTP routes with Twilio unconfigured in production', () => {
     });
 
     it('still fails closed on /send when Turnstile IS configured and no token is sent', async () => {
-        process.env.TURNSTILE_SECRET_KEY = 'test-secret';
+        vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-secret');
         try {
             const res = await instance.request('/api/v1/auth/otp/send', {
                 method: 'POST',
@@ -340,17 +334,17 @@ describe('OTP routes with Twilio unconfigured in production', () => {
             const json = await res.json();
             expect(json.error.code).toBe('INVALID_CAPTCHA');
         } finally {
-            delete process.env.TURNSTILE_SECRET_KEY;
+            vi.stubEnv('TURNSTILE_SECRET_KEY', undefined);
         }
     });
 
     it('503s on /send instead of reporting a `pending` SMS it never dispatched', async () => {
-        process.env.TURNSTILE_SECRET_KEY = 'test-secret';
+        vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-secret');
         const origFetch = global.fetch;
-        global.fetch = vi.fn().mockResolvedValue({
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ success: true }),
-        } as unknown as Response);
+        } as unknown as Response));
 
         try {
             const res = await instance.request('/api/v1/auth/otp/send', {
@@ -364,8 +358,8 @@ describe('OTP routes with Twilio unconfigured in production', () => {
             expect(json.success).toBe(false);
             expect(json.error.code).toBe('SMS_NOT_CONFIGURED');
         } finally {
-            global.fetch = origFetch;
-            delete process.env.TURNSTILE_SECRET_KEY;
+            vi.stubGlobal('fetch', origFetch);
+            vi.stubEnv('TURNSTILE_SECRET_KEY', undefined);
         }
     });
 

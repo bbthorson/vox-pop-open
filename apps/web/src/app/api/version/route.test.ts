@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 import { GET } from './route';
 
@@ -15,20 +15,9 @@ import { GET } from './route';
  * So this suite exists to make a rename fail here instead.
  */
 describe('GET /api/version', () => {
-    const saved = { sha: process.env.COMMIT_SHA, time: process.env.BUILD_TIME };
-
-    afterEach(() => {
-        // Restore rather than delete: these may legitimately be set in the
-        // ambient environment, and clobbering them would leak across files.
-        if (saved.sha === undefined) delete process.env.COMMIT_SHA;
-        else process.env.COMMIT_SHA = saved.sha;
-        if (saved.time === undefined) delete process.env.BUILD_TIME;
-        else process.env.BUILD_TIME = saved.time;
-    });
-
     it('reports the stamped commit and build time under exactly those names', async () => {
-        process.env.COMMIT_SHA = 'a'.repeat(40);
-        process.env.BUILD_TIME = '2026-09-09T18:00:00Z';
+        vi.stubEnv('COMMIT_SHA', 'a'.repeat(40));
+        vi.stubEnv('BUILD_TIME', '2026-09-09T18:00:00Z');
 
         const body = await GET().json();
 
@@ -40,8 +29,8 @@ describe('GET /api/version', () => {
     });
 
     it('serialises in the shape the deploy assertion greps for', async () => {
-        process.env.COMMIT_SHA = 'b'.repeat(40);
-        process.env.BUILD_TIME = '2026-09-09T18:00:00Z';
+        vi.stubEnv('COMMIT_SHA', 'b'.repeat(40));
+        vi.stubEnv('BUILD_TIME', '2026-09-09T18:00:00Z');
 
         // The assertion is two greps against the raw body, so assert the raw
         // body — `toEqual` above would still pass if the keys were nested under
@@ -54,8 +43,8 @@ describe('GET /api/version', () => {
     });
 
     it('reports dev, not a crash, when the stamp is missing', async () => {
-        delete process.env.COMMIT_SHA;
-        delete process.env.BUILD_TIME;
+        vi.stubEnv('COMMIT_SHA', undefined);
+        vi.stubEnv('BUILD_TIME', undefined);
 
         const body = await GET().json();
 

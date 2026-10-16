@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `GET /api/v1/media/{token}` — the byte half of the creator download.
@@ -34,7 +34,6 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
 }));
 vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
 
-process.env.LOG_LEVEL = 'silent';
 // The only rendition provider since `apps/audio-rendition` was deleted. This
 // used to set `AUDIO_RENDITION_FUNCTION_URL` instead.
 process.env.ANTIPHONY_RENDITIONS = 'true';
@@ -96,10 +95,6 @@ beforeEach(() => {
     vi.mocked(loadOwnedThreadContext).mockReset();
     vi.mocked(loadOwnedThreadContext).mockResolvedValue(ownedReply());
     vi.stubGlobal('fetch', stubUpstream());
-});
-
-afterEach(() => {
-    vi.unstubAllGlobals();
 });
 
 describe('GET /api/v1/media/{token}', () => {

@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
-import { requireSystemAuth, SYSTEM_CALLERS, type SystemCaller } from './system-auth.js';
+import { requireSystemAuth, type SystemCaller } from './system-auth.js';
 import { requestId } from './request-id.js';
 
 /**
@@ -8,8 +8,6 @@ import { requestId } from './request-id.js';
  * test because the middleware reads `process.env.SYSTEM_AUTH_TOKEN` at
  * request time — each test sets/clears the env to keep cases isolated.
  */
-
-process.env.LOG_LEVEL = 'silent';
 
 // Must be ≥ SYSTEM_AUTH_TOKEN_MIN_LENGTH (32) or the too-short fail-closed
 // guard fires before any comparison runs.
@@ -25,21 +23,8 @@ function makeApp(callers: readonly SystemCaller[] = ['web', 'public', 'telephony
 }
 
 describe('requireSystemAuth', () => {
-    const originalToken = process.env.SYSTEM_AUTH_TOKEN;
-
     beforeEach(() => {
-        process.env.SYSTEM_AUTH_TOKEN = VALID_SECRET;
-    });
-
-    afterEach(() => {
-        if (originalToken === undefined) {
-            delete process.env.SYSTEM_AUTH_TOKEN;
-        } else {
-            process.env.SYSTEM_AUTH_TOKEN = originalToken;
-        }
-        // Every per-caller secret too — these tests set them individually and
-        // a leaked one would silently authenticate the next test's caller.
-        for (const envVar of Object.values(SYSTEM_CALLERS)) delete process.env[envVar];
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', VALID_SECRET);
     });
 
     it('returns 200 when the bearer matches SYSTEM_AUTH_TOKEN', async () => {
@@ -73,7 +58,7 @@ describe('requireSystemAuth', () => {
     });
 
     it('returns 503 (fail-closed) when SYSTEM_AUTH_TOKEN env var is unset', async () => {
-        delete process.env.SYSTEM_AUTH_TOKEN;
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
         const res = await makeApp().request('/protected', {
             headers: { authorization: 'Bearer anything' },
         });
@@ -81,7 +66,7 @@ describe('requireSystemAuth', () => {
     });
 
     it('returns 503 when SYSTEM_AUTH_TOKEN is empty string', async () => {
-        process.env.SYSTEM_AUTH_TOKEN = '';
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', '');
         const res = await makeApp().request('/protected', {
             headers: { authorization: 'Bearer anything' },
         });
@@ -90,7 +75,7 @@ describe('requireSystemAuth', () => {
 
     it('returns 503 when SYSTEM_AUTH_TOKEN is only whitespace', async () => {
         // Trimmed to empty ⇒ same fail-closed path as an unset var.
-        process.env.SYSTEM_AUTH_TOKEN = '   \n';
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', '   \n');
         const res = await makeApp().request('/protected', {
             headers: { authorization: 'Bearer anything' },
         });
@@ -98,7 +83,7 @@ describe('requireSystemAuth', () => {
     });
 
     it('returns 503 when SYSTEM_AUTH_TOKEN is shorter than the minimum length', async () => {
-        process.env.SYSTEM_AUTH_TOKEN = 'too-short';
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'too-short');
         const res = await makeApp().request('/protected', {
             headers: { authorization: 'Bearer too-short' },
         });
@@ -125,7 +110,7 @@ describe('requireSystemAuth', () => {
         // `gcloud secrets versions add --data-file=-` stores a trailing "\n"
         // in the secret. The middleware must trim the stored value at the
         // source so a caller presenting the un-newlined token still matches.
-        process.env.SYSTEM_AUTH_TOKEN = `${VALID_SECRET}\n`;
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', `${VALID_SECRET}\n`);
         const res = await makeApp().request('/protected', {
             headers: { authorization: `Bearer ${VALID_SECRET}` },
         });
@@ -149,22 +134,12 @@ describe('requireSystemAuth caller allowlist', () => {
     const PUBLIC_SECRET = 'public-secret-abcdefghijklmnopqrstuvw';
     const TELEPHONY_SECRET = 'telephony-secret-abcdefghijklmnopqrs';
 
-    const originalToken = process.env.SYSTEM_AUTH_TOKEN;
-
-    afterEach(() => {
-        if (originalToken === undefined) {
-            delete process.env.SYSTEM_AUTH_TOKEN;
-        } else {
-            process.env.SYSTEM_AUTH_TOKEN = originalToken;
-        }
-        for (const envVar of Object.values(SYSTEM_CALLERS)) delete process.env[envVar];
-    });
 
     describe('with distinct per-caller secrets', () => {
         beforeEach(() => {
-            delete process.env.SYSTEM_AUTH_TOKEN;
-            process.env.SYSTEM_AUTH_TOKEN_PUBLIC = PUBLIC_SECRET;
-            process.env.SYSTEM_AUTH_TOKEN_TELEPHONY = TELEPHONY_SECRET;
+            vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
+            vi.stubEnv('SYSTEM_AUTH_TOKEN_PUBLIC', PUBLIC_SECRET);
+            vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', TELEPHONY_SECRET);
         });
 
         it("lets a caller through on a route that names it", async () => {
@@ -207,8 +182,8 @@ describe('requireSystemAuth caller allowlist', () => {
         });
 
         it('503s when no secret is configured for anybody', async () => {
-            delete process.env.SYSTEM_AUTH_TOKEN_PUBLIC;
-            delete process.env.SYSTEM_AUTH_TOKEN_TELEPHONY;
+            vi.stubEnv('SYSTEM_AUTH_TOKEN_PUBLIC', undefined);
+            vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', undefined);
 
             const res = await makeApp(['public']).request('/protected', {
                 headers: { authorization: `Bearer ${PUBLIC_SECRET}` },
@@ -217,7 +192,7 @@ describe('requireSystemAuth caller allowlist', () => {
         });
 
         it('ignores a per-caller secret that is too short rather than accepting it', async () => {
-            process.env.SYSTEM_AUTH_TOKEN_PUBLIC = 'short';
+            vi.stubEnv('SYSTEM_AUTH_TOKEN_PUBLIC', 'short');
 
             const res = await makeApp(['public']).request('/protected', {
                 headers: { authorization: 'Bearer short' },
@@ -231,7 +206,7 @@ describe('requireSystemAuth caller allowlist', () => {
         // Every caller resolves to the legacy value, so the token identifies as
         // all of them and the route list is what does the work.
         beforeEach(() => {
-            process.env.SYSTEM_AUTH_TOKEN = VALID_SECRET;
+            vi.stubEnv('SYSTEM_AUTH_TOKEN', VALID_SECRET);
         });
 
         it('still authenticates every caller on a route that names any of them', async () => {
@@ -245,7 +220,7 @@ describe('requireSystemAuth caller allowlist', () => {
             // The point of the sequencing: provisioning apps/public's secret
             // and pointing it at the new value collapses its reach, with no
             // change to any other caller and no BFF deploy.
-            process.env.SYSTEM_AUTH_TOKEN_PUBLIC = PUBLIC_SECRET;
+            vi.stubEnv('SYSTEM_AUTH_TOKEN_PUBLIC', PUBLIC_SECRET);
 
             const onItsRoute = await makeApp(['public']).request('/protected', {
                 headers: { authorization: `Bearer ${PUBLIC_SECRET}` },

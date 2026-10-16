@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 /**
  * What `requireProfile` does when the profile read FAILS, as opposed to when it
@@ -47,10 +47,6 @@ vi.mock('react', async (importOriginal) => {
 
 const { requireProfile } = await import('./require-profile.js');
 const { ServerProxyHttpError } = await import('@vox-pop/bff-client/server-proxy-http');
-
-beforeEach(() => {
-    vi.clearAllMocks();
-});
 
 describe('requireProfile — a failed read is not an onboarding state', () => {
     it('rethrows a 429 instead of routing the user into onboarding', async () => {

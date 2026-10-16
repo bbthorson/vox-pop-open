@@ -108,7 +108,7 @@ describe('getForwardingConfig', () => {
 describe('setupForwarding (shared number)', () => {
     it('PUTs the config envelope with settings + enabled:false', async () => {
         vi.mocked(apiRequest).mockResolvedValue({ success: true, data: mkRecord() });
-        process.env.TWILIO_PHONE_NUMBER = '+15558881234';
+        vi.stubEnv('TWILIO_PHONE_NUMBER', '+15558881234');
 
         const { config, instructions } = await setupForwarding('tok', 'u-1', '+15551234567', 'shared');
 

@@ -78,7 +78,6 @@ function refreshRequest(cookies?: Record<string, string>): NextRequest {
 
 describe('POST /api/v1/auth/session/refresh', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         vi.mocked(verifyOrigin).mockReturnValue(null);
         vi.mocked(rateLimit).mockResolvedValue(null);
         vi.mocked(refreshServerSession).mockResolvedValue(FRESH_PAIR);

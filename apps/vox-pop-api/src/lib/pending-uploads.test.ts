@@ -42,8 +42,6 @@ vi.mock('../adapters/outbound/r2/staged-audio-store.js', () => ({
 vi.mock('./antiphony-client.js', () => ({ uploadBlobToAntiphony: vi.fn() }));
 vi.mock('./reply-space.js', () => ({ replySpaceForParent: vi.fn() }));
 
-process.env.LOG_LEVEL = 'silent';
-
 // `bindings.ts` picks the staged-audio store at import: R2 when configured, an
 // in-memory map otherwise. These make it pick R2 — which the mock above stands
 // in for — so this suite exercises the binding the deployed service uses rather
@@ -75,7 +73,6 @@ const stagedRecord = (overrides: Partial<PendingUploadRecord> = {}): PendingUplo
 
 beforeEach(() => {
     rows.clear();
-    vi.clearAllMocks();
 });
 
 describe('resolvePendingUpload', () => {

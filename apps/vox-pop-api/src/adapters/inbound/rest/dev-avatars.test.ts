@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * The dev-only avatar serving route.
@@ -7,8 +7,6 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
  * store (so `dev:stack` genuinely works without R2 credentials), and — the one
  * that matters — that it is invisible without `VOXPOP_LOCAL_DEV`.
  */
-
-process.env.LOG_LEVEL = 'silent';
 
 const { createMemoryAvatarStore, DEV_AVATAR_PATH } = await import(
     '../../outbound/memory/avatar-store.js'
@@ -19,15 +17,9 @@ const { Hono } = await import('hono');
 const app = new Hono().route(DEV_AVATAR_PATH, devAvatarsRoute);
 
 const store = createMemoryAvatarStore();
-const originalLocalDev = process.env.VOXPOP_LOCAL_DEV;
 
 beforeEach(() => {
-    process.env.VOXPOP_LOCAL_DEV = 'true';
-});
-
-afterEach(() => {
-    if (originalLocalDev === undefined) delete process.env.VOXPOP_LOCAL_DEV;
-    else process.env.VOXPOP_LOCAL_DEV = originalLocalDev;
+    vi.stubEnv('VOXPOP_LOCAL_DEV', 'true');
 });
 
 describe('GET /api/v1/dev-avatars/:key', () => {
@@ -64,7 +56,7 @@ describe('GET /api/v1/dev-avatars/:key', () => {
 
     it('404s — not 403 — when VOXPOP_LOCAL_DEV is unset', async () => {
         await store.save('avatars/u-4_1.png', new Uint8Array([1]), 'image/png');
-        delete process.env.VOXPOP_LOCAL_DEV;
+        vi.stubEnv('VOXPOP_LOCAL_DEV', undefined);
 
         // In a deployed service this route must be indistinguishable from one
         // that was never written. A 403 would confirm it exists.
@@ -77,14 +69,9 @@ describe('GET /api/v1/dev-avatars/:key', () => {
         // unlocks on a missing variable, which is the state a misconfigured
         // deployment is in.
         await store.save('avatars/u-5_1.png', new Uint8Array([1]), 'image/png');
-        delete process.env.VOXPOP_LOCAL_DEV;
-        const originalNodeEnv = process.env.NODE_ENV;
-        delete process.env.NODE_ENV;
+        vi.stubEnv('VOXPOP_LOCAL_DEV', undefined);
+        vi.stubEnv('NODE_ENV', undefined);
 
-        try {
-            expect((await app.request(`${DEV_AVATAR_PATH}/avatars/u-5_1.png`)).status).toBe(404);
-        } finally {
-            if (originalNodeEnv !== undefined) process.env.NODE_ENV = originalNodeEnv;
-        }
+        expect((await app.request(`${DEV_AVATAR_PATH}/avatars/u-5_1.png`)).status).toBe(404);
     });
 });

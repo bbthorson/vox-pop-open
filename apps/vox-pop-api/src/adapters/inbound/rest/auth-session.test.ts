@@ -26,7 +26,6 @@ vi.mock('../../../middleware/rate-limit.js', async () => {
     return { ...actual, rateLimit: () => async (_c: unknown, next: () => Promise<void>) => next() };
 });
 
-process.env.LOG_LEVEL = 'silent';
 process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567';
 
 const { app } = await import('../../../app.js');

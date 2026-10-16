@@ -12,8 +12,6 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-process.env.LOG_LEVEL = 'silent';
-
 const { postgresPersonEnrichmentsDependencies: deps } = await import(
     './person-enrichments-dependencies.js'
 );

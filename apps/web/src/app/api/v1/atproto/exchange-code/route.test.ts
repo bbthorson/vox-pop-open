@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextResponse } from 'next/server';
 import { createTestRequest, MOCK_RATE_LIMITS } from '@/test/api-helpers';
 
@@ -42,7 +42,6 @@ const CONSUMED = {
     refreshExpiresAt: '2026-09-11T00:00:00.000Z',
 };
 
-const originalFetch = global.fetch;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 function request(body: unknown) {
@@ -51,18 +50,11 @@ function request(body: unknown) {
 
 describe('POST /api/v1/atproto/exchange-code', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         vi.mocked(rateLimit).mockResolvedValue(null);
-        process.env.VOXPOP_API_BASE_URL = 'http://bff.test';
-        process.env.SYSTEM_AUTH_TOKEN = 'test-system-token';
+        vi.stubEnv('VOXPOP_API_BASE_URL', 'http://bff.test');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'test-system-token');
         fetchMock = vi.fn();
-        global.fetch = fetchMock as unknown as typeof fetch;
-    });
-
-    afterEach(() => {
-        global.fetch = originalFetch;
-        delete process.env.VOXPOP_API_BASE_URL;
-        delete process.env.SYSTEM_AUTH_TOKEN;
+        vi.stubGlobal('fetch', fetchMock);
     });
 
     it('applies RATE_LIMITS.auth', async () => {
@@ -168,7 +160,7 @@ describe('POST /api/v1/atproto/exchange-code', () => {
     });
 
     it('500s without reaching the network when the system token is unset', async () => {
-        delete process.env.SYSTEM_AUTH_TOKEN;
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
 
         const res = await POST(request({ code: CODE, verifier: VERIFIER }));
 

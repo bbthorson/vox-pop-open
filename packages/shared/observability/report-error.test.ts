@@ -1,19 +1,15 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { buildReportedErrorEvent, reportError } from './report-error';
 
 const REPORTED_ERROR_EVENT_TYPE =
   'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent';
 
 describe('buildReportedErrorEvent', () => {
-  const saved = { ...process.env };
   beforeEach(() => {
-    delete process.env.K_SERVICE;
-    delete process.env.SERVICE_NAME;
-    delete process.env.COMMIT_SHA;
-    delete process.env.K_REVISION;
-  });
-  afterEach(() => {
-    process.env = { ...saved };
+    vi.stubEnv('K_SERVICE', undefined);
+    vi.stubEnv('SERVICE_NAME', undefined);
+    vi.stubEnv('COMMIT_SHA', undefined);
+    vi.stubEnv('K_REVISION', undefined);
   });
 
   it('shapes a ReportedErrorEvent with severity, @type, and serviceContext', () => {
@@ -42,8 +38,8 @@ describe('buildReportedErrorEvent', () => {
   });
 
   it('reads service + version from env (K_SERVICE / COMMIT_SHA)', () => {
-    process.env.K_SERVICE = 'core-api';
-    process.env.COMMIT_SHA = 'abc123';
+    vi.stubEnv('K_SERVICE', 'core-api');
+    vi.stubEnv('COMMIT_SHA', 'abc123');
     expect(buildReportedErrorEvent(new Error('x')).serviceContext).toEqual({
       service: 'core-api',
       version: 'abc123',

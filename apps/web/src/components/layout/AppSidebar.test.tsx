@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { AppSidebar } from './AppSidebar';
 import { TooltipProvider } from '@vox-pop/ui/components/ui/tooltip';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
@@ -18,9 +18,6 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 
 describe('AppSidebar', () => {
   // `switchTab` is module-scoped; reset so per-test call assertions are honest.
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   it('renders with standardized data-testids', () => {
     render(<AppSidebar />, { wrapper: Wrapper });

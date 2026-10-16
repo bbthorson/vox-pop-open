@@ -26,7 +26,7 @@
   "scripts": {
     "build": "tsc",
     "watch": "tsc --watch --preserveWatchOutput",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "lint": "eslint .",
     "prepare": "if command -v tsc >/dev/null 2>&1; then tsc; fi",
     "test": "vitest run"

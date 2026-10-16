@@ -20,8 +20,6 @@ vi.mock('../../../lib/reply-feed.js', async (orig) => ({
 }));
 vi.mock('../../../lib/reply-identity.js', () => ({ resolveReplierIdentities: vi.fn(async () => new Map()) }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { redeemApiKey, isUserDisabled } = await import('../../../lib/ports/bindings.js');
 const { readInboxPage } = await import('../../../lib/reply-feed.js');

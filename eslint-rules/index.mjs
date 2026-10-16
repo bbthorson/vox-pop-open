@@ -22,6 +22,10 @@
  *     arbitrary `bg-[hsl(…)]`, no bare hex. See specs/design-system.md § 6.
  *   - `no-arbitrary-font-size`: keeps type on the standard scale rather
  *     than one-off `text-[Npx]` values. Same spec section.
+ *   - `prefer-vi-stub`: in test files, env and globals change through
+ *     `vi.stubEnv` / `vi.stubGlobal`, which the shared vitest presets undo
+ *     before every test — no hand-rolled save/restore. Enabled for every
+ *     test file by `eslint-config/base.mjs`.
  *
  * Add new rules by importing them here and registering them in the
  * `rules` map below — the import path stays stable (`../../eslint-rules/`)
@@ -35,6 +39,7 @@ import preferHttpsUrl from "./prefer-https-url.mjs";
 import noFirebaseDataAccess from "./no-firebase-data-access.mjs";
 import noHardcodedColors from "./no-hardcoded-colors.mjs";
 import noArbitraryFontSize from "./no-arbitrary-font-size.mjs";
+import preferViStub from "./prefer-vi-stub.mjs";
 
 /** @type {import("eslint").ESLint.Plugin} */
 const plugin = {
@@ -47,6 +52,7 @@ const plugin = {
         "no-firebase-data-access": noFirebaseDataAccess,
         "no-hardcoded-colors": noHardcodedColors,
         "no-arbitrary-font-size": noArbitraryFontSize,
+        "prefer-vi-stub": preferViStub,
     },
 };
 

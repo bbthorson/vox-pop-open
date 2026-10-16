@@ -15,7 +15,6 @@ const { runEnrichmentSweep, SWEEP_BATCH_SIZE } = await import('./enrichment-swee
 const records = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}` }));
 
 beforeEach(() => {
-    vi.clearAllMocks();
     listByAiStatus.mockResolvedValue([]);
     runReplyEnrichment.mockResolvedValue({ status: 'scored' });
 });

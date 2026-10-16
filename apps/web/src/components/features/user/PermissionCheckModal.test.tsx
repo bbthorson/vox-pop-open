@@ -37,7 +37,6 @@ const isOpen = () => screen.queryByText("Don't miss a beat") !== null;
 describe('PermissionCheckModal', () => {
     beforeEach(() => {
         vi.useFakeTimers();
-        vi.clearAllMocks();
         window.localStorage.clear();
         notifications.permission = 'default';
         notifications.fcmSupported = true;

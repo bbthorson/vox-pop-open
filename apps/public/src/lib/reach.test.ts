@@ -55,7 +55,6 @@ describe('useReachBeacon', () => {
     });
     afterEach(() => {
         vi.useRealTimers();
-        vi.unstubAllGlobals();
     });
 
     it('does not fire on mount — hydration is not a view', async () => {

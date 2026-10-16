@@ -18,8 +18,6 @@ vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 
 describe('GET /api/v1/users/handles', () => {

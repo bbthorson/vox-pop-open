@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { resetR2Client } from '../../../lib/r2.js';
 
 /**
@@ -19,24 +19,11 @@ beforeEach(() => {
     resetR2Client();
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
-    process.env.R2_ACCOUNT_ID = 'acct123';
-    process.env.R2_ACCESS_KEY_ID = 'ak';
-    process.env.R2_SECRET_ACCESS_KEY = 'sk';
-    process.env.AVATAR_PUBLIC_BASE_URL = 'https://avatars.voxpop.audio';
-    delete process.env.R2_AVATARS_BUCKET;
-});
-
-afterEach(() => {
-    vi.unstubAllGlobals();
-    for (const k of [
-        'R2_ACCOUNT_ID',
-        'R2_ACCESS_KEY_ID',
-        'R2_SECRET_ACCESS_KEY',
-        'AVATAR_PUBLIC_BASE_URL',
-        'R2_AVATARS_BUCKET',
-    ]) {
-        delete process.env[k];
-    }
+    vi.stubEnv('R2_ACCOUNT_ID', 'acct123');
+    vi.stubEnv('R2_ACCESS_KEY_ID', 'ak');
+    vi.stubEnv('R2_SECRET_ACCESS_KEY', 'sk');
+    vi.stubEnv('AVATAR_PUBLIC_BASE_URL', 'https://avatars.voxpop.audio');
+    vi.stubEnv('R2_AVATARS_BUCKET', undefined);
 });
 
 const bytes = () => new Uint8Array([1, 2, 3]);
@@ -68,7 +55,7 @@ describe('r2AvatarStore.save', () => {
     });
 
     it('refuses to write at all when the public base is unset', async () => {
-        delete process.env.AVATAR_PUBLIC_BASE_URL;
+        vi.stubEnv('AVATAR_PUBLIC_BASE_URL', undefined);
 
         await expect(r2AvatarStore.save('avatars/u-1_1.png', bytes(), 'image/png')).rejects.toThrow(
             /AVATAR_PUBLIC_BASE_URL is not set/,
@@ -95,7 +82,7 @@ describe('r2AvatarStore.publicUrl', () => {
     });
 
     it('tolerates a trailing slash on the configured base', async () => {
-        process.env.AVATAR_PUBLIC_BASE_URL = 'https://avatars.voxpop.audio/';
+        vi.stubEnv('AVATAR_PUBLIC_BASE_URL', 'https://avatars.voxpop.audio/');
         expect(r2AvatarStore.publicUrl('avatars/a.png')).toBe('https://avatars.voxpop.audio/avatars/a.png');
     });
 
@@ -106,7 +93,7 @@ describe('r2AvatarStore.publicUrl', () => {
     });
 
     it('throws rather than defaulting when the base is unset', async () => {
-        delete process.env.AVATAR_PUBLIC_BASE_URL;
+        vi.stubEnv('AVATAR_PUBLIC_BASE_URL', undefined);
 
         // A default would be a plausible-looking origin baked into every row
         // written before anyone noticed — and § 8.3's first trap is that such a
@@ -115,7 +102,7 @@ describe('r2AvatarStore.publicUrl', () => {
     });
 
     it('rejects a non-https base', async () => {
-        process.env.AVATAR_PUBLIC_BASE_URL = 'http://avatars.voxpop.audio';
+        vi.stubEnv('AVATAR_PUBLIC_BASE_URL', 'http://avatars.voxpop.audio');
 
         // `users.avatar_url` is validated as `httpsUrl()`, so an http origin
         // would be written by this route and then rejected by the PATCH that

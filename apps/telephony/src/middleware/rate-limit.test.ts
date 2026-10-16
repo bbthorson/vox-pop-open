@@ -15,8 +15,6 @@ vi.mock('../lib/api-client.js', async (orig) => {
     return { ...actual, apiRequest: vi.fn() };
 });
 
-process.env.LOG_LEVEL = 'silent';
-
 const { apiRequest, ApiClientError } = await import('../lib/api-client.js');
 const { rateLimit, checkRateLimit, TELEPHONY_RATE_LIMITS } = await import('./rate-limit.js');
 const { requestId } = await import('./request-id.js');

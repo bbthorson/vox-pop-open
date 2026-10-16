@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 /**
  * Tests for the OAuth client metadata builder.
@@ -19,10 +19,6 @@ vi.mock('@vox-pop/bff-client/logger', () => ({
 }));
 
 import { atprotoRedirectUris, buildAtprotoClientMetadata, resolveAtprotoBaseUrl } from './client';
-
-afterEach(() => {
-    delete process.env.ADMIN_HOST;
-});
 
 describe('atprotoRedirectUris', () => {
     it('rewrites a localhost base to the loopback IP', () => {
@@ -96,13 +92,13 @@ describe('resolveAtprotoBaseUrl', () => {
     });
 
     it('resolves the console origin on the admin host', () => {
-        process.env.ADMIN_HOST = 'admin.voxpop.audio';
+        vi.stubEnv('ADMIN_HOST', 'admin.voxpop.audio');
 
         expect(resolveAtprotoBaseUrl(req('admin.voxpop.audio'))).toBe('https://admin.voxpop.audio');
     });
 
     it('leaves every other host on the dashboard origin', () => {
-        process.env.ADMIN_HOST = 'admin.voxpop.audio';
+        vi.stubEnv('ADMIN_HOST', 'admin.voxpop.audio');
 
         expect(resolveAtprotoBaseUrl(req('inbox.voxpop.audio'))).toBe('http://localhost:3000');
     });
@@ -110,7 +106,7 @@ describe('resolveAtprotoBaseUrl', () => {
     it('ignores the port and case in Host', () => {
         // `Host` carries a port in local dev and arbitrary case on the wire;
         // neither should decide which OAuth client authorizes.
-        process.env.ADMIN_HOST = 'admin.voxpop.audio';
+        vi.stubEnv('ADMIN_HOST', 'admin.voxpop.audio');
 
         expect(resolveAtprotoBaseUrl(req('ADMIN.VoxPop.Audio:443'))).toBe(
             'https://admin.voxpop.audio',
@@ -118,7 +114,7 @@ describe('resolveAtprotoBaseUrl', () => {
     });
 
     it('does not treat a lookalike host as the console', () => {
-        process.env.ADMIN_HOST = 'admin.voxpop.audio';
+        vi.stubEnv('ADMIN_HOST', 'admin.voxpop.audio');
 
         expect(resolveAtprotoBaseUrl(req('admin.voxpop.audio.evil.test'))).toBe(
             'http://localhost:3000',
@@ -128,7 +124,7 @@ describe('resolveAtprotoBaseUrl', () => {
 
 describe('buildAtprotoClientMetadata on the console origin', () => {
     it('names the admin client distinctly for the consent screen', () => {
-        process.env.ADMIN_HOST = 'admin.voxpop.audio';
+        vi.stubEnv('ADMIN_HOST', 'admin.voxpop.audio');
 
         expect(buildAtprotoClientMetadata('https://admin.voxpop.audio').client_name).toBe(
             'VoxPop Admin',

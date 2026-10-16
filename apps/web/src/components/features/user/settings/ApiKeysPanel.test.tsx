@@ -36,7 +36,6 @@ async function renderPanel() {
 
 describe('ApiKeysPanel', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     getData.mockResolvedValue({ items: [liveKey] });
   });
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 /**
@@ -29,18 +29,12 @@ vi.mock('@/lib/atproto/client', () => ({
     resolveAtprotoBaseUrl: () => 'https://voxpop.app',
 }));
 
-const originalFetch = global.fetch;
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
-    process.env.VOXPOP_API_BASE_URL = 'http://bff.test';
-    process.env.SYSTEM_AUTH_TOKEN = 'test-system-token';
-    vi.clearAllMocks();
+    vi.stubEnv('VOXPOP_API_BASE_URL', 'http://bff.test');
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', 'test-system-token');
     fetchMock = vi.fn();
-    global.fetch = fetchMock as unknown as typeof fetch;
-});
-afterEach(() => {
-    global.fetch = originalFetch;
-    delete process.env.VOXPOP_API_BASE_URL;
+    vi.stubGlobal('fetch', fetchMock);
 });
 
 import { GET } from './route';

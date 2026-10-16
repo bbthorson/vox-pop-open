@@ -6,8 +6,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * pinning down are the ones where a wrong `true` would put noise on a live call.
  */
 
-process.env.LOG_LEVEL = 'silent';
-
 const { isTwilioPlayable } = await import('./playable-audio.js');
 
 const URL = 'https://storage.googleapis.com/blob?sig=abc';

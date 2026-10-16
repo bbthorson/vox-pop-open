@@ -15,8 +15,6 @@ vi.mock('../../../lib/forwarding.js', () => ({
     findUserByDedicatedNumber: vi.fn(),
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const lookupMod = await import('../../../lib/lookup.js');
 const forwardingMod = await import('../../../lib/forwarding.js');

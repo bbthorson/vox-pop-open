@@ -1,19 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { encryptSession, decryptSession } from './session-crypto';
 
 const TEST_KEY = 'test-key-for-session-crypto-suite';
-const ORIGINAL_KEY = process.env.SESSION_ENCRYPTION_KEY;
 
 beforeEach(() => {
-    process.env.SESSION_ENCRYPTION_KEY = TEST_KEY;
-});
-
-afterEach(() => {
-    if (ORIGINAL_KEY === undefined) {
-        delete process.env.SESSION_ENCRYPTION_KEY;
-    } else {
-        process.env.SESSION_ENCRYPTION_KEY = ORIGINAL_KEY;
-    }
+    vi.stubEnv('SESSION_ENCRYPTION_KEY', TEST_KEY);
 });
 
 // Deliberately Buffer-free, mirroring the module under test: the whole
@@ -79,7 +70,7 @@ describe('session-crypto', () => {
     it('returns undefined on wrong key (tampered or rotated)', async () => {
         const session = { did: 'did:plc:rotated' };
         const encoded = await encryptSession(session);
-        process.env.SESSION_ENCRYPTION_KEY = 'a-different-key';
+        vi.stubEnv('SESSION_ENCRYPTION_KEY', 'a-different-key');
         const restored = await decryptSession(encoded);
         expect(restored).toBeUndefined();
     });
@@ -106,7 +97,7 @@ describe('session-crypto', () => {
     });
 
     it('rejects when SESSION_ENCRYPTION_KEY is unset', async () => {
-        delete process.env.SESSION_ENCRYPTION_KEY;
+        vi.stubEnv('SESSION_ENCRYPTION_KEY', undefined);
         await expect(encryptSession({ did: 'did:plc:unset' })).rejects.toThrow(
             /SESSION_ENCRYPTION_KEY/,
         );

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `/api/v1/admin/*` — the operator console's surface
@@ -73,8 +73,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
 // Left real rather than mocked: the middleware order this suite cares about
 // (gate BEFORE limiter) is only meaningful if the limiter is actually mounted.
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { ADMIN_ROUTES, adminRouter } = await import('./admin.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
@@ -122,20 +120,12 @@ const USER_ROW = {
 };
 const OTHER_DID = 'did:plc:stranger000000000000000';
 
-const originalAdminDids = process.env.ADMIN_DIDS;
-const originalStub = process.env.VOXPOP_ANTIPHONY_STUB;
-
 beforeEach(() => {
     vi.resetAllMocks();
-    process.env.ADMIN_DIDS = `${ADMIN_DID},did:plc:secondstaff0000000000000`;
+    vi.stubEnv('ADMIN_DIDS', `${ADMIN_DID},did:plc:secondstaff0000000000000`);
     // The overview's Antiphony probe reports the stub rather than dialling a
     // platform that `dev:stack` (and this suite) never runs.
-    process.env.VOXPOP_ANTIPHONY_STUB = 'true';
-});
-
-afterAll(() => {
-    process.env.ADMIN_DIDS = originalAdminDids;
-    process.env.VOXPOP_ANTIPHONY_STUB = originalStub;
+    vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
 });
 
 /** Turn a route pattern into a request path. */
@@ -259,8 +249,7 @@ describe('fail-closed configuration', () => {
      */
     for (const raw of [undefined, '', '   ', ',,']) {
         it(`404s every admin route when ADMIN_DIDS is ${JSON.stringify(raw)}`, async () => {
-            if (raw === undefined) delete process.env.ADMIN_DIDS;
-            else process.env.ADMIN_DIDS = raw;
+            vi.stubEnv('ADMIN_DIDS', raw);
 
             vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
                 uid: 'u-admin',
@@ -393,7 +382,7 @@ describe('GET /api/v1/admin/overview', () => {
         // console that goes blank during an incident is blank exactly when it
         // is needed.
         asAdmin();
-        delete process.env.VOXPOP_ANTIPHONY_STUB;
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
         vi.stubGlobal(
             'fetch',
             vi.fn().mockRejectedValue(new Error('ECONNREFUSED')),

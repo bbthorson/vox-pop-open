@@ -9,8 +9,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('./antiphony-client.js', () => ({ callAntiphonyJson: vi.fn() }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { assertViewerOwnsThreadRoot, loadOwnedThreadContext } = await import('./reply-ownership.js');
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 

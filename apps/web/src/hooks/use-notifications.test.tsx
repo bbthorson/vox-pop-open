@@ -1,6 +1,6 @@
 import React from 'react';
 import { renderHook, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { AuthPort, AuthState } from '@vox-pop/web-auth/ports/auth-port';
 import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
@@ -59,10 +59,6 @@ function makeWrapper(state: AuthState) {
 }
 
 describe('useNotifications', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
     it('signed-out → requestPermission short-circuits with a login toast', async () => {
         const { result } = renderHook(() => useNotifications(), {
             wrapper: makeWrapper({ status: 'signed-out' }),

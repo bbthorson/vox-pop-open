@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
 import { BACKOFF_BASE_MS, BACKOFF_CEILING_MS, backoffDelayMs } from './backoff';
 import { classifyFailure, describeError, PayloadError, statusOf } from './failure';

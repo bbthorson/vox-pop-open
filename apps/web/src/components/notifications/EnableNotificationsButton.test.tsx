@@ -27,7 +27,6 @@ const { EnableNotificationsButton } = await import('./NotificationManager');
 
 describe('EnableNotificationsButton', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     state.permission = null;
     state.fcmSupported = true;
     state.isTokenStored = false;

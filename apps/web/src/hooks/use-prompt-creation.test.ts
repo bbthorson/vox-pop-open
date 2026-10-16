@@ -62,7 +62,6 @@ async function submit(result: { current: ReturnType<typeof usePromptCreation> },
 
 describe('usePromptCreation', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mockUploadAudioViaBff.mockResolvedValue(mockBlobRef);
     mockApiPostData.mockResolvedValue({ postId: 'antiphony-post-1' });
   });

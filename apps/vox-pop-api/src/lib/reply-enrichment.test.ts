@@ -70,7 +70,6 @@ const scorer = {
 };
 
 beforeEach(() => {
-    vi.clearAllMocks();
     get.mockResolvedValue(null);
     update.mockResolvedValue(undefined);
     // Default the payer to a paid account so the tests that are about the

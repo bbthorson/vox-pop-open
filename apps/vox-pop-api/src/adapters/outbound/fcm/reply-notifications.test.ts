@@ -37,8 +37,6 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
 
 vi.mock('./fcm-client.js', () => ({ sendEach }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { notifyNewReply } = await import('./reply-notifications.js');
 
 beforeEach(() => {

@@ -46,7 +46,6 @@ function feedItems(qc: QueryClient) {
 
 describe('useReplyStatusMutation', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         patchData.mockResolvedValue(null);
     });
 

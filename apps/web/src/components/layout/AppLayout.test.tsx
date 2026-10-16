@@ -57,7 +57,6 @@ function TabProbe() {
 
 describe('AppLayout', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     sidebarMountCount = 0;
     window.history.replaceState(null, '', '/');
   });

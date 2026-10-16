@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ApiError, fetchEmbedData } from './api';
 
 /**
@@ -33,10 +33,6 @@ const load = () => fetchEmbedData('my.show', 'p1', new AbortController().signal)
 
 beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn());
-});
-
-afterEach(() => {
-    vi.unstubAllGlobals();
 });
 
 describe('fetchEmbedData', () => {

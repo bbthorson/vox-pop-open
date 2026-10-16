@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { CRM_LIMITS, mergeNotes, mergeTags } from './crm-wire';
 
 /**

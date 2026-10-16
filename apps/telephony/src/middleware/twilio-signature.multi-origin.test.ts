@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createHmac } from 'node:crypto';
 
 /**
@@ -34,17 +34,12 @@ vi.mock('../lib/forwarding.js', () => ({
     findUserByDedicatedNumber: vi.fn(async () => null),
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../app.js');
 
 const AUTH_TOKEN = 'test-twilio-auth-token-abcdef123456';
 const CANONICAL = 'https://telephony.voxpop.audio';
 const LEGACY = 'https://vox-pop-telephony.bbthorson.workers.dev';
 const formContent = 'application/x-www-form-urlencoded';
-
-const originalToken = process.env.TWILIO_AUTH_TOKEN;
-const originalBase = process.env.TELEPHONY_PUBLIC_BASE_URL;
 
 function twilioSignature(url: string, params: Record<string, string>): string {
     const data = Object.keys(params)
@@ -66,15 +61,8 @@ function signedPostFrom(origin: string, path: string, params: Record<string, str
 
 beforeEach(() => {
     vi.resetAllMocks();
-    process.env.TWILIO_AUTH_TOKEN = AUTH_TOKEN;
-    process.env.TELEPHONY_PUBLIC_BASE_URL = `${CANONICAL},${LEGACY}`;
-});
-
-afterEach(() => {
-    if (originalToken === undefined) delete process.env.TWILIO_AUTH_TOKEN;
-    else process.env.TWILIO_AUTH_TOKEN = originalToken;
-    if (originalBase === undefined) delete process.env.TELEPHONY_PUBLIC_BASE_URL;
-    else process.env.TELEPHONY_PUBLIC_BASE_URL = originalBase;
+    vi.stubEnv('TWILIO_AUTH_TOKEN', AUTH_TOKEN);
+    vi.stubEnv('TELEPHONY_PUBLIC_BASE_URL', `${CANONICAL},${LEGACY}`);
 });
 
 describe('Twilio signature validation across multiple origins', () => {
@@ -114,7 +102,7 @@ describe('Twilio signature validation across multiple origins', () => {
     // A single un-listed origin must keep working — this is the pre-existing
     // behaviour and the config's most common shape.
     it('accepts a single (non-list) configured origin', async () => {
-        process.env.TELEPHONY_PUBLIC_BASE_URL = CANONICAL;
+        vi.stubEnv('TELEPHONY_PUBLIC_BASE_URL', CANONICAL);
         const res = await signedPostFrom(CANONICAL, '/webhooks/sip', { From: '+15551234567' });
         expect(res.status).toBe(200);
     });

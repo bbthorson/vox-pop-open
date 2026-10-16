@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `POST /api/v1/system/enrichment/sweep` (tech-debt #8, archived to
@@ -15,8 +15,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-
-process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { runEnrichmentSweep } = await import('../../../lib/enrichment-sweep.js');
@@ -46,13 +44,8 @@ function post(opts: { token?: string | null; body?: string } = {}) {
 }
 
 beforeEach(() => {
-    vi.clearAllMocks();
-    process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
     vi.mocked(runEnrichmentSweep).mockResolvedValue(RESULT);
-});
-
-afterEach(() => {
-    delete process.env.SYSTEM_AUTH_TOKEN;
 });
 
 describe('POST /api/v1/system/enrichment/sweep', () => {
@@ -105,7 +98,7 @@ describe('POST /api/v1/system/enrichment/sweep', () => {
         });
 
         it('503s when SYSTEM_AUTH_TOKEN is unset (fail-closed)', async () => {
-            delete process.env.SYSTEM_AUTH_TOKEN;
+            vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
             const res = await post();
             expect(res.status).toBe(503);
             expect(runEnrichmentSweep).not.toHaveBeenCalled();

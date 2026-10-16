@@ -19,8 +19,6 @@ const harness = await createPgHarness();
 vi.mock('../lib/neon.js', () => harness.neonModule());
 vi.mock('./neon.js', () => harness.neonModule());
 
-process.env.LOG_LEVEL = 'silent';
-
 // The staged-blob half of a pending upload. Stubbed at the bindings seam so
 // this suite says nothing about whether R2 or the in-memory store is live.
 const stagedDelete = vi.fn<(path: string) => Promise<void>>();

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Which `StagedAudioStore` `lib/ports/bindings.ts` selects, and — the part worth
@@ -18,31 +18,23 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 const R2_ENV = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'] as const;
 
 function configureR2() {
-    process.env.R2_ACCOUNT_ID = 'acct';
-    process.env.R2_ACCESS_KEY_ID = 'ak';
-    process.env.R2_SECRET_ACCESS_KEY = 'sk';
+    vi.stubEnv('R2_ACCOUNT_ID', 'acct');
+    vi.stubEnv('R2_ACCESS_KEY_ID', 'ak');
+    vi.stubEnv('R2_SECRET_ACCESS_KEY', 'sk');
 }
 
 function unconfigureR2() {
-    for (const k of R2_ENV) delete process.env[k];
+    for (const k of R2_ENV) vi.stubEnv(k, undefined);
 }
-
-const originalNodeEnv = process.env.NODE_ENV;
 
 beforeEach(() => {
     vi.resetModules();
-    process.env.LOG_LEVEL = 'silent';
-});
-
-afterEach(() => {
-    unconfigureR2();
-    process.env.NODE_ENV = originalNodeEnv;
 });
 
 describe('staged-audio store selection', () => {
     it('refuses to boot in production when R2 is unconfigured', async () => {
         unconfigureR2();
-        process.env.NODE_ENV = 'production';
+        vi.stubEnv('NODE_ENV', 'production');
 
         // Importing the bindings IS the boot. A service that came up here would
         // serve happily and lose one recording per isolate recycle, reported to
@@ -54,7 +46,7 @@ describe('staged-audio store selection', () => {
 
     it('names the three variables to set', async () => {
         unconfigureR2();
-        process.env.NODE_ENV = 'production';
+        vi.stubEnv('NODE_ENV', 'production');
 
         await expect(import('./bindings.js')).rejects.toThrow(
             /R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY/,
@@ -63,7 +55,7 @@ describe('staged-audio store selection', () => {
 
     it('falls back to the in-memory store outside production', async () => {
         unconfigureR2();
-        process.env.NODE_ENV = 'development';
+        vi.stubEnv('NODE_ENV', 'development');
 
         const { stagedAudioStore } = await import('./bindings.js');
 
@@ -77,7 +69,7 @@ describe('staged-audio store selection', () => {
 
     it('selects R2 whenever the credentials are present, production or not', async () => {
         configureR2();
-        process.env.NODE_ENV = 'development';
+        vi.stubEnv('NODE_ENV', 'development');
 
         const { stagedAudioStore } = await import('./bindings.js');
         const { r2StagedAudioStore } = await import('../../adapters/outbound/r2/staged-audio-store.js');

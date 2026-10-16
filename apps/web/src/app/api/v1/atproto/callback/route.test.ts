@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 vi.mock('server-only', () => ({}));
@@ -26,22 +26,16 @@ vi.mock('@/lib/atproto/client', () => ({
 /** Base URLs `getAtprotoOAuthClient` was called with, newest last. */
 const clientBases: (string | undefined)[] = [];
 
-const originalFetch = global.fetch;
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
     // Stream 4 F7 A2: the identity system endpoints prefer the BFF base.
     // Set VOXPOP as primary and clear CORE so assertions are unambiguous;
     // the transitional CORE fallback is exercised by its own test below.
-    process.env.VOXPOP_API_BASE_URL = 'http://bff.test';
-    delete process.env.CORE_API_BASE_URL;
-    process.env.SYSTEM_AUTH_TOKEN = 'test-system-token';
-    vi.clearAllMocks();
+    vi.stubEnv('VOXPOP_API_BASE_URL', 'http://bff.test');
+    vi.stubEnv('CORE_API_BASE_URL', undefined);
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', 'test-system-token');
     fetchMock = vi.fn();
-    global.fetch = fetchMock as unknown as typeof fetch;
-});
-afterEach(() => {
-    global.fetch = originalFetch;
-    delete process.env.VOXPOP_API_BASE_URL;
+    vi.stubGlobal('fetch', fetchMock);
 });
 
 import { GET } from './route';

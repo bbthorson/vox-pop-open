@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `/api/v1/system/dev/users` — the local-dev-only fixture provisioning
@@ -26,8 +26,6 @@ vi.mock('../../../lib/runtime-env.js', async (orig) => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { ensureDevUser } = await import('../../outbound/postgres/dev-fixtures.js');
 
@@ -41,15 +39,11 @@ const postUser = (body: unknown, headers: Record<string, string> = sysAuth) =>
         body: JSON.stringify(body),
     });
 
-const originalToken = process.env.SYSTEM_AUTH_TOKEN;
 beforeEach(() => {
     vi.resetAllMocks();
     localDevMode.value = true;
-    process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
     vi.mocked(ensureDevUser).mockResolvedValue({ created: true });
-});
-afterEach(() => {
-    process.env.SYSTEM_AUTH_TOKEN = originalToken;
 });
 
 describe('POST /api/v1/system/dev/users', () => {

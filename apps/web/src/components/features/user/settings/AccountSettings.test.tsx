@@ -61,7 +61,6 @@ function renderAccount(profile: Partial<ProfileView> = {}) {
 
 describe('AccountSettings', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     deleteData.mockResolvedValue({ phoneNumber: null });
     patchData.mockResolvedValue(undefined);
   });

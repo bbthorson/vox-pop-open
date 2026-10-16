@@ -36,8 +36,6 @@ vi.mock('../lib/auth/session-verifier.js', () => ({
 // an account that is not disabled.
 vi.mock('../lib/ports/bindings.js', () => ({ isUserDisabled: vi.fn() }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { requireAuth, optionalAuth } = await import('./auth.js');
 const { isUserDisabled } = await import('../lib/ports/bindings.js');
 const { sessionVerifier } = await import('../lib/auth/session-verifier.js');

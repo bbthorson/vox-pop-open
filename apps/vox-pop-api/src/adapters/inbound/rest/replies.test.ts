@@ -52,8 +52,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { createReplyOrchestrated } = await import('../../../lib/reply-creation.js');
 const { resolvePendingEmbed, consumePendingUpload } = await import('../../../lib/pending-uploads.js');

@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { cssVar, hslFragmentToHex, isColorToken } from './theme-tokens.mjs';
 
 /**

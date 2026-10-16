@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { useDashboardData } from './use-dashboard-data';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { type UseInfiniteQueryResult, type UseQueryResult, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 // Mock react-query
@@ -32,7 +32,6 @@ vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
 
 describe('useDashboardData', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     vi.mocked(useInfiniteQuery).mockReturnValue({
       data: {
         pages: [{

@@ -24,8 +24,6 @@ vi.mock('./lib/enrichment-sweep.js', () => ({ runEnrichmentSweep: vi.fn() }));
 vi.mock('./lib/ttl-sweep.js', () => ({ runTtlSweep: vi.fn() }));
 vi.mock('./app.js', () => ({ app: () => ({ fetch: vi.fn() }) }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { runEnrichmentSweep } = await import('./lib/enrichment-sweep.js');
 const { runTtlSweep } = await import('./lib/ttl-sweep.js');
 const worker = (await import('./worker.js')).default;

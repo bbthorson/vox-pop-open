@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { antiphonyRenditionUrl, buildRenditionUrl } from './config.js';
 
 /**
@@ -21,21 +21,6 @@ import { antiphonyRenditionUrl, buildRenditionUrl } from './config.js';
  */
 
 const PROXY = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiabc';
-
-const saved = {
-    flag: process.env.ANTIPHONY_RENDITIONS,
-    service: process.env.TELEPHONY_AUDIO_FUNCTION_URL,
-};
-
-afterEach(() => {
-    for (const [key, value] of [
-        ['ANTIPHONY_RENDITIONS', saved.flag],
-        ['TELEPHONY_AUDIO_FUNCTION_URL', saved.service],
-    ] as const) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-    }
-});
 
 describe('antiphonyRenditionUrl', () => {
     it('appends format to an Antiphony audio-proxy URL', () => {
@@ -98,13 +83,13 @@ describe('buildRenditionUrl — the on/off flag', () => {
     it('returns nothing while the flag is unset', () => {
         // No second provider behind it any more: unset means the IVR speaks the
         // prompt title instead of playing the audio.
-        delete process.env.ANTIPHONY_RENDITIONS;
+        vi.stubEnv('ANTIPHONY_RENDITIONS', undefined);
 
         expect(buildRenditionUrl(PROXY)).toBeNull();
     });
 
     it('uses Antiphony when opted in', () => {
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
 
         const url = buildRenditionUrl(PROXY);
         expect(url).toContain('api.antiphony.dev');
@@ -115,7 +100,7 @@ describe('buildRenditionUrl — the on/off flag', () => {
         // A half-set flag must not half-cut-over. `1`, `yes`, and an empty
         // string all mean "not set" here.
         for (const value of ['1', 'yes', 'TRUE', '']) {
-            process.env.ANTIPHONY_RENDITIONS = value;
+            vi.stubEnv('ANTIPHONY_RENDITIONS', value);
             expect(buildRenditionUrl(PROXY)).toBeNull();
         }
     });
@@ -129,7 +114,7 @@ describe('buildRenditionUrl — the on/off flag', () => {
         //
         // Null is the SAFE answer here: handing Twilio the raw webm/opus would
         // play a minute of static at a live caller and report success.
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
         const legacy = 'https://storage.googleapis.com/bucket/blobs/voxpop/bafkreiabc';
 
         expect(buildRenditionUrl(legacy)).toBeNull();
@@ -138,12 +123,12 @@ describe('buildRenditionUrl — the on/off flag', () => {
     it('ignores a stale TELEPHONY_AUDIO_FUNCTION_URL in the environment', () => {
         // The deleted service's var. If it survives in a shell or a stale
         // wrangler entry it must have no effect — the host it names is gone.
-        process.env.TELEPHONY_AUDIO_FUNCTION_URL = 'https://vox-pop-audio-rendition-abc-uk.a.run.app';
+        vi.stubEnv('TELEPHONY_AUDIO_FUNCTION_URL', 'https://vox-pop-audio-rendition-abc-uk.a.run.app');
 
-        delete process.env.ANTIPHONY_RENDITIONS;
+        vi.stubEnv('ANTIPHONY_RENDITIONS', undefined);
         expect(buildRenditionUrl(PROXY)).toBeNull();
 
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
         expect(buildRenditionUrl(PROXY)).toContain('api.antiphony.dev');
     });
 });

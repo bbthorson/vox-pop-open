@@ -1,5 +1,5 @@
 import { render, screen, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import ProfileSettings from './ProfileSettings';
 import { ProfileView } from 'shared/types/views';
 
@@ -50,10 +50,6 @@ const mockProfile: ProfileView = {
 };
 
 describe('ProfileSettings', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it('renders the published-profile fields with standardized data-testids', async () => {
     await act(async () => {
       render(<ProfileSettings initialData={mockProfile} />);

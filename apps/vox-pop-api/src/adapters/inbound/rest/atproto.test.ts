@@ -22,8 +22,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { removeBlueskyIdentity } = await import('../../outbound/postgres/user-identity-write.js');
 const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');

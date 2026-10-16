@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import type { MergedPerson } from '@vox-pop/shared/types/people';
 import type { ContactRow, CrmEnrichmentRow } from '@/db';
 import {

@@ -18,8 +18,6 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-process.env.LOG_LEVEL = 'silent';
-
 const { postgresCallForwardingDependencies: deps } = await import('./call-forwarding-dependencies.js');
 
 beforeEach(async () => {

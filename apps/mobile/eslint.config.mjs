@@ -305,24 +305,4 @@ export default [
             '@typescript-eslint/no-require-imports': 'off',
         },
     },
-    {
-        // vitest runs with `globals: true` (vitest.config.ts), matching the
-        // other workspaces' suites.
-        // `.mjs` matters here: the theme-generator test is plain ESM, since the
-        // generator it covers is a build script rather than app code.
-        files: ['**/*.test.{ts,tsx,mjs}'],
-        languageOptions: {
-            globals: {
-                describe: 'readonly',
-                it: 'readonly',
-                test: 'readonly',
-                expect: 'readonly',
-                vi: 'readonly',
-                beforeAll: 'readonly',
-                afterAll: 'readonly',
-                beforeEach: 'readonly',
-                afterEach: 'readonly',
-            },
-        },
-    },
 ];

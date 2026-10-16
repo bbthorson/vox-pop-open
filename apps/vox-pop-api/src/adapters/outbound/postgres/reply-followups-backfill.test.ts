@@ -11,8 +11,6 @@ import type { OwnerBackfillPlan } from '../../../lib/reply-followups-backfill.js
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-process.env.LOG_LEVEL = 'silent';
-
 const { applyOwnerBackfill, diffOwnerBackfill } = await import('./reply-followups-backfill.js');
 const { recordPersonReply, listPeople } = await import('./people-projection.js');
 

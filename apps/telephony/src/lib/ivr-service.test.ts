@@ -25,8 +25,6 @@ vi.mock('./forwarding.js', () => ({
 vi.mock('./sms.js', () => ({ sendCallerInviteSms: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('./playable-audio.js', () => ({ isTwilioPlayable: vi.fn() }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { IvrService } = await import('./ivr-service.js');
 const { apiRequest } = await import('./api-client.js');
 const { fetchTwilioRecording } = await import('./twilio-recording.js');
@@ -96,7 +94,6 @@ function callTo(prefix: string) {
 }
 
 beforeEach(() => {
-    vi.clearAllMocks();
     routeApi();
     vi.mocked(fetchTwilioRecording).mockResolvedValue(
         new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/mpeg' }),
@@ -123,7 +120,7 @@ describe('handleIncomingCall', () => {
     });
 
     it('plays the mp3 rendition when the source format is one Twilio cannot decode', async () => {
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
         routeAntiphonyAudio();
         // Source is webm (unplayable); Antiphony's `?format=mp3` answers with mp3.
         vi.mocked(isTwilioPlayable).mockImplementation(async (url: string) => url.includes('format=mp3'));
@@ -139,7 +136,7 @@ describe('handleIncomingCall', () => {
             expect(new URL(url).searchParams.get('format')).toBe('mp3');
             expect(new URL(url).searchParams.get('url')).toBe('blobs/voxpop/bafkreiabc');
         } finally {
-            delete process.env.ANTIPHONY_RENDITIONS;
+            vi.stubEnv('ANTIPHONY_RENDITIONS', undefined);
         }
     });
 
@@ -147,7 +144,7 @@ describe('handleIncomingCall', () => {
         // `apps/audio-rendition` used to catch exactly this: a source Antiphony
         // will not serve. It is deleted, so there is no second provider and the
         // caller hears the title rather than a minute of static.
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
         vi.mocked(isTwilioPlayable).mockResolvedValue(false);
 
         try {
@@ -158,12 +155,12 @@ describe('handleIncomingCall', () => {
             expect(children.some((a) => a.type === 'play')).toBe(false);
             expect(children).toContainEqual({ type: 'say', text: DEFAULT_TARGET.title });
         } finally {
-            delete process.env.ANTIPHONY_RENDITIONS;
+            vi.stubEnv('ANTIPHONY_RENDITIONS', undefined);
         }
     });
 
     it('warms the rendition cache and speaks the title when it is not ready yet', async () => {
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
         routeAntiphonyAudio();
         // Neither the source nor the (not-yet-built) rendition is playable.
         vi.mocked(isTwilioPlayable).mockResolvedValue(false);
@@ -188,7 +185,7 @@ describe('handleIncomingCall', () => {
             // response and the cache never fills.
             expect(defer).toHaveBeenCalledWith(expect.any(Promise));
         } finally {
-            delete process.env.ANTIPHONY_RENDITIONS;
+            vi.stubEnv('ANTIPHONY_RENDITIONS', undefined);
             vi.unstubAllGlobals();
         }
     });
@@ -243,7 +240,7 @@ describe('handleIncomingCall', () => {
     });
 
     it('gives the rendition probe a longer budget than the shared default', async () => {
-        process.env.ANTIPHONY_RENDITIONS = 'true';
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
         routeAntiphonyAudio();
         vi.mocked(isTwilioPlayable).mockImplementation(async (url: string) => url.includes('format=mp3'));
 
@@ -261,7 +258,7 @@ describe('handleIncomingCall', () => {
                 timeoutMs: 5000,
             });
         } finally {
-            delete process.env.ANTIPHONY_RENDITIONS;
+            vi.stubEnv('ANTIPHONY_RENDITIONS', undefined);
         }
     });
 

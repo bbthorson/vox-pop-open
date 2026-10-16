@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `/api/v1/system/users` (Stream 4 F7 C) — the uid-keyed profile read
@@ -21,8 +21,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { loadUserProfile } = await import('../../outbound/postgres/user-profile-read.js');
 const { ensureUserForPhone, setUserTier } = await import(
@@ -39,13 +37,9 @@ const byPhone = (body: unknown, headers: Record<string, string> = sysAuth) =>
         body: JSON.stringify(body),
     });
 
-const originalToken = process.env.SYSTEM_AUTH_TOKEN;
 beforeEach(() => {
     vi.resetAllMocks();
-    process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
-});
-afterEach(() => {
-    process.env.SYSTEM_AUTH_TOKEN = originalToken;
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
 });
 
 describe('GET /system/users/:uid', () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 vi.mock('server-only', () => ({}));
@@ -17,10 +17,6 @@ const req = (host = 'voxpop.app') =>
   new NextRequest('https://voxpop.app/api/v1/atproto/client-metadata.json', {
     headers: { host },
   });
-
-afterEach(() => {
-  delete process.env.ADMIN_HOST;
-});
 
 describe('GET /api/v1/atproto/client-metadata.json', () => {
   it('returns AT Proto client metadata', async () => {
@@ -60,7 +56,7 @@ describe('GET /api/v1/atproto/client-metadata.json', () => {
   });
 
   it('describes a distinct client on the admin host', async () => {
-    process.env.ADMIN_HOST = 'admin.voxpop.audio';
+    vi.stubEnv('ADMIN_HOST', 'admin.voxpop.audio');
 
     const data = await (await GET(req('admin.voxpop.audio'))).json();
 
@@ -77,7 +73,7 @@ describe('GET /api/v1/atproto/client-metadata.json', () => {
   });
 
   it('still serves the dashboard client on the inbox host after the split', async () => {
-    process.env.ADMIN_HOST = 'admin.voxpop.audio';
+    vi.stubEnv('ADMIN_HOST', 'admin.voxpop.audio');
 
     const data = await (await GET(req('voxpop.app'))).json();
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `POST /api/v1/system/audio/upload` (Stream 4 F7 C) — the system-auth
@@ -19,8 +19,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
     sessionVerifier: { verifyToken: vi.fn() },
 }));
 
-
-process.env.LOG_LEVEL = 'silent';
 
 const { app } = await import('../../../app.js');
 const { uploadBlobToAntiphony } = await import('../../../lib/antiphony-client.js');
@@ -50,14 +48,10 @@ function form(over: { file?: Blob | null; filename?: string; authorUid?: string 
 const post = (fd: FormData, headers: Record<string, string> = sysAuth) =>
     app().request('/api/v1/system/audio/upload', { method: 'POST', headers, body: fd });
 
-const originalToken = process.env.SYSTEM_AUTH_TOKEN;
 beforeEach(() => {
     vi.resetAllMocks();
-    process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
     vi.mocked(uploadBlobToAntiphony).mockResolvedValue({ ok: true, status: 200, data: { blob: BLOB } });
-});
-afterEach(() => {
-    process.env.SYSTEM_AUTH_TOKEN = originalToken;
 });
 
 describe('POST /system/audio/upload', () => {

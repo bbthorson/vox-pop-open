@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 /**
  * Unit tests for `actingIdentity` — the helper that decides what the BFF
@@ -12,13 +12,7 @@ vi.mock('../adapters/outbound/postgres/user-profile-read.js', () => ({
     getLinkedDid: (uid: string) => getLinkedDidMock(uid),
 }));
 
-process.env.LOG_LEVEL = 'silent';
-
 const { actingIdentity } = await import('./acting-identity.js');
-
-beforeEach(() => {
-    vi.clearAllMocks();
-});
 
 describe('actingIdentity', () => {
     it('carries the DID alongside the uid when one is linked', async () => {

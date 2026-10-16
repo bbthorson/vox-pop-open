@@ -1,5 +1,6 @@
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
-import { sharedExclude, workspaceAliases } from './aliases';
+import { workspaceAliases } from './aliases';
+import { sharedTestDefaults } from './defaults';
 
 /**
  * Vitest baseline for the Node/Worker-side workspaces — the Hono BFF, the
@@ -24,9 +25,8 @@ export function nodePreset(overrides: ViteUserConfig = {}): ViteUserConfig {
             alias: { ...workspaceAliases, ...(resolveOverrides?.alias as object) },
         },
         test: {
-            globals: true,
+            ...sharedTestDefaults,
             environment: 'node',
-            exclude: sharedExclude,
             ...testOverrides,
         },
     });

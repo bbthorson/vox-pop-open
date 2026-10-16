@@ -62,7 +62,6 @@ function persistSession(accessToken: string, expiresAt: string, user: unknown = 
 
 describe('HttpOtpAuthAdapter', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         vi.useRealTimers();
         localStorage.clear();
     });

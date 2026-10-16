@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { MobileBottomNav } from './MobileBottomNav';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
 
@@ -16,9 +16,6 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 describe('MobileBottomNav', () => {
   // `switchTab` is module-scoped, so without this the "not called" assertions
   // below would see calls from earlier tests.
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   it('renders with standardized data-testids', () => {
     render(<MobileBottomNav />, { wrapper: Wrapper });

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for `POST /api/v1/system/rate-limit/check`. System-auth (shared
@@ -40,8 +40,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { checkRateLimit } = await import('../../../middleware/rate-limit.js');
 
@@ -64,19 +62,9 @@ function postCheck(body: unknown, headers: Record<string, string> = {}) {
 }
 
 describe('POST /api/v1/system/rate-limit/check', () => {
-    const originalToken = process.env.SYSTEM_AUTH_TOKEN;
-
     beforeEach(() => {
         vi.resetAllMocks();
-        process.env.SYSTEM_AUTH_TOKEN = SYSTEM_TOKEN;
-    });
-
-    afterEach(() => {
-        if (originalToken === undefined) {
-            delete process.env.SYSTEM_AUTH_TOKEN;
-        } else {
-            process.env.SYSTEM_AUTH_TOKEN = originalToken;
-        }
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
     });
 
     it('returns 200 with allowed:true when checkRateLimit allows', async () => {

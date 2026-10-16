@@ -4,7 +4,7 @@
 // jsdom's `Uint8Array` breaks jose's signing path (see the same note in
 // `packages/bff-client/session-verifier.test.ts`).
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { SignJWT, generateKeyPair } from 'jose';
 
@@ -335,16 +335,10 @@ describe('unprotected routes', () => {
 
 describe('the admin console hostname binding', () => {
     const ADMIN_HOST = 'admin.example.test';
-    const original = process.env.ADMIN_HOST;
-
-    afterEach(() => {
-        if (original === undefined) delete process.env.ADMIN_HOST;
-        else process.env.ADMIN_HOST = original;
-    });
 
     describe('before the split — ADMIN_HOST unset', () => {
         beforeEach(() => {
-            delete process.env.ADMIN_HOST;
+            vi.stubEnv('ADMIN_HOST', undefined);
         });
 
         it('serves /admin on the inbox host', async () => {
@@ -368,7 +362,7 @@ describe('the admin console hostname binding', () => {
 
     describe('after the split — ADMIN_HOST set', () => {
         beforeEach(() => {
-            process.env.ADMIN_HOST = ADMIN_HOST;
+            vi.stubEnv('ADMIN_HOST', ADMIN_HOST);
         });
 
         it('404s /admin on the inbox host', async () => {

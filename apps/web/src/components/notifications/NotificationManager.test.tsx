@@ -82,7 +82,6 @@ const SIGNED_IN: AuthState = {
 
 describe('NotificationManager', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
         // Reset the module-scoped guard so each test starts with the listener
         // un-attached (it normally persists for the page session).
         __resetForegroundMessageListenerForTests();

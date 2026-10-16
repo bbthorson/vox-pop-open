@@ -35,7 +35,6 @@ vi.mock('../../outbound/postgres/user-profile-read.js', async (importOriginal) =
     return { ...actual, getLinkedDid: vi.fn() };
 });
 
-process.env.LOG_LEVEL = 'silent';
 // 32-char token — meets the minimum length requirement enforced by system-auth
 // middleware (L1 security hardening). Tests that verify auth rejection use a
 // different or missing bearer, not a short configured token.
@@ -112,9 +111,9 @@ describe('POST /api/v1/system/auth/session', () => {
         const WEB = 'web-secret-abcdefghijklmnopqrstuvwxy';
         const TELEPHONY = 'telephony-secret-abcdefghijklmnopqrs';
         const legacy = process.env.SYSTEM_AUTH_TOKEN;
-        delete process.env.SYSTEM_AUTH_TOKEN;
-        process.env.SYSTEM_AUTH_TOKEN_WEB = WEB;
-        process.env.SYSTEM_AUTH_TOKEN_TELEPHONY = TELEPHONY;
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', WEB);
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', TELEPHONY);
 
         try {
             const asWeb = await call(
@@ -130,9 +129,9 @@ describe('POST /api/v1/system/auth/session', () => {
             expect(asTelephony.status).toBe(401);
             expect(createRefreshToken).toHaveBeenCalledTimes(1);
         } finally {
-            process.env.SYSTEM_AUTH_TOKEN = legacy;
-            delete process.env.SYSTEM_AUTH_TOKEN_WEB;
-            delete process.env.SYSTEM_AUTH_TOKEN_TELEPHONY;
+            vi.stubEnv('SYSTEM_AUTH_TOKEN', legacy);
+            vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', undefined);
+            vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', undefined);
         }
     });
 

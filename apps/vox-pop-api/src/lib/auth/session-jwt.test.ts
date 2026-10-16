@@ -10,8 +10,6 @@ import { SignJWT, decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair }
  * intermittent logout).
  */
 
-process.env.LOG_LEVEL = 'silent';
-
 const {
     mintSessionJwt,
     verifySessionJwt,
@@ -27,14 +25,11 @@ async function generatePrivateJwkJson(): Promise<string> {
     return JSON.stringify(await exportJWK(privateKey));
 }
 
-const ORIGINAL_ENV = { ...process.env };
-
 beforeEach(() => {
     resetSessionKeyRingForTests();
 });
 
 afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
     resetSessionKeyRingForTests();
 });
 
@@ -129,7 +124,7 @@ describe('mintSessionJwt / verifySessionJwt', () => {
     it('REJECTS a token for the wrong audience', async () => {
         // Guards against replaying a credential minted for another surface.
         const privateJwk = await generatePrivateJwkJson();
-        process.env.SESSION_JWT_PRIVATE_KEY = privateJwk;
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', privateJwk);
         resetSessionKeyRingForTests();
 
         const { keys } = await publicJwks();
@@ -184,7 +179,7 @@ describe('key ring', () => {
     });
 
     it('signs with a configured JWK when SESSION_JWT_PRIVATE_KEY is set', async () => {
-        process.env.SESSION_JWT_PRIVATE_KEY = await generatePrivateJwkJson();
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', await generatePrivateJwkJson());
         resetSessionKeyRingForTests();
 
         const { token } = await mintSessionJwt('uid-1');
@@ -194,7 +189,7 @@ describe('key ring', () => {
     it('publishes every key in a rotation array, and signs with the first', async () => {
         const outgoing = JSON.parse(await generatePrivateJwkJson());
         const incoming = JSON.parse(await generatePrivateJwkJson());
-        process.env.SESSION_JWT_PRIVATE_KEY = JSON.stringify([incoming, outgoing]);
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', JSON.stringify([incoming, outgoing]));
         resetSessionKeyRingForTests();
 
         const { keys } = await publicJwks();
@@ -207,7 +202,7 @@ describe('key ring', () => {
     });
 
     it('never publishes the private scalar', async () => {
-        process.env.SESSION_JWT_PRIVATE_KEY = await generatePrivateJwkJson();
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', await generatePrivateJwkJson());
         resetSessionKeyRingForTests();
 
         const { keys } = await publicJwks();
@@ -220,7 +215,7 @@ describe('key ring', () => {
     it('throws on a malformed SESSION_JWT_PRIVATE_KEY rather than falling back', async () => {
         // Silently downgrading to an ephemeral key on a typo'd secret is the
         // exact quiet failure this refuses to allow.
-        process.env.SESSION_JWT_PRIVATE_KEY = 'not-json';
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', 'not-json');
         resetSessionKeyRingForTests();
 
         await expect(mintSessionJwt('uid-1')).rejects.toThrow(/not valid JSON/);
@@ -228,42 +223,42 @@ describe('key ring', () => {
 
     it('throws when handed a PUBLIC jwk by mistake', async () => {
         const { publicKey } = await generateKeyPair('EdDSA', { extractable: true });
-        process.env.SESSION_JWT_PRIVATE_KEY = JSON.stringify(await exportJWK(publicKey));
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', JSON.stringify(await exportJWK(publicKey)));
         resetSessionKeyRingForTests();
 
         await expect(mintSessionJwt('uid-1')).rejects.toThrow(/public JWK/);
     });
 
     it('does not cache a construction failure', async () => {
-        process.env.SESSION_JWT_PRIVATE_KEY = 'not-json';
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', 'not-json');
         resetSessionKeyRingForTests();
         await expect(mintSessionJwt('uid-1')).rejects.toThrow();
 
-        delete process.env.SESSION_JWT_PRIVATE_KEY;
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', undefined);
         await expect(mintSessionJwt('uid-1')).resolves.toBeDefined();
     });
 });
 
 describe('assertProductionKeyConfigured', () => {
     it('throws in production with no key', () => {
-        process.env.NODE_ENV = 'production';
-        delete process.env.VOXPOP_LOCAL_DEV;
-        delete process.env.SESSION_JWT_PRIVATE_KEY;
+        vi.stubEnv('NODE_ENV', 'production');
+        vi.stubEnv('VOXPOP_LOCAL_DEV', undefined);
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', undefined);
 
         expect(() => assertProductionKeyConfigured()).toThrow(/SESSION_JWT_PRIVATE_KEY is required/);
     });
 
     it('passes in production with a key', () => {
-        process.env.NODE_ENV = 'production';
-        delete process.env.VOXPOP_LOCAL_DEV;
-        process.env.SESSION_JWT_PRIVATE_KEY = '{"kty":"OKP"}';
+        vi.stubEnv('NODE_ENV', 'production');
+        vi.stubEnv('VOXPOP_LOCAL_DEV', undefined);
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', '{"kty":"OKP"}');
 
         expect(() => assertProductionKeyConfigured()).not.toThrow();
     });
 
     it('passes outside production, where the ephemeral key is the point', () => {
-        process.env.NODE_ENV = 'development';
-        delete process.env.SESSION_JWT_PRIVATE_KEY;
+        vi.stubEnv('NODE_ENV', 'development');
+        vi.stubEnv('SESSION_JWT_PRIVATE_KEY', undefined);
 
         expect(() => assertProductionKeyConfigured()).not.toThrow();
     });

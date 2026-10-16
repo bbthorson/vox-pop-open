@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
@@ -38,13 +38,6 @@ function runHook(opts: { isServer: boolean; dev?: boolean }) {
 }
 
 describe('next.config webpack hook — jose WebCrypto pin', () => {
-    beforeEach(() => {
-        vi.unstubAllEnvs();
-    });
-    afterEach(() => {
-        vi.unstubAllEnvs();
-    });
-
     it('pins jose to its WebCrypto build for the Cloudflare server build', () => {
         vi.stubEnv('NEXT_BUILD_TARGET', 'cloudflare');
         const config = runHook({ isServer: true });

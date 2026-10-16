@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import type { BlobRef } from '@vox-pop/shared/types/blob';
 import { ApiError } from './api-error';
 import {

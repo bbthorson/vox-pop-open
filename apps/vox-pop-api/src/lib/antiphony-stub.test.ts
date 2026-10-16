@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Context } from 'hono';
 import { antiphonyStubEnabled, resetAntiphonyStub, stubUpstream } from './antiphony-stub.js';
 
@@ -7,8 +7,6 @@ import { antiphonyStubEnabled, resetAntiphonyStub, stubUpstream } from './antiph
  * `c.req.url` (and only when `forwardQuery` is set), so a minimal fake Context
  * suffices — no Hono app needed.
  */
-
-process.env.LOG_LEVEL = 'silent';
 
 const fakeCtx = (url = 'http://localhost:8091/x') => ({ req: { url } }) as unknown as Context;
 
@@ -37,18 +35,12 @@ const DEV_USER = 'dev-test-user-001';
 const JANE = 'seed-user-jane';
 
 describe('antiphonyStubEnabled', () => {
-    const original = process.env.VOXPOP_ANTIPHONY_STUB;
-    afterEach(() => {
-        if (original === undefined) delete process.env.VOXPOP_ANTIPHONY_STUB;
-        else process.env.VOXPOP_ANTIPHONY_STUB = original;
-    });
-
     it('is true only when the env flag is exactly "true"', () => {
-        process.env.VOXPOP_ANTIPHONY_STUB = 'true';
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
         expect(antiphonyStubEnabled()).toBe(true);
-        process.env.VOXPOP_ANTIPHONY_STUB = '1';
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', '1');
         expect(antiphonyStubEnabled()).toBe(false);
-        delete process.env.VOXPOP_ANTIPHONY_STUB;
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
         expect(antiphonyStubEnabled()).toBe(false);
     });
 });

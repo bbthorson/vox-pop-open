@@ -1,6 +1,6 @@
 import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AuthPort, AuthState } from '@vox-pop/web-auth/ports/auth-port';
 import { ok, err } from '@vox-pop/web-auth/ports/auth-port';
@@ -45,10 +45,6 @@ function makeWrapper(state: AuthState) {
 }
 
 describe('useBadgeCounts', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
     it('signed-out → never fetches, zeroed counts, not loading', () => {
         const { result } = renderHook(() => useBadgeCounts(), {
             wrapper: makeWrapper({ status: 'signed-out' }),

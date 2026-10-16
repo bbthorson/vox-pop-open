@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Tests for the credential-issuing calls apps/web makes to the BFF.
@@ -67,13 +67,8 @@ function mockBffResponse(data: unknown) {
 }
 
 beforeEach(() => {
-    process.env.VOXPOP_API_BASE_URL = 'https://api.test';
-    process.env.SYSTEM_AUTH_TOKEN = 'system-token-that-is-long-enough-32';
-});
-
-afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
+    vi.stubEnv('VOXPOP_API_BASE_URL', 'https://api.test');
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', 'system-token-that-is-long-enough-32');
 });
 
 describe('completeServerLogin', () => {

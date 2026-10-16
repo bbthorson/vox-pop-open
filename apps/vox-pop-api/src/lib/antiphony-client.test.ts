@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { requestId } from '../middleware/request-id.js';
 import {
@@ -18,8 +18,6 @@ import {
  * through a tiny Hono app (so it gets a real `Context`) with `fetch` stubbed.
  */
 
-process.env.LOG_LEVEL = 'silent';
-
 function mkApp(upstreamPath: string, opts?: ProxyOptions) {
     const a = new Hono();
     a.use('*', requestId());
@@ -35,66 +33,47 @@ function jsonUpstream(body: unknown, status = 200) {
 }
 
 describe('antiphonyBaseUrl', () => {
-    const original = process.env.ANTIPHONY_API_BASE_URL;
-    afterEach(() => {
-        if (original === undefined) delete process.env.ANTIPHONY_API_BASE_URL;
-        else process.env.ANTIPHONY_API_BASE_URL = original;
-    });
-
     it('uses ANTIPHONY_API_BASE_URL and strips trailing slashes', () => {
-        process.env.ANTIPHONY_API_BASE_URL = 'https://api.antiphony.dev/';
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.antiphony.dev/');
         expect(antiphonyBaseUrl()).toBe('https://api.antiphony.dev');
     });
 
     it('falls back to the local platform dev port when unset', () => {
-        delete process.env.ANTIPHONY_API_BASE_URL;
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', undefined);
         expect(antiphonyBaseUrl()).toBe('http://localhost:8090');
     });
 });
 
 describe('antiphonyServiceDid', () => {
-    const originalBase = process.env.ANTIPHONY_API_BASE_URL;
-    const originalDid = process.env.ANTIPHONY_SERVICE_DID;
-    afterEach(() => {
-        if (originalBase === undefined) delete process.env.ANTIPHONY_API_BASE_URL;
-        else process.env.ANTIPHONY_API_BASE_URL = originalBase;
-        if (originalDid === undefined) delete process.env.ANTIPHONY_SERVICE_DID;
-        else process.env.ANTIPHONY_SERVICE_DID = originalDid;
-    });
-
     it('derives did:web from the base URL host', () => {
-        delete process.env.ANTIPHONY_SERVICE_DID;
-        process.env.ANTIPHONY_API_BASE_URL = 'https://api.antiphony.dev';
+        vi.stubEnv('ANTIPHONY_SERVICE_DID', undefined);
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.antiphony.dev');
         expect(antiphonyServiceDid()).toBe('did:web:api.antiphony.dev');
     });
 
     it('percent-encodes a port, as did:web requires', () => {
-        delete process.env.ANTIPHONY_SERVICE_DID;
-        process.env.ANTIPHONY_API_BASE_URL = 'http://localhost:8090';
+        vi.stubEnv('ANTIPHONY_SERVICE_DID', undefined);
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'http://localhost:8090');
         expect(antiphonyServiceDid()).toBe('did:web:localhost%3A8090');
     });
 
     it('tracks the base URL, so repointing the BFF cannot strand the audience', () => {
-        delete process.env.ANTIPHONY_SERVICE_DID;
-        process.env.ANTIPHONY_API_BASE_URL = 'https://staging.antiphony.dev';
+        vi.stubEnv('ANTIPHONY_SERVICE_DID', undefined);
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://staging.antiphony.dev');
         expect(antiphonyServiceDid()).toBe('did:web:staging.antiphony.dev');
     });
 
     it('honours an explicit override', () => {
-        process.env.ANTIPHONY_API_BASE_URL = 'https://api.antiphony.dev';
-        process.env.ANTIPHONY_SERVICE_DID = 'did:plc:abc123';
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.antiphony.dev');
+        vi.stubEnv('ANTIPHONY_SERVICE_DID', 'did:plc:abc123');
         expect(antiphonyServiceDid()).toBe('did:plc:abc123');
     });
 });
 
 describe('proxyGetToAntiphony', () => {
     beforeEach(() => {
-        process.env.ANTIPHONY_API_BASE_URL = 'https://api.test';
-        process.env.ANTIPHONY_SERVICE_TOKEN = 'a'.repeat(32);
-    });
-    afterEach(() => {
-        vi.unstubAllGlobals();
-        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
+        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
     });
 
     it('relays the upstream envelope + status verbatim', async () => {
@@ -153,7 +132,7 @@ describe('proxyGetToAntiphony', () => {
     });
 
     it('returns 503 without calling fetch when ANTIPHONY_SERVICE_TOKEN is unset', async () => {
-        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', undefined);
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
 
@@ -209,12 +188,8 @@ function mkJsonApp<T>(method: 'GET' | 'POST', upstreamPath: string, opts?: CallO
 
 describe('callAntiphonyJson', () => {
     beforeEach(() => {
-        process.env.ANTIPHONY_API_BASE_URL = 'https://api.test';
-        process.env.ANTIPHONY_SERVICE_TOKEN = 'a'.repeat(32);
-    });
-    afterEach(() => {
-        vi.unstubAllGlobals();
-        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
+        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
     });
 
     it('unwraps a success envelope into { ok: true, data }', async () => {
@@ -303,7 +278,7 @@ describe('callAntiphonyJson', () => {
     });
 
     it('returns { ok: false, status: 503 } without calling fetch when ANTIPHONY_SERVICE_TOKEN is unset', async () => {
-        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', undefined);
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
 
@@ -379,12 +354,7 @@ describe('antiphonyAudioSource', () => {
 
 describe('uploadBlobToAntiphony', () => {
     beforeEach(() => {
-        vi.unstubAllGlobals();
-        process.env.ANTIPHONY_SERVICE_TOKEN = 'a'.repeat(32);
-    });
-    afterEach(() => {
-        vi.unstubAllGlobals();
-        delete process.env.ANTIPHONY_SERVICE_TOKEN;
+        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
     });
 
     const BLOB = { $type: 'blob', ref: { $link: 'bafyaudio' }, mimeType: 'audio/webm', size: 3 };
@@ -489,12 +459,8 @@ describe('uploadBlobToAntiphony', () => {
 // antiphony-stub.test.ts; this only locks the wiring + gating.
 describe('callAntiphonyJson — VOXPOP_ANTIPHONY_STUB short-circuit', () => {
     beforeEach(() => {
-        process.env.VOXPOP_ANTIPHONY_STUB = 'true';
-        delete process.env.ANTIPHONY_SERVICE_TOKEN; // deliberately absent — the stub needs none
-    });
-    afterEach(() => {
-        vi.unstubAllGlobals();
-        delete process.env.VOXPOP_ANTIPHONY_STUB;
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
+        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', undefined); // deliberately absent — the stub needs none
     });
 
     it('serves fixture data without a token and without calling fetch', async () => {
@@ -509,7 +475,7 @@ describe('callAntiphonyJson — VOXPOP_ANTIPHONY_STUB short-circuit', () => {
     });
 
     it('is inert when the flag is unset (falls through to the real client)', async () => {
-        delete process.env.VOXPOP_ANTIPHONY_STUB;
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
         // No token set ⇒ the real client fails closed with 503, proving the stub
         // branch was NOT taken.
         const res = await mkJsonApp('GET', '/api/v1/posts/seed-prompt-audio').request('/t');
@@ -545,13 +511,8 @@ describe('looksLikePersonalIdentifier', () => {
 
 describe('callAntiphonyJson — personal-identifier guard', () => {
     beforeEach(() => {
-        process.env.ANTIPHONY_API_BASE_URL = 'https://api.test';
-        process.env.ANTIPHONY_SERVICE_TOKEN = 'a'.repeat(32);
-    });
-    afterEach(() => {
-        vi.unstubAllGlobals();
-        delete process.env.ANTIPHONY_SERVICE_TOKEN;
-        delete process.env.VOXPOP_ANTIPHONY_STUB;
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
+        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
     });
 
     it('refuses a phone-shaped acting actor without calling Antiphony', async () => {
@@ -568,7 +529,7 @@ describe('callAntiphonyJson — personal-identifier guard', () => {
     });
 
     it('refuses it on the local stub too, so dev runs catch the bug', async () => {
-        process.env.VOXPOP_ANTIPHONY_STUB = 'true';
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
 
         const res = await mkJsonApp('GET', '/api/v1/posts/seed-prompt-audio', {
             actingActor: 'caller@example.com',

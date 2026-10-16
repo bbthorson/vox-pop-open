@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import type { ScreeningRow } from '@/db';
 import { planScreeningMerge } from './screening-merge';
 

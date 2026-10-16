@@ -22,8 +22,6 @@ vi.mock('../../../lib/auth/session-verifier.js', () => ({
 }));
 
 
-process.env.LOG_LEVEL = 'silent';
-
 const { app } = await import('../../../app.js');
 const { createPendingUpload } = await import('../../../lib/pending-uploads.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
