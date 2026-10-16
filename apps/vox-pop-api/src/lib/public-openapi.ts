@@ -19,9 +19,18 @@
  */
 
 /**
- * The public contract's metadata. `version` is its own axis: it tracks the
- * shape of `openapi.public.json`, not the internal document and not any
- * `package.json`.
+ * The public contract's metadata.
+ *
+ * `version` is the ONLY place the public contract version exists, and it is
+ * its own axis. It tracks the shape of `openapi.public.json` and nothing else:
+ * it is separate from the internal document's `OPENAPI_INFO.info.version`
+ * (`../app.ts`, which carries no stability promise) and from any
+ * `package.json` version. The numbers may differ; do not "fix" that.
+ *
+ * Bump it in the same change as any diff to `openapi.public.json` — pre-1.0,
+ * breaking or meaning-only → minor, additive or clarification → patch — and
+ * add a `CHANGELOG.public.md` entry. CI fails a public diff without a bump
+ * (`scripts/check-public-api-version.mjs`). Policy: `docs/api-versioning.md`.
  */
 export const PUBLIC_OPENAPI_INFO = {
     title: 'Vox Pop API',

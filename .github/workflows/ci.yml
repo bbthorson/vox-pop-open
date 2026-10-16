@@ -274,6 +274,23 @@ jobs:
       if: steps.filter.outputs.code == 'true'
       run: npm run openapi:check -w @vox-pop/api
 
+    # The snapshot check above proves openapi.public.json matches the code. This
+    # one proves a CHANGE to it was versioned: if the file differs from master's
+    # copy, PUBLIC_OPENAPI_INFO.version must have increased and
+    # CHANGELOG.public.md must have an entry for it. The bump then lands in the
+    # same diff as the change, instead of being a checklist item someone forgets.
+    # Policy: docs/api-versioning.md.
+    #
+    # The base is master's tip, fetched here because the checkout above is
+    # depth 2. On a push to master that tip IS this commit, so the check passes
+    # trivially; the PR that landed it already ran it. PRs that leave the
+    # public file alone pass too.
+    - name: Check public API version was bumped
+      if: steps.filter.outputs.code == 'true'
+      run: |
+        git fetch --no-tags --depth=1 origin master
+        npm run openapi:version-check -w @vox-pop/api -- FETCH_HEAD
+
     # Same idiom as the OpenAPI check above, for a different generated artifact.
     # apps/mobile's palette is generated from packages/design-tokens into two
     # COMMITTED files (src/styles/tokens.css, src/theme.generated.ts) — committed

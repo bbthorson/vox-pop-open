@@ -100,6 +100,11 @@ export const OPENAPI_INFO = {
             '',
             'Every response uses the envelope `{ success, data }` on success and',
             '`{ success, error, requestId }` on failure.',
+            '',
+            '**No stability promise.** This whole document is internal and may',
+            'change in any release without a version bump. The versioned,',
+            'partner-facing contract is `openapi.public.json`; see',
+            '`docs/api-versioning.md`.',
         ].join('\n'),
     },
     /**
@@ -212,7 +217,8 @@ export function app(): OpenAPIHono {
     a.get('/', (c) =>
         c.json({
             service: 'vox-pop-api',
-            version: '0.1.0',
+            // The internal document's version — one literal, in OPENAPI_INFO.
+            version: OPENAPI_INFO.info.version,
             status: 'ok',
             requestId: c.get('requestId'),
         }),

@@ -3,7 +3,7 @@
   "info": {
     "title": "Vox Pop BFF",
     "version": "0.1.0",
-    "description": "Internal reference for the Vox Pop app API (`@vox-pop/api`) — the\ncomposition layer between the clients (web, public, embed, telephony)\nand the Antiphony platform.\n\n**This documents the app-facing surface only.** The system callback\nroutes (`/api/v1/system/*`, plus `/api/v1/call-forwarding/*`) are\nshared-secret, service-to-service endpoints with no stability\nguarantee, and are deliberately excluded — they are written up in\n`docs/system-api.md` instead. They are plain Hono routers, so they\ncontribute no definitions here by construction, not by a filter.\n\nEvery response uses the envelope `{ success, data }` on success and\n`{ success, error, requestId }` on failure."
+    "description": "Internal reference for the Vox Pop app API (`@vox-pop/api`) — the\ncomposition layer between the clients (web, public, embed, telephony)\nand the Antiphony platform.\n\n**This documents the app-facing surface only.** The system callback\nroutes (`/api/v1/system/*`, plus `/api/v1/call-forwarding/*`) are\nshared-secret, service-to-service endpoints with no stability\nguarantee, and are deliberately excluded — they are written up in\n`docs/system-api.md` instead. They are plain Hono routers, so they\ncontribute no definitions here by construction, not by a filter.\n\nEvery response uses the envelope `{ success, data }` on success and\n`{ success, error, requestId }` on failure.\n\n**No stability promise.** This whole document is internal and may\nchange in any release without a version bump. The versioned,\npartner-facing contract is `openapi.public.json`; see\n`docs/api-versioning.md`."
   },
   "servers": [
     {

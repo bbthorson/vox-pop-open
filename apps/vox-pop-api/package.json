@@ -21,7 +21,8 @@
     "migrate:avatars": "tsx scripts/migrate-avatars-to-r2.ts",
     "migrate:avatars:prod": "DATABASE_URL=\"$(gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple)\" tsx scripts/migrate-avatars-to-r2.ts",
     "openapi": "tsx scripts/emit-openapi.ts",
-    "openapi:check": "tsx scripts/emit-openapi.ts && git diff --exit-code -- openapi.json openapi.public.json"
+    "openapi:check": "tsx scripts/emit-openapi.ts && git diff --exit-code -- openapi.json openapi.public.json",
+    "openapi:version-check": "node scripts/check-public-api-version.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",
