@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { asUser, jsonRequest } from '../../../testing/requests.js';
+import { makeProfile } from '../../../testing/factories.js';
 
 /**
  * Tests for the viewer's own account surface on the Vox Pop BFF — `GET
@@ -47,9 +49,9 @@ vi.mock('../../outbound/postgres/user-auth.js', () => ({
     deleteAuthUser: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 
 const { app } = await import('../../../app.js');
@@ -60,27 +62,10 @@ const { updateUserProfile, claimHandle, resolveHandleOwner, deactivateUser } = a
 const { unbindPhoneFromAuthUser, authUserHasBlueskyIdentity } = await import(
     '../../outbound/postgres/user-auth.js'
 );
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { ConflictError } = await import('shared/errors');
 
-function mkProfile(id: string) {
-    return {
-        id,
-        handle: 'brad',
-        bio: null,
-        createdAt: new Date().toISOString(),
-        stats: { followers: 0, following: 0, prompts: 0 },
-    } as unknown as Awaited<ReturnType<typeof loadUserProfile>>;
-}
-
-const authed = (method: string, body?: unknown) => ({
-    method,
-    headers: {
-        authorization: 'Bearer t',
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-});
+const authed = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', body?: unknown, uid = 'u-brad') =>
+    jsonRequest(method, body, asUser(uid));
 
 describe('GET /api/v1/users/me', () => {
     beforeEach(() => {
@@ -88,12 +73,9 @@ describe('GET /api/v1/users/me', () => {
     });
 
     it("returns the viewer's own profile, keyed off the verified token", async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
-        vi.mocked(loadUserProfile).mockResolvedValue(mkProfile('u-brad'));
+        vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ id: 'u-brad', handle: 'brad' }));
 
-        const res = await app().request('/api/v1/users/me', {
-            headers: { authorization: 'Bearer t' },
-        });
+        const res = await app().request('/api/v1/users/me', authed('GET'));
 
         expect(res.status).toBe(200);
         const body = await res.json();
@@ -104,12 +86,9 @@ describe('GET /api/v1/users/me', () => {
     });
 
     it('returns 200 with null when the viewer has no profile yet (not onboarded)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-new', audience: 'creator' });
         vi.mocked(loadUserProfile).mockResolvedValue(null);
 
-        const res = await app().request('/api/v1/users/me', {
-            headers: { authorization: 'Bearer t' },
-        });
+        const res = await app().request('/api/v1/users/me', authed('GET', undefined, 'u-new'));
 
         // NOT 404 — requireProfile() distinguishes "no profile" (→ /onboard)
         // from "request failed" (→ error), and a 404 would collapse the two.
@@ -129,15 +108,10 @@ describe('GET /api/v1/users/me', () => {
 describe('PATCH /api/v1/users/me', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
     });
 
     it('401s without auth', async () => {
-        const res = await app().request('/api/v1/users/me', {
-            method: 'PATCH',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ displayName: 'Brad' }),
-        });
+        const res = await app().request('/api/v1/users/me', jsonRequest('PATCH', { displayName: 'Brad' }));
         expect(res.status).toBe(401);
         expect(updateUserProfile).not.toHaveBeenCalled();
     });
@@ -183,7 +157,6 @@ describe('PATCH /api/v1/users/me', () => {
 describe('GET /api/v1/users/me/handle/available', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
     });
 
     it('reports a free handle as available', async () => {
@@ -231,7 +204,6 @@ describe('GET /api/v1/users/me/handle/available', () => {
 describe('POST /api/v1/users/me/handle', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
     });
 
     it('claims the handle for the token uid and echoes it back', async () => {
@@ -269,7 +241,6 @@ describe('POST /api/v1/users/me/handle', () => {
 describe('POST /api/v1/users/me/delete', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
     });
 
     it('deactivates the token uid on an explicit confirmation', async () => {
@@ -290,11 +261,7 @@ describe('POST /api/v1/users/me/delete', () => {
     });
 
     it('401s without auth', async () => {
-        const res = await app().request('/api/v1/users/me/delete', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ confirm: true }),
-        });
+        const res = await app().request('/api/v1/users/me/delete', jsonRequest('POST', { confirm: true }));
         expect(res.status).toBe(401);
         expect(deactivateUser).not.toHaveBeenCalled();
     });
@@ -303,7 +270,6 @@ describe('POST /api/v1/users/me/delete', () => {
 describe('DELETE /api/v1/users/me/phone', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
         vi.mocked(unbindPhoneFromAuthUser).mockResolvedValue({ cleared: true });
     });
 

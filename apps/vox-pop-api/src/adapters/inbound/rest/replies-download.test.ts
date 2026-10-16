@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { makeAntiphonyPost, makeAntiphonyReply, profileMap } from '../../../testing/factories.js';
+import { asUser } from '../../../testing/requests.js';
 
 /**
  * Tests for `GET /api/v1/replies/{postId}/download`.
@@ -39,7 +41,9 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     replyAppEnrichmentService: { update: vi.fn(async () => undefined), getForThread: vi.fn(async () => new Map()) },
 }));
-vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 // The only rendition provider since `apps/audio-rendition` was deleted. This
 // used to set `AUDIO_RENDITION_FUNCTION_URL` instead.
@@ -49,7 +53,6 @@ const { app } = await import('../../../app.js');
 const { loadOwnedThreadContext } = await import('../../../lib/reply-ownership.js');
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
 const { isRenditionReady } = await import('../../../lib/audio-rendition.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { verifyMediaToken } = await import('../../../lib/media-token.js');
 
 // Antiphony's audio proxy — what `AudioEmbedView.url` has been since its
@@ -61,46 +64,39 @@ const SOURCE_URL = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2F
 const LEGACY_GCS_URL =
     'https://storage.googleapis.com/antiphony-core.firebasestorage.app/blobs/voxpop/bafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm?X-Goog-Signature=abc';
 
-const replyPost = (audioUrl: string | null = SOURCE_URL) => ({
-    uri: 'at://x/dev.antiphony.audio.post/r1',
-    cid: 'c-r1',
-    kind: 'reply' as const,
-    authorId: 'replier-uid',
-    record: {
-        text: '',
-        createdAt: new Date('2026-08-06T00:00:00.000Z'),
-        reply: {
-            root: { uri: 'at://x/dev.antiphony.audio.post/p1', cid: 'c-p1' },
-            parent: { uri: 'at://x/dev.antiphony.audio.post/p1', cid: 'c-p1' },
+const replyPost = (audioUrl: string | null = SOURCE_URL) =>
+    makeAntiphonyReply({
+        id: 'r1',
+        parentId: 'p1',
+        authorId: 'replier-uid',
+        record: {
+            text: '',
+            createdAt: '2026-08-06T00:00:00.000Z',
+            reply: {
+                root: { uri: 'at://x/dev.antiphony.audio.post/p1', cid: 'c-p1' },
+                parent: { uri: 'at://x/dev.antiphony.audio.post/p1', cid: 'c-p1' },
+            },
         },
-    },
-    ...(audioUrl ? { embed: { $type: 'dev.antiphony.embed.audio#view' as const, url: audioUrl } } : {}),
-    viewer: { isAuthor: false, canReply: true },
-});
+        ...(audioUrl ? { embed: { $type: 'dev.antiphony.embed.audio#view', url: audioUrl } } : {}),
+    });
 
-const promptPost = (title?: string, text = 'the fallback text') => ({
-    uri: 'at://x/dev.antiphony.audio.post/p1',
-    cid: 'c-p1',
-    kind: 'prompt' as const,
-    authorId: 'owner-uid',
-    record: { text, createdAt: new Date('2026-08-06T00:00:00.000Z'), ...(title ? { title } : {}) },
-    viewer: { isAuthor: true, canReply: true },
-});
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const profiles = (entries: Record<string, any>) => new Map(Object.entries(entries));
+const promptPost = (title?: string, text = 'the fallback text') =>
+    makeAntiphonyPost({
+        id: 'p1',
+        authorId: 'owner-uid',
+        record: { text, createdAt: '2026-08-06T00:00:00.000Z', ...(title ? { title } : {}) },
+    });
 
 const get = (postId: string) =>
-    app().request(`/api/v1/replies/${postId}/download`, { headers: { authorization: 'Bearer t' } });
+    app().request(`/api/v1/replies/${postId}/download`, { headers: asUser('owner-uid') });
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-uid', audience: 'creator' });
     vi.mocked(resolveReplierIdentities).mockResolvedValue(
-        profiles({
-            'owner-uid': { id: 'owner-uid', handle: 'my.show' },
-            'replier-uid': { id: 'replier-uid', handle: 'alice.bsky.social' },
-        }),
+        profileMap(
+            { id: 'owner-uid', handle: 'my.show' },
+            { id: 'replier-uid', handle: 'alice.bsky.social' },
+        ),
     );
     vi.mocked(isRenditionReady).mockResolvedValue(true);
 });
@@ -213,11 +209,11 @@ describe('GET /api/v1/replies/{postId}/download', () => {
             root: promptPost('Voicemail'),
         });
         vi.mocked(resolveReplierIdentities).mockResolvedValue(
-            profiles({
-                'owner-uid': { id: 'owner-uid', handle: 'my.show' },
+            profileMap(
+                { id: 'owner-uid', handle: 'my.show' },
                 // Caller-ID identities are minted with `handle: ''`, not a missing one.
-                'replier-uid': { id: 'replier-uid', handle: '', phoneNumber: '+15551234567' },
-            }),
+                { id: 'replier-uid', handle: '', phoneNumber: '+15551234567' },
+            ),
         );
 
         const body = await (await get('r1')).json();

@@ -6,6 +6,7 @@ vi.mock('./ports/bindings.js', async (orig) => ({
 }));
 
 const { loadUserProfiles } = await import('./ports/bindings.js');
+const { profileMap } = await import('../testing/factories.js');
 const { resolvePromptAuthors, unknownPromptAuthor } = await import('./prompt-author.js');
 
 beforeEach(() => {
@@ -25,7 +26,7 @@ beforeEach(() => {
 describe('resolvePromptAuthors', () => {
     it('keeps the handle — the field every share link is built from', async () => {
         vi.mocked(loadUserProfiles).mockResolvedValue(
-            new Map([['u-1', { id: 'u-1', handle: 'brad', displayName: 'Brad' }]]) as never,
+            profileMap({ id: 'u-1', handle: 'brad', displayName: 'Brad' }),
         );
 
         const authors = await resolvePromptAuthors(['u-1']);
@@ -35,9 +36,7 @@ describe('resolvePromptAuthors', () => {
 
     it('strips PII, because a prompt is a public artifact', async () => {
         vi.mocked(loadUserProfiles).mockResolvedValue(
-            new Map([
-                ['u-1', { id: 'u-1', handle: 'brad', phoneNumber: '+15550100', email: 'b@example.com' }],
-            ]) as never,
+            profileMap({ id: 'u-1', handle: 'brad', phoneNumber: '+15550100', email: 'b@example.com' }),
         );
 
         const author = await resolvePromptAuthors(['u-1']).then((m) => m.get('u-1'));
@@ -50,7 +49,7 @@ describe('resolvePromptAuthors', () => {
     });
 
     it('batches the whole page into one profile read', async () => {
-        vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as never);
+        vi.mocked(loadUserProfiles).mockResolvedValue(new Map());
 
         await resolvePromptAuthors(['u-1', 'u-2', 'u-1']);
 
@@ -61,7 +60,7 @@ describe('resolvePromptAuthors', () => {
     });
 
     it('omits an author with no users row rather than inventing one', async () => {
-        vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as never);
+        vi.mocked(loadUserProfiles).mockResolvedValue(new Map());
 
         expect((await resolvePromptAuthors(['ghost'])).has('ghost')).toBe(false);
     });

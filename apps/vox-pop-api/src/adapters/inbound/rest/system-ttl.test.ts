@@ -9,9 +9,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../../lib/ttl-sweep.js', () => ({ runTtlSweep: vi.fn() }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { runTtlSweep } = await import('../../../lib/ttl-sweep.js');

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Hono, type Context } from 'hono';
 
 /**
  * Unit tests for `assertViewerOwnsThreadRoot` (Stream 4 F4 author-tier guard).
@@ -12,8 +13,20 @@ vi.mock('./antiphony-client.js', () => ({ callAntiphonyJson: vi.fn() }));
 const { assertViewerOwnsThreadRoot, loadOwnedThreadContext } = await import('./reply-ownership.js');
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 
-// Minimal Context stub — only `get('requestId')` is used (by errorEnvelope).
-const c = { get: (k: string) => (k === 'requestId' ? 'req-1' : undefined) } as never;
+// A real Hono Context, captured from a throwaway app. Only `get('requestId')`
+// is read (by errorEnvelope).
+const c = await (async () => {
+    const app = new Hono();
+    let captured: Context | undefined;
+    app.get('/', (ctx) => {
+        ctx.set('requestId', 'req-1');
+        captured = ctx;
+        return ctx.text('');
+    });
+    await app.request('/');
+    if (!captured) throw new Error('no context captured');
+    return captured;
+})();
 
 const replyPost = (rootId: string, viewer = { isAuthor: false, canReply: true }) => ({
     uri: 'at://x/dev.antiphony.audio.post/r1',

@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { antiphonyError, antiphonyOk } from '../../../testing/factories.js';
+import { jsonRequest, systemAuth } from '../../../testing/requests.js';
 
 /**
  * Tests for `POST /api/v1/system/replies` (system-auth create-reply, for
@@ -18,56 +20,46 @@ vi.mock('../../../lib/idempotency.js', () => ({
     IdempotencyInProgressError: class extends Error {},
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
-
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { createReplyOrchestrated } = await import('../../../lib/reply-creation.js');
 const { checkIdempotency, failIdempotency } = await import('../../../lib/idempotency.js');
 
-const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
-const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };
-
-const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
-    method: 'POST' as const,
-    headers: { 'content-type': 'application/json', ...sysAuth, ...extra },
-    body: JSON.stringify(body),
-});
-
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
     vi.mocked(checkIdempotency).mockResolvedValue(null);
 });
 
 describe('POST /api/v1/system/replies', () => {
     it('401s without a valid system token', async () => {
-        const res = await app().request('/api/v1/system/replies', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ authorUid: 'u-1', parentPostId: 'p1', text: 'hi' }),
-        });
+        systemAuth(); // stub the secret, so the missing header is what fails and not the config
+        const res = await app().request(
+            '/api/v1/system/replies',
+            jsonRequest('POST', { authorUid: 'u-1', parentPostId: 'p1', text: 'hi' }),
+        );
         expect(res.status).toBe(401);
         expect(createReplyOrchestrated).not.toHaveBeenCalled();
     });
 
     it('503s when SYSTEM_AUTH_TOKEN is unset (fail-closed)', async () => {
+        const headers = systemAuth();
         vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
         const res = await app().request(
             '/api/v1/system/replies',
-            jsonInit({ authorUid: 'u-1', parentPostId: 'p1', text: 'hi' }),
+            jsonRequest('POST', { authorUid: 'u-1', parentPostId: 'p1', text: 'hi' }, headers),
         );
         expect(res.status).toBe(503);
     });
 
     it('creates a reply on behalf of the resolved authorUid', async () => {
-        vi.mocked(createReplyOrchestrated).mockResolvedValue({ ok: true, status: 200, data: { postId: 'r1' } });
+        vi.mocked(createReplyOrchestrated).mockResolvedValue(antiphonyOk({ postId: 'r1' }));
 
         const res = await app().request(
             '/api/v1/system/replies',
-            jsonInit({ authorUid: 'phone-resolved-uid', parentPostId: 'p1', text: 'voicemail transcript' }),
+            jsonRequest('POST', { authorUid: 'phone-resolved-uid', parentPostId: 'p1', text: 'voicemail transcript' }, systemAuth()),
         );
 
         expect(res.status).toBe(200);
@@ -85,22 +77,18 @@ describe('POST /api/v1/system/replies', () => {
     it('400s when neither text nor embed is present', async () => {
         const res = await app().request(
             '/api/v1/system/replies',
-            jsonInit({ authorUid: 'u-1', parentPostId: 'p1', text: '' }),
+            jsonRequest('POST', { authorUid: 'u-1', parentPostId: 'p1', text: '' }, systemAuth()),
         );
         expect(res.status).toBe(400);
         expect(createReplyOrchestrated).not.toHaveBeenCalled();
     });
 
     it('relays an upstream error and clears the idempotency key', async () => {
-        vi.mocked(createReplyOrchestrated).mockResolvedValue({
-            ok: false,
-            status: 404,
-            errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'r' },
-        });
+        vi.mocked(createReplyOrchestrated).mockResolvedValue(antiphonyError(404, 'Post not found'));
 
         const res = await app().request(
             '/api/v1/system/replies',
-            jsonInit({ authorUid: 'u-1', parentPostId: 'missing', text: 'hi' }),
+            jsonRequest('POST', { authorUid: 'u-1', parentPostId: 'missing', text: 'hi' }, systemAuth()),
         );
 
         expect(res.status).toBe(404);

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { systemAuth } from '../../../testing/requests.js';
 
 /**
  * Tests for `/api/v1/call-forwarding/by-phone` + `/by-dedicated`.
@@ -18,21 +19,19 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     },
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
-
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { callForwardingService } = await import('../../../lib/ports/bindings.js');
 
-const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
-const authHeader = { authorization: `Bearer ${SYSTEM_TOKEN}` };
+let authHeader: Record<string, string>;
 
 describe('GET /api/v1/call-forwarding/by-phone', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
+        authHeader = systemAuth();
     });
 
     it('returns the uid when a verified+enabled config matches', async () => {
@@ -89,7 +88,7 @@ describe('GET /api/v1/call-forwarding/by-phone', () => {
 describe('GET /api/v1/call-forwarding/by-dedicated', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
+        authHeader = systemAuth();
     });
 
     it('returns the uid when a paid-tier verified config matches', async () => {

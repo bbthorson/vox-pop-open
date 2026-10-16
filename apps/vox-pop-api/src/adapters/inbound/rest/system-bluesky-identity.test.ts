@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ConflictError, NotFoundError } from 'shared/errors';
+import { systemAuth } from '../../../testing/requests.js';
 
 /**
  * Tests for `PUT /api/v1/system/users/:uid/bluesky-identity`.
@@ -17,17 +18,22 @@ vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     setBlueskyIdentity,
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
-
-process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
 
 const { app } = await import('../../../app.js');
 
+// Stubs `SYSTEM_AUTH_TOKEN` and holds the matching headers. A `beforeEach`, not
+// module scope: the presets undo every env stub before each test.
+let sys: Record<string, string>;
+beforeEach(() => {
+    sys = systemAuth();
+});
+
 const withSystemAuth = (extra: Record<string, string> = {}) => ({
-    authorization: 'Bearer test-system-token-abcdef-1234567',
+    ...sys,
     'content-type': 'application/json',
     ...extra,
 });

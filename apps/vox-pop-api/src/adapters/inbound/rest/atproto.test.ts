@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { asUser } from '../../../testing/requests.js';
 
 /**
  * Tests for `POST /api/v1/atproto/disconnect` (Stream 4 F7 H).
@@ -17,14 +18,12 @@ vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     deactivateUser: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
-
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { removeBlueskyIdentity } = await import('../../outbound/postgres/user-identity-write.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 describe('POST /api/v1/atproto/disconnect', () => {
     beforeEach(() => {
@@ -32,11 +31,9 @@ describe('POST /api/v1/atproto/disconnect', () => {
     });
 
     it("unlinks the TOKEN's uid", async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-brad', audience: 'creator' });
-
         const res = await app().request('/api/v1/atproto/disconnect', {
             method: 'POST',
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-brad'),
         });
 
         expect(res.status).toBe(200);

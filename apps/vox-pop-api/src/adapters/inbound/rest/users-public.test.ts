@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { makeProfile } from '../../../testing/factories.js';
 
 /**
  * Tests for the public actor-identity reads (Stream 4 F7 G3):
@@ -39,13 +40,9 @@ describe('GET /api/v1/users/:handle', () => {
     beforeEach(() => vi.resetAllMocks());
 
     it('returns the PII-stripped basic profile', async () => {
-        getUserProfileByHandle.mockResolvedValueOnce({
-            id: 'u1',
-            handle: 'brad',
-            displayName: 'Brad',
-            email: 'secret@example.com',
-            stats: { followers: 0, following: 0, prompts: 0 },
-        });
+        getUserProfileByHandle.mockResolvedValueOnce(
+            makeProfile({ id: 'u1', handle: 'brad', displayName: 'Brad', email: 'secret@example.com' }),
+        );
 
         const res = await app().request('/api/v1/users/brad');
         expect(res.status).toBe(200);

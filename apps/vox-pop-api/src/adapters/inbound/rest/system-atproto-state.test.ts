@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import { createPgHarness } from '../../outbound/postgres/testing/harness.js';
+import { systemAuth } from '../../../testing/requests.js';
 
 /**
  * Tests for `/api/v1/system/atproto-state/:key` GET/PUT/DELETE.
@@ -21,17 +22,22 @@ import { createPgHarness } from '../../outbound/postgres/testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
-
-process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
 
 const { app } = await import('../../../app.js');
 
+// Stubs `SYSTEM_AUTH_TOKEN` and holds the matching headers. A `beforeEach`, not
+// module scope: the presets undo every env stub before each test.
+let sys: Record<string, string>;
+beforeEach(() => {
+    sys = systemAuth();
+});
+
 function withSystemAuth(headers: Record<string, string> = {}): Record<string, string> {
-    return { authorization: 'Bearer test-system-token-abcdef-1234567', ...headers };
+    return { ...sys, ...headers };
 }
 
 /** Push a row's `created_at` backwards to step outside its 10-minute TTL. */

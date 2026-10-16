@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { asUser } from '../../../testing/requests.js';
 
 /**
  * Tests for `POST /api/v1/users/me/avatar`. The route's own concerns: auth, the
@@ -10,9 +11,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const save = vi.fn();
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 
 // Mocked at the PORT, not at a storage SDK. The route's job is to decide the
@@ -26,9 +27,8 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
 }));
 
 const { app } = await import('../../../app.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
-const upload = (f: File | null, headers: Record<string, string> = { authorization: 'Bearer t' }) => {
+const upload = (f: File | null, headers: Record<string, string> = asUser('u-1')) => {
     const form = new FormData();
     if (f) form.append('file', f);
     return app().request('/api/v1/users/me/avatar', { method: 'POST', headers, body: form });
@@ -39,7 +39,6 @@ const imageFile = (bytes = 1024, type = 'image/png', name = 'me.png') =>
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
 });
 
 describe('POST /api/v1/users/me/avatar', () => {

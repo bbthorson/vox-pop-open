@@ -1,4 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { asResponder, asUser } from '../../../testing/requests.js';
+import {
+    antiphonyError,
+    antiphonyOk,
+    antiphonyPage,
+    composeWithoutAppState,
+    makeAntiphonyPost,
+    makeAntiphonyReply,
+    makeProfile,
+} from '../../../testing/factories.js';
+import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import type { ComposedReplyView } from '../../../lib/composed-reply-view.js';
 
 /**
  * Tests for `POST /api/v1/replies` (user-auth create-reply). The orchestration
@@ -47,9 +59,9 @@ vi.mock('../../../lib/idempotency.js', () => ({
     IdempotencyInProgressError: class extends Error {},
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 
 const { app } = await import('../../../app.js');
@@ -60,13 +72,12 @@ const { composeRepliesForView } = await import('../../../lib/composed-reply-view
 const { assertViewerOwnsThreadRoot } = await import('../../../lib/reply-ownership.js');
 const { replyAppEnrichmentService } = await import('../../../lib/ports/bindings.js');
 const { checkIdempotency, failIdempotency } = await import('../../../lib/idempotency.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
     method: 'POST' as const,
     headers: {
         'content-type': 'application/json',
-        authorization: 'Bearer t',
+        ...asUser('u-1'),
         ...extra,
     },
     body: JSON.stringify(body),
@@ -75,7 +86,6 @@ const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(checkIdempotency).mockResolvedValue(null);
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
 });
 
 describe('POST /api/v1/replies — pendingUploadId (embed-redirect bind)', () => {
@@ -242,47 +252,45 @@ describe('POST /api/v1/replies', () => {
 });
 
 describe('GET /api/v1/replies/feed', () => {
-    // Shaped like a `ComposedReplyView` (what `composeRepliesForView` produces),
-    // since the tests stub that helper to a passthrough. Real composition always
-    // sets `status` (default 'live') and `isRead`, so fixtures must too — the
-    // feed's default `status=live` filter would otherwise drop a status-less row.
+    // The feed filters on fields composition adds (`status`, `isRead`), so the
+    // composer stub below merges each reply's app state from this map onto the
+    // upstream post, as the real composer merges enrichment rows.
+    const appState = new Map<string, { status?: 'live' | 'archived'; isRead?: boolean }>();
+    beforeEach(() => appState.clear());
+
     const mkReply = (
         id: string,
         opts: {
             rootId?: string;
             status?: 'live' | 'archived';
             isRead?: boolean;
-            createdAt?: string | Date;
+            createdAt?: string;
         } = {},
-    ) => ({
-        uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${id}`,
-        cid: `cid-${id}`,
-        kind: 'reply' as const,
-        authorId: 'responder',
-        record: {
-            text: '',
-            createdAt: opts.createdAt ?? '2026-07-05T00:00:00.000Z',
-            reply: {
-                root: {
-                    uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${opts.rootId ?? 'p1'}`,
-                    cid: `cid-${opts.rootId ?? 'p1'}`,
-                },
-                parent: {
-                    uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${opts.rootId ?? 'p1'}`,
-                    cid: `cid-${opts.rootId ?? 'p1'}`,
-                },
-            },
-        },
-        status: opts.status ?? 'live',
-        isRead: opts.isRead ?? false,
-        viewer: { isAuthor: false, canReply: true },
-    });
+    ) => {
+        appState.set(id, { status: opts.status, isRead: opts.isRead });
+        const root = {
+            uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${opts.rootId ?? 'p1'}`,
+            cid: `cid-${opts.rootId ?? 'p1'}`,
+        };
+        return makeAntiphonyReply({
+            id,
+            uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${id}`,
+            authorId: 'responder',
+            record: { text: '', createdAt: opts.createdAt ?? '2026-07-05T00:00:00.000Z', reply: { root, parent: root } },
+        });
+    };
     const inboxReply = mkReply('r1');
 
-    /** Mock one upstream page and the passthrough compose. */
-    const mockPage = (items: unknown[], nextCursor: string | null) => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items, nextCursor } } as never);
-        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+    const composeWithAppState = async (posts: AntiphonyPostView[]) =>
+        (await composeWithoutAppState(posts)).map((view) => {
+            const state = appState.get(postIdFromUri(view.uri));
+            return { ...view, status: state?.status ?? view.status, isRead: state?.isRead ?? view.isRead };
+        });
+
+    /** Mock one upstream page and the composer. */
+    const mockPage = (items: AntiphonyPostView[], nextCursor: string | null) => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyPage(items, nextCursor));
+        vi.mocked(composeRepliesForView).mockImplementation(composeWithAppState);
     };
     const uris = (body: { data: { items: { uri: string }[] } }) => body.data.items.map((i) => i.uri);
 
@@ -298,14 +306,7 @@ describe('GET /api/v1/replies/feed', () => {
         // creator who linked their number was fully readable by whoever
         // received SMS for it. The refusal must happen before the upstream
         // call, so the assertion on `callAntiphonyJson` is half the test.
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
-            uid: 'u-1',
-            audience: 'responder',
-        });
-
-        const res = await app().request('/api/v1/replies/feed', {
-            headers: { authorization: 'Bearer t' },
-        });
+        const res = await app().request('/api/v1/replies/feed', { headers: asResponder('u-1') });
 
         expect(res.status).toBe(403);
         expect(await res.json()).toMatchObject({
@@ -316,16 +317,10 @@ describe('GET /api/v1/replies/feed', () => {
     });
 
     it("queries Antiphony /posts?rootAuthor=<viewer> and composes the viewer's inbox", async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
-            ok: true,
-            status: 200,
-            data: { items: [inboxReply], nextCursor: null },
-        });
-        // Passthrough: return the posts as-is so we can assert relay + paging.
-        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+        mockPage([inboxReply], null);
 
         const res = await app().request('/api/v1/replies/feed?limit=25', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-1'),
         });
 
         expect(res.status).toBe(200);
@@ -353,7 +348,7 @@ describe('GET /api/v1/replies/feed', () => {
         });
 
         const res = await app().request('/api/v1/replies/feed', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-1'),
         });
         expect(res.status).toBe(502);
     });
@@ -363,7 +358,7 @@ describe('GET /api/v1/replies/feed', () => {
 
     it('excludes archived replies from the default (live) inbox', async () => {
         mockPage([mkReply('r1', { status: 'live' }), mkReply('r2', { status: 'archived' })], null);
-        const res = await app().request('/api/v1/replies/feed?limit=20', { headers: { authorization: 'Bearer t' } });
+        const res = await app().request('/api/v1/replies/feed?limit=20', { headers: asUser('u-1') });
         expect(res.status).toBe(200);
         expect(uris(await res.json())).toEqual([expect.stringContaining('/r1')]);
     });
@@ -371,7 +366,7 @@ describe('GET /api/v1/replies/feed', () => {
     it('status=archived returns only archived replies', async () => {
         mockPage([mkReply('r1', { status: 'live' }), mkReply('r2', { status: 'archived' })], null);
         const res = await app().request('/api/v1/replies/feed?limit=20&status=archived', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-1'),
         });
         expect(uris(await res.json())).toEqual([expect.stringContaining('/r2')]);
     });
@@ -379,7 +374,7 @@ describe('GET /api/v1/replies/feed', () => {
     it('readStatus=unread excludes read replies', async () => {
         mockPage([mkReply('r1', { isRead: false }), mkReply('r2', { isRead: true })], null);
         const res = await app().request('/api/v1/replies/feed?limit=20&readStatus=unread', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-1'),
         });
         expect(uris(await res.json())).toEqual([expect.stringContaining('/r1')]);
     });
@@ -387,7 +382,7 @@ describe('GET /api/v1/replies/feed', () => {
     it('promptId scopes to the thread ROOT, not the direct parent', async () => {
         mockPage([mkReply('r1', { rootId: 'p1' }), mkReply('r2', { rootId: 'p2' })], null);
         const res = await app().request('/api/v1/replies/feed?limit=20&promptId=p2', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-1'),
         });
         expect(uris(await res.json())).toEqual([expect.stringContaining('/r2')]);
     });
@@ -404,7 +399,7 @@ describe('GET /api/v1/replies/feed', () => {
             null,
         );
         const res = await app().request('/api/v1/replies/feed?limit=20&dateFrom=2026-02-01T00:00:00.000Z', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-1'),
         });
         expect(uris(await res.json())).toEqual([expect.stringContaining('/r2')]);
     });
@@ -412,7 +407,7 @@ describe('GET /api/v1/replies/feed', () => {
     it('treats an empty-string date as absent (no 400)', async () => {
         mockPage([mkReply('r1')], null);
         const res = await app().request('/api/v1/replies/feed?limit=20&dateFrom=&dateTo=', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-1'),
         });
         expect(res.status).toBe(200);
         expect(uris(await res.json())).toEqual([expect.stringContaining('/r1')]);
@@ -423,15 +418,11 @@ describe('GET /api/v1/replies/feed', () => {
         // Page 2: 1 live match, upstream exhausted.
         const page1 = Array.from({ length: 20 }, (_, i) => mkReply(`a${i}`, { status: 'archived' }));
         vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { items: page1, nextCursor: 'c1' } } as never)
-            .mockResolvedValueOnce({
-                ok: true,
-                status: 200,
-                data: { items: [mkReply('live1', { status: 'live' })], nextCursor: null },
-            } as never);
-        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+            .mockResolvedValueOnce(antiphonyPage(page1, 'c1'))
+            .mockResolvedValueOnce(antiphonyPage([mkReply('live1', { status: 'live' })], null));
+        vi.mocked(composeRepliesForView).mockImplementation(composeWithAppState);
 
-        const res = await app().request('/api/v1/replies/feed?limit=20', { headers: { authorization: 'Bearer t' } });
+        const res = await app().request('/api/v1/replies/feed?limit=20', { headers: asUser('u-1') });
         const body = await res.json();
 
         expect(uris(body)).toEqual([expect.stringContaining('/live1')]);
@@ -451,14 +442,9 @@ describe('GET /api/v1/replies/feed', () => {
         // Every page is all-archived with more upstream ⇒ the live filter never
         // fills, the 5-page cap trips, and we hand the client a cursor to continue.
         const archivedPage = Array.from({ length: 20 }, (_, i) => mkReply(`a${i}`, { status: 'archived' }));
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
-            ok: true,
-            status: 200,
-            data: { items: archivedPage, nextCursor: 'more' },
-        } as never);
-        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+        mockPage(archivedPage, 'more');
 
-        const res = await app().request('/api/v1/replies/feed?limit=5', { headers: { authorization: 'Bearer t' } });
+        const res = await app().request('/api/v1/replies/feed?limit=5', { headers: asUser('u-1') });
         const body = await res.json();
 
         expect(body.data.items).toHaveLength(0);
@@ -468,18 +454,13 @@ describe('GET /api/v1/replies/feed', () => {
 });
 
 describe('GET /api/v1/replies/:replyId', () => {
-    const rootPrompt = {
+    const rootPrompt = makeAntiphonyPost({
         uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1',
-        cid: 'cid-p1',
-        kind: 'prompt' as const,
         authorId: 'owner',
         record: { text: '', createdAt: '2026-07-05T00:00:00.000Z' },
-        viewer: { isAuthor: true, canReply: true },
-    };
-    const reply = {
+    });
+    const reply = makeAntiphonyReply({
         uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/r1',
-        cid: 'cid-r1',
-        kind: 'reply' as const,
         authorId: 'responder',
         record: {
             text: '',
@@ -489,8 +470,7 @@ describe('GET /api/v1/replies/:replyId', () => {
                 parent: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
             },
         },
-        viewer: { isAuthor: false, canReply: true },
-    };
+    });
 
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/replies/r1');
@@ -501,13 +481,13 @@ describe('GET /api/v1/replies/:replyId', () => {
     it('resolves the thread root and composes owner-tier when the viewer owns the prompt', async () => {
         // Two reads: the target reply (r1), then its thread root (p1).
         vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
-            if (path.includes('/r1')) return { ok: true, status: 200, data: reply } as never;
-            if (path.includes('/p1')) return { ok: true, status: 200, data: rootPrompt } as never;
-            return { ok: false, status: 404 } as never;
+            if (path.includes('/r1')) return antiphonyOk(reply);
+            if (path.includes('/p1')) return antiphonyOk(rootPrompt);
+            return antiphonyError(404);
         });
-        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+        vi.mocked(composeRepliesForView).mockImplementation(composeWithoutAppState);
 
-        const res = await app().request('/api/v1/replies/r1', { headers: { authorization: 'Bearer t' } });
+        const res = await app().request('/api/v1/replies/r1', { headers: asUser('u-1') });
 
         expect(res.status).toBe(200);
         const body = await res.json();
@@ -525,12 +505,12 @@ describe('GET /api/v1/replies/:replyId', () => {
     it('composes the stripped (non-owner) view when the viewer does not own the thread root', async () => {
         const foreignRoot = { ...rootPrompt, viewer: { isAuthor: false, canReply: true } };
         vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
-            if (path.includes('/r1')) return { ok: true, status: 200, data: reply } as never;
-            return { ok: true, status: 200, data: foreignRoot } as never;
+            if (path.includes('/r1')) return antiphonyOk(reply);
+            return antiphonyOk(foreignRoot);
         });
-        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+        vi.mocked(composeRepliesForView).mockImplementation(composeWithoutAppState);
 
-        const res = await app().request('/api/v1/replies/r1', { headers: { authorization: 'Bearer t' } });
+        const res = await app().request('/api/v1/replies/r1', { headers: asUser('u-1') });
 
         expect(res.status).toBe(200);
         expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: false });
@@ -551,10 +531,10 @@ describe('GET /api/v1/replies/:replyId', () => {
                 },
             },
         };
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: selfRootReply } as never);
-        vi.mocked(composeRepliesForView).mockImplementation(async (posts) => posts as never);
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(selfRootReply));
+        vi.mocked(composeRepliesForView).mockImplementation(composeWithoutAppState);
 
-        const res = await app().request('/api/v1/replies/r1', { headers: { authorization: 'Bearer t' } });
+        const res = await app().request('/api/v1/replies/r1', { headers: asUser('u-1') });
 
         expect(res.status).toBe(200);
         // Only the target is fetched (rootId === replyId → no second read), and
@@ -570,7 +550,7 @@ describe('GET /api/v1/replies/:replyId', () => {
             errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'r' },
         });
 
-        const res = await app().request('/api/v1/replies/gone', { headers: { authorization: 'Bearer t' } });
+        const res = await app().request('/api/v1/replies/gone', { headers: asUser('u-1') });
         expect(res.status).toBe(404);
         expect(composeRepliesForView).not.toHaveBeenCalled();
     });
@@ -594,7 +574,7 @@ describe('reply app-action writers (notes / status / read)', () => {
         owns();
         const res = await app().request('/api/v1/replies/r1/notes', {
             method: 'PATCH',
-            headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
+            headers: { 'content-type': 'application/json', ...asUser('u-1') },
             body: JSON.stringify({ notes: 'regular caller' }),
         });
         expect(res.status).toBe(200);
@@ -606,7 +586,7 @@ describe('reply app-action writers (notes / status / read)', () => {
         owns();
         const res = await app().request('/api/v1/replies/r1/status', {
             method: 'PATCH',
-            headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
+            headers: { 'content-type': 'application/json', ...asUser('u-1') },
             body: JSON.stringify({ status: 'archived' }),
         });
         expect(res.status).toBe(200);
@@ -617,7 +597,7 @@ describe('reply app-action writers (notes / status / read)', () => {
         owns();
         const res = await app().request('/api/v1/replies/r1/read', {
             method: 'POST',
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-1'),
         });
         expect(res.status).toBe(200);
         expect(replyAppEnrichmentService.update).toHaveBeenCalledWith('r1', { readAt: expect.any(Date) });
@@ -629,7 +609,7 @@ describe('reply app-action writers (notes / status / read)', () => {
         owns();
         const res = await app().request('/api/v1/replies/r1/read', {
             method: 'DELETE',
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-1'),
         });
         expect(res.status).toBe(200);
         expect(replyAppEnrichmentService.update).toHaveBeenCalledWith('r1', { readAt: null });
@@ -645,7 +625,7 @@ describe('reply app-action writers (notes / status / read)', () => {
         });
         const res = await app().request('/api/v1/replies/r1/read', {
             method: 'DELETE',
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-1'),
         });
         expect(res.status).toBe(403);
         expect(replyAppEnrichmentService.update).not.toHaveBeenCalled();
@@ -666,7 +646,7 @@ describe('reply app-action writers (notes / status / read)', () => {
         });
         const res = await app().request('/api/v1/replies/r1/status', {
             method: 'PATCH',
-            headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
+            headers: { 'content-type': 'application/json', ...asUser('u-1') },
             body: JSON.stringify({ status: 'archived' }),
         });
         expect(res.status).toBe(403);
@@ -677,7 +657,7 @@ describe('reply app-action writers (notes / status / read)', () => {
         owns();
         const res = await app().request('/api/v1/replies/r1/status', {
             method: 'PATCH',
-            headers: { 'content-type': 'application/json', authorization: 'Bearer t' },
+            headers: { 'content-type': 'application/json', ...asUser('u-1') },
             body: JSON.stringify({ status: 'deleted' }),
         });
         expect(res.status).toBe(400);
@@ -695,45 +675,37 @@ describe('reply app-action writers (notes / status / read)', () => {
 describe('GET /api/v1/replies/search', () => {
     const mkReply = (
         id: string,
-        over: { transcription?: string; isRead?: boolean; status?: string; createdAt?: string; rootId?: string } = {},
-    ) => ({
-        uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${id}`,
-        cid: `cid-${id}`,
-        kind: 'reply' as const,
-        authorId: 'responder',
-        record: {
-            text: '',
-            createdAt: new Date(over.createdAt ?? '2026-07-05T00:00:00.000Z'),
-            reply: {
-                root: {
-                    uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${over.rootId ?? 'p1'}`,
-                    cid: 'cid-p1',
+        over: { transcription?: string; isRead?: boolean; status?: 'live' | 'archived'; createdAt?: string; rootId?: string } = {},
+    ): ComposedReplyView => ({
+        ...makeAntiphonyReply({
+            id,
+            uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${id}`,
+            authorId: 'responder',
+            record: {
+                text: '',
+                createdAt: over.createdAt ?? '2026-07-05T00:00:00.000Z',
+                reply: {
+                    root: {
+                        uri: `at://did:web:voxpop.audio/dev.antiphony.audio.post/${over.rootId ?? 'p1'}`,
+                        cid: 'cid-p1',
+                    },
+                    parent: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
                 },
-                parent: { uri: 'at://did:web:voxpop.audio/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
             },
-        },
-        viewer: { isAuthor: false, canReply: true },
+        }),
+        author: makeProfile({ id: 'responder' }),
         transcription: over.transcription,
         isRead: over.isRead ?? false,
         status: over.status ?? 'live',
     });
 
     /** Feed the composer's output straight through as the search corpus. */
-    const corpus = (...replies: ReturnType<typeof mkReply>[]) => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
-            ok: true,
-            status: 200,
-            data: { items: replies as never, nextCursor: null },
-        });
-        vi.mocked(composeRepliesForView).mockResolvedValue(replies as never);
+    const corpus = (...replies: ComposedReplyView[]) => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyPage(replies));
+        vi.mocked(composeRepliesForView).mockResolvedValue(replies);
     };
 
-    const search = (qs: string) =>
-        app().request(`/api/v1/replies/search?${qs}`, { headers: { authorization: 'Bearer t' } });
-
-    beforeEach(() => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner', audience: 'creator' });
-    });
+    const search = (qs: string) => app().request(`/api/v1/replies/search?${qs}`, { headers: asUser('owner') });
 
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/replies/search?q=hello');

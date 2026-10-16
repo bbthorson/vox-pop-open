@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ConflictError } from 'shared/errors';
+import { asUser, jsonRequest } from '../../../testing/requests.js';
 
 const { ensureUserForPhone, linkPhoneToUser, localDev } = vi.hoisted(() => ({
     // The identity half of both routes. These used to be the Admin SDK's
@@ -45,11 +46,10 @@ vi.mock('../../../middleware/rate-limit.js', async () => {
     };
 });
 
-
 // `/link` runs behind `requireAuth`, so the bearer has to resolve to a uid.
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: async () => ({ uid: 'signed-in-uid', audience: 'creator' as const }) },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile: vi.fn().mockResolvedValue({
@@ -204,14 +204,7 @@ describe('POST /api/v1/auth/otp/link', () => {
     let instance: ReturnType<typeof app>;
 
     const link = (body: unknown, auth = true) =>
-        instance.request('/api/v1/auth/otp/link', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                ...(auth ? { Authorization: 'Bearer session-token' } : {}),
-            },
-            body: JSON.stringify(body),
-        });
+        instance.request('/api/v1/auth/otp/link', jsonRequest('POST', body, auth ? asUser('signed-in-uid') : {}));
 
     beforeEach(() => {
         instance = app();
@@ -344,7 +337,7 @@ describe('OTP routes with Twilio unconfigured in production', () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ success: true }),
-        } as unknown as Response));
+        } as unknown as Response)); // a minimal fetch Response; only ok/json are read
 
         try {
             const res = await instance.request('/api/v1/auth/otp/send', {
@@ -376,14 +369,10 @@ describe('OTP routes with Twilio unconfigured in production', () => {
     });
 
     it('rejects the dev magic code on /link — no number bound to the caller', async () => {
-        const res = await instance.request('/api/v1/auth/otp/link', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: 'Bearer session-token',
-            },
-            body: JSON.stringify({ phoneNumber: '+15551234567', code: '123456' }),
-        });
+        const res = await instance.request(
+            '/api/v1/auth/otp/link',
+            jsonRequest('POST', { phoneNumber: '+15551234567', code: '123456' }, asUser('signed-in-uid')),
+        );
 
         expect(res.status).toBe(400);
         expect(linkPhoneToUser).not.toHaveBeenCalled();

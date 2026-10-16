@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { jsonRequest, systemAuth } from '../../../testing/requests.js';
 
 /**
  * Tests for `POST /api/v1/system/rate-limit/check`. System-auth (shared
@@ -35,16 +36,12 @@ vi.mock('../../../middleware/rate-limit.js', async () => {
 // The session verifier is mocked so app-load needs no signing keys. The
 // rate-limit-check route itself uses no domain service — only the mocked
 // rate-limit middleware above.
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
-
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { checkRateLimit } = await import('../../../middleware/rate-limit.js');
-
-const SYSTEM_TOKEN = 'test-system-token-rate-limit-1234';
-const authHeader = { authorization: `Bearer ${SYSTEM_TOKEN}` };
 
 const validBody = {
     key: 'ratelimit_203.0.113.5',
@@ -54,17 +51,12 @@ const validBody = {
 };
 
 function postCheck(body: unknown, headers: Record<string, string> = {}) {
-    return app().request('/api/v1/system/rate-limit/check', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...authHeader, ...headers },
-        body: JSON.stringify(body),
-    });
+    return app().request('/api/v1/system/rate-limit/check', jsonRequest('POST', body, { ...systemAuth(), ...headers }));
 }
 
 describe('POST /api/v1/system/rate-limit/check', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
     });
 
     it('returns 200 with allowed:true when checkRateLimit allows', async () => {
@@ -107,25 +99,18 @@ describe('POST /api/v1/system/rate-limit/check', () => {
     });
 
     it('returns 401 when system-auth header is missing', async () => {
-        const res = await app().request('/api/v1/system/rate-limit/check', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(validBody),
-        });
+        systemAuth(); // stub the secret, so the missing header is what fails and not the config
+        const res = await app().request('/api/v1/system/rate-limit/check', jsonRequest('POST', validBody));
         expect(res.status).toBe(401);
         // Must not have called the check — system-auth gates first.
         expect(checkRateLimit).not.toHaveBeenCalled();
     });
 
     it('returns 401 on wrong system-auth token', async () => {
-        const res = await app().request('/api/v1/system/rate-limit/check', {
-            method: 'POST',
-            headers: {
-                'content-type': 'application/json',
-                authorization: 'Bearer wrong-secret',
-            },
-            body: JSON.stringify(validBody),
-        });
+        const res = await app().request(
+            '/api/v1/system/rate-limit/check',
+            jsonRequest('POST', validBody, { ...systemAuth(), authorization: 'Bearer wrong-secret' }),
+        );
         expect(res.status).toBe(401);
         expect(checkRateLimit).not.toHaveBeenCalled();
     });
@@ -133,7 +118,7 @@ describe('POST /api/v1/system/rate-limit/check', () => {
     it('returns 400 on invalid JSON body', async () => {
         const res = await app().request('/api/v1/system/rate-limit/check', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', ...authHeader },
+            headers: { 'content-type': 'application/json', ...systemAuth() },
             body: 'not-json',
         });
         expect(res.status).toBe(400);

@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { asUser, jsonRequest } from '../../../testing/requests.js';
+import { antiphonyError, antiphonyOk, makeAntiphonyPost } from '../../../testing/factories.js';
 
 /**
  * Tests for `/api/v1/users/me/voicemail` (Stream 4 F7 C) — the owner's voicemail
@@ -22,56 +24,41 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     setPromptExtension: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const routing = await import('../../../lib/ports/bindings.js');
 const { ExtensionTakenError } = await import('../../../lib/ports/bindings.js');
 
 const VIEWER = 'uid_owner';
-const authed = { authorization: 'Bearer id-token' };
 
 /** Antiphony's answer for a post the viewer does/doesn't own. */
 function postOwnedBy(isAuthor: boolean, kind: 'prompt' | 'reply' = 'prompt') {
-    return {
-        ok: true,
-        status: 200,
-        data: {
-            uri: 'at://did:plc:x/dev.antiphony.audio.post/p1',
-            cid: 'c1',
+    return antiphonyOk(
+        makeAntiphonyPost({
             kind,
             authorId: isAuthor ? VIEWER : 'someone_else',
-            record: { text: 'hi', createdAt: new Date() },
+            record: { text: 'hi', createdAt: '2026-06-01T00:00:00.000Z' },
             viewer: { isAuthor, canReply: true },
-        },
-    };
+        }),
+    );
 }
 
 const put = (path: string, body: unknown) =>
-    app().request(`/api/v1/users/me/voicemail${path}`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json', ...authed },
-        body: JSON.stringify(body),
-    });
+    app().request(`/api/v1/users/me/voicemail${path}`, jsonRequest('PUT', body, asUser(VIEWER)));
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: VIEWER, audience: 'creator' });
     vi.mocked(routing.getVoicemailRouting).mockResolvedValue({ extensions: {} });
 });
 
 describe('PUT /users/me/voicemail/default', () => {
     it('401s when unauthenticated', async () => {
-        const res = await app().request('/api/v1/users/me/voicemail/default', {
-            method: 'PUT',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ promptId: 'p1' }),
-        });
+        const res = await app().request('/api/v1/users/me/voicemail/default', jsonRequest('PUT', { promptId: 'p1' }));
         expect(res.status).toBe(401);
         expect(routing.setDefaultPrompt).not.toHaveBeenCalled();
     });
@@ -95,7 +82,7 @@ describe('PUT /users/me/voicemail/default', () => {
     });
 
     it('404s when the prompt does not exist', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: false, status: 404, errorBody: undefined });
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404));
 
         const res = await put('/default', { promptId: 'nope' });
 

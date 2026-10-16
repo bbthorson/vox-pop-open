@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { systemAuth, TEST_SYSTEM_TOKEN } from '../../../testing/requests.js';
 
 /**
  * Tests for `POST /api/v1/system/enrichment/sweep` (tech-debt #8, archived to
@@ -11,15 +12,14 @@ vi.mock('../../../lib/enrichment-sweep.js', async (importOriginal) => {
     return { ...actual, runEnrichmentSweep: vi.fn() };
 });
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 
 const { app } = await import('../../../app.js');
 const { runEnrichmentSweep } = await import('../../../lib/enrichment-sweep.js');
 
-const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
 const PATH = '/api/v1/system/enrichment/sweep';
 
 const RESULT = {
@@ -37,14 +37,14 @@ const RESULT = {
 /** POST the sweep route. Omit `body` entirely to mimic Cloud Scheduler. */
 function post(opts: { token?: string | null; body?: string } = {}) {
     const headers: Record<string, string> = {};
-    const token = opts.token === undefined ? SYSTEM_TOKEN : opts.token;
+    const token = opts.token === undefined ? TEST_SYSTEM_TOKEN : opts.token;
     if (token !== null) headers.authorization = `Bearer ${token}`;
     if (opts.body !== undefined) headers['content-type'] = 'application/json';
     return app().request(PATH, { method: 'POST', headers, body: opts.body });
 }
 
 beforeEach(() => {
-    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
+    systemAuth();
     vi.mocked(runEnrichmentSweep).mockResolvedValue(RESULT);
 });
 

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { systemAuth } from '../../../testing/requests.js';
 
 /**
  * Tests for the credential-issuing endpoints at `/api/v1/system/auth/*`.
@@ -35,11 +36,6 @@ vi.mock('../../outbound/postgres/user-profile-read.js', async (importOriginal) =
     return { ...actual, getLinkedDid: vi.fn() };
 });
 
-// 32-char token — meets the minimum length requirement enforced by system-auth
-// middleware (L1 security hardening). Tests that verify auth rejection use a
-// different or missing bearer, not a short configured token.
-process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567'; // 32 chars
-
 const { app } = await import('../../../app.js');
 const { createRefreshToken, rotateRefreshToken, revokeRefreshTokenFamily } = await import(
     '../../outbound/postgres/refresh-tokens.js'
@@ -48,8 +44,15 @@ const { verifySessionJwt } = await import('../../../lib/auth/session-jwt.js');
 const { getLinkedDid } = await import('../../outbound/postgres/user-profile-read.js');
 const { isUserDisabled } = await import('../../outbound/postgres/user-auth.js');
 
+// Stubs `SYSTEM_AUTH_TOKEN` and holds the matching headers. A `beforeEach`, not
+// module scope: the presets undo every env stub before each test.
+let sys: Record<string, string>;
+beforeEach(() => {
+    sys = systemAuth();
+});
+
 const withSystemAuth = (extra: Record<string, string> = {}) => ({
-    authorization: 'Bearer test-system-token-abcdef-1234567',
+    ...sys,
     'content-type': 'application/json',
     ...extra,
 });
@@ -110,29 +113,22 @@ describe('POST /api/v1/system/auth/session', () => {
         // it could narrow what any caller could do.
         const WEB = 'web-secret-abcdefghijklmnopqrstuvwxy';
         const TELEPHONY = 'telephony-secret-abcdefghijklmnopqrs';
-        const legacy = process.env.SYSTEM_AUTH_TOKEN;
         vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
         vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', WEB);
         vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', TELEPHONY);
 
-        try {
-            const asWeb = await call(
-                { uid: 'u-1' },
-                { authorization: `Bearer ${WEB}`, 'content-type': 'application/json' },
-            );
-            expect(asWeb.status).toBe(200);
+        const asWeb = await call(
+            { uid: 'u-1' },
+            { authorization: `Bearer ${WEB}`, 'content-type': 'application/json' },
+        );
+        expect(asWeb.status).toBe(200);
 
-            const asTelephony = await call(
-                { uid: 'u-1' },
-                { authorization: `Bearer ${TELEPHONY}`, 'content-type': 'application/json' },
-            );
-            expect(asTelephony.status).toBe(401);
-            expect(createRefreshToken).toHaveBeenCalledTimes(1);
-        } finally {
-            vi.stubEnv('SYSTEM_AUTH_TOKEN', legacy);
-            vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', undefined);
-            vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', undefined);
-        }
+        const asTelephony = await call(
+            { uid: 'u-1' },
+            { authorization: `Bearer ${TELEPHONY}`, 'content-type': 'application/json' },
+        );
+        expect(asTelephony.status).toBe(401);
+        expect(createRefreshToken).toHaveBeenCalledTimes(1);
     });
 
     it('401s with a user bearer rather than the system token', async () => {

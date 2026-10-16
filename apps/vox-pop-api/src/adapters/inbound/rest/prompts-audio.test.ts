@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { antiphonyError, antiphonyOk, antiphonyPage, makeAntiphonyPost } from '../../../testing/factories.js';
+import { asUser } from '../../../testing/requests.js';
 
 /**
  * Tests for `GET /api/v1/prompts/{postId}/audio` — the author's own prompt audio,
@@ -16,11 +18,12 @@ vi.mock('../../../lib/antiphony-client.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../lib/antiphony-client.js')>();
     return { ...actual, callAntiphonyJson: vi.fn() };
 });
-vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { MAX_AUDIO_SIZE } = await import('../../../lib/audio-validation.js');
 
 const BASE = 'https://antiphony.internal.test';
@@ -31,19 +34,18 @@ const EMBED_URL = `https://api.antiphony.dev/api/v1/audio?url=${encodeURICompone
 
 const promptPost = (over: { isAuthor?: boolean; kind?: 'prompt' | 'reply'; audioUrl?: string | null } = {}) => {
     const audioUrl = over.audioUrl === undefined ? EMBED_URL : over.audioUrl;
-    return {
-        uri: 'at://owner/dev.antiphony.audio.post/p1',
-        cid: 'c-p1',
+    return makeAntiphonyPost({
+        id: 'p1',
         kind: over.kind ?? 'prompt',
         authorId: 'owner-uid',
-        record: { text: 'What was your best concert?', createdAt: new Date('2026-09-01T00:00:00.000Z') },
-        ...(audioUrl ? { embed: { $type: 'dev.antiphony.embed.audio#view' as const, url: audioUrl } } : {}),
+        record: { text: 'What was your best concert?', createdAt: '2026-09-01T00:00:00.000Z' },
+        ...(audioUrl ? { embed: { $type: 'dev.antiphony.embed.audio#view', url: audioUrl } } : {}),
         viewer: { isAuthor: over.isAuthor ?? true, canReply: true },
-    };
+    });
 };
 
 const postRead = (post: ReturnType<typeof promptPost>) =>
-    vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: post });
+    vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(post));
 
 const audioBytes = (n = 1024): Uint8Array<ArrayBuffer> => new Uint8Array(n).map((_, i) => i % 251);
 
@@ -55,7 +57,7 @@ const audioResponse = (bytes: Uint8Array<ArrayBuffer>, headers: Record<string, s
 
 const fetchMock = vi.fn<typeof fetch>();
 
-const get = (postId = 'p1', init: RequestInit = { headers: { authorization: 'Bearer t' } }) =>
+const get = (postId = 'p1', init: RequestInit = { headers: asUser('owner-uid') }) =>
     app().request(`/api/v1/prompts/${postId}/audio`, init);
 
 /** The one outbound call's URL and headers. */
@@ -71,7 +73,6 @@ beforeEach(() => {
     vi.stubEnv('ANTIPHONY_API_BASE_URL', BASE);
     vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'svc-token');
     vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-uid', audience: 'creator' });
 });
 
 describe('GET /api/v1/prompts/{postId}/audio', () => {
@@ -125,7 +126,7 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
 
         const res = await app().request(
             `/api/v1/prompts/p1/audio?url=${encodeURIComponent('https://evil.example/x')}&blob=blobs/other/cid`,
-            { headers: { authorization: 'Bearer t' } },
+            { headers: asUser('owner-uid') },
         );
 
         expect(res.status).toBe(200);
@@ -152,11 +153,7 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
     });
 
     it('404s an unknown prompt', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
-            ok: false,
-            status: 404,
-            errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'r' },
-        });
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404, 'Post not found'));
 
         const res = await get('nope');
         expect(res.status).toBe(404);
@@ -302,10 +299,9 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
     });
 
     it('refuses to assert a phone-number-shaped acting actor to Antiphony', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: '+15551234567', audience: 'creator' });
         postRead(promptPost());
 
-        const res = await get();
+        const res = await get('p1', { headers: asUser('+15551234567') });
         expect(res.status).toBe(502);
         expect(fetchMock).not.toHaveBeenCalled();
     });
@@ -337,7 +333,7 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         // `/by-author/{authorId}` and `/{postId}/audio` both match this URL.
         // An anonymous caller reaching the audio route would get a 401; the
         // public list answers instead.
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items: [], nextCursor: null } });
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyPage([]));
 
         const res = await app().request('/api/v1/prompts/by-author/audio');
 

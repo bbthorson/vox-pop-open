@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NotFoundError } from 'shared/errors';
+import { asUser, jsonRequest } from '../../../testing/requests.js';
+import { makeScreeningRule } from '../../../testing/factories.js';
 
 /**
  * Tests for `/api/v1/users/me/screening/*` — the screening-allowlist CRUD.
  * Auth-required; mock the service (no database) and the session-verifier
- * (a Bearer header resolves to a fixed uid). Mirrors the people.test harness.
+ * (`src/testing/session.ts`).
  */
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
@@ -21,46 +23,23 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     },
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
-
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { screeningService } = await import('../../../lib/ports/bindings.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const BASE = '/api/v1/users/me/screening';
 
-function authed(method: string, body?: unknown): RequestInit {
-    return {
-        method,
-        headers: {
-            Authorization: 'Bearer tok',
-            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    };
-}
+const authed = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', body?: unknown) =>
+    jsonRequest(method, body, asUser('viewer-1'));
 
-function mkRule(over: Record<string, unknown> = {}) {
-    return {
-        id: 'rule-1',
-        ownerId: 'viewer-1',
-        e164: '+15551234567',
-        label: null,
-        action: 'allow',
-        source: 'manual',
-        expiresAt: null,
-        createdAt: new Date().toISOString(),
-        ...over,
-    };
-}
+const mkRule = (over: Parameters<typeof makeScreeningRule>[0] = {}) => makeScreeningRule({ ownerId: 'viewer-1', ...over });
 
 describe('screening allowlist routes', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'viewer-1', audience: 'creator' });
     });
 
     it('401s without a bearer token', async () => {
@@ -69,7 +48,7 @@ describe('screening allowlist routes', () => {
     });
 
     it('GET / lists the viewer rules', async () => {
-        vi.mocked(screeningService.listRules).mockResolvedValue([mkRule(), mkRule({ id: 'rule-2' })] as never);
+        vi.mocked(screeningService.listRules).mockResolvedValue([mkRule(), mkRule({ id: 'rule-2' })]);
         const res = await app().request(BASE, authed('GET'));
         expect(res.status).toBe(200);
         const body = await res.json();
@@ -79,7 +58,7 @@ describe('screening allowlist routes', () => {
     });
 
     it('POST / creates a rule', async () => {
-        vi.mocked(screeningService.createRule).mockResolvedValue(mkRule({ action: 'screen' }) as never);
+        vi.mocked(screeningService.createRule).mockResolvedValue(mkRule({ action: 'screen' }));
         const res = await app().request(BASE, authed('POST', { e164: '+15551234567', action: 'screen' }));
         expect(res.status).toBe(200);
         expect(screeningService.createRule).toHaveBeenCalledWith('viewer-1', {
@@ -100,7 +79,7 @@ describe('screening allowlist routes', () => {
     });
 
     it('PATCH /:ruleId updates a rule', async () => {
-        vi.mocked(screeningService.updateRule).mockResolvedValue(mkRule({ label: 'Mom' }) as never);
+        vi.mocked(screeningService.updateRule).mockResolvedValue(mkRule({ label: 'Mom' }));
         const res = await app().request(`${BASE}/rule-1`, authed('PATCH', { label: 'Mom' }));
         expect(res.status).toBe(200);
         expect(screeningService.updateRule).toHaveBeenCalledWith('viewer-1', 'rule-1', { label: 'Mom' });

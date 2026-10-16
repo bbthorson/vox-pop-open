@@ -1,4 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { antiphonyOk, makeAntiphonyReply, makeProfile, profileMap } from '../../../testing/factories.js';
+import { asUser } from '../../../testing/requests.js';
+import type { ComposedReplyView } from '../../../lib/composed-reply-view.js';
+import type { ProfileView } from 'shared/types/views';
 
 /**
  * Tests for `GET /api/v1/exports/replies`.
@@ -20,7 +24,9 @@ vi.mock('../../../lib/audio-rendition.js', async (importOriginal) => {
     return { ...actual, isRenditionReady: vi.fn() };
 });
 vi.mock('../../../lib/antiphony-client.js', () => ({ callAntiphonyJson: vi.fn() }));
-vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 process.env.ANTIPHONY_RENDITIONS = 'true';
 
@@ -29,49 +35,45 @@ const { readInboxPage } = await import('../../../lib/reply-feed.js');
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
 const { isRenditionReady } = await import('../../../lib/audio-rendition.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { verifyMediaToken } = await import('../../../lib/media-token.js');
 
 const SOURCE_URL = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const reply = (id: string, opts: { prompt?: string; author?: any; audio?: string | null } = {}): any => ({
-    uri: `at://x/dev.antiphony.audio.post/${id}`,
-    cid: `c-${id}`,
-    kind: 'reply',
-    authorId: opts.author?.id ?? 'replier-uid',
-    author: opts.author ?? { id: 'replier-uid', handle: 'alice.bsky.social' },
-    record: {
-        text: '',
-        createdAt: '2026-08-06T00:00:00.000Z',
-        reply: {
-            root: { uri: `at://x/dev.antiphony.audio.post/${opts.prompt ?? 'p1'}`, cid: 'c-p' },
-            parent: { uri: `at://x/dev.antiphony.audio.post/${opts.prompt ?? 'p1'}`, cid: 'c-p' },
-        },
-    },
-    ...(opts.audio === null
-        ? {}
-        : { embed: { $type: 'dev.antiphony.embed.audio#view', url: opts.audio ?? SOURCE_URL, durationMs: 4200 } }),
-    isRead: false,
-    status: 'live',
-});
+const postUri = (id: string) => `at://x/dev.antiphony.audio.post/${id}`;
 
-const get = (qs = '') => app().request(`/api/v1/exports/replies${qs}`, { headers: { authorization: 'Bearer t' } });
+/** A composed inbox reply as `readInboxPage` returns it: a reply post plus its hydrated author. */
+const reply = (
+    id: string,
+    opts: { prompt?: string; author?: Partial<ProfileView> & { id: string }; audio?: string | null } = {},
+): ComposedReplyView => {
+    const author = opts.author ?? { id: 'replier-uid', handle: 'alice.bsky.social' };
+    const parent = { uri: postUri(opts.prompt ?? 'p1'), cid: 'c-p' };
+    return {
+        ...makeAntiphonyReply({
+            id,
+            authorId: author.id,
+            record: { text: '', createdAt: '2026-08-06T00:00:00.000Z', reply: { root: parent, parent } },
+            ...(opts.audio === null
+                ? {}
+                : { embed: { $type: 'dev.antiphony.embed.audio#view', url: opts.audio ?? SOURCE_URL, durationMs: 4200 } }),
+        }),
+        author: makeProfile(author),
+        isRead: false,
+        status: 'live',
+    };
+};
+
+const get = (qs = '') => app().request(`/api/v1/exports/replies${qs}`, { headers: asUser('owner-uid') });
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-uid', audience: 'creator' });
     vi.mocked(resolveReplierIdentities).mockResolvedValue(
-        new Map([['owner-uid', { id: 'owner-uid', handle: 'my.show' }]]) as never,
+        profileMap({ id: 'owner-uid', handle: 'my.show' }),
     );
     vi.mocked(isRenditionReady).mockResolvedValue(true);
     vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
         const id = String(path).split('/').pop();
-        return {
-            ok: true,
-            status: 200,
-            data: { record: { title: id === 'p1' ? 'Best Concert Ever?' : 'Second Prompt', text: '' } },
-        } as never;
+        return antiphonyOk({ record: { title: id === 'p1' ? 'Best Concert Ever?' : 'Second Prompt', text: '' } });
     });
 });
 

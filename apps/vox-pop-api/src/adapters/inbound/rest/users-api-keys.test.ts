@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+import { asUser, jsonRequest } from '../../../testing/requests.js';
 import { createPgHarness } from '../../outbound/postgres/testing/harness.js';
 
 /**
@@ -18,30 +19,23 @@ import { createPgHarness } from '../../outbound/postgres/testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const BASE = '/api/v1/users/me/api-keys';
 
-const signInAs = (uid: string, audience: 'creator' | 'api' | 'responder' = 'creator') =>
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid, audience });
+type Audience = 'creator' | 'api' | 'responder';
 
-const auth = { authorization: 'Bearer t' };
-
-async function createKey(name = 'laptop script') {
-    return app().request(BASE, {
-        method: 'POST',
-        headers: { ...auth, 'content-type': 'application/json' },
-        body: JSON.stringify({ name }),
-    });
+async function createKey(uid: string, name = 'laptop script', audience: Audience = 'creator') {
+    return app().request(BASE, jsonRequest('POST', { name }, asUser(uid, audience)));
 }
 
-const list = () => app().request(BASE, { headers: auth });
-const revoke = (id: string) => app().request(`${BASE}/${id}`, { method: 'DELETE', headers: auth });
+const list = (uid: string, audience: Audience = 'creator') => app().request(BASE, { headers: asUser(uid, audience) });
+const revoke = (uid: string, id: string, audience: Audience = 'creator') =>
+    app().request(`${BASE}/${id}`, { method: 'DELETE', headers: asUser(uid, audience) });
 
 beforeEach(async () => {
     vi.resetAllMocks();
@@ -53,16 +47,15 @@ afterAll(() => harness.close());
 
 describe('create', () => {
     it('returns the secret once, and lists the key without it', async () => {
-        signInAs('u-alice');
 
-        const created = await createKey('export script');
+        const created = await createKey('u-alice', 'export script');
         expect(created.status).toBe(200);
         const { data } = await created.json();
         expect(data.name).toBe('export script');
         expect(typeof data.key).toBe('string');
         expect(data.key.endsWith(data.hint)).toBe(true);
 
-        const listed = await (await list()).json();
+        const listed = await (await list('u-alice')).json();
         expect(listed.data.items).toHaveLength(1);
         expect(listed.data.items[0]).toMatchObject({ id: data.id, name: 'export script', revokedAt: null });
         expect(listed.data.items[0]).not.toHaveProperty('key');
@@ -72,43 +65,36 @@ describe('create', () => {
     });
 
     it('400s a blank name', async () => {
-        signInAs('u-alice');
-        const res = await createKey('   ');
+        const res = await createKey('u-alice', '   ');
         expect(res.status).toBe(400);
     });
 });
 
 describe('scoping — a key belongs to the user who made it', () => {
     it("does not list another user's keys", async () => {
-        signInAs('u-alice');
-        await createKey();
+        await createKey('u-alice');
 
-        signInAs('u-bob');
-        const listed = await (await list()).json();
+        const listed = await (await list('u-bob')).json();
         expect(listed.data.items).toEqual([]);
     });
 
     it("404s revoking another user's key, and leaves it live", async () => {
-        signInAs('u-alice');
-        const { data } = await (await createKey()).json();
+        const { data } = await (await createKey('u-alice')).json();
 
-        signInAs('u-bob');
-        const res = await revoke(data.id);
+        const res = await revoke('u-bob', data.id);
         expect(res.status).toBe(404);
 
-        signInAs('u-alice');
-        const listed = await (await list()).json();
+        const listed = await (await list('u-alice')).json();
         expect(listed.data.items[0].revokedAt).toBeNull();
     });
 
     it('revokes your own key', async () => {
-        signInAs('u-alice');
-        const { data } = await (await createKey()).json();
+        const { data } = await (await createKey('u-alice')).json();
 
-        const res = await revoke(data.id);
+        const res = await revoke('u-alice', data.id);
         expect(res.status).toBe(200);
 
-        const listed = await (await list()).json();
+        const listed = await (await list('u-alice')).json();
         expect(listed.data.items[0].revokedAt).not.toBeNull();
     });
 });
@@ -117,13 +103,11 @@ describe('audience — only a creator session manages keys', () => {
     // Load-bearing (see the route header): if an `api`-audience token could
     // mint keys, one leaked key could make itself permanent.
     it.each(['api', 'responder'] as const)('403s a %s session on create, list and revoke', async (audience) => {
-        signInAs('u-alice');
-        const { data } = await (await createKey()).json();
+        const { data } = await (await createKey('u-alice')).json();
 
-        signInAs('u-alice', audience);
-        expect((await createKey()).status).toBe(403);
-        expect((await list()).status).toBe(403);
-        expect((await revoke(data.id)).status).toBe(403);
+        expect((await createKey('u-alice', undefined, audience)).status).toBe(403);
+        expect((await list('u-alice', audience)).status).toBe(403);
+        expect((await revoke('u-alice', data.id, audience)).status).toBe(403);
 
         const { rows } = await harness.db.query<{ revoked_at: unknown }>('SELECT revoked_at FROM api_keys');
         expect(rows).toHaveLength(1);

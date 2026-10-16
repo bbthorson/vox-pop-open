@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { antiphonyOk } from '../../../testing/factories.js';
+import { systemAuth } from '../../../testing/requests.js';
 
 /**
  * Tests for `POST /api/v1/system/audio/upload` (Stream 4 F7 C) — the system-auth
@@ -15,17 +17,14 @@ vi.mock('../../../lib/reply-space.js', async (orig) => ({
     replySpaceForParent: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 
 const { app } = await import('../../../app.js');
 const { uploadBlobToAntiphony } = await import('../../../lib/antiphony-client.js');
 const { replySpaceForParent } = await import('../../../lib/reply-space.js');
-
-const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
-const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };
 
 const BLOB = {
     $type: 'blob' as const,
@@ -45,13 +44,16 @@ function form(over: { file?: Blob | null; filename?: string; authorUid?: string 
     return fd;
 }
 
-const post = (fd: FormData, headers: Record<string, string> = sysAuth) =>
+// `sys` is assigned in `beforeEach`; the default is read when `post` is called.
+const post = (fd: FormData, headers: Record<string, string> = sys) =>
     app().request('/api/v1/system/audio/upload', { method: 'POST', headers, body: fd });
+
+let sys: Record<string, string>;
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
-    vi.mocked(uploadBlobToAntiphony).mockResolvedValue({ ok: true, status: 200, data: { blob: BLOB } });
+    sys = systemAuth();
+    vi.mocked(uploadBlobToAntiphony).mockResolvedValue(antiphonyOk({ blob: BLOB }));
 });
 
 describe('POST /system/audio/upload', () => {

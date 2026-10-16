@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { jsonRequest, systemAuth } from '../../../testing/requests.js';
+import { makeProfile } from '../../../testing/factories.js';
 
 /**
  * Tests for `/api/v1/system/users` (Stream 4 F7 C) — the uid-keyed profile read
@@ -16,9 +18,9 @@ vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     setUserTier: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 
 const { app } = await import('../../../app.js');
@@ -27,19 +29,14 @@ const { ensureUserForPhone, setUserTier } = await import(
     '../../outbound/postgres/user-identity-write.js'
 );
 
-const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
-const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };
+let sysAuth: Record<string, string>;
 
 const byPhone = (body: unknown, headers: Record<string, string> = sysAuth) =>
-    app().request('/api/v1/system/users/by-phone', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...headers },
-        body: JSON.stringify(body),
-    });
+    app().request('/api/v1/system/users/by-phone', jsonRequest('POST', body, headers));
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
+    sysAuth = systemAuth();
 });
 
 describe('GET /system/users/:uid', () => {
@@ -50,18 +47,7 @@ describe('GET /system/users/:uid', () => {
     });
 
     it('returns the profile for a uid', async () => {
-        vi.mocked(loadUserProfile).mockResolvedValue({
-            id: 'uid1',
-            handle: 'alice',
-            displayName: 'Alice',
-            stats: { followers: 0, following: 0, prompts: 0 },
-            unreadReplyCount: 0,
-            newReplierCount: 0,
-            // Required since `tier` gained a `.default('free')` — a parsed
-            // profile always carries one, so a fixture that omits it was
-            // modelling a shape the store never returns.
-            tier: 'free',
-        });
+        vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ id: 'uid1', handle: 'alice', displayName: 'Alice' }));
 
         const res = await app().request('/api/v1/system/users/uid1', { headers: sysAuth });
         const body = await res.json();
@@ -128,21 +114,9 @@ describe('POST /system/users/by-phone', () => {
  */
 describe('PUT /system/users/:uid/tier', () => {
     const setTier = (uid: string, body: unknown, headers: Record<string, string> = sysAuth) =>
-        app().request(`/api/v1/system/users/${uid}/tier`, {
-            method: 'PUT',
-            headers: { 'content-type': 'application/json', ...headers },
-            body: JSON.stringify(body),
-        });
+        app().request(`/api/v1/system/users/${uid}/tier`, jsonRequest('PUT', body, headers));
 
-    const existingUser = {
-        id: 'uid1',
-        handle: 'alice',
-        displayName: 'Alice',
-        stats: { followers: 0, following: 0, prompts: 0 },
-        unreadReplyCount: 0,
-        newReplierCount: 0,
-        tier: 'free' as const,
-    };
+    const existingUser = makeProfile({ id: 'uid1', handle: 'alice', displayName: 'Alice' });
 
     it('401s without system-auth — otherwise it is a self-service upgrade button', async () => {
         const res = await setTier('uid1', { tier: 'creator_pro', grantedBy: 'brad' }, {});

@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { antiphonyError, antiphonyOk, makeAntiphonyPost, makeAntiphonyReply } from '../../../testing/factories.js';
+import { asUser, jsonRequest } from '../../../testing/requests.js';
 
 /**
  * Every owner-only reply endpoint, driven with the REAL ownership guard.
@@ -28,56 +30,45 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     replyAppEnrichmentService: { update: vi.fn(async () => undefined), getForThread: vi.fn(async () => new Map()) },
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { replyAppEnrichmentService } = await import('../../../lib/ports/bindings.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const OWNER = 'owner-uid';
 const REPLIER = 'replier-uid';
 
 /** The reply as Antiphony shows it to `viewer`: its author is the replier. */
-const replyPost = (viewer: string) => ({
-    uri: 'at://x/dev.antiphony.audio.post/r1',
-    cid: 'c-r1',
-    kind: 'reply' as const,
-    authorId: REPLIER,
-    record: {
-        text: '',
-        createdAt: new Date('2026-08-06T00:00:00.000Z'),
-        reply: {
-            root: { uri: 'at://x/dev.antiphony.audio.post/p1', cid: 'c-p1' },
-            parent: { uri: 'at://x/dev.antiphony.audio.post/p1', cid: 'c-p1' },
-        },
-    },
-    embed: { $type: 'dev.antiphony.embed.audio#view' as const, url: 'https://api.antiphony.dev/api/v1/audio?url=x' },
-    viewer: { isAuthor: viewer === REPLIER, canReply: true },
-});
+const replyPost = (viewer: string) =>
+    makeAntiphonyReply({
+        id: 'r1',
+        parentId: 'p1',
+        authorId: REPLIER,
+        embed: { $type: 'dev.antiphony.embed.audio#view', url: 'https://api.antiphony.dev/api/v1/audio?url=x' },
+        viewer: { isAuthor: viewer === REPLIER, canReply: true },
+    });
 
 /** The thread root as Antiphony shows it to `viewer`: its author is the owner. */
-const promptPost = (viewer: string) => ({
-    uri: 'at://x/dev.antiphony.audio.post/p1',
-    cid: 'c-p1',
-    kind: 'prompt' as const,
-    authorId: OWNER,
-    record: { text: 'a prompt', createdAt: new Date('2026-08-06T00:00:00.000Z') },
-    viewer: { isAuthor: viewer === OWNER, canReply: true },
-});
+const promptPost = (viewer: string) =>
+    makeAntiphonyPost({
+        id: 'p1',
+        authorId: OWNER,
+        viewer: { isAuthor: viewer === OWNER, canReply: true },
+    });
 
 /** Antiphony, answering post reads as the acting actor. Unknown ids 404. */
 function antiphonyAs(viewer: string) {
     vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _method, path) => {
-        if (path === '/api/v1/posts/r1') return { ok: true, status: 200, data: replyPost(viewer) };
-        if (path === '/api/v1/posts/p1') return { ok: true, status: 200, data: promptPost(viewer) };
-        return { ok: false, status: 404 };
+        if (path === '/api/v1/posts/r1') return antiphonyOk(replyPost(viewer));
+        if (path === '/api/v1/posts/p1') return antiphonyOk(promptPost(viewer));
+        return antiphonyError(404);
     });
 }
 
-const OWNER_ONLY: { name: string; method: string; path: string; body?: unknown; writes: boolean }[] = [
+const OWNER_ONLY: { name: string; method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; path: string; body?: unknown; writes: boolean }[] = [
     { name: 'PATCH notes', method: 'PATCH', path: '/api/v1/replies/r1/notes', body: { notes: 'x' }, writes: true },
     { name: 'PATCH status', method: 'PATCH', path: '/api/v1/replies/r1/status', body: { status: 'archived' }, writes: true },
     { name: 'POST read', method: 'POST', path: '/api/v1/replies/r1/read', writes: true },
@@ -85,18 +76,9 @@ const OWNER_ONLY: { name: string; method: string; path: string; body?: unknown; 
     { name: 'GET download', method: 'GET', path: '/api/v1/replies/r1/download', writes: false },
 ];
 
-const call = (route: (typeof OWNER_ONLY)[number]) =>
-    app().request(route.path, {
-        method: route.method,
-        headers: {
-            authorization: 'Bearer t',
-            ...(route.body ? { 'content-type': 'application/json' } : {}),
-        },
-        ...(route.body ? { body: JSON.stringify(route.body) } : {}),
-    });
-
-const signInAs = (uid: string) =>
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid, audience: 'creator' });
+/** `route` requested as `uid`. */
+const call = (route: (typeof OWNER_ONLY)[number], uid: string) =>
+    app().request(route.path, jsonRequest(route.method, route.body, asUser(uid)));
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -105,40 +87,36 @@ beforeEach(() => {
 
 describe.each(OWNER_ONLY)('$name — real ownership guard', (route) => {
     it('403s the replier, who authored the reply but not the thread, and writes nothing', async () => {
-        signInAs(REPLIER);
         antiphonyAs(REPLIER);
 
-        const res = await call(route);
+        const res = await call(route, REPLIER);
 
         expect(res.status).toBe(403);
         expect(replyAppEnrichmentService.update).not.toHaveBeenCalled();
     });
 
     it('403s an unrelated signed-in user and writes nothing', async () => {
-        signInAs('stranger-uid');
         antiphonyAs('stranger-uid');
 
-        const res = await call(route);
+        const res = await call(route, 'stranger-uid');
 
         expect(res.status).toBe(403);
         expect(replyAppEnrichmentService.update).not.toHaveBeenCalled();
     });
 
     it('404s a reply Antiphony will not show the viewer, and writes nothing', async () => {
-        signInAs('stranger-uid');
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: false, status: 404 });
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404));
 
-        const res = await call(route);
+        const res = await call(route, 'stranger-uid');
 
         expect(res.status).toBe(404);
         expect(replyAppEnrichmentService.update).not.toHaveBeenCalled();
     });
 
     it('lets the thread owner through', async () => {
-        signInAs(OWNER);
         antiphonyAs(OWNER);
 
-        const res = await call(route);
+        const res = await call(route, OWNER);
 
         // Download goes on to build a media URL, which is replies-download's
         // concern; here it is enough that the guard did not refuse.

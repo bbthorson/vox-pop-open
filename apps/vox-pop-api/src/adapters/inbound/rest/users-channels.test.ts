@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ChannelView } from 'shared/types/channels';
+import { asUser } from '../../../testing/requests.js';
+import { makeConnectorConfig, makeProfile } from '../../../testing/factories.js';
 
 /**
  * Tests for the channels read-model at `GET /api/v1/users/me/channels`
@@ -27,30 +29,15 @@ vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 
 const { app } = await import('../../../app.js');
 const { connectorConfigService } = await import('../../../lib/ports/bindings.js');
 const { loadUserProfile } = await import('../../outbound/postgres/user-profile-read.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
-
-function mkTelephony(overrides: Record<string, unknown> = {}) {
-    return {
-        connectorType: 'telephony' as const,
-        ownerId: 'u-1',
-        settings: {},
-        secretRef: null,
-        enabled: false,
-        status: { state: 'unconfigured' as const },
-        createdAt: new Date('2026-06-01T00:00:00Z'),
-        updatedAt: new Date('2026-06-01T00:00:00Z'),
-        ...overrides,
-    } as unknown as Awaited<ReturnType<typeof connectorConfigService.getConfig>>;
-}
 
 function byType(list: ChannelView[]): Record<string, ChannelView> {
     return Object.fromEntries(list.map((c) => [c.type, c]));
@@ -68,24 +55,18 @@ describe('GET /api/v1/users/me/channels', () => {
     });
 
     it('404s when the profile is missing', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
         vi.mocked(loadUserProfile).mockResolvedValue(null);
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(null);
 
-        const res = await app().request('/api/v1/users/me/channels', {
-            headers: { authorization: 'Bearer t' },
-        });
+        const res = await app().request('/api/v1/users/me/channels', { headers: asUser('u-1') });
         expect(res.status).toBe(404);
     });
 
     it('projects a bare user: always-on active, others unconfigured/coming-soon', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
-        vi.mocked(loadUserProfile).mockResolvedValue({ id: 'u-1' } as never);
+        vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ id: 'u-1' }));
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(null);
 
-        const res = await app().request('/api/v1/users/me/channels', {
-            headers: { authorization: 'Bearer t' },
-        });
+        const res = await app().request('/api/v1/users/me/channels', { headers: asUser('u-1') });
         expect(res.status).toBe(200);
         const { data } = await res.json();
 
@@ -115,19 +96,15 @@ describe('GET /api/v1/users/me/channels', () => {
     });
 
     it('reflects a configured user: telephony active, SIP present, Bluesky linked', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
-        vi.mocked(loadUserProfile).mockResolvedValue({
-            id: 'u-1',
-            bluesky: { handle: 'me.bsky.social', did: 'did:plc:abc' },
-        } as never);
+        vi.mocked(loadUserProfile).mockResolvedValue(
+            makeProfile({ id: 'u-1', bluesky: { handle: 'me.bsky.social', did: 'did:plc:abc' } }),
+        );
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(
-            mkTelephony({ enabled: true, status: { state: 'active', detail: 'Verified' } }),
+            makeConnectorConfig({ enabled: true, status: { state: 'active', detail: 'Verified' } }),
         );
         hasSip = true;
 
-        const res = await app().request('/api/v1/users/me/channels', {
-            headers: { authorization: 'Bearer t' },
-        });
+        const res = await app().request('/api/v1/users/me/channels', { headers: asUser('u-1') });
         expect(res.status).toBe(200);
         const { data } = await res.json();
         const inbound = byType(data.inbound);
@@ -146,16 +123,13 @@ describe('GET /api/v1/users/me/channels', () => {
         // Edge flagged in review: forwarding connector is verified (state active)
         // but toggled OFF (enabled false), while a SIP address is provisioned.
         // SIP makes the channel reachable on its own, so it stays active+enabled.
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
-        vi.mocked(loadUserProfile).mockResolvedValue({ id: 'u-1' } as never);
+        vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ id: 'u-1' }));
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(
-            mkTelephony({ enabled: false, status: { state: 'active', detail: 'Verified' } }),
+            makeConnectorConfig({ enabled: false, status: { state: 'active', detail: 'Verified' } }),
         );
         hasSip = true;
 
-        const res = await app().request('/api/v1/users/me/channels', {
-            headers: { authorization: 'Bearer t' },
-        });
+        const res = await app().request('/api/v1/users/me/channels', { headers: asUser('u-1') });
         expect(res.status).toBe(200);
         const { data } = await res.json();
         const inbound = byType(data.inbound);

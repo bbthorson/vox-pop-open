@@ -100,6 +100,17 @@ const testConfig = {
         // env and globals change through vi.stubEnv / vi.stubGlobal, which the
         // presets undo before every test. See the rule's header.
         "vox-pop/prefer-vi-stub": "error",
+        // `as never` type-checks against anything, so a fixture cast with it can
+        // drift from the shape it stands in for and nothing says so. Build the
+        // value instead (apps/vox-pop-api has typed factories in src/testing/).
+        // A warning, not an error: the other workspaces still have some, and
+        // the few that are the point of a test keep a comment saying why.
+        "no-restricted-syntax": ["warn", {
+            selector: "TSAsExpression > TSNeverKeyword.typeAnnotation",
+            message:
+                "Avoid `as never` in tests: build a typed fixture instead (see specs/testing-strategy.md § Writing a test). " +
+                "If the cast is the point of the test, disable this line with a reason.",
+        }],
     },
 };
 

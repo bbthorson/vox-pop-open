@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { jsonRequest, systemAuth } from '../../../testing/requests.js';
 
 /**
  * `/api/v1/auth/session/*` — the refresh-token endpoints apps/mobile calls.
@@ -10,7 +11,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * true here: the refresh token authenticates, and it cannot be talked into
  * anything more than a renewal.
  */
-
 
 vi.mock('../../outbound/postgres/refresh-tokens.js', () => ({
     createRefreshToken: vi.fn(),
@@ -26,8 +26,6 @@ vi.mock('../../../middleware/rate-limit.js', async () => {
     return { ...actual, rateLimit: () => async (_c: unknown, next: () => Promise<void>) => next() };
 });
 
-process.env.SYSTEM_AUTH_TOKEN = 'test-system-token-abcdef-1234567';
-
 const { app } = await import('../../../app.js');
 const { rotateRefreshToken, revokeRefreshTokenFamily } = await import(
     '../../outbound/postgres/refresh-tokens.js'
@@ -35,11 +33,7 @@ const { rotateRefreshToken, revokeRefreshTokenFamily } = await import(
 const { verifySessionJwt } = await import('../../../lib/auth/session-jwt.js');
 
 const post = (path: string, body: unknown) =>
-    app().request(`/api/v1/auth/session${path}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-    });
+    app().request(`/api/v1/auth/session${path}`, jsonRequest('POST', body));
 
 /** A successful rotation of a native creator family. */
 function rotates(audience: 'creator' | 'responder' = 'creator') {
@@ -57,6 +51,8 @@ function rotates(audience: 'creator' | 'responder' = 'creator') {
 }
 
 beforeEach(() => {
+    // The session JWTs are signed with the system secret; no headers are sent.
+    systemAuth();
     vi.mocked(rotateRefreshToken).mockReset();
     vi.mocked(revokeRefreshTokenFamily).mockReset();
 });

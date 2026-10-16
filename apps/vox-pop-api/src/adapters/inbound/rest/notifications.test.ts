@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { asUser, jsonRequest } from '../../../testing/requests.js';
 
 /**
  * Tests for `/api/v1/notifications/{register,disable}-token`. Parity
@@ -17,14 +18,12 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     disableFcmToken: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
-
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { registerFcmToken, disableFcmToken } = await import('../../../lib/ports/bindings.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 const VALID_TOKEN = 'a'.repeat(140); // Real FCM tokens are ~150 chars
 
@@ -34,14 +33,9 @@ describe('POST /api/v1/notifications/register-token', () => {
     });
 
     it('registers the token for the authenticated viewer', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
         vi.mocked(registerFcmToken).mockResolvedValue(undefined);
 
-        const res = await app().request('/api/v1/notifications/register-token', {
-            method: 'POST',
-            headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
-            body: JSON.stringify({ token: VALID_TOKEN }),
-        });
+        const res = await app().request('/api/v1/notifications/register-token', jsonRequest('POST', { token: VALID_TOKEN }, asUser('u-self')));
 
         expect(res.status).toBe(200);
         const body = await res.json();
@@ -50,20 +44,15 @@ describe('POST /api/v1/notifications/register-token', () => {
     });
 
     it('401s when no auth is provided', async () => {
-        const res = await app().request('/api/v1/notifications/register-token', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ token: VALID_TOKEN }),
-        });
+        const res = await app().request('/api/v1/notifications/register-token', jsonRequest('POST', { token: VALID_TOKEN }));
         expect(res.status).toBe(401);
         expect(registerFcmToken).not.toHaveBeenCalled();
     });
 
     it('400s on invalid JSON', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
         const res = await app().request('/api/v1/notifications/register-token', {
             method: 'POST',
-            headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
+            headers: { ...asUser('u-self'), 'content-type': 'application/json' },
             body: 'not json',
         });
         expect(res.status).toBe(400);
@@ -71,12 +60,7 @@ describe('POST /api/v1/notifications/register-token', () => {
     });
 
     it('400s when token is missing', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
-        const res = await app().request('/api/v1/notifications/register-token', {
-            method: 'POST',
-            headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
-            body: JSON.stringify({}),
-        });
+        const res = await app().request('/api/v1/notifications/register-token', jsonRequest('POST', {}, asUser('u-self')));
         expect(res.status).toBe(400);
         expect(registerFcmToken).not.toHaveBeenCalled();
     });
@@ -88,14 +72,9 @@ describe('POST /api/v1/notifications/disable-token', () => {
     });
 
     it('disables the token for the authenticated viewer', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
         vi.mocked(disableFcmToken).mockResolvedValue(undefined);
 
-        const res = await app().request('/api/v1/notifications/disable-token', {
-            method: 'POST',
-            headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
-            body: JSON.stringify({ token: VALID_TOKEN }),
-        });
+        const res = await app().request('/api/v1/notifications/disable-token', jsonRequest('POST', { token: VALID_TOKEN }, asUser('u-self')));
 
         expect(res.status).toBe(200);
         const body = await res.json();
@@ -104,22 +83,13 @@ describe('POST /api/v1/notifications/disable-token', () => {
     });
 
     it('401s when no auth is provided', async () => {
-        const res = await app().request('/api/v1/notifications/disable-token', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ token: VALID_TOKEN }),
-        });
+        const res = await app().request('/api/v1/notifications/disable-token', jsonRequest('POST', { token: VALID_TOKEN }));
         expect(res.status).toBe(401);
         expect(disableFcmToken).not.toHaveBeenCalled();
     });
 
     it('400s when token is missing', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-self', audience: 'creator' });
-        const res = await app().request('/api/v1/notifications/disable-token', {
-            method: 'POST',
-            headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
-            body: JSON.stringify({}),
-        });
+        const res = await app().request('/api/v1/notifications/disable-token', jsonRequest('POST', {}, asUser('u-self')));
         expect(res.status).toBe(400);
         expect(disableFcmToken).not.toHaveBeenCalled();
     });

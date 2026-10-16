@@ -31,9 +31,32 @@ const worker = (await import('./worker.js')).default;
 const ENRICHMENT_CRON = '*/10 * * * *';
 const TTL_CRON = '7 * * * *';
 
+const enrichmentResult: Awaited<ReturnType<typeof runEnrichmentSweep>> = {
+    examined: 0,
+    scored: 0,
+    alreadyComplete: 0,
+    stillPending: 0,
+    unavailable: 0,
+    errors: 0,
+    notConfigured: 0,
+    gated: 0,
+    durationMs: 0,
+};
+const ttlResult: Awaited<ReturnType<typeof runTtlSweep>> = {
+    refreshTokens: 0,
+    oauthStates: 0,
+    handoffCodes: 0,
+    rateLimits: 0,
+    pendingUploads: 0,
+    stagedObjects: 0,
+    idempotencyKeys: 0,
+    failed: [],
+    durationMs: 0,
+};
+
 beforeEach(() => {
-    vi.mocked(runEnrichmentSweep).mockReset().mockResolvedValue({} as never);
-    vi.mocked(runTtlSweep).mockReset().mockResolvedValue({} as never);
+    vi.mocked(runEnrichmentSweep).mockReset().mockResolvedValue(enrichmentResult);
+    vi.mocked(runTtlSweep).mockReset().mockResolvedValue(ttlResult);
 });
 
 describe('scheduled', () => {
@@ -76,7 +99,7 @@ describe('scheduled', () => {
         vi.mocked(runTtlSweep).mockImplementation(async () => {
             await new Promise((r) => setTimeout(r, 5));
             settled = true;
-            return {} as never;
+            return ttlResult;
         });
 
         await worker.scheduled({ cron: TTL_CRON });

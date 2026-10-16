@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-15
+last_validated: 2026-10-16
 ---
 
 # Testing Strategy
@@ -133,6 +133,53 @@ workspace's `typecheck` script covers its tests. Packages that keep tests out
 of their build `tsconfig.json` (`packages/ui`, `packages/brand-ui`,
 `packages/hosted`) check them with a sibling `tsconfig.test.json`. A new
 package that excludes tests from its build needs one too.
+
+**BFF route tests use the harness in `apps/vox-pop-api/src/testing/`.** Route
+tests in `apps/vox-pop-api/src/adapters/inbound/rest/` drive the real app with
+`app().request(...)` and mock its seams. Three modules cover what every file
+used to rebuild by hand:
+
+- `session.ts` replaces the session verifier with one whose tokens say who
+  they are. Mock it with the factory importing the module itself, because
+  `vi.mock` is hoisted above the file's imports:
+
+  ```typescript
+  vi.mock('../../../lib/auth/session-verifier.js', () =>
+      import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+  );
+  ```
+
+- `requests.ts` builds the request as its caller: `asUser(uid)`,
+  `asResponder(uid)`, `systemAuth()` (which also stubs `SYSTEM_AUTH_TOKEN`, so
+  call it in a test or `beforeEach`) and `jsonRequest(method, body, headers)`.
+  No request sends a placeholder `Bearer t` beside a `verifyToken` mock in a
+  `beforeEach`. Mock `verifyToken` only for a test that needs a claim beyond
+  uid and audience.
+- `factories.ts` builds typed fixtures by parsing through the shared Zod
+  schemas: `makeProfile`, `profileMap`, `makeAntiphonyPost`,
+  `makeAntiphonyReply`, `antiphonyOk` / `antiphonyError` / `antiphonyPage`,
+  `makeConnectorConfig`, `makeScreeningRule`, the organization views. Their
+  timestamps are `Date`s, except the Antiphony posts, which keep the string
+  timestamps `callAntiphonyJson` actually returns. Compare a JSON body against
+  a fixture through `wire(fixture)`.
+
+Bindings are mocked in each file, spreading the original so every other
+router `app.ts` mounts still loads:
+
+```typescript
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
+    screeningService: { listRules: vi.fn(), createRule: vi.fn() },
+}));
+const { app } = await import('../../../app.js');
+const { screeningService } = await import('../../../lib/ports/bindings.js');
+```
+
+**No `as never` for fixtures.** It type-checks against anything, so the fixture
+can drift from the shape it replaces and nothing reports it. Build the value
+with a factory. The `no-restricted-syntax` warning in the test lint block flags
+every use. Where the untyped value is the point of the test, disable the line
+and give the reason.
 
 **Real Postgres, not a mocked `getSql()`.** Adapter tests in
 `apps/vox-pop-api` boot PGlite through `createPgHarness()`

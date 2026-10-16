@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { asUser, jsonRequest } from '../../../testing/requests.js';
+import { makeOrganizationView } from '../../../testing/factories.js';
 
 /**
  * Tests for `POST /api/v1/users/switch-org` + `POST /api/v1/users/badges/read`.
@@ -39,21 +41,16 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     resetBadgeCounter,
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 
 const { app } = await import('../../../app.js');
 const { organizationService } = await import('../../../lib/ports/bindings.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
-const bearerPost = (path: string, body: unknown) =>
-    app().request(path, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ok' },
-        body: JSON.stringify(body),
-    });
+const postAs = (uid: string, path: string, body: unknown) =>
+    app().request(path, jsonRequest('POST', body, asUser(uid)));
 
 describe('POST /api/v1/users/switch-org', () => {
     beforeEach(() => {
@@ -64,41 +61,34 @@ describe('POST /api/v1/users/switch-org', () => {
     });
 
     it('401s without auth', async () => {
-        const res = await app().request('/api/v1/users/switch-org', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ orgId: 'org-1' }),
-        });
+        const res = await app().request('/api/v1/users/switch-org', jsonRequest('POST', { orgId: 'org-1' }));
         expect(res.status).toBe(401);
     });
 
     it('400s when orgId is missing from body', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
-        const res = await bearerPost('/api/v1/users/switch-org', {});
+        const res = await postAs('u-1', '/api/v1/users/switch-org', {});
         expect(res.status).toBe(400);
     });
 
     it('403s when viewer is not a member of the target org', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-out', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue(null);
 
-        const res = await bearerPost('/api/v1/users/switch-org', { orgId: 'org-no' });
+        const res = await postAs('u-out', '/api/v1/users/switch-org', { orgId: 'org-no' });
 
         expect(res.status).toBe(403);
         expect(setCustomUserClaims).not.toHaveBeenCalled();
     });
 
     it('verifies membership and reports the full org map', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-in', audience: 'creator' });
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
         vi.mocked(organizationService.getUserOrganizations).mockResolvedValue([
-            { record: { id: 'org-a' }, currentUserRole: 'admin' },
-            { record: { id: 'org-b' }, currentUserRole: 'member' },
+            makeOrganizationView({ record: { id: 'org-a' }, currentUserRole: 'admin' }),
+            makeOrganizationView({ record: { id: 'org-b' }, currentUserRole: 'member' }),
             // Ignored: no currentUserRole.
-            { record: { id: 'org-c' } },
-        ] as unknown as Awaited<ReturnType<typeof organizationService.getUserOrganizations>>);
+            makeOrganizationView({ record: { id: 'org-c' } }),
+        ]);
 
-        const res = await bearerPost('/api/v1/users/switch-org', { orgId: 'org-a' });
+        const res = await postAs('u-in', '/api/v1/users/switch-org', { orgId: 'org-a' });
 
         expect(res.status).toBe(200);
         // The claim write is gone, not merely unasserted. Nothing read it.
@@ -111,10 +101,9 @@ describe('POST /api/v1/users/switch-org', () => {
     });
 
     it('switches to personal (orgId=null) without membership check', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-solo', audience: 'creator' });
         vi.mocked(organizationService.getUserOrganizations).mockResolvedValue([]);
 
-        const res = await bearerPost('/api/v1/users/switch-org', { orgId: null });
+        const res = await postAs('u-solo', '/api/v1/users/switch-org', { orgId: null });
 
         expect(res.status).toBe(200);
         expect(organizationService.getMemberRole).not.toHaveBeenCalled();
@@ -135,31 +124,24 @@ describe('POST /api/v1/users/badges/read', () => {
     });
 
     it('401s without auth', async () => {
-        const res = await app().request('/api/v1/users/badges/read', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ type: 'new_replier' }),
-        });
+        const res = await app().request('/api/v1/users/badges/read', jsonRequest('POST', { type: 'new_replier' }));
         expect(res.status).toBe(401);
     });
 
     it('400s on invalid type', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
-        const res = await bearerPost('/api/v1/users/badges/read', { type: 'invalid' });
+        const res = await postAs('u-1', '/api/v1/users/badges/read', { type: 'invalid' });
         expect(res.status).toBe(400);
     });
 
     it('resets new_replier counter', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
-        const res = await bearerPost('/api/v1/users/badges/read', { type: 'new_replier' });
+        const res = await postAs('u-1', '/api/v1/users/badges/read', { type: 'new_replier' });
 
         expect(res.status).toBe(200);
         expect(resetBadgeCounter).toHaveBeenCalledWith('u-1', 'new_replier');
     });
 
     it('resets unread_reply counter', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-2', audience: 'creator' });
-        const res = await bearerPost('/api/v1/users/badges/read', { type: 'unread_reply' });
+        const res = await postAs('u-2', '/api/v1/users/badges/read', { type: 'unread_reply' });
 
         expect(res.status).toBe(200);
         // The uid comes from the verified session, never from the body — the

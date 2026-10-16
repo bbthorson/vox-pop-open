@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { antiphonyError, antiphonyOk, makeAntiphonyPost, makeAntiphonyReply } from '../../../testing/factories.js';
 
 /**
  * `POST /api/v1/reach` — the public audience-reach beacon
@@ -56,7 +57,7 @@ describe('POST /api/v1/reach', () => {
 
     it('verifies the post before creating a row for a first view', async () => {
         bumpPromptReach.mockResolvedValueOnce(false);
-        callAntiphonyJson.mockResolvedValueOnce({ ok: true, data: { kind: 'prompt' } });
+        callAntiphonyJson.mockResolvedValueOnce(antiphonyOk(makeAntiphonyPost()));
 
         const res = await post({ promptId: 'p1', kind: 'view' });
 
@@ -68,7 +69,7 @@ describe('POST /api/v1/reach', () => {
         // The reason the route is shaped this way: without it, anyone could
         // create unbounded rows in `prompt_app_state` keyed by any string.
         bumpPromptReach.mockResolvedValueOnce(false);
-        callAntiphonyJson.mockResolvedValueOnce({ ok: false, status: 404 });
+        callAntiphonyJson.mockResolvedValueOnce(antiphonyError(404));
 
         const res = await post({ promptId: 'made-up', kind: 'view' });
 
@@ -79,7 +80,7 @@ describe('POST /api/v1/reach', () => {
 
     it('writes nothing when the id names a reply rather than a prompt', async () => {
         bumpPromptReach.mockResolvedValueOnce(false);
-        callAntiphonyJson.mockResolvedValueOnce({ ok: true, data: { kind: 'reply' } });
+        callAntiphonyJson.mockResolvedValueOnce(antiphonyOk(makeAntiphonyReply()));
 
         expect(await (await post({ promptId: 'r1', kind: 'view' })).json()).toEqual({
             success: true,
@@ -94,14 +95,14 @@ describe('POST /api/v1/reach', () => {
         // anyway — handing it one only produces console noise on a page whose
         // job is to load fast.
         bumpPromptReach.mockResolvedValueOnce(false);
-        callAntiphonyJson.mockResolvedValueOnce({ ok: false, status: 404 });
+        callAntiphonyJson.mockResolvedValueOnce(antiphonyError(404));
 
         expect((await post({ promptId: 'made-up', kind: 'view' })).status).toBe(200);
     });
 
     it('does not fail the request when the counter write throws', async () => {
         bumpPromptReach.mockResolvedValueOnce(false);
-        callAntiphonyJson.mockResolvedValueOnce({ ok: true, data: { kind: 'prompt' } });
+        callAntiphonyJson.mockResolvedValueOnce(antiphonyOk(makeAntiphonyPost()));
         startPromptReach.mockRejectedValueOnce(new Error('neon is down'));
 
         const res = await post({ promptId: 'p1', kind: 'view' });

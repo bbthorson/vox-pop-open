@@ -99,6 +99,7 @@ describe('requireCreatorPro', () => {
     it('treats a profile with no tier as free', async () => {
         // `as never` models a raw legacy doc: ProfileViewSelfSchema defaults
         // `tier`, but this middleware must not depend on that having run.
+        // eslint-disable-next-line no-restricted-syntax -- the untyped doc is the point
         vi.mocked(loadUserProfile).mockResolvedValue(baseProfile as never);
 
         const res = await gatedApp('uid1').request('/spend', { method: 'POST' });

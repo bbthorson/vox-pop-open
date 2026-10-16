@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { antiphonyOk, antiphonyError } from '../../../testing/factories.js';
+import { asResponder, asUser } from '../../../testing/requests.js';
 
 /**
  * Tests for `POST /api/v1/audio/upload` (F7 D). The route's own concerns:
@@ -15,14 +17,12 @@ vi.mock('../../../lib/reply-space.js', async (orig) => ({
     replySpaceForParent: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
-
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { uploadBlobToAntiphony } = await import('../../../lib/antiphony-client.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { replySpaceForParent } = await import('../../../lib/reply-space.js');
 
 const SPACE = { type: 'audio.voxpop.space.replies', skey: 'p1' };
@@ -35,13 +35,17 @@ const BLOB = {
 };
 
 /** A multipart POST carrying a `file` part (and any extra fields), as the browser sends it. */
-const upload = (file: File | null, extra: Record<string, string> = {}, fields: Record<string, string> = {}) => {
+const upload = (
+    file: File | null,
+    fields: Record<string, string> = {},
+    headers: Record<string, string> = asUser('u-1'),
+) => {
     const form = new FormData();
     if (file) form.append('file', file);
     for (const [k, v] of Object.entries(fields)) form.append(k, v);
     return app().request('/api/v1/audio/upload', {
         method: 'POST',
-        headers: { authorization: 'Bearer t', ...extra },
+        headers,
         body: form,
     });
 };
@@ -51,15 +55,14 @@ const audioFile = (bytes = 1024, type = 'audio/webm', name = 'reply.webm') =>
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'u-1', audience: 'creator' });
-    vi.mocked(uploadBlobToAntiphony).mockResolvedValue({ ok: true, status: 200, data: { blob: BLOB } });
+    vi.mocked(uploadBlobToAntiphony).mockResolvedValue(antiphonyOk({ blob: BLOB }));
 });
 
 describe('POST /api/v1/audio/upload', () => {
     it("stores a reply's audio in its prompt's reply space when it names its parent", async () => {
         vi.mocked(replySpaceForParent).mockResolvedValue(SPACE);
 
-        const res = await upload(audioFile(2048), {}, { parentPostId: 'p1' });
+        const res = await upload(audioFile(2048), { parentPostId: 'p1' });
 
         expect(res.status).toBe(200);
         expect(replySpaceForParent).toHaveBeenCalledWith(expect.anything(), 'p1', 'u-1');
@@ -72,7 +75,7 @@ describe('POST /api/v1/audio/upload', () => {
     it('uploads flat when the reply space cannot be had', async () => {
         vi.mocked(replySpaceForParent).mockResolvedValue(null);
 
-        const res = await upload(audioFile(2048), {}, { parentPostId: 'p1' });
+        const res = await upload(audioFile(2048), { parentPostId: 'p1' });
 
         expect(res.status).toBe(200);
         const [, arg] = vi.mocked(uploadBlobToAntiphony).mock.calls[0];
@@ -88,7 +91,7 @@ describe('POST /api/v1/audio/upload', () => {
     });
 
     it('400s a malformed parentPostId before touching Antiphony', async () => {
-        const res = await upload(audioFile(2048), {}, { parentPostId: '../p1' });
+        const res = await upload(audioFile(2048), { parentPostId: '../p1' });
 
         expect(res.status).toBe(400);
         expect(replySpaceForParent).not.toHaveBeenCalled();
@@ -108,12 +111,7 @@ describe('POST /api/v1/audio/upload', () => {
         // One of the three routes the responder tier may reach. If this ever
         // starts 403ing, phone-verified replies stop working on apps/public and
         // nothing else in the suite would say so.
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
-            uid: 'u-responder',
-            audience: 'responder',
-        });
-
-        const res = await upload(audioFile(2048));
+        const res = await upload(audioFile(2048), {}, asResponder('u-responder'));
 
         expect(res.status).toBe(200);
         expect(uploadBlobToAntiphony).toHaveBeenCalledWith(
@@ -165,15 +163,7 @@ describe('POST /api/v1/audio/upload', () => {
     });
 
     it('relays an upstream failure with its envelope', async () => {
-        vi.mocked(uploadBlobToAntiphony).mockResolvedValue({
-            ok: false,
-            status: 503,
-            errorBody: {
-                success: false,
-                error: { message: 'Antiphony client not configured' },
-                requestId: 'r-1',
-            },
-        });
+        vi.mocked(uploadBlobToAntiphony).mockResolvedValue(antiphonyError(503, 'Antiphony client not configured'));
 
         const res = await upload(audioFile());
 

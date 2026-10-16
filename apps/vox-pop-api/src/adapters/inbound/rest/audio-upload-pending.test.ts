@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { antiphonyOk, antiphonyError } from '../../../testing/factories.js';
 
 /**
  * Tests for `POST /api/v1/audio/upload-pending` (F7 D pt.2) — the anonymous
@@ -17,10 +18,9 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
-
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { createPendingUpload } = await import('../../../lib/pending-uploads.js');
@@ -39,11 +39,7 @@ const post = (file: File | null, promptId: string | null) => {
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(callAntiphonyJson).mockResolvedValue({
-        ok: true,
-        status: 200,
-        data: { uri: 'at://x/p1', cid: 'c1' },
-    } as Awaited<ReturnType<typeof callAntiphonyJson>>);
+    vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk({ uri: 'at://x/p1', cid: 'c1' }));
     vi.mocked(createPendingUpload).mockResolvedValue({ pendingId: 'pend_abc' });
 });
 
@@ -75,11 +71,7 @@ describe('POST /api/v1/audio/upload-pending', () => {
     });
 
     it('404s an unknown parent post without staging any bytes', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
-            ok: false,
-            status: 404,
-            errorBody: { success: false, error: { message: 'not found' }, requestId: 'r' },
-        } as Awaited<ReturnType<typeof callAntiphonyJson>>);
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404, 'not found'));
 
         const res = await post(audioFile(), 'ghost');
 

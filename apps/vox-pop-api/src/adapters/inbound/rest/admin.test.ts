@@ -1,4 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { asUser, asResponder, jsonRequest } from '../../../testing/requests.js';
+import {
+    antiphonyError,
+    antiphonyOk,
+    makeAntiphonyPost,
+    makeConnectorConfig,
+    makeProfile,
+    makeScreeningRule,
+    profileMap,
+} from '../../../testing/factories.js';
 
 /**
  * Tests for `/api/v1/admin/*` — the operator console's surface
@@ -63,9 +73,9 @@ vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
     callAntiphonyJson: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 // The rate-limit store reaches Neon, which is unconfigured here, so every
 // check throws and the limiter's circuit breaker fails **open** — documented
@@ -99,7 +109,18 @@ const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { runEnrichmentSweep } = await import('../../../lib/enrichment-sweep.js');
 const { runReplyEnrichment } = await import('../../../lib/reply-enrichment.js');
 
+// The harness session carries only uid + audience. Admin access is keyed on a
+// `did` claim, so tests that need one mock `verifyToken` directly (the request
+// still sends `asUser(...)`); uid-only identities use the harness tokens as is.
 const ADMIN_DID = 'did:plc:allowlisted00000000000000';
+
+/** One prompt as Antiphony returns it to an anonymous read. */
+const PROMPT_POST = makeAntiphonyPost({
+    id: 'p-target',
+    authorId: 'u-target',
+    record: { text: 'what did you think?', title: 'Episode 12', createdAt: '2026-09-01T00:00:00.000Z' },
+    viewer: {},
+});
 
 /** One `users` row as the directory adapter returns it. */
 const USER_ROW = {
@@ -160,8 +181,7 @@ describe('admin surface authorization matrix', () => {
         {
             name: 'no credential at all',
             expected: 401,
-            arrange: () => {
-                vi.mocked(sessionVerifier.verifyToken).mockRejectedValue(new Error('no token'));
+            arrange: (): Record<string, string> => {
                 return {};
             },
         },
@@ -169,11 +189,7 @@ describe('admin surface authorization matrix', () => {
             name: 'a valid session with a uid but NO did claim (a phone-OTP responder)',
             expected: 404,
             arrange: () => {
-                vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({
-                    uid: 'u-responder',
-                    audience: 'responder',
-                });
-                return { authorization: 'Bearer t' };
+                return asResponder('u-responder');
             },
         },
         {
@@ -185,7 +201,7 @@ describe('admin surface authorization matrix', () => {
                     audience: 'creator',
                     did: OTHER_DID,
                 });
-                return { authorization: 'Bearer t' };
+                return asUser('u-stranger');
             },
         },
     ] as const;
@@ -216,8 +232,8 @@ describe('admin surface authorization matrix', () => {
                 vi.mocked(getAdminUser).mockResolvedValue(USER_ROW);
                 vi.mocked(listPromptStates).mockResolvedValue([]);
                 vi.mocked(getPromptStateRow).mockResolvedValue(null);
-                vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: PROMPT_POST } as never);
-                vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as never);
+                vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(PROMPT_POST));
+                vi.mocked(loadUserProfiles).mockResolvedValue(profileMap());
                 vi.mocked(replyAppEnrichmentService.listByAiStatus).mockResolvedValue([]);
                 vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
                     pending: 0,
@@ -228,7 +244,7 @@ describe('admin surface authorization matrix', () => {
                     gated: 0,
                 });
 
-                const res = await call(route, { authorization: 'Bearer t' });
+                const res = await call(route, asUser('u-admin'));
 
                 // Not a status assertion per route: P0 implements two of these
                 // and stubs the rest at 501. What must hold for ALL of them is
@@ -258,7 +274,7 @@ describe('fail-closed configuration', () => {
             });
 
             for (const route of ADMIN_ROUTES) {
-                const res = await call(route, { authorization: 'Bearer t' });
+                const res = await call(route, asUser('u-admin'));
                 expect(res.status, `${route.method} ${route.path}`).toBe(404);
             }
         });
@@ -312,10 +328,10 @@ describe('GET /api/v1/admin/me', () => {
 
     it('returns the acting DID, uid, and handle', async () => {
         asAdmin();
-        vi.mocked(loadUserProfile).mockResolvedValue({ id: 'u-admin', handle: 'brad' } as never);
+        vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ id: 'u-admin', handle: 'brad' }));
 
         const res = await app().request('/api/v1/admin/me', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
 
         expect(res.status).toBe(200);
@@ -331,7 +347,7 @@ describe('GET /api/v1/admin/me', () => {
         vi.mocked(loadUserProfile).mockRejectedValue(new Error('the database is down'));
 
         const res = await app().request('/api/v1/admin/me', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
 
         expect(res.status).toBe(200);
@@ -360,7 +376,7 @@ describe('GET /api/v1/admin/overview', () => {
         });
 
         const res = await app().request('/api/v1/admin/overview', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
 
         expect(res.status).toBe(200);
@@ -397,7 +413,7 @@ describe('GET /api/v1/admin/overview', () => {
         });
 
         const res = await app().request('/api/v1/admin/overview', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
 
         expect(res.status).toBe(200);
@@ -417,7 +433,7 @@ describe('GET /api/v1/admin/overview', () => {
         );
 
         const res = await app().request('/api/v1/admin/overview', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
 
         expect(res.status).toBe(200);
@@ -450,11 +466,7 @@ function asAdminSession() {
 }
 
 function post(path: string, body: unknown) {
-    return app().request(`/api/v1/admin${path}`, {
-        method: 'POST',
-        headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-    });
+    return app().request(`/api/v1/admin${path}`, jsonRequest('POST', body, asUser('u-admin')));
 }
 
 describe('POST /api/v1/admin/ops/enrichment-sweep', () => {
@@ -537,7 +549,7 @@ describe('POST /api/v1/admin/ops/replies/:postId/reenrich', () => {
         vi.mocked(replyAppEnrichmentService.get).mockResolvedValue({
             id: 'p-1',
             aiStatus: 'pending',
-        } as never);
+        });
         vi.mocked(beginAdminAudit).mockResolvedValue('50');
         vi.mocked(runReplyEnrichment).mockResolvedValue({ status: 'scored' });
 
@@ -587,11 +599,11 @@ describe('GET /api/v1/admin/ops/replies', () => {
                 aiStatus: 'error',
                 aiError: 'Antiphony transcription failed',
                 aiAttemptedAt: new Date('2026-09-26T10:00:00Z'),
-            } as never,
+            },
         ]);
 
         const res = await app().request('/api/v1/admin/ops/replies?status=error', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
 
         expect(res.status).toBe(200);
@@ -612,7 +624,7 @@ describe('GET /api/v1/admin/ops/replies', () => {
     it('rejects a status it does not list', async () => {
         asAdminSession();
         const res = await app().request('/api/v1/admin/ops/replies?status=complete', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
         expect(res.status).toBe(400);
     });
@@ -624,7 +636,7 @@ describe('GET /api/v1/admin/audit', () => {
         vi.mocked(listAdminAudit).mockResolvedValue({ items: [], nextCursor: null });
 
         const res = await app().request('/api/v1/admin/audit?cursor=120', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
 
         expect(res.status).toBe(200);
@@ -634,7 +646,7 @@ describe('GET /api/v1/admin/audit', () => {
     it('rejects a cursor that is not an id', async () => {
         asAdminSession();
         const res = await app().request("/api/v1/admin/audit?cursor=1'--", {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
         expect(res.status).toBe(400);
         expect(listAdminAudit).not.toHaveBeenCalled();
@@ -646,7 +658,7 @@ describe('GET /api/v1/admin/audit', () => {
 // ===========================================================================
 
 function get(path: string) {
-    return app().request(`/api/v1/admin${path}`, { headers: { authorization: 'Bearer t' } });
+    return app().request(`/api/v1/admin${path}`, { headers: asUser('u-admin') });
 }
 
 describe('GET /api/v1/admin/users', () => {
@@ -672,34 +684,32 @@ describe('GET /api/v1/admin/users/:uid', () => {
         vi.mocked(listAdminUserOrgs).mockResolvedValue([
             { org_id: 'o-1', name: 'Vox Pop', slug: 'voxpop', role: 'owner', joined_at: new Date('2026-08-02T00:00:00Z') },
         ]);
-        vi.mocked(connectorConfigService.getConfig).mockResolvedValue({
-            enabled: true,
-            status: { state: 'active' },
-        } as never);
+        vi.mocked(connectorConfigService.getConfig).mockResolvedValue(
+            makeConnectorConfig({ ownerId: 'u-target', enabled: true, status: { state: 'active' } }),
+        );
         vi.mocked(hasSipEnrichment).mockResolvedValue(true);
         vi.mocked(getVoicemailRouting).mockResolvedValue({ defaultPromptId: 'p-1', extensions: { '1': 'p-2' } });
-        vi.mocked(screeningService.listRules).mockResolvedValue([{}, {}] as never);
+        vi.mocked(screeningService.listRules).mockResolvedValue([
+            makeScreeningRule({ id: 'rule-1', ownerId: 'u-target' }),
+            makeScreeningRule({ id: 'rule-2', ownerId: 'u-target' }),
+        ]);
     }
 
     it('composes every section', async () => {
         asAdminSession();
         arrangeSources();
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
-            ok: true,
-            status: 200,
-            data: {
+        vi.mocked(callAntiphonyJson).mockResolvedValue(
+            antiphonyOk({
                 items: [
-                    {
-                        uri: 'at://did:web:did.voxpop.audio/dev.antiphony.audio.post/p-1',
-                        cid: 'c',
-                        kind: 'prompt',
+                    makeAntiphonyPost({
+                        id: 'p-1',
                         authorId: 'u-target',
                         record: { text: 'hello', title: 'First', createdAt: '2026-09-01T00:00:00.000Z' },
                         viewer: {},
-                    },
+                    }),
                 ],
-            },
-        } as never);
+            }),
+        );
 
         const res = await get('/users/u-target');
 
@@ -723,7 +733,7 @@ describe('GET /api/v1/admin/users/:uid', () => {
     it('marks one section unavailable rather than failing the page', async () => {
         asAdminSession();
         arrangeSources();
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: false, status: 503 } as never);
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(503));
         vi.mocked(screeningService.listRules).mockRejectedValue(new Error('db blip'));
 
         const res = await get('/users/u-target');
@@ -834,15 +844,6 @@ describe('POST /api/v1/admin/users/:uid/disable', () => {
     });
 });
 
-/** One prompt as Antiphony returns it to an anonymous read. */
-const PROMPT_POST = {
-    uri: 'at://did:web:did.voxpop.audio/dev.antiphony.audio.post/p-target',
-    cid: 'c',
-    kind: 'prompt',
-    authorId: 'u-target',
-    record: { text: 'what did you think?', title: 'Episode 12', createdAt: '2026-09-01T00:00:00.000Z' },
-    viewer: {},
-};
 
 describe('GET /api/v1/admin/content', () => {
     it('lists hidden prompts by default, from app state alone', async () => {
@@ -859,7 +860,7 @@ describe('GET /api/v1/admin/content', () => {
             },
         ]);
 
-        const res = await app().request('/api/v1/admin/content', { headers: { authorization: 'Bearer t' } });
+        const res = await app().request('/api/v1/admin/content', { headers: asUser('u-admin') });
 
         expect(res.status).toBe(200);
         const { data } = await res.json();
@@ -877,7 +878,7 @@ describe('GET /api/v1/admin/content', () => {
     it('rejects an unknown filter', async () => {
         asAdminSession();
         const res = await app().request('/api/v1/admin/content?filter=all', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
         expect(res.status).toBe(400);
     });
@@ -886,12 +887,12 @@ describe('GET /api/v1/admin/content', () => {
 describe('GET /api/v1/admin/content/:postId', () => {
     it('joins the canonical record to the app state', async () => {
         asAdminSession();
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: PROMPT_POST } as never);
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(PROMPT_POST));
         vi.mocked(getPromptStateRow).mockResolvedValue(null);
-        vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as never);
+        vi.mocked(loadUserProfiles).mockResolvedValue(profileMap());
 
         const res = await app().request('/api/v1/admin/content/p-target', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('u-admin'),
         });
 
         expect(res.status).toBe(200);
@@ -907,15 +908,13 @@ describe('GET /api/v1/admin/content/:postId', () => {
 
     it('answers 404 for a reply and 502 when Antiphony is down', async () => {
         asAdminSession();
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({
-            ok: true,
-            status: 200,
-            data: { ...PROMPT_POST, kind: 'reply' },
-        } as never);
-        const headers = { authorization: 'Bearer t' };
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce(
+            antiphonyOk({ ...PROMPT_POST, kind: 'reply' as const }),
+        );
+        const headers = asUser('u-admin');
         expect((await app().request('/api/v1/admin/content/p-target', { headers })).status).toBe(404);
 
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: false, status: 503 } as never);
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce(antiphonyError(503));
         expect((await app().request('/api/v1/admin/content/p-target', { headers })).status).toBe(502);
     });
 });
@@ -923,7 +922,7 @@ describe('GET /api/v1/admin/content/:postId', () => {
 describe('POST /api/v1/admin/content/:postId/visibility', () => {
     it('audits first, then hides, recording who and why', async () => {
         asAdminSession();
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: PROMPT_POST } as never);
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(PROMPT_POST));
         vi.mocked(beginAdminAudit).mockResolvedValue('70');
 
         const res = await post('/content/p-target/visibility', { hidden: true, reason: 'impersonation' });
@@ -951,7 +950,7 @@ describe('POST /api/v1/admin/content/:postId/visibility', () => {
 
     it('unhides under its own audit verb', async () => {
         asAdminSession();
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: PROMPT_POST } as never);
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(PROMPT_POST));
         vi.mocked(beginAdminAudit).mockResolvedValue('71');
 
         const res = await post('/content/p-target/visibility', { hidden: false, reason: 'appeal upheld' });
@@ -963,10 +962,10 @@ describe('POST /api/v1/admin/content/:postId/visibility', () => {
 
     it('changes nothing when the post is not a prompt, or Antiphony is down', async () => {
         asAdminSession();
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: false, status: 404 } as never);
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce(antiphonyError(404));
         expect((await post('/content/p-target/visibility', { hidden: true, reason: 'x' })).status).toBe(404);
 
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: false, status: 503 } as never);
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce(antiphonyError(503));
         expect((await post('/content/p-target/visibility', { hidden: true, reason: 'x' })).status).toBe(502);
 
         expect(beginAdminAudit).not.toHaveBeenCalled();

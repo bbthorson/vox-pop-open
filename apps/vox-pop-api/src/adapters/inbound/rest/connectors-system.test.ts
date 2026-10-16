@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NotFoundError } from 'shared/errors';
+import { makeConnectorConfig } from '../../../testing/factories.js';
+import { jsonRequest, systemAuth } from '../../../testing/requests.js';
 
 /**
  * Tests for the connector ingestion endpoints at `/api/v1/system/connectors`
@@ -21,40 +23,27 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     },
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
-
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { connectorConfigService } = await import('../../../lib/ports/bindings.js');
 
-const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
-const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };
+const mkRecord = (overrides: Parameters<typeof makeConnectorConfig>[0] = {}) =>
+    makeConnectorConfig({ settings: { phoneNumber: '+15551234567' }, ...overrides });
 
-function mkRecord(overrides: Record<string, unknown> = {}) {
-    return {
-        connectorType: 'telephony',
-        ownerId: 'u-1',
-        settings: { phoneNumber: '+15551234567' },
-        secretRef: null,
-        enabled: false,
-        status: { state: 'pending' },
-        createdAt: new Date('2026-06-01T00:00:00Z'),
-        updatedAt: new Date('2026-06-01T00:00:00Z'),
-        ...overrides,
-    };
-}
+let sysAuth: Record<string, string>;
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
+    sysAuth = systemAuth();
 });
 
 describe('GET /api/v1/system/connectors/{connectorType}/config', () => {
     it('returns 200 with the config for the owner', async () => {
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(
-            mkRecord() as Awaited<ReturnType<typeof connectorConfigService.getConfig>>,
+            mkRecord(),
         );
 
         const res = await app().request('/api/v1/system/connectors/telephony/config?ownerId=u-1', {
@@ -102,14 +91,10 @@ describe('PUT /api/v1/system/connectors/{connectorType}/routing', () => {
      * could point another user's calls at their own inbox. It is written here
      * now, on a path a browser cannot reach.
      */
-    const jsonInit = (body: unknown) => ({
-        method: 'PUT' as const,
-        headers: { ...sysAuth, 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-    });
+    const jsonInit = (body: unknown) => jsonRequest('PUT', body, sysAuth);
 
     it('writes the routing settings for the named owner', async () => {
-        vi.mocked(connectorConfigService.writeRoutingSettings).mockResolvedValue(mkRecord() as never);
+        vi.mocked(connectorConfigService.writeRoutingSettings).mockResolvedValue(mkRecord());
 
         const res = await app().request(
             '/api/v1/system/connectors/telephony/routing',
@@ -127,11 +112,10 @@ describe('PUT /api/v1/system/connectors/{connectorType}/routing', () => {
     });
 
     it('401s without system auth — this is the whole point of moving it here', async () => {
-        const res = await app().request('/api/v1/system/connectors/telephony/routing', {
-            method: 'PUT',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ ownerId: 'u-1', settings: { phoneNumber: '+15559999999' } }),
-        });
+        const res = await app().request(
+            '/api/v1/system/connectors/telephony/routing',
+            jsonRequest('PUT', { ownerId: 'u-1', settings: { phoneNumber: '+15559999999' } }),
+        );
 
         expect(res.status).toBe(401);
         expect(connectorConfigService.writeRoutingSettings).not.toHaveBeenCalled();
@@ -155,17 +139,11 @@ describe('PUT /api/v1/system/connectors/{connectorType}/routing', () => {
 });
 
 describe('POST /api/v1/system/connectors/{connectorType}/status', () => {
-    const jsonInit = (body: unknown) => ({
-        method: 'POST' as const,
-        headers: { 'content-type': 'application/json', ...sysAuth },
-        body: JSON.stringify(body),
-    });
+    const jsonInit = (body: unknown) => jsonRequest('POST', body, sysAuth);
 
     it('reports status and returns the updated config', async () => {
         vi.mocked(connectorConfigService.reportStatus).mockResolvedValue(
-            mkRecord({ status: { state: 'active' } }) as Awaited<
-                ReturnType<typeof connectorConfigService.reportStatus>
-            >,
+            mkRecord({ status: { state: 'active' } }),
         );
 
         const res = await app().request(
@@ -183,9 +161,7 @@ describe('POST /api/v1/system/connectors/{connectorType}/status', () => {
 
     it('passes through enabled (connector activation on verify)', async () => {
         vi.mocked(connectorConfigService.reportStatus).mockResolvedValue(
-            mkRecord({ enabled: true, status: { state: 'active' } }) as Awaited<
-                ReturnType<typeof connectorConfigService.reportStatus>
-            >,
+            mkRecord({ enabled: true, status: { state: 'active' } }),
         );
 
         const res = await app().request(
@@ -222,11 +198,10 @@ describe('POST /api/v1/system/connectors/{connectorType}/status', () => {
     });
 
     it('401s without system auth', async () => {
-        const res = await app().request('/api/v1/system/connectors/telephony/status', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ ownerId: 'u-1', status: { state: 'active' } }),
-        });
+        const res = await app().request(
+            '/api/v1/system/connectors/telephony/status',
+            jsonRequest('POST', { ownerId: 'u-1', status: { state: 'active' } }),
+        );
         expect(res.status).toBe(401);
     });
 });

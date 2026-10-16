@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { systemAuth } from '../../../testing/requests.js';
 
 /**
  * Tests for `/api/v1/system/dev/users` — the local-dev-only fixture provisioning
@@ -29,10 +30,9 @@ vi.mock('../../../lib/runtime-env.js', async (orig) => ({
 const { app } = await import('../../../app.js');
 const { ensureDevUser } = await import('../../outbound/postgres/dev-fixtures.js');
 
-const SYSTEM_TOKEN = 'test-system-token-1234567890abcd'; // 32 chars
-const sysAuth = { authorization: `Bearer ${SYSTEM_TOKEN}` };
+let sys: Record<string, string>;
 
-const postUser = (body: unknown, headers: Record<string, string> = sysAuth) =>
+const postUser = (body: unknown, headers: Record<string, string> = sys) =>
     app().request('/api/v1/system/dev/users', {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...headers },
@@ -42,7 +42,7 @@ const postUser = (body: unknown, headers: Record<string, string> = sysAuth) =>
 beforeEach(() => {
     vi.resetAllMocks();
     localDevMode.value = true;
-    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
+    sys = systemAuth();
     vi.mocked(ensureDevUser).mockResolvedValue({ created: true });
 });
 
@@ -112,7 +112,7 @@ describe('POST /api/v1/system/dev/users', () => {
     it('400s on a malformed JSON body', async () => {
         const res = await app().request('/api/v1/system/dev/users', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', ...sysAuth },
+            headers: { 'content-type': 'application/json', ...sys },
             body: 'not json',
         });
         expect(res.status).toBe(400);

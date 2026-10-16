@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { makeAntiphonyPost, makeAntiphonyReply, profileMap } from '../../../testing/factories.js';
+import { asUser } from '../../../testing/requests.js';
 
 /**
  * Tests for `GET /api/v1/media/{token}` — the byte half of the creator download.
@@ -32,7 +34,9 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     replyAppEnrichmentService: { update: vi.fn(async () => undefined), getForThread: vi.fn(async () => new Map()) },
 }));
-vi.mock('../../../lib/auth/session-verifier.js', () => ({ sessionVerifier: { verifyToken: vi.fn() } }));
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 // The only rendition provider since `apps/audio-rendition` was deleted. This
 // used to set `AUDIO_RENDITION_FUNCTION_URL` instead.
@@ -42,7 +46,6 @@ const { app } = await import('../../../app.js');
 const { loadOwnedThreadContext } = await import('../../../lib/reply-ownership.js');
 const { mintMediaToken } = await import('../../../lib/media-token.js');
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 
 // Antiphony's audio proxy — what `AudioEmbedView.url` has been since its
 // contract 0.5.0, and the only shape a rendition can be built from.
@@ -52,30 +55,25 @@ const FILENAME = 'my-show-best-concert-ever-alice-bsky-social.mp3';
 
 const ownedReply = (audioUrl: string | null = SOURCE_URL) => ({
     ok: true as const,
-    target: {
-        uri: 'at://x/dev.antiphony.audio.post/r1',
-        cid: 'c-r1',
-        kind: 'reply' as const,
+    target: makeAntiphonyReply({
+        id: 'r1',
+        parentId: 'p1',
         authorId: 'replier-uid',
         record: {
             text: '',
-            createdAt: new Date('2026-08-06T00:00:00.000Z'),
+            createdAt: '2026-08-06T00:00:00.000Z',
             reply: {
                 root: { uri: 'at://x/dev.antiphony.audio.post/p1', cid: 'c-p1' },
                 parent: { uri: 'at://x/dev.antiphony.audio.post/p1', cid: 'c-p1' },
             },
         },
-        ...(audioUrl ? { embed: { $type: 'dev.antiphony.embed.audio#view' as const, url: audioUrl } } : {}),
-        viewer: { isAuthor: false, canReply: true },
-    },
-    root: {
-        uri: 'at://x/dev.antiphony.audio.post/p1',
-        cid: 'c-p1',
-        kind: 'prompt' as const,
+        ...(audioUrl ? { embed: { $type: 'dev.antiphony.embed.audio#view', url: audioUrl } } : {}),
+    }),
+    root: makeAntiphonyPost({
+        id: 'p1',
         authorId: 'owner-uid',
-        record: { text: 'the fallback text', createdAt: new Date('2026-08-06T00:00:00.000Z'), title: 'Best Concert Ever?' },
-        viewer: { isAuthor: true, canReply: true },
-    },
+        record: { text: 'the fallback text', createdAt: '2026-08-06T00:00:00.000Z', title: 'Best Concert Ever?' },
+    }),
 });
 
 /** A stub upstream that answers with `mp3-bytes` and its own headers. */
@@ -248,14 +246,10 @@ describe('resolve → fetch, end to end', () => {
      * two disagreed about the encoding.
      */
     it('resolves a download and serves it under the composed filename', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-uid', audience: 'creator' });
         vi.mocked(resolveReplierIdentities).mockResolvedValue(
-            new Map(
-                Object.entries({
-                    'owner-uid': { id: 'owner-uid', handle: 'my.show' },
-                    'replier-uid': { id: 'replier-uid', handle: 'alice.bsky.social' },
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                }) as any,
+            profileMap(
+                { id: 'owner-uid', handle: 'my.show' },
+                { id: 'replier-uid', handle: 'alice.bsky.social' },
             ),
         );
 
@@ -263,7 +257,7 @@ describe('resolve → fetch, end to end', () => {
         // this file, so the HEAD probe goes to the same stubbed fetch and
         // succeeds, exactly as a warm rendition would.
         const resolved = await app().request('/api/v1/replies/r1/download', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('owner-uid'),
         });
         expect(resolved.status).toBe(200);
         const { data } = await resolved.json();

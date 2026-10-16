@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { makeProfile, profileMap } from '../../../testing/factories.js';
+import { asUser, jsonRequest } from '../../../testing/requests.js';
 
 /**
  * Tests for `GET /api/v1/people` on the Vox Pop BFF (Stream 4 F5).
@@ -39,23 +41,19 @@ vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
     loadUserProfiles: vi.fn(),
 }));
 
-vi.mock('../../../lib/auth/session-verifier.js', () => ({
-    sessionVerifier: { verifyToken: vi.fn() },
-}));
-
+vi.mock('../../../lib/auth/session-verifier.js', () =>
+    import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
+);
 
 const { app } = await import('../../../app.js');
 const { listPeople } = await import('../../../lib/ports/bindings.js');
 const { loadUserProfiles } = await import('../../outbound/postgres/user-profile-read.js');
 const { personEnrichmentsService } = await import('../../../lib/ports/bindings.js');
-const { sessionVerifier } = await import('../../../lib/auth/session-verifier.js');
 const { ANONYMOUS_REPLIER_UID } = await import('shared/types/records');
 const { ValidationError } = await import('shared/errors');
 
-type Profiles = Awaited<ReturnType<typeof loadUserProfiles>>;
-
-function mkProfile(id: string, extra: Record<string, unknown> = {}) {
-    return {
+function mkProfile(id: string, extra: Partial<Parameters<typeof makeProfile>[0]> = {}) {
+    return makeProfile({
         id,
         handle: `${id}-handle`,
         displayName: `Name ${id}`,
@@ -63,7 +61,7 @@ function mkProfile(id: string, extra: Record<string, unknown> = {}) {
         bio: null,
         createdAt: '2026-01-01T00:00:00.000Z',
         ...extra,
-    };
+    });
 }
 
 describe('GET /api/v1/people', () => {
@@ -74,20 +72,16 @@ describe('GET /api/v1/people', () => {
     });
 
     it('joins rollups to profiles in ONE batched read and preserves EnrichedReplier', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([
             { personUid: 'p-1', totalReplies: 3, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-03-01T00:00:00.000Z' },
             { personUid: 'p-2', totalReplies: 1, firstReplyAt: '2026-02-01T00:00:00.000Z', lastReplyAt: '2026-02-01T00:00:00.000Z' },
         ]);
         vi.mocked(loadUserProfiles).mockResolvedValue(
-            new Map([
-                ['p-1', mkProfile('p-1', { phoneNumber: '+15551234567' })],
-                ['p-2', mkProfile('p-2')],
-            ]) as unknown as Profiles,
+            profileMap(mkProfile('p-1', { phoneNumber: '+15551234567' }), mkProfile('p-2')),
         );
 
         const res = await app().request('/api/v1/people', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('owner-1'),
         });
 
         expect(res.status).toBe(200);
@@ -117,24 +111,23 @@ describe('GET /api/v1/people', () => {
         // The point of the whole feature: a caller-ID voicemail mints a stub
         // user with `handle: ''`, so a roster of phone repliers is a wall of
         // "Anonymous" until the creator can name them.
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([
             { personUid: 'phone-1', totalReplies: 1, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-01T00:00:00.000Z' },
             { personUid: 'p-2', totalReplies: 1, firstReplyAt: '2026-02-01T00:00:00.000Z', lastReplyAt: '2026-02-01T00:00:00.000Z' },
         ]);
         vi.mocked(loadUserProfiles).mockResolvedValue(
-            new Map([
+            profileMap(
                 // The `ensureUserForPhone` shape: a real uid, no handle.
-                ['phone-1', mkProfile('phone-1', { handle: '', displayName: undefined, phoneNumber: '+15551234567' })],
-                ['p-2', mkProfile('p-2')],
-            ]) as unknown as Profiles,
+                mkProfile('phone-1', { handle: '', displayName: undefined, phoneNumber: '+15551234567' }),
+                mkProfile('p-2'),
+            ),
         );
         vi.mocked(personEnrichmentsService.getDisplayNames).mockResolvedValue({
             'phone-1': 'Jane from the meetup',
         });
 
         const res = await app().request('/api/v1/people', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('owner-1'),
         });
 
         const body = await res.json();
@@ -152,17 +145,16 @@ describe('GET /api/v1/people', () => {
     });
 
     it('lets the viewer label the withheld-caller-ID sentinel row', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([
             { personUid: ANONYMOUS_REPLIER_UID, totalReplies: 2, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-03T00:00:00.000Z' },
         ]);
-        vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as unknown as Profiles);
+        vi.mocked(loadUserProfiles).mockResolvedValue(profileMap());
         vi.mocked(personEnrichmentsService.getDisplayNames).mockResolvedValue({
             [ANONYMOUS_REPLIER_UID]: 'Withheld callers',
         });
 
         const res = await app().request('/api/v1/people', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('owner-1'),
         });
 
         const body = await res.json();
@@ -176,14 +168,13 @@ describe('GET /api/v1/people', () => {
     });
 
     it('drops people whose profile no longer resolves (deleted/deactivated)', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([
             { personUid: 'gone', totalReplies: 2, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-02T00:00:00.000Z' },
         ]);
-        vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as unknown as Profiles);
+        vi.mocked(loadUserProfiles).mockResolvedValue(profileMap());
 
         const res = await app().request('/api/v1/people', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('owner-1'),
         });
 
         expect(res.status).toBe(200);
@@ -194,17 +185,16 @@ describe('GET /api/v1/people', () => {
         // A voicemail from a caller who withheld caller ID is attributed to the
         // shared sentinel, which has no `users/` doc — it must NOT be dropped like
         // a deactivated account, or the reply vanishes with its count still counted.
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-1', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([
             { personUid: ANONYMOUS_REPLIER_UID, totalReplies: 2, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-03T00:00:00.000Z' },
             { personUid: 'gone', totalReplies: 1, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-02T00:00:00.000Z' },
         ]);
         // Neither resolves a profile: the sentinel has no doc by design, 'gone' is
         // a deactivated real user. Only the sentinel should survive.
-        vi.mocked(loadUserProfiles).mockResolvedValue(new Map() as unknown as Profiles);
+        vi.mocked(loadUserProfiles).mockResolvedValue(profileMap());
 
         const res = await app().request('/api/v1/people', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('owner-1'),
         });
 
         expect(res.status).toBe(200);
@@ -222,11 +212,10 @@ describe('GET /api/v1/people', () => {
     });
 
     it('returns an empty audience without attempting a profile read', async () => {
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'owner-empty', audience: 'creator' });
         vi.mocked(listPeople).mockResolvedValue([]);
 
         const res = await app().request('/api/v1/people', {
-            headers: { authorization: 'Bearer t' },
+            headers: asUser('owner-empty'),
         });
 
         expect(res.status).toBe(200);
@@ -250,18 +239,11 @@ describe('GET /api/v1/people', () => {
  * up as a failure here rather than as silently-empty notes in the dashboard.
  */
 describe('/api/v1/people enrichment routes', () => {
-    const authed = (body?: unknown): RequestInit => ({
-        method: body === undefined ? 'GET' : 'POST',
-        headers: {
-            Authorization: 'Bearer tok',
-            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
+    const authed = (body?: unknown): RequestInit =>
+        jsonRequest(body === undefined ? 'GET' : 'POST', body, asUser('viewer-1'));
 
     beforeEach(() => {
         vi.resetAllMocks();
-        vi.mocked(sessionVerifier.verifyToken).mockResolvedValue({ uid: 'viewer-1', audience: 'creator' });
     });
 
     it('401s without a bearer token', async () => {
