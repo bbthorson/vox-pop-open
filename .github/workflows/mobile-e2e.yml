@@ -13,11 +13,23 @@ name: Mobile E2E
 # this to the ruleset; if it ever needs to gate merges, move the path filter into
 # the job (the pattern ci.yml uses) first.
 #
-# Also runs on demand (Actions tab -> Mobile E2E -> Run workflow) and nightly,
-# so a regression that slips past the path filter is caught the next morning.
+# 💸 OPT-IN, BECAUSE IT IS EXPENSIVE. This repo is private, so every runner
+# minute is billed, and one run is ~25 minutes when it works and 40 when it does
+# not. It first ran on push, on every matching PR and nightly: 14 runs, ~525
+# minutes and zero passes in its first two days (2026-10-15/16), because the
+# emulator never finished booting and nothing timed the wait out. So it runs
+# only when asked:
+#   - by hand: Actions tab -> Mobile E2E -> Run workflow (pick the branch), or
+#   - on a PR that carries the `mobile-e2e` label: once when the label is added,
+#     then on each push to that PR while the label stays. Remove the label to
+#     stop paying for it.
+# Do not add `push` or `schedule` back until it has been green for a while and
+# the minutes are budgeted.
 on:
+  workflow_dispatch:
   pull_request:
     branches: [ "master" ]
+    types: [ labeled, synchronize ]
     paths:
       - "apps/mobile/**"
       - "packages/shared/**"
@@ -26,19 +38,6 @@ on:
       - "apps/vox-pop-api/**"
       - "apps/web/src/app/api/auth/**"
       - ".github/workflows/mobile-e2e.yml"
-  push:
-    branches: [ "master" ]
-    paths:
-      - "apps/mobile/**"
-      - "packages/shared/**"
-      - "packages/bff-client/**"
-      - "packages/ui/**"
-      - "apps/vox-pop-api/**"
-      - "apps/web/src/app/api/auth/**"
-      - ".github/workflows/mobile-e2e.yml"
-  schedule:
-    - cron: "17 5 * * *"
-  workflow_dispatch:
 
 # Same floor as ci.yml: nothing here writes back to the repo.
 permissions:
@@ -61,7 +60,15 @@ jobs:
   maestro:
     name: Maestro flows (Android emulator)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A skipped job costs nothing. `labeled` fires for every label, so only the
+    # `mobile-e2e` one starts a run; `synchronize` runs only while it is on.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'mobile-e2e') ||
+      (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'mobile-e2e'))
+    # Build ~20 min cold (less with the Gradle cache), boot + flows ~10. The old
+    # 60 only meant a stuck run billed an extra 20 minutes before dying.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -108,8 +115,23 @@ jobs:
           EXPO_PUBLIC_DEV_LOGIN=true
           ENV
 
+      # The APK build is most of the run (18-22 minutes cold). Restore and save
+      # are split so the cache is saved right after a good build: the combined
+      # action saves only when the whole job succeeds, and a flaky flow would
+      # then throw a 20-minute build away every time.
+      - name: Restore the Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('package-lock.json', 'apps/mobile/app.json', 'apps/mobile/app.config.*') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: Prebuild and assemble the debug APK
         working-directory: apps/mobile
+        timeout-minutes: 28
         run: |
           npm run prebuild
           # x86_64 only: the emulator is x86_64, and building the other three
@@ -120,9 +142,58 @@ jobs:
             -PreactNativeArchitectures=x86_64 \
             -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" \
             -Pkotlin.daemon.jvm.options="-Xmx1g" \
-            --max-workers=2 --no-daemon --console=plain)
+            --max-workers=2 --no-daemon --build-cache --console=plain)
           echo "APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n1)" >> "$GITHUB_ENV"
+          # --no-daemon still leaves the Kotlin compile daemon resident, and the
+          # emulator needs that memory: after the build the 7.9 GB runner was
+          # already 2.5 GB into swap.
+          pkill -f KotlinCompileDaemon || true
+          pkill -f GradleDaemon || true
           free -m; df -h /
+
+      - name: Save the Gradle cache
+        if: steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+      # ── The emulator ────────────────────────────────────────────────────────
+      # Booted BEFORE the stack, so it boots on a machine with free memory. The
+      # first runs booted it after Gradle and the whole dev stack were resident;
+      # it never finished, and an untimed `until boot_completed` loop sat there
+      # until the job timeout killed it, 35 minutes later, every run.
+      - name: Create and boot the emulator
+        timeout-minutes: 14
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "system-images;android-${ANDROID_API};google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n ci -k "system-images;android-${ANDROID_API};google_apis;x86_64" -d pixel_6
+          nohup emulator -avd ci -no-window -no-audio -no-snapshot -no-boot-anim \
+            -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 > emulator.log 2>&1 &
+          booted=""
+          if timeout 180 adb wait-for-device; then
+            # 10 minutes, then fail loudly instead of billing the job timeout.
+            for i in $(seq 1 200); do
+              if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+                booted=1; echo "booted after $((i * 3))s"; break
+              fi
+              sleep 3
+            done
+          fi
+          if [ -z "$booted" ]; then
+            echo "::error::emulator did not boot within 10 minutes"
+            free -m; tail -n 120 emulator.log || true
+            exit 1
+          fi
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
 
       # ── The local stack ─────────────────────────────────────────────────────
       # Started only AFTER the APK is built, on purpose. The first two runs died
@@ -130,7 +201,8 @@ jobs:
       # received a shutdown signal") with the stack's BFF, Next dev server,
       # telephony and tsup watchers all resident alongside it: the usual shape of
       # running a 7 GB runner out of memory. The build needs the machine to
-      # itself; the stack only has to be up by the time the emulator is.
+      # itself, and so does the emulator's boot (above); the stack only has to
+      # be up before the flows run.
       # `dev:stack` is the supported way to run it: migrate + seed PGlite, then
       # BFF :8091, web :3000 (dev-login lives there), telephony and public.
       - name: Start the local stack
@@ -149,23 +221,6 @@ jobs:
           done
           echo "::error::stack did not come up"; tail -n 80 stack.log; exit 1
 
-      # ── The emulator ────────────────────────────────────────────────────────
-      - name: Create and boot the emulator
-        run: |
-          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "system-images;android-${ANDROID_API};google_apis;x86_64" >/dev/null
-          echo no | avdmanager create avd -n ci -k "system-images;android-${ANDROID_API};google_apis;x86_64" -d pixel_6
-          nohup emulator -avd ci -no-window -no-audio -no-snapshot -no-boot-anim \
-            -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
-          adb wait-for-device
-          until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 3; done
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
-          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
-
       - name: Install the APK
         run: adb install -r "$APK"
 
@@ -174,6 +229,7 @@ jobs:
       # the flow's timeouts.
       - name: Start Metro and warm the bundle
         working-directory: apps/mobile
+        timeout-minutes: 12
         run: |
           nohup npx expo start --dev-client --port 8081 > ../../metro.log 2>&1 &
           for i in $(seq 1 60); do
@@ -192,6 +248,7 @@ jobs:
 
       - name: Run the flows
         working-directory: apps/mobile
+        timeout-minutes: 12
         run: |
           maestro test \
             -e DEV_CLIENT_URL="exp+mobile://expo-development-client/?url=http%3A%2F%2F${HOST_FROM_EMULATOR}%3A8081" \

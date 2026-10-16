@@ -407,9 +407,10 @@ npm run test -w @vox-pop/mobile   # pure-module tests, then the screen tests
   | `03-relationships.yaml` | Relationships tab → person detail → back |
 
   **In CI** they run in `.github/workflows/mobile-e2e.yml` (an Android emulator,
-  a Gradle debug build, Metro and the seeded `dev:stack`): on PRs touching
-  mobile, shared, bff-client, ui or the BFF; nightly; and on demand. It is
-  deliberately **not a required check** — see the workflow header. **By hand** you
+  a Gradle debug build, Metro and the seeded `dev:stack`) **only when asked**,
+  because each run bills about 25 minutes of a private repo's Actions budget: by
+  hand from the Actions tab, or on a PR labelled `mobile-e2e`. It is deliberately
+  **not a required check**; see the workflow header. **By hand** you
   need an emulator or device with a debug build (`npm run android`, which has the
   `__DEV__` dev-login button), Metro running, and the seeded local stack
   (`npm run dev:stack` at the repo root) with `EXPO_PUBLIC_DEV_LOGIN=true` in `.env`. Install the CLI from
