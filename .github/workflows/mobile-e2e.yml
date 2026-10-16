@@ -161,10 +161,10 @@ jobs:
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       # ── The emulator ────────────────────────────────────────────────────────
-      # Booted BEFORE the stack, so it boots on a machine with free memory. The
-      # first runs booted it after Gradle and the whole dev stack were resident;
-      # it never finished, and an untimed `until boot_completed` loop sat there
-      # until the job timeout killed it, 35 minutes later, every run.
+      # Booted BEFORE the stack, so it boots on a machine with free memory (after
+      # Gradle and the dev stack the runner was 2.5 GB into swap). The first runs
+      # also never got that far: the emulator could not find its AVD (below), and
+      # an untimed wait sat until the job timeout, 35 minutes later, every run.
       - name: Create and boot the emulator
         timeout-minutes: 14
         run: |
@@ -172,21 +172,40 @@ jobs:
           export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "system-images;android-${ANDROID_API};google_apis;x86_64" >/dev/null
-          echo no | avdmanager create avd -n ci -k "system-images;android-${ANDROID_API};google_apis;x86_64" -d pixel_6
+          # Pin where the AVD lives. Run 38949881963 (2026-10-16) showed what the
+          # earlier "never boots" runs were: avdmanager (an older cmdline-tools
+          # than the SDK, hence the "SDK XML version 4" warnings) wrote the AVD
+          # somewhere the emulator does not look, the emulator exited at once with
+          # "Unknown AVD name [ci]", and `adb wait-for-device` then waited on a
+          # device that would never appear. Both tools read ANDROID_AVD_HOME.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | avdmanager create avd -n ci -k "system-images;android-${ANDROID_API};google_apis;x86_64" \
+            -d pixel_6 -p "$ANDROID_AVD_HOME/ci.avd"
+          if ! emulator -list-avds | grep -qx ci; then
+            echo "::error::the emulator cannot see the AVD it was just given"
+            ls -la "$ANDROID_AVD_HOME" || true; emulator -list-avds || true
+            exit 1
+          fi
           nohup emulator -avd ci -no-window -no-audio -no-snapshot -no-boot-anim \
             -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 > emulator.log 2>&1 &
+          EMU_PID=$!
           booted=""
-          if timeout 180 adb wait-for-device; then
-            # 10 minutes, then fail loudly instead of billing the job timeout.
-            for i in $(seq 1 200); do
-              if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
-                booted=1; echo "booted after $((i * 3))s"; break
-              fi
-              sleep 3
-            done
-          fi
+          # One loop for both phases (adb sees the device, then Android finishes
+          # booting), 10 minutes in all, and it stops the moment the emulator
+          # process dies, so a crash costs seconds rather than the full wait.
+          for i in $(seq 1 200); do
+            if ! kill -0 "$EMU_PID" 2>/dev/null; then
+              echo "::error::the emulator process exited before booting"; break
+            fi
+            if [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              booted=1; echo "booted after $((i * 3))s"; break
+            fi
+            sleep 3
+          done
           if [ -z "$booted" ]; then
-            echo "::error::emulator did not boot within 10 minutes"
+            echo "::error::emulator did not boot (see emulator.log below)"
             free -m; tail -n 120 emulator.log || true
             exit 1
           fi
