@@ -65,6 +65,7 @@ describe('POST /api/v1/auth/token', () => {
         vi.mocked(isUserDisabled).mockResolvedValue(true);
         const res = await exchange('vpk_valid');
         expect(res.status).toBe(403);
+        expect((await res.json()).error.code).toBe('account_disabled');
     });
 
     it('rejects a missing key with 400', async () => {
@@ -74,6 +75,7 @@ describe('POST /api/v1/auth/token', () => {
             body: '{}',
         });
         expect(res.status).toBe(400);
+        expect((await res.json()).error.code).toBe('validation_failed');
     });
 });
 

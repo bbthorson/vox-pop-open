@@ -38,7 +38,7 @@
         ],
         "operationId": "exchangeApiKey",
         "summary": "Exchange an API key for an access token",
-        "description": "Returns a Bearer token valid for 15 minutes on the routes that accept API access (the bulk export). Exchange the key again when it expires. A revoked or unknown key gets 401.",
+        "description": "Exchange a personal API key for a Bearer access token. The token is valid for 15 minutes on every operation that accepts API access; when it expires, exchange the key again. Keys do not expire on their own, so a revoked key stops working within 15 minutes.\n\nCreate and revoke keys from your Vox Pop account. Treat a key like a password: it is shown once, and anyone holding it can export your replies.",
         "security": [],
         "requestBody": {
           "content": {
@@ -65,6 +65,14 @@
             "description": "An api-audience access token",
             "content": {
               "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "accessToken": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjEifQ.eyJzdWIiOiJ1c2VyXzEyMyJ9.c2lnbmF0dXJl",
+                    "tokenType": "Bearer",
+                    "expiresAt": "2026-10-16T12:15:00.000Z"
+                  }
+                },
                 "schema": {
                   "type": "object",
                   "properties": {
@@ -109,6 +117,14 @@
             "description": "Validation failed",
             "content": {
               "application/json": {
+                "example": {
+                  "success": false,
+                  "error": {
+                    "message": "Invalid request body",
+                    "code": "validation_failed"
+                  },
+                  "requestId": "req_01JABCDEF0123456789"
+                },
                 "schema": {
                   "type": "object",
                   "properties": {
@@ -125,7 +141,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "validation_failed"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -151,6 +170,14 @@
             "description": "Unknown or revoked API key",
             "content": {
               "application/json": {
+                "example": {
+                  "success": false,
+                  "error": {
+                    "message": "Unknown or revoked API key",
+                    "code": "invalid_api_key"
+                  },
+                  "requestId": "req_01JABCDEF0123456789"
+                },
                 "schema": {
                   "type": "object",
                   "properties": {
@@ -167,7 +194,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "invalid_api_key"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -193,6 +223,14 @@
             "description": "Account disabled",
             "content": {
               "application/json": {
+                "example": {
+                  "success": false,
+                  "error": {
+                    "message": "This account has been disabled",
+                    "code": "account_disabled"
+                  },
+                  "requestId": "req_01JABCDEF0123456789"
+                },
                 "schema": {
                   "type": "object",
                   "properties": {
@@ -209,7 +247,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "account_disabled"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -251,7 +292,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "rate_limited"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -293,7 +337,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "internal_error"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -325,17 +372,17 @@
         ],
         "operationId": "streamReplyDownload",
         "summary": "Stream a reply's mp3 as a named attachment",
-        "description": "Serves the mp3 rendition of one reply with `Content-Disposition: attachment; filename=\"show-prompt-replier.mp3\"`. The URL is what `GET /replies/{postId}/download` returns; it is meant to be navigated to or handed to an OS download manager, not fetched programmatically.\n\n**Authorized by the path token, not by a bearer** — an `<a href>` cannot carry one and neither can a system download manager. The token names a single reply and the creator it was minted for, expires in five minutes, and this route re-checks that creator's ownership of the thread before serving a byte.\n\nEvery failure — malformed, expired, or forged token; a reply that no longer resolves; an ownership check that no longer passes — is one indistinguishable `404`, so a probing client learns nothing about which check it failed or whether a given reply exists. `Range` is not supported: these are voicemail-length files, and a restart from zero is cheaper than the code to resume one (RFC 9110 permits ignoring the header).",
+        "description": "Download one reply's mp3. This is the URL in an export item's `download.url`; fetch it as is, with no Authorization header. The response is the audio as an attachment, with the filename in `Content-Disposition`.\n\nThe link is the credential. It names a single reply, expires five minutes after it was issued, and stops working early if you lose access to that reply. Every failure, including an expired link, is the same `404`; request the export page again for a fresh link. `Range` requests are not supported.",
         "security": [],
         "parameters": [
           {
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "The single-use-ish capability token from `GET /replies/{postId}/download`. Scoped to one reply, valid for five minutes. Not a session token and not interchangeable with one."
+              "description": "The capability token in a download URL (an export item's `download.url`, or the single-reply download). Scoped to one reply, valid for five minutes. Not a session token and not interchangeable with one."
             },
             "required": true,
-            "description": "The single-use-ish capability token from `GET /replies/{postId}/download`. Scoped to one reply, valid for five minutes. Not a session token and not interchangeable with one.",
+            "description": "The capability token in a download URL (an export item's `download.url`, or the single-reply download). Scoped to one reply, valid for five minutes. Not a session token and not interchangeable with one.",
             "name": "token",
             "in": "path"
           }
@@ -356,6 +403,14 @@
             "description": "No such download — invalid, expired, or no longer authorized",
             "content": {
               "application/json": {
+                "example": {
+                  "success": false,
+                  "error": {
+                    "message": "This download link is no longer valid",
+                    "code": "not_found"
+                  },
+                  "requestId": "req_01JABCDEF0123456789"
+                },
                 "schema": {
                   "type": "object",
                   "properties": {
@@ -372,7 +427,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "not_found"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -414,7 +472,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "rate_limited"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -456,7 +517,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "internal_error"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -488,7 +552,7 @@
         ],
         "operationId": "exportReplies",
         "summary": "Export the audio of every reply to the viewer's prompts",
-        "description": "A paginated manifest of every reply to the viewer's prompts, newest first, each with a download link. The caller fetches the files; nothing is zipped or queued.\n\n**Fetch a page before asking for the next.** `mp3` links point at `/api/v1/media/{token}` and expire five minutes after the page is served (`download.expiresAt`). If one lapses, request the same cursor again for fresh links. `original` links are the stored blob, served when no mp3 rendition is available; a reply's is a signed playback URL that expires within the hour (also `download.expiresAt`).\n\nFilenames follow the single download (`show-prompt-replier.mp3`) plus a short id, so no two files in an export collide. Accepts the feed filters `promptId` / `status` (default `all`) / `dateFrom` / `dateTo`.\n\n**From a script:** make a key in Settings (or `POST /api/v1/users/me/api-keys`), exchange it at `POST /api/v1/auth/token`, and send the returned `accessToken` as a Bearer token.",
+        "description": "A paginated manifest of every reply to your prompts, newest first, each with a download link. Your script fetches the files; nothing is zipped or queued on our side.\n\n**Fetch a page before asking for the next.** `mp3` links expire five minutes after the page is served (`download.expiresAt`). If one lapses, request the same `cursor` again for fresh links. When no mp3 is available the link is to the `original` upload instead, valid for up to an hour.\n\nFilenames are unique within an export (`show-prompt-replier-<id>.mp3`), so files can be saved side by side without overwriting each other. Filter with `promptId`, `status` (default `all`, which includes archived replies), `dateFrom` and `dateTo`.\n\nAuthenticate with the `accessToken` from `POST /api/v1/auth/token` as a Bearer token.",
         "security": [
           {
             "bearerAuth": []
@@ -565,6 +629,28 @@
             "description": "One page of the export manifest",
             "content": {
               "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "items": [
+                      {
+                        "postId": "3l6zq2mxk4s2a",
+                        "promptId": "3l6yhw7b2fk2c",
+                        "promptTitle": "What should we cover next season?",
+                        "createdAt": "2026-10-15T18:42:07.000Z",
+                        "durationMs": 41250,
+                        "replier": "@listener.bsky.social",
+                        "download": {
+                          "url": "https://api.voxpop.audio/api/v1/media/eyJ0eXAiOiJtZWRpYSJ9.c2lnbmF0dXJl",
+                          "filename": "my-show-what-should-we-cover-next-season-listener-mxk4s2a.mp3",
+                          "format": "mp3",
+                          "expiresAt": "2026-10-16T12:05:00.000Z"
+                        }
+                      }
+                    ],
+                    "nextCursor": "3l6zq2mxk4s2a"
+                  }
+                },
                 "schema": {
                   "type": "object",
                   "properties": {
@@ -608,6 +694,14 @@
             "description": "Invalid query parameters",
             "content": {
               "application/json": {
+                "example": {
+                  "success": false,
+                  "error": {
+                    "message": "Invalid query parameters",
+                    "code": "validation_failed"
+                  },
+                  "requestId": "req_01JABCDEF0123456789"
+                },
                 "schema": {
                   "type": "object",
                   "properties": {
@@ -624,7 +718,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "validation_failed"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -650,6 +747,14 @@
             "description": "Not authenticated",
             "content": {
               "application/json": {
+                "example": {
+                  "success": false,
+                  "error": {
+                    "message": "Invalid or expired session",
+                    "code": "unauthenticated"
+                  },
+                  "requestId": "req_01JABCDEF0123456789"
+                },
                 "schema": {
                   "type": "object",
                   "properties": {
@@ -666,7 +771,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "unauthenticated"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -708,7 +816,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "audience_not_permitted"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -750,7 +861,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "rate_limited"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -792,7 +906,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "internal_error"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -815,9 +932,17 @@
             }
           },
           "502": {
-            "description": "Antiphony upstream error",
+            "description": "A service this export depends on failed",
             "content": {
               "application/json": {
+                "example": {
+                  "success": false,
+                  "error": {
+                    "message": "Could not read replies. Try again shortly.",
+                    "code": "service_unavailable"
+                  },
+                  "requestId": "req_01JABCDEF0123456789"
+                },
                 "schema": {
                   "type": "object",
                   "properties": {
@@ -834,7 +959,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "service_unavailable"
+                          ]
                         },
                         "issues": {},
                         "details": {}
@@ -857,7 +985,7 @@
             }
           },
           "503": {
-            "description": "Antiphony client not configured",
+            "description": "A service this export depends on is not available",
             "content": {
               "application/json": {
                 "schema": {
@@ -876,7 +1004,10 @@
                           "type": "string"
                         },
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "service_unavailable"
+                          ]
                         },
                         "issues": {},
                         "details": {}

@@ -238,7 +238,7 @@ describe('a disabled account', () => {
         });
 
         expect(res.status).toBe(403);
-        expect((await res.json()).error.code).toBe('ACCOUNT_DISABLED');
+        expect((await res.json()).error.code).toBe('account_disabled');
         expect(isUserDisabled).toHaveBeenCalledWith('u-disabled');
     });
 

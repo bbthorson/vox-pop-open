@@ -5,6 +5,10 @@ import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 import { tagEffect } from '../lib/route-effects.js';
 import { isUserDisabled } from '../lib/ports/bindings.js';
+import type { ErrorCode } from '../lib/error-codes.js';
+
+/** Both 401s below: no credential, or one that does not verify. */
+const UNAUTHENTICATED = 'unauthenticated' satisfies ErrorCode;
 
 /**
  * Auth bridge middleware for the Vox Pop BFF. Ported verbatim from the
@@ -185,7 +189,7 @@ export const requireAuth = (options: RequireAuthOptions = {}): MiddlewareHandler
         const token = extractBearer(c.req.header('authorization'));
         if (!token) {
             setAnonymous(c);
-            return c.json(errorEnvelope(c, 'Authentication required'), 401);
+            return c.json(errorEnvelope(c, 'Authentication required', { code: UNAUTHENTICATED }), 401);
         }
 
         let session: VerifiedSession;
@@ -197,7 +201,7 @@ export const requireAuth = (options: RequireAuthOptions = {}): MiddlewareHandler
                 { err, requestId: c.get('requestId') },
                 '[auth] required-auth token verification failed',
             );
-            return c.json(errorEnvelope(c, 'Invalid or expired session'), 401);
+            return c.json(errorEnvelope(c, 'Invalid or expired session', { code: UNAUTHENTICATED }), 401);
         }
 
         if (!audiences.includes(session.audience)) {
@@ -226,7 +230,7 @@ export const requireAuth = (options: RequireAuthOptions = {}): MiddlewareHandler
                 errorEnvelope(
                     c,
                     `This endpoint requires a ${audiences.join(' or ')} session`,
-                    { code: 'audience_not_permitted' },
+                    { code: 'audience_not_permitted' satisfies ErrorCode },
                 ),
                 403,
             );
@@ -254,7 +258,7 @@ export const requireAuth = (options: RequireAuthOptions = {}): MiddlewareHandler
             if (disabled) {
                 setAnonymous(c);
                 return c.json(
-                    errorEnvelope(c, 'This account has been disabled', { code: 'ACCOUNT_DISABLED' }),
+                    errorEnvelope(c, 'This account has been disabled', { code: 'account_disabled' satisfies ErrorCode }),
                     403,
                 );
             }

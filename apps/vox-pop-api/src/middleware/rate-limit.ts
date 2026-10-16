@@ -4,6 +4,7 @@ import { RateLimitContentionError } from '../lib/ports/rate-limit.js';
 import { extractClientIp } from '../lib/client-ip.js';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
+import type { ErrorCode } from '../lib/error-codes.js';
 import { isRateLimitDisabledForLocalStack } from '../lib/runtime-env.js';
 
 import { tagEffect } from '../lib/route-effects.js';
@@ -231,7 +232,7 @@ export const rateLimit = (options: RateLimitOptions, customKey?: string): Middle
         const result = await checkRateLimit(key, options, c.get('requestId'));
         if (!result.allowed) {
             return c.json(
-                errorEnvelope(c, options.message || 'Too many requests', { code: 'RATE_LIMITED' }),
+                errorEnvelope(c, options.message || 'Too many requests', { code: 'rate_limited' satisfies ErrorCode }),
                 429,
             );
         }

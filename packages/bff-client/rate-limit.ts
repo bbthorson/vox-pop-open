@@ -34,7 +34,7 @@ import { resolveSystemAuthToken } from './system-auth-token';
  *
  * and `result` is either `null` (proceed) or a fully-formed
  * `Response(429)` with the post-Phase-4 envelope shape
- * `{ success: false, error: { message, code: 'RATE_LIMITED' }, requestId }`.
+ * `{ success: false, error: { message, code: 'rate_limited' }, requestId }`.
  *
  * Behavior matches the previous Firestore-direct implementation:
  *   - Per-bucket contention fails CLOSED (remote returns 429, we return 429).
@@ -427,7 +427,7 @@ export async function rateLimit(
                 success: false,
                 error: {
                     message: options.message || 'Too many requests',
-                    code: 'RATE_LIMITED',
+                    code: 'rate_limited',
                 },
                 requestId,
             },

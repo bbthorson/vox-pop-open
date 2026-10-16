@@ -5,8 +5,9 @@ import { verifyMediaToken } from '../../../lib/media-token.js';
 import { loadOwnedThreadContext } from '../../../lib/reply-ownership.js';
 import { buildRenditionDownloadUrl } from '../../../lib/audio-rendition.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import type { ErrorCode } from '../../../lib/error-codes.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
-import { errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import { errorResponse, errorExample, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -61,8 +62,8 @@ const TokenParamSchema = z.object({
     token: z.string().min(1).openapi({
         param: { name: 'token', in: 'path' },
         description:
-            'The single-use-ish capability token from `GET /replies/{postId}/download`. Scoped to one reply, ' +
-            'valid for five minutes. Not a session token and not interchangeable with one.',
+            'The capability token in a download URL (an export item\'s `download.url`, or the single-reply download). ' +
+            'Scoped to one reply, valid for five minutes. Not a session token and not interchangeable with one.',
     }),
 });
 
@@ -90,13 +91,23 @@ const streamRoute = createAppRoute({
     security: [],
     // In the public spec: the export manifest's download links point here.
     'x-voxpop-public': true,
+    'x-voxpop-public-description':
+        "Download one reply's mp3. This is the URL in an export item's `download.url`; fetch it as is, with no " +
+        'Authorization header. The response is the audio as an attachment, with the filename in ' +
+        '`Content-Disposition`.\n\n' +
+        'The link is the credential. It names a single reply, expires five minutes after it was issued, and stops ' +
+        'working early if you lose access to that reply. Every failure, including an expired link, is the same ' +
+        '`404`; request the export page again for a fresh link. `Range` requests are not supported.',
+    'x-voxpop-error-codes': ['not_found'],
     request: { params: TokenParamSchema },
     responses: {
         200: {
             description: 'The mp3 bytes, as a named attachment.',
             content: { 'audio/mpeg': { schema: { type: 'string', format: 'binary' } } },
         },
-        404: errorResponse('No such download — invalid, expired, or no longer authorized'),
+        404: errorResponse('No such download — invalid, expired, or no longer authorized', {
+            example: errorExample('not_found', 'This download link is no longer valid'),
+        }),
     },
 });
 
@@ -107,7 +118,8 @@ app.openapi(streamRoute, async (c) => {
     // or 403: this route has no way to prompt for a better credential, so the
     // only thing a specific status would do is tell a prober which of "the
     // token is bad", "the reply is gone", and "you don't own it" applied.
-    const notFound = () => c.json(errorEnvelope(c, 'This download link is no longer valid'), 404);
+    const notFound = () =>
+        c.json(errorEnvelope(c, 'This download link is no longer valid', { code: 'not_found' satisfies ErrorCode }), 404);
 
     const claims = await verifyMediaToken(token);
     if (!claims) {

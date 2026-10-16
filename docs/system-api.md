@@ -392,7 +392,7 @@ exactly (same collection, circuit breaker, fail-open/closed semantics).
   (no slashes / `.` / `..`).
 - **Responses:**
   - `200 { success: true, data: { allowed: true } }`
-  - `429 { success: false, error: { message, code: 'RATE_LIMITED' }, requestId }`
+  - `429 { success: false, error: { message, code: 'rate_limited' }, requestId }`
     — also returned on per-bucket contention.
 
 ### AT Protocol OAuth — state store

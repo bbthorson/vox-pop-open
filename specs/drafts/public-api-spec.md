@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-10-14
+last_validated: 2026-10-16
 ---
 
 # Public API spec — audit of the BFF and a proposal
@@ -27,7 +27,15 @@ Audited at `ec919306` (master, 2026-10-14). Snapshot: 63 paths, 77 operations,
 > `apps/vox-pop-api/src/lib/public-openapi.ts`, and the committed
 > `apps/vox-pop-api/openapi.public.json`). Step 1.4 (a separate public
 > `apiToken` scheme) is not built: the public document keeps `bearerAuth` with
-> a caller-facing description. Every other change is a proposal.
+> a caller-facing description. Phase 1 items 2 and 3 are built for the three
+> public operations: the snake_case error-code registry
+> (`apps/vox-pop-api/src/lib/error-codes.ts`, `ACCOUNT_DISABLED` and
+> `RATE_LIMITED` renamed with their first-party callers updated rather than
+> aliased), per-operation `x-voxpop-error-codes` typed as an enum in the public
+> document, `x-voxpop-public-description`, response examples, and the step 3
+> publication gate in `apps/vox-pop-api/src/openapi-contract.test.ts` (error
+> codes, an example and a vocabulary denylist; the named-component and
+> `Idempotency-Key` checks are not built). Every other change is a proposal.
 
 ---
 

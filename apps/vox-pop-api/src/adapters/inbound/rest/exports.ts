@@ -10,9 +10,10 @@ import type { ComposedReplyView } from '../../../lib/composed-reply-view.js';
 import { ReplyFilterQuerySchema, readInboxPage, toReplyFilterParams } from '../../../lib/reply-feed.js';
 import { resolveReplierIdentities } from '../../../lib/reply-identity.js';
 import { replierLabel, replyDownloadFilename, resolveReplyDownload } from '../../../lib/reply-download.js';
-import { narrowUpstreamStatus } from '../../../lib/error-envelope.js';
+import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
+import type { ErrorCode } from '../../../lib/error-codes.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
-import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import { jsonResponse, errorResponse, errorExample, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
  * `GET /api/v1/exports/replies` — bulk export of a creator's reply audio.
@@ -99,16 +100,58 @@ const exportRepliesRoute = createAppRoute({
         'export collide. Accepts the feed filters `promptId` / `status` (default `all`) / `dateFrom` / `dateTo`.\n\n' +
         '**From a script:** make a key in Settings (or `POST /api/v1/users/me/api-keys`), exchange it at ' +
         '`POST /api/v1/auth/token`, and send the returned `accessToken` as a Bearer token.',
+    'x-voxpop-public-description':
+        "A paginated manifest of every reply to your prompts, newest first, each with a download link. Your " +
+        'script fetches the files; nothing is zipped or queued on our side.\n\n' +
+        '**Fetch a page before asking for the next.** `mp3` links expire five minutes after the page is served ' +
+        '(`download.expiresAt`). If one lapses, request the same `cursor` again for fresh links. When no mp3 is ' +
+        'available the link is to the `original` upload instead, valid for up to an hour.\n\n' +
+        'Filenames are unique within an export (`show-prompt-replier-<id>.mp3`), so files can be saved side by ' +
+        'side without overwriting each other. Filter with `promptId`, `status` (default `all`, which includes ' +
+        'archived replies), `dateFrom` and `dateTo`.\n\n' +
+        'Authenticate with the `accessToken` from `POST /api/v1/auth/token` as a Bearer token.',
+    // The handler's own codes; auth, rate-limit and server-error codes are
+    // added from the middleware by `createAppRoute`.
+    'x-voxpop-error-codes': ['validation_failed', 'service_unavailable'],
     // The one route that accepts `api` tokens (exchanged for a personal key at
     // `POST /auth/token`): scripts are who this route is for.
     middleware: [requireAuth({ audiences: ['creator', 'api'] }), rateLimit(RATE_LIMITS.export)] as const,
     request: { query: ExportQuerySchema },
     responses: {
-        200: jsonResponse(ExportRepliesResponseSchema, 'One page of the export manifest'),
-        400: errorResponse('Invalid query parameters'),
-        401: errorResponse('Not authenticated'),
-        502: errorResponse('Antiphony upstream error'),
-        503: errorResponse('Antiphony client not configured'),
+        200: jsonResponse(ExportRepliesResponseSchema, 'One page of the export manifest', {
+            example: {
+                success: true,
+                data: {
+                    items: [
+                        {
+                            postId: '3l6zq2mxk4s2a',
+                            promptId: '3l6yhw7b2fk2c',
+                            promptTitle: 'What should we cover next season?',
+                            createdAt: '2026-10-15T18:42:07.000Z',
+                            durationMs: 41250,
+                            replier: '@listener.bsky.social',
+                            download: {
+                                url: 'https://api.voxpop.audio/api/v1/media/eyJ0eXAiOiJtZWRpYSJ9.c2lnbmF0dXJl',
+                                filename: 'my-show-what-should-we-cover-next-season-listener-mxk4s2a.mp3',
+                                format: 'mp3',
+                                expiresAt: '2026-10-16T12:05:00.000Z',
+                            },
+                        },
+                    ],
+                    nextCursor: '3l6zq2mxk4s2a',
+                },
+            },
+        }),
+        400: errorResponse('Invalid query parameters', {
+            example: errorExample('validation_failed', 'Invalid query parameters'),
+        }),
+        401: errorResponse('Not authenticated', {
+            example: errorExample('unauthenticated', 'Invalid or expired session'),
+        }),
+        502: errorResponse('A service this export depends on failed', {
+            example: errorExample('service_unavailable', 'Could not read replies. Try again shortly.'),
+        }),
+        503: errorResponse('A service this export depends on is not available'),
     },
 });
 
@@ -122,7 +165,7 @@ app.openapi(exportRepliesRoute, async (c) => {
         filters: toReplyFilterParams({ ...query, readStatus: 'all' }),
     });
     if (!page.ok) {
-        return c.json(page.errorBody, narrowUpstreamStatus(page.status, [400, 401, 503] as const));
+        return c.json(...upstreamFailure(c, page.status));
     }
 
     // Two batched reads for the filename parts the composed replies don't carry:
@@ -164,6 +207,24 @@ app.openapi(exportRepliesRoute, async (c) => {
 
     return c.json({ success: true as const, data: { items, nextCursor: page.nextCursor } }, 200);
 });
+
+/**
+ * Answer a failed inbox read in this route's own terms. The upstream's error
+ * body is not relayed: its message and code are written for us, not for a
+ * script, and a public operation may only return codes it declares
+ * (`lib/error-codes.ts`). The status is kept where it is one this route
+ * documents.
+ */
+function upstreamFailure(c: Context, upstreamStatus: number) {
+    const status = narrowUpstreamStatus(upstreamStatus, [400, 401, 503] as const);
+    const [message, code]: [string, ErrorCode] =
+        status === 400
+            ? ['Invalid cursor or filter', 'validation_failed']
+            : status === 401
+              ? ['Invalid or expired session', 'unauthenticated']
+              : ['Could not read replies. Try again shortly.', 'service_unavailable'];
+    return [errorEnvelope(c, message, { code }), status] as const;
+}
 
 /** The prompt a reply belongs to: its thread root. The inbox query guarantees one. */
 function promptIdOf(r: ComposedReplyView): string {

@@ -196,9 +196,10 @@ describe('GET /api/v1/media/{token}', () => {
         });
         bodies.push(await (await fetchMedia(await validToken())).json());
 
-        // `requestId` legitimately differs per request; the message must not.
-        const messages = bodies.map((b) => (b as { error: { message: string } }).error.message);
-        expect(new Set(messages).size).toBe(1);
+        // `requestId` legitimately differs per request; the message and code must not.
+        const errors = bodies.map((b) => (b as { error: { message: string; code: string } }).error);
+        expect(new Set(errors.map((e) => e.message)).size).toBe(1);
+        expect(new Set(errors.map((e) => e.code))).toEqual(new Set(['not_found']));
     });
 
     it('404s when the reply no longer carries audio', async () => {

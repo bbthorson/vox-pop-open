@@ -1,6 +1,7 @@
 import { createRoute } from '@hono/zod-openapi';
 import { errorResponse } from './openapi-envelopes.js';
 import { effectsOf, type RouteEffect } from './route-effects.js';
+import { ERROR_CODES, isErrorCode, type ErrorCode } from './error-codes.js';
 import { SESSION_AUDIENCES, type SessionAudience } from '@vox-pop/shared';
 
 /** Every audience name, for deciding whether a route is actually restricted. */
@@ -55,6 +56,20 @@ const ALL_AUDIENCE_NAMES = Object.keys(SESSION_AUDIENCES);
  * exchange, the download link target) to the public spec. An authenticated
  * route gets in only by accepting the `api` audience.
  *
+ * ── Error codes ─────────────────────────────────────────────────────
+ * A route may declare `x-voxpop-error-codes`: the `error.code` values its
+ * HANDLER returns, each from the registry in `lib/error-codes.ts`. The codes
+ * the middleware returns (`unauthenticated`, `audience_not_permitted`,
+ * `account_disabled`, `rate_limited`, `internal_error`) are merged in from the
+ * same tags as the responses above, so a declaration cannot forget them. Every
+ * code must belong to a status the operation documents. Public operations must
+ * declare the list (`openapi-contract.test.ts`); the public document types
+ * `error.code` from it (`lib/public-openapi.ts`).
+ *
+ * `x-voxpop-public-description` is the partner-facing text for a public
+ * operation, swapped in for `description` by the public filter, so the
+ * internal one can keep naming internals for `/docs`.
+ *
  * Use this instead of `createRoute` for every app-facing route. The point is
  * that the NEXT route added is correct without anyone remembering to be.
  */
@@ -99,6 +114,48 @@ function derivedResponses(middleware: unknown): Record<number, ReturnType<typeof
     out[500] = errorResponse('Unexpected server error');
 
     return out;
+}
+
+/** The error codes the route's middleware can return; mirrors `derivedResponses`. */
+function derivedErrorCodes(middleware: unknown): ErrorCode[] {
+    const effects = effectsOf(middleware);
+    const out: ErrorCode[] = [];
+    const auth = effects.find((e) => e.kind === 'auth-required');
+    if (auth && auth.kind === 'auth-required') {
+        out.push('unauthenticated');
+        if (auth.audiences.length < ALL_AUDIENCE_NAMES.length) out.push('audience_not_permitted');
+        // `requireAuth` re-checks the disabled flag only for responder sessions.
+        if (auth.audiences.includes('responder')) out.push('account_disabled');
+    }
+    if (effects.some((e) => e.kind === 'rate-limited')) out.push('rate_limited');
+    out.push('internal_error');
+    return out;
+}
+
+/**
+ * Validate a route's declared `x-voxpop-error-codes` and merge in the
+ * middleware's, in registry order. `undefined` when the route declares none.
+ */
+function resolvedErrorCodes(
+    declared: unknown,
+    middleware: unknown,
+    statuses: number[],
+    label: string,
+): ErrorCode[] | undefined {
+    if (declared === undefined) return undefined;
+    if (!Array.isArray(declared)) throw new Error(`${label}: x-voxpop-error-codes must be an array`);
+    for (const code of declared) {
+        if (!isErrorCode(code)) {
+            throw new Error(`${label}: error code ${JSON.stringify(code)} is not in the registry (lib/error-codes.ts)`);
+        }
+        if (!ERROR_CODES[code].statuses.some((s) => statuses.includes(s))) {
+            throw new Error(
+                `${label}: error code ${code} is returned with ${ERROR_CODES[code].statuses.join('/')}, which the route does not document`,
+            );
+        }
+    }
+    const all = new Set<ErrorCode>([...(declared as ErrorCode[]), ...derivedErrorCodes(middleware)]);
+    return (Object.keys(ERROR_CODES) as ErrorCode[]).filter((c) => all.has(c));
 }
 
 /** Audience value for a route with no auth middleware. Not a session tier. */
@@ -169,6 +226,14 @@ function derivedAccess(
 export function createAppRoute<R extends Parameters<typeof createRoute>[0]>(config: R) {
     const label = `${config.method.toUpperCase()} ${config.path} (${config.operationId ?? 'no operationId'})`;
     const { audiences, security } = derivedAccess(config as unknown as Parameters<typeof derivedAccess>[0], label);
+    const middleware = (config as { middleware?: unknown }).middleware;
+    const responses = { ...derivedResponses(middleware), ...config.responses };
+    const errorCodes = resolvedErrorCodes(
+        (config as Record<string, unknown>)['x-voxpop-error-codes'],
+        middleware,
+        Object.keys(responses).map(Number),
+        label,
+    );
     return createRoute({
         ...config,
         security,
@@ -178,9 +243,7 @@ export function createAppRoute<R extends Parameters<typeof createRoute>[0]>(conf
         // that starts dropping `x-` keys fails there rather than emptying the
         // public spec silently.
         'x-voxpop-audiences': audiences,
-        responses: {
-            ...derivedResponses((config as { middleware?: unknown }).middleware),
-            ...config.responses,
-        },
+        ...(errorCodes ? { 'x-voxpop-error-codes': errorCodes } : {}),
+        responses,
     } as R);
 }

@@ -190,10 +190,43 @@ describe('GET /api/v1/exports/replies', () => {
     it('rejects a page size over 50', async () => {
         const res = await get('?limit=51');
         expect(res.status).toBe(400);
+        expect((await res.json()).error.code).toBe('validation_failed');
     });
 
     it('requires a session', async () => {
         const res = await app().request('/api/v1/exports/replies');
         expect(res.status).toBe(401);
+        expect((await res.json()).error.code).toBe('unauthenticated');
+    });
+
+    /**
+     * A public operation may only return the codes it declares, so the
+     * upstream's own error body (its message and code) is never relayed.
+     */
+    it("answers an upstream failure in the route's own codes", async () => {
+        vi.mocked(readInboxPage).mockResolvedValue({
+            ok: false,
+            status: 503,
+            errorBody: { success: false, error: { message: 'Antiphony client not configured', code: 'UPSTREAM_NOT_CONFIGURED' }, requestId: 'r' },
+        } as never);
+        const res = await get();
+        expect(res.status).toBe(503);
+        const body = await res.json();
+        expect(body.error.code).toBe('service_unavailable');
+        expect(body.error.message).not.toMatch(/antiphony/i);
+
+        vi.mocked(readInboxPage).mockResolvedValue({
+            ok: false,
+            status: 400,
+            errorBody: { success: false, error: { message: 'bad cursor' }, requestId: 'r' },
+        } as never);
+        const bad = await get('?cursor=nope');
+        expect(bad.status).toBe(400);
+        expect((await bad.json()).error.code).toBe('validation_failed');
+
+        vi.mocked(readInboxPage).mockResolvedValue({ ok: false, status: 500, errorBody: undefined } as never);
+        const other = await get();
+        expect(other.status).toBe(502);
+        expect((await other.json()).error.code).toBe('service_unavailable');
     });
 });

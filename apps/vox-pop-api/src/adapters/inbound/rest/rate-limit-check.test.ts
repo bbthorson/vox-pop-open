@@ -76,14 +76,14 @@ describe('POST /api/v1/system/rate-limit/check', () => {
         );
     });
 
-    it('returns 429 with RATE_LIMITED code when checkRateLimit denies', async () => {
+    it('returns 429 with rate_limited code when checkRateLimit denies', async () => {
         vi.mocked(checkRateLimit).mockResolvedValue({ allowed: false });
         const res = await postCheck(validBody);
         expect(res.status).toBe(429);
         const body = await res.json();
         expect(body).toMatchObject({
             success: false,
-            error: { message: validBody.message, code: 'RATE_LIMITED' },
+            error: { message: validBody.message, code: 'rate_limited' },
         });
         expect(body.requestId).toMatch(/^[0-9a-f-]{36}$/);
     });

@@ -3,6 +3,7 @@ import { accessTokenIssuer, refreshTokenStore } from './adapters.js';
 import { getLinkedDid, isUserDisabled } from '../ports/bindings.js';
 import { logger } from '../logger.js';
 import type { AccessTokenClaims } from './ports.js';
+import type { ErrorCode } from '../error-codes.js';
 
 /**
  * **The** issuer. One function, N doors — credential collapse § 2.
@@ -87,7 +88,7 @@ export class AccountDisabledError extends Error {
     }
 }
 
-export const ACCOUNT_DISABLED_CODE = 'ACCOUNT_DISABLED';
+export const ACCOUNT_DISABLED_CODE = 'account_disabled' satisfies ErrorCode;
 
 /**
  * Issue a session for a uid that has **already** been authenticated.

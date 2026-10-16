@@ -107,8 +107,12 @@ async function systemPost(path: string, body: unknown, reason: string): Promise<
         const text = await res.text().catch(() => '');
         console.error('[auth] system call rejected', { path, status: res.status, body: text });
         // An operator disabled this account. Its own reason, because retrying
-        // will never help and the sign-in page should say so.
-        if (res.status === 403 && text.includes('"ACCOUNT_DISABLED"')) {
+        // will never help and the sign-in page should say so. The BFF sends
+        // `account_disabled` since the snake_case rename (2026-10-16); the old
+        // spelling is still matched because web and the BFF deploy separately,
+        // and a web build ahead of its BFF would otherwise lose this message.
+        // Drop `ACCOUNT_DISABLED` once both have shipped.
+        if (res.status === 403 && /"(account_disabled|ACCOUNT_DISABLED)"/.test(text)) {
             throw new ServerLoginError('account_disabled', `${path} refused a disabled account`);
         }
         throw new ServerLoginError(reason, `${path} returned ${res.status}`);

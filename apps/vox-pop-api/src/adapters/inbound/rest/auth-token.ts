@@ -5,7 +5,9 @@ import { mintSessionJwt } from '../../../lib/auth/session-jwt.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
-import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import { jsonResponse, errorResponse, errorExample, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import { ACCOUNT_DISABLED_CODE } from '../../../lib/identity/issue-session.js';
+import type { ErrorCode } from '../../../lib/error-codes.js';
 
 /**
  * `POST /api/v1/auth/token` — exchange a personal API key for an access token.
@@ -49,13 +51,35 @@ const tokenRoute = createAppRoute({
     security: [],
     // In the public spec: a partner calls this before it holds any token.
     'x-voxpop-public': true,
+    'x-voxpop-public-description':
+        'Exchange a personal API key for a Bearer access token. The token is valid for 15 minutes on every ' +
+        'operation that accepts API access; when it expires, exchange the key again. Keys do not expire on their ' +
+        'own, so a revoked key stops working within 15 minutes.\n\n' +
+        'Create and revoke keys from your Vox Pop account. Treat a key like a password: it is shown once, and ' +
+        'anyone holding it can export your replies.',
+    // The handler's own codes. The rate-limit and server-error codes are added
+    // from the middleware by `createAppRoute`.
+    'x-voxpop-error-codes': ['validation_failed', 'invalid_api_key', 'account_disabled'],
     middleware: [rateLimit(RATE_LIMITS.auth)] as const,
     request: { body: { content: { 'application/json': { schema: TokenRequestSchema } } } },
     responses: {
-        200: jsonResponse(TokenResponseSchema, 'An api-audience access token'),
-        400: errorResponse('Validation failed'),
-        401: errorResponse('Unknown or revoked API key'),
-        403: errorResponse('Account disabled'),
+        200: jsonResponse(TokenResponseSchema, 'An api-audience access token', {
+            example: {
+                success: true,
+                data: {
+                    accessToken: 'eyJhbGciOiJFUzI1NiIsImtpZCI6IjEifQ.eyJzdWIiOiJ1c2VyXzEyMyJ9.c2lnbmF0dXJl',
+                    tokenType: 'Bearer',
+                    expiresAt: '2026-10-16T12:15:00.000Z',
+                },
+            },
+        }),
+        400: errorResponse('Validation failed', { example: errorExample('validation_failed', 'Invalid request body') }),
+        401: errorResponse('Unknown or revoked API key', {
+            example: errorExample('invalid_api_key', 'Unknown or revoked API key'),
+        }),
+        403: errorResponse('Account disabled', {
+            example: errorExample('account_disabled', 'This account has been disabled'),
+        }),
     },
 });
 
@@ -64,13 +88,13 @@ app.openapi(tokenRoute, async (c) => {
 
     const redeemed = await redeemApiKey(apiKey);
     if (!redeemed) {
-        return c.json(errorEnvelope(c, 'Unknown or revoked API key', { code: 'invalid_api_key' }), 401);
+        return c.json(errorEnvelope(c, 'Unknown or revoked API key', { code: 'invalid_api_key' satisfies ErrorCode }), 401);
     }
 
     // Same check a login makes (`issue-session.ts`): a disabled account gets no
     // new credential of any kind.
     if (await isUserDisabled(redeemed.uid)) {
-        return c.json(errorEnvelope(c, 'This account has been disabled', { code: 'ACCOUNT_DISABLED' }), 403);
+        return c.json(errorEnvelope(c, 'This account has been disabled', { code: ACCOUNT_DISABLED_CODE }), 403);
     }
 
     const { token, expiresAt } = await mintSessionJwt(redeemed.uid, {}, 'api');

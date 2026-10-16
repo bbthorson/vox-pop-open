@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ServiceError } from 'shared/errors';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
+import type { ErrorCode } from '../lib/error-codes.js';
 
 /**
  * Hono error handler — ported from the deleted `apps/core-api` (Stream 4 E2);
@@ -35,7 +36,7 @@ export const errorHandler: ErrorHandler = (error, c) => {
 
     if (error instanceof z.ZodError) {
         logger.warn({ ...meta, issues: error.issues }, 'validation error');
-        return c.json(errorEnvelope(c, 'Validation Error', { issues: error.issues }), 400);
+        return c.json(errorEnvelope(c, 'Validation Error', { code: 'validation_failed' satisfies ErrorCode, issues: error.issues }), 400);
     }
 
     if (
@@ -43,14 +44,17 @@ export const errorHandler: ErrorHandler = (error, c) => {
         (error instanceof Error && error.message === 'Malformed JSON in request body')
     ) {
         logger.warn({ ...meta, message: error.message }, 'invalid json body');
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
+        return c.json(errorEnvelope(c, 'Invalid JSON body', { code: 'validation_failed' satisfies ErrorCode }), 400);
     }
 
     const isDev = process.env.NODE_ENV === 'development';
     const err = error instanceof Error ? error : new Error(String(error));
     logger.error({ ...meta, error: err.message, stack: err.stack }, 'unhandled api error');
     return c.json(
-        errorEnvelope(c, 'Internal Server Error', isDev ? { details: err.message } : {}),
+        errorEnvelope(c, 'Internal Server Error', {
+            code: 'internal_error' satisfies ErrorCode,
+            ...(isDev ? { details: err.message } : {}),
+        }),
         500,
     );
 };

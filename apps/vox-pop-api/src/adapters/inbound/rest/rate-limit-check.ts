@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { checkRateLimit } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import type { ErrorCode } from '../../../lib/error-codes.js';
 
 /**
  * POST /api/v1/system/rate-limit/check
@@ -27,11 +28,11 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  *
  * On allowed:   `200 { success: true, data: { allowed: true } }`
  * On rate-limited or per-bucket contention:
- *   `429 { success: false, error: { message, code: 'RATE_LIMITED' }, requestId }`
+ *   `429 { success: false, error: { message, code: 'rate_limited' }, requestId }`
  *
  * The 429 path uses the standard Phase 4 error envelope so apps/web can
  * pass the response back to its caller without reshaping. The `code:
- * 'RATE_LIMITED'` discriminator lets future API consumers branch on
+ * 'rate_limited'` discriminator lets future API consumers branch on
  * envelope code rather than HTTP status alone.
  *
  * ## requestId propagation
@@ -111,7 +112,7 @@ app.post('/check', requireSystemAuth({ callers: ['web', 'public', 'telephony'] }
 
     if (!result.allowed) {
         return c.json(
-            errorEnvelope(c, message ?? 'Too many requests', { code: 'RATE_LIMITED' }),
+            errorEnvelope(c, message ?? 'Too many requests', { code: 'rate_limited' satisfies ErrorCode }),
             429,
         );
     }

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { app, OPENAPI_INFO } from './app.js';
 import { buildPublicOpenApi, isPublicOperation, PUBLIC_OPENAPI_INFO } from './lib/public-openapi.js';
+import { ERROR_CODES, isErrorCode } from './lib/error-codes.js';
 
 /**
  * Invariants on the emitted OpenAPI document.
@@ -19,14 +20,45 @@ import { buildPublicOpenApi, isPublicOperation, PUBLIC_OPENAPI_INFO } from './li
 
 interface Operation {
     operationId?: string;
-    responses?: Record<string, { description?: string }>;
+    responses?: Record<
+        string,
+        {
+            description?: string;
+            content?: Record<string, { example?: unknown; schema?: { properties?: Record<string, unknown> } }>;
+        }
+    >;
     security?: unknown[];
     tags?: string[];
     summary?: string;
     description?: string;
     'x-voxpop-audiences'?: string[];
     'x-voxpop-public'?: boolean;
+    'x-voxpop-public-description'?: string;
+    'x-voxpop-error-codes'?: string[];
 }
+
+/**
+ * Words that mean something only to a maintainer: our services and vendors,
+ * repo paths, client internals and UI page names. A partner reading the public
+ * reference should meet none of them. Matched against the whole public
+ * operation, so response and parameter descriptions count too.
+ */
+const INTERNAL_VOCABULARY: RegExp[] = [
+    /\bBFF\b/,
+    /antiphony/i,
+    /dashboard/i,
+    /\bapps\//,
+    /\bspecs\//,
+    /\bpackages\//,
+    /serverProxy/,
+    /\bSettings\b/,
+    /firestore|firebase/i,
+    /twilio/i,
+    /\bneon\b|postgres/i,
+    /\bR2\b/,
+    /cloudflare|workerd/i,
+    /handler note/i,
+];
 
 function fullDocument(): Record<string, unknown> & { paths: Record<string, Record<string, Operation>> } {
     const instance = app() as unknown as {
@@ -396,5 +428,86 @@ describe('public OpenAPI document', () => {
             (name) => !refs.has(`#/components/schemas/${name}`),
         );
         expect(orphans).toEqual([]);
+    });
+
+    /**
+     * Phase 1 of `specs/drafts/public-api-spec.md`: a public operation is fit to
+     * publish only when it says which error codes it returns, shows an
+     * example, and is described for a reader outside this repo.
+     */
+    describe('publication gate', () => {
+        const publicOps = operations(full).filter((o) => isPublicOperation(o.op as Record<string, unknown>));
+        const publishedOp = (o: { path: string; method: string }) => pub.paths[o.path]![o.method]!;
+        const errorStatuses = (op: Operation) =>
+            Object.keys(op.responses ?? {})
+                .map(Number)
+                .filter((s) => s >= 400);
+
+        it('declares registered error codes on every public operation', () => {
+            const bad = publicOps
+                .filter((o) => {
+                    const codes = o.op['x-voxpop-error-codes'];
+                    return !Array.isArray(codes) || codes.length === 0 || !codes.every(isErrorCode);
+                })
+                .map(label);
+            expect(bad).toEqual([]);
+        });
+
+        it('covers every documented error status with a code, and no code without a status', () => {
+            const problems = publicOps.flatMap((o) => {
+                const codes = (o.op['x-voxpop-error-codes'] ?? []).filter(isErrorCode);
+                const statuses = errorStatuses(o.op);
+                const uncovered = statuses
+                    .filter((s) => !codes.some((c) => (ERROR_CODES[c].statuses as readonly number[]).includes(s)))
+                    .map((s) => `${label(o)}: ${s} has no code`);
+                const orphaned = codes
+                    .filter((c) => !ERROR_CODES[c].statuses.some((s) => statuses.includes(s)))
+                    .map((c) => `${label(o)}: ${c} has no documented status`);
+                return [...uncovered, ...orphaned];
+            });
+            expect(problems).toEqual([]);
+        });
+
+        it('types error.code as an enum on every public error response', () => {
+            const untyped = operations(pub).flatMap((o) =>
+                errorStatuses(o.op)
+                    .filter((s) => {
+                        const code = o.op.responses?.[s]?.content?.['application/json']?.schema?.properties?.error as
+                            | { properties?: { code?: { enum?: unknown[] } } }
+                            | undefined;
+                        return !Array.isArray(code?.properties?.code?.enum);
+                    })
+                    .map((s) => `${label(o)} ${s}`),
+            );
+            expect(untyped).toEqual([]);
+        });
+
+        it('shows at least one response example on every public operation', () => {
+            const missing = operations(pub)
+                .filter(
+                    (o) =>
+                        !Object.values(o.op.responses ?? {}).some((r) =>
+                            Object.values(r.content ?? {}).some((m) => m.example !== undefined),
+                        ),
+                )
+                .map(label);
+            expect(missing).toEqual([]);
+        });
+
+        it('gives every public operation a public description', () => {
+            const missing = publicOps.filter((o) => !o.op['x-voxpop-public-description']?.trim()).map(label);
+            expect(missing).toEqual([]);
+            for (const o of publicOps) {
+                expect(publishedOp(o).description).toBe(o.op['x-voxpop-public-description']);
+            }
+        });
+
+        it('uses no internal vocabulary in any public operation', () => {
+            const hits = operations(pub).flatMap((o) => {
+                const text = JSON.stringify(o.op);
+                return INTERNAL_VOCABULARY.filter((re) => re.test(text)).map((re) => `${label(o)}: ${re}`);
+            });
+            expect(hits).toEqual([]);
+        });
     });
 });

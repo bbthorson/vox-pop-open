@@ -33,8 +33,9 @@ import type { AuthError } from '../../ports/auth-port';
 
 /**
  * Machine-readable `error.code`s the OTP routes emit (`auth-otp.ts`). A Zod
- * rejection carries no code at all, which is itself the signal for "the number
- * as typed did not parse".
+ * rejection carries `validation_failed` (or, from older builds, no code), and
+ * falls through to the status checks below as "the number as typed did not
+ * parse".
  */
 const OTP_ERROR_CODES = {
     /** Turnstile challenge failed — never the user's phone number. */

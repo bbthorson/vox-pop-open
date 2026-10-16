@@ -141,7 +141,7 @@ describe('POST /api/v1/auth/otp/verify', () => {
         });
 
         expect(res.status).toBe(403);
-        expect((await res.json()).error.code).toBe('ACCOUNT_DISABLED');
+        expect((await res.json()).error.code).toBe('account_disabled');
     });
 
     /**

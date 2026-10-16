@@ -1,3 +1,5 @@
+import { codesForStatus, type ErrorCode } from './error-codes.js';
+
 /**
  * Derive the PUBLIC OpenAPI document from the full one.
  *
@@ -11,8 +13,11 @@
  * `specs/drafts/public-api-spec.md`, step 2.
  *
  * Everything else is presentation: a public `info`, the production server
- * only, the tags and components the kept operations actually use, and no
- * `x-voxpop-*` bookkeeping keys.
+ * only, the tags and components the kept operations actually use, each
+ * operation's `x-voxpop-public-description` in place of its internal one,
+ * `error.code` typed as an enum of the codes the operation declares
+ * (`x-voxpop-error-codes`, per response status), and no `x-voxpop-*`
+ * bookkeeping keys.
  *
  * Pure, so `openapi-contract.test.ts` can assert on the exact document
  * `scripts/emit-openapi.ts` writes to `openapi.public.json`.
@@ -72,6 +77,42 @@ export function isPublicOperation(op: Operation): boolean {
     return audiences.includes('anonymous') && op['x-voxpop-public'] === true;
 }
 
+/**
+ * The partner-facing form of one operation: the public description swapped
+ * in, and every JSON error response's `error.code` narrowed to the declared
+ * codes for that status. Schemas are copied, never shared with `full`.
+ */
+function publicOperation(op: Operation): Operation {
+    const out: Operation = { ...op };
+    const publicDescription = op['x-voxpop-public-description'];
+    if (typeof publicDescription === 'string') out.description = publicDescription;
+
+    const codes = op['x-voxpop-error-codes'] as ErrorCode[] | undefined;
+    const responses = op.responses as Record<string, Record<string, Json>> | undefined;
+    if (!codes || !responses) return out;
+
+    const typed: Record<string, Json> = {};
+    for (const [status, response] of Object.entries(responses)) {
+        const forStatus = codesForStatus(codes, Number(status));
+        const media = (response.content as Record<string, Record<string, Json>> | undefined)?.['application/json'];
+        if (Number(status) < 400 || !media || forStatus.length === 0) {
+            typed[status] = response;
+            continue;
+        }
+        const schema = structuredClone(media.schema) as {
+            properties?: { error?: { properties?: Record<string, Json> } };
+        };
+        const errorProps = schema.properties?.error?.properties;
+        if (errorProps) errorProps.code = { type: 'string', enum: forStatus };
+        typed[status] = {
+            ...response,
+            content: { ...(response.content as object), 'application/json': { ...media, schema } },
+        };
+    }
+    out.responses = typed;
+    return out;
+}
+
 /** Deep copy with every `x-voxpop-*` key removed, at any depth. */
 function stripInternalExtensions(value: Json): Json {
     if (Array.isArray(value)) return value.map(stripInternalExtensions);
@@ -123,7 +164,7 @@ export function buildPublicOpenApi(full: Doc): Doc {
                 continue;
             }
             if (isPublicOperation(value as Operation)) {
-                kept[key] = value;
+                kept[key] = publicOperation(value as Operation);
                 any = true;
             }
         }

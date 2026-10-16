@@ -1,5 +1,6 @@
 import { z } from '@hono/zod-openapi';
 import { errorEnvelope } from './error-envelope.js';
+import type { ErrorCode } from './error-codes.js';
 import type { Context } from 'hono';
 
 /**
@@ -44,12 +45,26 @@ const errorEnvelopeSchema = z.object({
 });
 
 /**
+ * A response example, as the caller sees it on the wire — the whole envelope,
+ * not just `data`. Optional everywhere; required on public operations by
+ * `openapi-contract.test.ts`.
+ */
+interface ResponseOptions {
+    example?: unknown;
+}
+
+/**
  * Builds a `responses` entry for a single error status code. Most endpoints
  * use this for 400/401/403/404/409/429/500 declarations.
  */
-export function errorResponse(description: string) {
+export function errorResponse(description: string, opts: ResponseOptions = {}) {
     return {
-        content: { 'application/json': { schema: errorEnvelopeSchema } },
+        content: {
+            'application/json': {
+                schema: errorEnvelopeSchema,
+                ...(opts.example !== undefined ? { example: opts.example } : {}),
+            },
+        },
         description,
     };
 }
@@ -57,11 +72,24 @@ export function errorResponse(description: string) {
 /**
  * Builds a `responses[200]` entry for a successful JSON payload.
  */
-export function jsonResponse<T extends z.ZodTypeAny>(payload: T, description: string) {
+export function jsonResponse<T extends z.ZodTypeAny>(payload: T, description: string, opts: ResponseOptions = {}) {
     return {
-        content: { 'application/json': { schema: successEnvelope(payload) } },
+        content: {
+            'application/json': {
+                schema: successEnvelope(payload),
+                ...(opts.example !== undefined ? { example: opts.example } : {}),
+            },
+        },
         description,
     };
+}
+
+/**
+ * The envelope an error example shows. `requestId` is a placeholder: the real
+ * one is per request.
+ */
+export function errorExample(code: ErrorCode, message: string) {
+    return { success: false, error: { message, code }, requestId: 'req_01JABCDEF0123456789' };
 }
 
 /**
@@ -117,7 +145,7 @@ export const envelopeValidationHook = (result: ValidationResult, c: Context): an
         const category = (result.target && VALIDATION_MESSAGES[result.target]) || 'Invalid request';
         const message = single || category;
         return c.json(
-            errorEnvelope(c, message, { issues }),
+            errorEnvelope(c, message, { code: 'validation_failed' satisfies ErrorCode, issues }),
             400,
         );
     }
