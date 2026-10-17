@@ -297,10 +297,12 @@ jobs:
             --format junit --output "$GITHUB_WORKSPACE/maestro-report.xml" \
             .maestro
 
-      # No artifact upload: that needs a third-party action pinned to a SHA, and
-      # one has not been vetted for this repo yet. The logs go to the job log
-      # instead, and the screenshots Maestro takes on a failure are listed so a
-      # re-run with an upload step added can find them.
+      # What was on screen when a flow failed. Run 39052594031 reached the flows
+      # for the first time and all three timed out waiting for the dev-login
+      # button, while Metro logged no request from the device: the screenshots
+      # Maestro took were the only record of where the app actually was, and
+      # nothing uploaded them. The UI dump and the resumed activity below put the
+      # same answer in the job log, for when the artifact is not enough.
       - name: Diagnostics
         if: failure()
         run: |
@@ -309,6 +311,25 @@ jobs:
           echo "::group::stack.log (tail)"; tail -n 120 stack.log || true; echo "::endgroup::"
           echo "::group::metro.log (tail)"; tail -n 80 metro.log || true; echo "::endgroup::"
           echo "::group::logcat (app, tail)"; adb logcat -d -t 400 ReactNativeJS:V AndroidRuntime:E '*:S' || true; echo "::endgroup::"
+          echo "::group::foreground activity"; adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity" || true; echo "::endgroup::"
+          echo "::group::on-screen text (uiautomator)"
+          adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 \
+            && adb shell cat /sdcard/ui.xml | grep -oE '(text|resource-id|content-desc)="[^"]+"' | head -n 80 || true
+          echo "::endgroup::"
+          echo "::group::logcat (dev launcher, Expo, React Native)"; adb logcat -d -t 2000 2>/dev/null | grep -iE "devlauncher|expo|reactnative|ReactHost|bundle|10\.0\.2\.2" | tail -n 80 || true; echo "::endgroup::"
+
+      - name: Upload Maestro screenshots and reports
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: maestro-${{ github.run_id }}
+          path: |
+            ~/.maestro/tests
+            maestro-report.xml
+            metro.log
+            emulator.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Stop the stack
         if: always()
