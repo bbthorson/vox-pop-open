@@ -201,7 +201,7 @@ updates:
             update-types:
                 - version-update:semver-major
 
-          # Pinned EXACTLY at 0.5.0 on packages/shared as a deliberate act —
+          # Pinned EXACTLY on packages/shared as a deliberate act —
           # `types/audio.ts` and `types/blob.ts` re-export this package as the
           # platform's protocol contract, and `types/audio.contract.test.ts`
           # fails if the re-export list stops covering what upstream publishes.
@@ -232,6 +232,24 @@ updates:
             update-types:
                 - version-update:semver-minor
                 - version-update:semver-major
+
+          # ⚠️ lightningcss AT THE ROOT FEEDS react-native-css, WHICH CANNOT
+          # READ 1.31+.
+          #
+          # The root pin exists only to put one copy where react-native-css
+          # (apps/mobile's CSS compiler under Metro) resolves it, and its visitor
+          # is written against the 1.30.x serde shapes. #965 (this group) moved
+          # it to 1.33.0, and every mobile bundle then died on global.css with
+          # "failed to deserialize; expected an object-like struct named
+          # Specifier". Nothing caught it for a month: no job ran Metro until
+          # ci.yml's `Bundle the mobile app` step was added for exactly this.
+          # vite 8 wants ^1.33.0 and gets its own nested copy, so holding the
+          # root back costs the web apps nothing. Lift this, and the root pin
+          # (see the `//lightningcss` note), when a react-native-css release
+          # supports newer lightningcss.
+          - dependency-name: 'lightningcss'
+            versions:
+                - '>=1.31.0'
 
           # ⚠️ wrangler IS CAPPED BY A TRANSITIVE EXACT PIN, NOT BY PREFERENCE.
           #

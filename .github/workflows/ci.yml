@@ -306,6 +306,21 @@ jobs:
       if: steps.filter.outputs.code == 'true'
       run: npm run theme:check -w @vox-pop/mobile
 
+    # Bundles the mobile app's JavaScript the way Metro does on a device, in
+    # ~15 seconds. Nothing else in this job runs Metro's transformers, so a
+    # toolchain break in them is invisible to typecheck, lint and tests: the
+    # root `lightningcss` pin went 1.30.1 -> 1.33.0 in a grouped Dependabot PR
+    # (#965, 2026-09-14), react-native-css cannot read 1.33's output, and every
+    # mobile bundle failed for a month until the opt-in Mobile E2E run tripped
+    # on it ("global.css: failed to deserialize; expected an object-like struct
+    # named Specifier"). A hard gate, unlike expo-doctor below: a bundle that
+    # does not build is not advisory. Runs after Typecheck, whose
+    # `pretypecheck` has already built the workspace packages.
+    - name: Bundle the mobile app (Metro, Android)
+      if: steps.filter.outputs.code == 'true'
+      run: npx expo export --platform android --output-dir "$RUNNER_TEMP/mobile-export"
+      working-directory: apps/mobile
+
     # expo-doctor validates the app config schema, the Expo SDK's expected
     # dependency versions, and native module duplication — drift that typecheck,
     # lint and tests are all structurally blind to, because it lives in
