@@ -21,17 +21,19 @@ env:
       true: ${DEV_CLIENT_URL != ''}
     commands:
       - openLink: ${DEV_CLIENT_URL}
-      # First launch of a dev client shows its "developer menu" intro sheet.
-      - runFlow:
-          when:
-            visible: "Continue"
-          commands:
-            - tapOn: "Continue"
 - extendedWaitUntil:
     visible:
       id: dev-login-button
     # Includes the first Metro bundle load.
     timeout: 180000
+# First launch of a dev client shows its "developer menu" intro sheet over the
+# app. It appears with the bundle, so it is checked here, after the app has
+# rendered: checked straight after openLink, it was never there yet.
+- runFlow:
+    when:
+      visible: "Continue"
+    commands:
+      - tapOn: "Continue"
 - tapOn:
     id: dev-login-button
 - extendedWaitUntil:
