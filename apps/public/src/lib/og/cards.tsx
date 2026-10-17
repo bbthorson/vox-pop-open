@@ -508,7 +508,7 @@ export function fallbackCard() {
                     maxWidth: '800px',
                 }}
             >
-                Collect studio-quality voice messages from your audience.
+                Collect voice messages from your audience.
             </div>
 
             <div style={ctaStyle}>{brandHost}</div>

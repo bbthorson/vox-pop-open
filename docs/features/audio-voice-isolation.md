@@ -3,7 +3,7 @@ status: active
 last_validated: 2026-09-24
 ---
 
-# Studio-quality audio denoising
+# Noise removal
 
 Strips background noise and room echo from a prompt's audio, so a question
 recorded in a car sounds closer to one recorded in a booth.

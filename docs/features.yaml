@@ -84,7 +84,7 @@
   surfaces:
     - apps/telephony/src/adapters/inbound/rest/call-forwarding.ts
     - packages/shared/types/channels.ts
-  status: shipped
+  status: building
   paid: true
   tier: creator_pro
   enforced_at: apps/telephony/src/middleware/verified-user.ts
@@ -92,9 +92,13 @@
   ties_into: [telephony.call-forwarding]
   doc: docs/features/telephony-dedicated-numbers.md
   note: >-
-    Behind a second, independent switch: TELEPHONY_DEDICATED_NUMBERS_ENABLED is
-    off, so provisioning 503s even for a paying account. The kill-switch is a
-    cost guard, not a tier gate — see the doc.
+    Code and tier gate exist, but provisioning is switched off until it has been
+    tested end to end: DEDICATED_NUMBERS_ENABLED is false in
+    packages/shared/types/channels.ts (apps/web greys the option out) and
+    TELEPHONY_DEDICATED_NUMBERS_ENABLED is off on the telephony service, so
+    setup 503s even for a paying account. The kill-switch is a cost guard, not a
+    tier gate — see the doc. The pricing page marks it "coming soon". Flip to
+    shipped when both switches are on.
 
 - id: telephony.ivr-door
   name: Telephony door (IVR + voicemail-to-reply)
@@ -155,7 +159,7 @@
     upsell where a blank used to be.
 
 - id: audio.voice-isolation
-  name: Studio-quality audio denoising
+  name: Noise removal
   description: Strips background noise and room echo from a prompt's audio.
   layer: hosted
   surfaces:

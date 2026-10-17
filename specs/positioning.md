@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-10-17
 ---
 
 # Spec: Positioning — three levels, four buyers
@@ -56,12 +56,21 @@ the research trail is in [`archive/organizations-2026-09.md`](./archive/organiza
 replies live in an atproto space, and an org has its own DID. An org is still not
 itself a space; the space is the conversation under a prompt.
 
-Which means "space" is currently a conceptual borrow describing a shape, and may
-later become literally true. Both states carry the same rule: it must never
-appear in public copy in a way that implies the product runs on atproto spaces
-until it does. That would violate `voice.md` § 5 at the level of the framing
-itself, which is harder to spot than a bad sentence — and the closer the borrow
-gets to being real, the easier it is to start speaking as if it already were.
+**Partly literal since 2026-10-11.** Reply spaces for personal prompts are built
+([`organizations.md`](./organizations.md) § 5, phase 5): each new prompt gets a
+reply space on Antiphony, its replies are stored there, and their playback URLs
+are signed and expire. So at the *prompt*
+level "space" is now literally true. At the *buyer* level it is still a borrow:
+the Space row above sells a producer or network a permissioned group, and that
+group is an org, which is not a space and scopes nothing yet (org DIDs,
+per-prompt reply access and Request access are unbuilt).
+
+The rule for public copy holds either way: never imply that the product runs on
+atproto spaces beyond what is built. "Replies are private to you" is true and
+fine; "your team's space on AT Protocol" is not, yet. Getting that wrong would
+violate `voice.md` § 5 at the level of the framing itself, which is harder to
+spot than a bad sentence — and now that part of the borrow is real, it is easier
+than ever to start speaking as if all of it were.
 
 ---
 
@@ -296,8 +305,9 @@ promised the future. If a cap ships, that line changes with it.
    precedes expiry, and whether the export is self-serve or a request, are open.
 
 3. **`business` is a managed space that cannot yet be managed.** `orgs` ships as
-   a container with nothing scoped by it. If it adopts atproto spaces (§ 2), the
-   shape of that tier may change before it is ever sold.
+   a container with nothing scoped by it. Reply spaces now exist per prompt
+   (§ 2), but org-scoped ones — org DIDs, reply access set by the org — do not,
+   and the shape of that tier may change before it is ever sold.
 
 4. **The consumer routing product still has no rung of its own.** § 4 says it is
    the same product sold retail, and the free tier covers it — a person routing
@@ -312,4 +322,5 @@ promised the future. If a cap ships, that line changes with it.
   the direction.
 - ~~The individual consumer has no plan~~ — they are on the free tier and are
   not enriched; a number is the only thing they buy.
-- ~~Is `space` the wrong word~~ — grounded, and intended to become literal.
+- ~~Is `space` the wrong word~~ — grounded, and literal at the prompt level
+  since reply spaces shipped (§ 2); still a borrow at the org level.
