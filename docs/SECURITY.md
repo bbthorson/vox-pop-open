@@ -74,6 +74,16 @@ The controls that protect what ships to production:
   There is **no Firebase Auth** — `firebase-admin` is banned by ESLint
   (`no-firebase-data-access`) and does not run on the Cloudflare Workers
   runtime.
+- **Contact PII (phone number, email) is visible to the prompt owner today, and
+  is stored in plaintext.** Reviewed 2026-10-15; the fixes are *decided, not
+  built*. The decisions: a creator never sees a replier's phone number or email
+  beside a public identity (handle present means both are omitted, server-side,
+  from `GET /api/v1/people` and from the composed reply reads in
+  `apps/vox-pop-api/src/lib/composed-reply-view.ts`), and both are to be stored
+  as a keyed blind index plus authenticated encryption rather than plaintext.
+  Existing backups and branches are to be purged before real users are
+  onboarded. Until those land, the current behavior stands. Plan and open questions:
+  `specs/drafts/relationship-prompt-depth.md`.
 - **Production secrets** (`DATABASE_URL`, `SESSION_JWT_PRIVATE_KEY`, the R2
   credentials) are set out-of-band as Worker secrets with `wrangler secret put`
   and are never committed. The checked-in `wrangler.jsonc` files hold only
