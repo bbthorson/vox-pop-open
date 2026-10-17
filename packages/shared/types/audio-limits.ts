@@ -30,7 +30,7 @@
  * **Replies are longer because they are the raw material.** Nothing about
  * distribution constrains them — a reply is never posted anywhere. What
  * constrains them is cost that scales with duration (Antiphony's transcription
- * is billed per minute upstream, Gemini enrichment scales with the transcript,
+ * is billed per minute upstream, Clef scoring scales with the transcript,
  * Twilio bills the call itself) and the creator's attention when triaging at
  * volume. Five minutes bounds both at a number you can multiply.
  *
