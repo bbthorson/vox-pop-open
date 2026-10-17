@@ -2,8 +2,9 @@ import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { toProfileViewBasic } from 'shared/types/views';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
-import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import { jsonResponse, errorResponse, errorExample, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import type { ErrorCode } from '../../../lib/error-codes.js';
 import { ProfileViewBasic } from '../../../lib/openapi-components.js';
 import {
     getUserProfileByHandle,
@@ -69,6 +70,16 @@ const getPublicProfileRoute = createAppRoute({
         'users never cross this anonymous boundary. Misses return 404 rather than a null payload, ' +
         "which is what apps/web's `allowNull` read maps to null.",
     security: [],
+    // In the public spec: the embed widget (apps/embed) reads the creator's
+    // name and handle from here, and its source is published.
+    'x-voxpop-public': true,
+    'x-voxpop-public-description':
+        "One person's public profile, looked up by handle. Takes no credential. The embed widget calls it to " +
+        "show who is asking, and to check that the prompt it was given belongs to the handle it was given.\n\n" +
+        'Only the public profile is returned: the id, handle, display name, avatar, bio and links the person ' +
+        'chose to show. Email, phone number and account settings never are. An unknown handle is a `404`. ' +
+        'Limited to 60 requests a minute per IP address.',
+    'x-voxpop-error-codes': ['not_found'],
     middleware: [rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: z.object({
@@ -79,15 +90,28 @@ const getPublicProfileRoute = createAppRoute({
         }),
     },
     responses: {
-        200: jsonResponse(ProfileViewBasic, 'The public profile projection'),
-        404: errorResponse('No user with that handle'),
+        200: jsonResponse(ProfileViewBasic, 'The public profile projection', {
+            example: {
+                success: true,
+                data: {
+                    id: 'u_8f3k2m9q',
+                    handle: 'myshow',
+                    displayName: 'My Show',
+                    avatarUrl: null,
+                    bio: 'A weekly show about the questions our listeners send in.',
+                },
+            },
+        }),
+        404: errorResponse('No user with that handle', {
+            example: errorExample('not_found', 'User not found'),
+        }),
     },
 });
 
 app.openapi(getPublicProfileRoute, async (c) => {
     const { handle } = c.req.valid('param');
     const user = await getUserProfileByHandle(handle);
-    if (!user) return c.json(errorEnvelope(c, 'User not found'), 404);
+    if (!user) return c.json(errorEnvelope(c, 'User not found', { code: 'not_found' satisfies ErrorCode }), 404);
     return c.json({ success: true as const, data: toProfileViewBasic(user) }, 200);
 });
 

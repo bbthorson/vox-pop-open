@@ -62,8 +62,8 @@ export class ApiError extends Error {
 
 /**
  * Antiphony's hydrated audio embed. `url` is a short-lived SIGNED Storage URL —
- * already playable, which is why the embed no longer proxies audio through
- * core-api's `/api/v1/audio` (the proxy's job, path → signed URL, is done
+ * already playable, so the embed plays it directly and makes no API call for
+ * audio (the retired core-api audio proxy's job, path → signed URL, is done
  * upstream by hydration).
  */
 const AudioEmbedViewSchema = z.object({

@@ -5,8 +5,9 @@ import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { createPendingUpload, hashIp, extractClientIp } from '../../../lib/pending-uploads.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import type { ErrorCode } from '../../../lib/error-codes.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
-import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import { jsonResponse, errorResponse, errorExample, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -51,6 +52,36 @@ const PendingResponseSchema = z.object({
     }),
 });
 
+/**
+ * The multipart body, for the DOCUMENT only. A plain JSON Schema object rather
+ * than a Zod schema on purpose: `@hono/zod-openapi` attaches a form validator
+ * only when the body schema is a `ZodType`, so this documents the two fields
+ * without putting a validator in front of the handler's own parsing and its
+ * specific error messages. Runtime behaviour is exactly what it was.
+ */
+const UPLOAD_PENDING_BODY = {
+    type: 'object' as const,
+    required: ['file', 'promptId'],
+    properties: {
+        file: {
+            type: 'string' as const,
+            format: 'binary',
+            description:
+                'The recording, 512 bytes to 25 MB: audio/webm, audio/ogg, audio/mp4, audio/m4a, audio/mpeg or ' +
+                'audio/wav. A part with no type is treated as audio/mp4.',
+        },
+        promptId: {
+            type: 'string' as const,
+            description: 'The id of the prompt being replied to: the last segment of its `uri`.',
+            example: '3mi5a5dynk2n3',
+        },
+    },
+};
+
+/** Each 400 the handler returns, with the registry's code. */
+const invalid = (c: Parameters<typeof errorEnvelope>[0], message: string) =>
+    c.json(errorEnvelope(c, message, { code: 'validation_failed' satisfies ErrorCode }), 400);
+
 // Multipart body (`file` + `promptId`) parsed manually in the handler — see the
 // note on the sibling `/audio/upload` route.
 const uploadPendingRoute = createAppRoute({
@@ -70,12 +101,41 @@ const uploadPendingRoute = createAppRoute({
         'being replied to). Stages a post-scoped pending upload and returns its `pendingId`; the ' +
         'authenticated `POST /api/v1/replies` later binds it and moves the bytes to Antiphony. ' +
         'Rate-limited per IP.',
+    // In the public spec: the embed widget's record button (brand-ui's
+    // ReplyDot, rendered by apps/embed) posts here, and its source is published.
+    'x-voxpop-public': true,
+    'x-voxpop-public-description':
+        'Hold a recorded reply to a prompt until the person who recorded it confirms their phone number. ' +
+        'Takes no credential. This is what the embed widget does when a visitor finishes recording.\n\n' +
+        'Send `multipart/form-data` with the recording in `file` and the prompt\'s id in `promptId`. The ' +
+        'response is a `pendingId`. Nothing is published yet: the reply is sent only once the visitor opens ' +
+        'the prompt\'s page with `?pending=<pendingId>` and confirms their phone number there. The embed ' +
+        'widget moves the browser tab to that page itself. A held recording expires ten minutes after upload and ' +
+        'can no longer be sent.\n\n' +
+        'Limited to 5 uploads an hour per IP address. A prompt id that does not exist is a `404`.',
+    // The handler's own codes; rate-limit and server-error codes come from the
+    // middleware via `createAppRoute`. The 500 below carries `internal_error`.
+    'x-voxpop-error-codes': ['validation_failed', 'not_found'],
     middleware: [rateLimit(RATE_LIMITS.sensitive)] as const,
+    request: {
+        body: {
+            required: true,
+            content: { 'multipart/form-data': { schema: UPLOAD_PENDING_BODY } },
+        },
+    },
     responses: {
-        200: jsonResponse(PendingResponseSchema, 'Pending upload id'),
-        400: errorResponse('Missing/oversized/undersized file, missing promptId, or unsupported type'),
-        404: errorResponse('Prompt not found'),
-        500: errorResponse('Staging failure'),
+        200: jsonResponse(PendingResponseSchema, 'Pending upload id', {
+            example: { success: true, data: { pendingId: 'pend_0f8e6c1a-4b2d-4e9a-9c3f-5d7b2a1e8f60' } },
+        }),
+        400: errorResponse('Missing/oversized/undersized file, missing promptId, or unsupported type', {
+            example: errorExample('validation_failed', 'File too small'),
+        }),
+        404: errorResponse('Prompt not found', {
+            example: errorExample('not_found', 'Prompt not found'),
+        }),
+        500: errorResponse('Staging failure', {
+            example: errorExample('internal_error', 'Upload failed'),
+        }),
     },
 });
 
@@ -84,21 +144,21 @@ app.openapi(uploadPendingRoute, async (c) => {
     try {
         formData = await c.req.formData();
     } catch {
-        return c.json(errorEnvelope(c, 'Invalid multipart body'), 400);
+        return invalid(c, 'Invalid multipart body');
     }
 
     const fileField = formData.get('file');
     const promptId = formData.get('promptId');
 
     if (!fileField || !(fileField instanceof File)) {
-        return c.json(errorEnvelope(c, 'Missing "file" field'), 400);
+        return invalid(c, 'Missing "file" field');
     }
     if (typeof promptId !== 'string' || !promptId) {
-        return c.json(errorEnvelope(c, 'Missing "promptId" field'), 400);
+        return invalid(c, 'Missing "promptId" field');
     }
 
     if (fileField.size < MIN_SIZE) {
-        return c.json(errorEnvelope(c, 'File too small'), 400);
+        return invalid(c, 'File too small');
     }
 
     // Shared gate — same ceiling, same allowlist, same messages as the
@@ -106,7 +166,7 @@ app.openapi(uploadPendingRoute, async (c) => {
     // which is exactly the drift `audio-validation.ts` was extracted to stop.
     const valid = validateAudioFile(fileField);
     if (!valid.ok) {
-        return c.json(errorEnvelope(c, valid.message), 400);
+        return invalid(c, valid.message);
     }
     const { mimeType } = valid;
 
@@ -121,7 +181,7 @@ app.openapi(uploadPendingRoute, async (c) => {
         `/api/v1/posts/${encodeURIComponent(promptId)}`,
     );
     if (!parent.ok || !parent.data) {
-        return c.json(errorEnvelope(c, 'Prompt not found'), 404);
+        return c.json(errorEnvelope(c, 'Prompt not found', { code: 'not_found' satisfies ErrorCode }), 404);
     }
 
     let pendingId: string;
@@ -140,7 +200,7 @@ app.openapi(uploadPendingRoute, async (c) => {
             { err, requestId: c.get('requestId'), promptId },
             '[audio/upload-pending] createPendingUpload failed',
         );
-        return c.json(errorEnvelope(c, 'Upload failed'), 500);
+        return c.json(errorEnvelope(c, 'Upload failed', { code: 'internal_error' satisfies ErrorCode }), 500);
     }
 
     return c.json({ success: true as const, data: { pendingId } }, 200);

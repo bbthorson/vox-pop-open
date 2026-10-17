@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-10-16
+last_validated: 2026-10-17
 ---
 
 # Public API spec — audit of the BFF and a proposal
@@ -35,7 +35,19 @@ Audited at `ec919306` (master, 2026-10-14). Snapshot: 63 paths, 77 operations,
 > document, `x-voxpop-public-description`, response examples, and the step 3
 > publication gate in `apps/vox-pop-api/src/openapi-contract.test.ts` (error
 > codes, an example and a vocabulary denylist; the named-component and
-> `Idempotency-Key` checks are not built). Every other change is a proposal.
+> `Idempotency-Key` checks are not built). Phase 1 item 4 (the versioning
+> policy) is `docs/api-versioning.md`. **Contract `0.1.1` (2026-10-17)**
+> published the embed widget's three calls (`getPrompt`, `getPublicProfile`,
+> `uploadPendingAudio`) ahead of open-sourcing `apps/embed`. The opt-in
+> `x-voxpop-public` now also admits an `optionalAuth()` route, published as
+> its anonymous call only; runtime authorization is unchanged. They ship
+> `preview` with the shape findings below (B3) unfixed, by decision: the wire
+> is what the embed already reads. `GET /prompts/{postId}`'s
+> `AntiphonyPromptSummary` is published as `PromptView`, by a component
+> rename in the filter, not a schema change.
+> `apps/vox-pop-api/src/embed-public-surface.test.ts` fails if the embed's
+> source names a path outside the public document. Every other change is a
+> proposal.
 
 ---
 
@@ -310,13 +322,13 @@ would plausibly need, and whether today's route is shaped for it.
 | Bulk-download reply audio | `GET /exports/replies` | creator, api | **Ready with edits.** Strip the "Settings" UI reference and add examples. |
 | Fetch the bytes the export links to | `GET /media/{token}` | path token | **Ready.** Link from the export doc, since the token is the credential. |
 | List my prompts | `GET /prompts` | creator | **Shape not ready.** It returns `AntiphonyPromptSummary` (protocol leaves, owner-only `engagement`). Needs a `Prompt` resource. |
-| Get one prompt | `GET /prompts/{postId}` | optional | Same shape problem. Already public and anonymous. |
+| Get one prompt | `GET /prompts/{postId}` | optional | Same shape problem. **Published in `0.1.1`** as the embed's read (anonymous call only, `preview`), shape unchanged. |
 | List replies, with transcripts and scores | `GET /replies/feed`, `GET /replies/{replyId}` | creator | **Not ready.** `ComposedReplyView` is UI-shaped (B3), and the feed filters run in-process over Antiphony pages. Needs a purpose-built `Reply` resource. |
 | Search transcripts | `GET /replies/search` | creator | **Not public-grade.** It is a bounded scan of the latest 100 replies (`replies.ts:253`), not an index. |
 | Triage (mark read, archive, notes) | `POST`/`DELETE /replies/{postId}/read`, `PATCH …/status`, `…/notes` | creator | Plausible later writes. They need `Idempotency-Key` and a consistent path parameter first. |
 | Listener CRM | `GET /people`, notes, merge | creator | **No for v1.** It carries phone numbers (`people.ts`), and the merge map is UI state. |
 | Be told when a reply arrives or is scored | *nothing* | — | **Missing.** Webhooks do not exist (see Phase 3). |
-| Embed a prompt / oEmbed | `apps/public/src/pages/api/oembed.ts`, `apps/embed` | public | Not BFF routes. **Guides, not reference.** Document in `/developers` directly. |
+| Embed a prompt / oEmbed | `apps/public/src/pages/api/oembed.ts`, `apps/embed` | public | The widget and oEmbed are not BFF routes: **guides, not reference.** The three BFF calls the widget makes (`GET /prompts/{postId}`, `GET /users/{handle}`, `POST /audio/upload-pending`) are in the reference since `0.1.1`. |
 
 The pattern: the routes that are ready were **built for a script**. The rest
 were built for our UI and composed for it, and they should get **new public

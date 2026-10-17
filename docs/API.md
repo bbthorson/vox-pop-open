@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-28
+last_validated: 2026-10-17
 ---
 
 # Vox Pop API Documentation Index
@@ -25,7 +25,8 @@ Internal endpoints, webhooks, and BFF (Backend-for-Frontend) endpoints are docum
 *   **App API / BFF Gateway (`apps/vox-pop-api/`)**:
     *   The single `/api/v1/*` API origin for every client (`apps/web`, `apps/public`, `apps/embed`, `apps/mobile`).
     *   Serves prompts, replies, pending/direct audio uploads, people CRM (`/api/v1/people/*`), screening rules, notifications, connectors, organizations, and user sessions.
-    *   **OpenAPI Specification**: Emitted at [`apps/vox-pop-api/openapi.json`](../apps/vox-pop-api/openapi.json) (regenerate with `npm run openapi -w @vox-pop/api`). The partner-facing subset — routes accepting the `api` audience, plus flagged anonymous entry points — is emitted beside it at [`apps/vox-pop-api/openapi.public.json`](../apps/vox-pop-api/openapi.public.json) by the same command.
+    *   **OpenAPI Specification**: Emitted at [`apps/vox-pop-api/openapi.json`](../apps/vox-pop-api/openapi.json) (regenerate with `npm run openapi -w @vox-pop/api`). The partner-facing subset — routes accepting the `api` audience, plus flagged routes that admit anonymous callers (the key exchange, the export's download link, and the embed widget's three calls) — is emitted beside it at [`apps/vox-pop-api/openapi.public.json`](../apps/vox-pop-api/openapi.public.json) by the same command.
+    *   **Versioning and stability**: only `openapi.public.json` is versioned and carries a stability promise; see [`docs/api-versioning.md`](api-versioning.md) for what counts as breaking, how `info.version` moves and how deprecation is announced. The internal `openapi.json` carries no promise.
     *   **Location**: [apps/vox-pop-api/](../apps/vox-pop-api/) (Hono route declarations in `src/adapters/inbound/rest/`).
 *   **Internal System API (`/api/v1/system/*`)**:
     *   Shared-secret bearer authenticated callbacks between trusted sibling services (`apps/web`, `apps/telephony`).

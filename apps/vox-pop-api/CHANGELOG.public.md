@@ -18,6 +18,27 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.1.1] — 2026-10-17
+
+Additive: three operations, all **preview**. They are the calls the embed
+widget makes, published so that the widget's source names nothing this
+contract does not cover. None takes a credential. No existing operation
+changed, so this is a patch.
+
+### Added
+
+- **`getPrompt`**: `GET /api/v1/prompts/{postId}`. Read one prompt, with a
+  playable audio URL when it was recorded.
+- **`getPublicProfile`**: `GET /api/v1/users/{handle}`. Read one person's
+  public profile by handle.
+- **`uploadPendingAudio`**: `POST /api/v1/audio/upload-pending`. Hold a
+  recorded reply until the person who recorded it confirms their phone number.
+
+### Changed
+
+- The document's description now says that some operations take no
+  credential. Clarification only.
+
 ## [0.1.0] — 2026-10-14
 
 The first published contract. Every operation is **preview**: it may change

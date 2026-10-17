@@ -28,8 +28,9 @@ import {
     IdempotencyInProgressError,
 } from '../../../lib/idempotency.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
+import type { ErrorCode } from '../../../lib/error-codes.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
-import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
+import { jsonResponse, errorResponse, errorExample, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
 /**
  * `/api/v1/prompts` — create-prompt (Stream 4 F3, "write ops") + composed
@@ -322,20 +323,83 @@ const getByIdRoute = createAppRoute({
         '`GET /api/v1/prompts/:postId/replies` instead. Public: a prompt is readable without a session ' +
         '(this is what the capture surface renders to an anonymous visitor). A signed-in caller ' +
         'additionally gets a populated `viewer` state.',
+    // In the public spec: the embed widget (apps/embed) renders this read, and
+    // its source is published. Only the ANONYMOUS call is published — this
+    // stays `optionalAuth()` with the default creator audience, so an API token
+    // is treated as anonymous here, exactly as before (see `publicOperation`
+    // in lib/public-openapi.ts). The flag changes the document, not the route.
+    'x-voxpop-public': true,
+    'x-voxpop-public-description':
+        'One prompt, by id. Takes no credential. This is the read the embed widget renders: the question ' +
+        '(`record.title`, with `record.text` as its body), and, when the prompt was recorded, a playable ' +
+        'audio URL in `embed.url` with waveform peaks (0 to 100) in `embed.waveform`.\n\n' +
+        '`embed.url` is a signed link that expires; fetch the prompt again for a fresh one rather than ' +
+        'storing it. `author` is the public profile of whoever asked, and `authorId` is its `id`.\n\n' +
+        'A prompt that has been closed, or an id that belongs to a reply rather than a prompt, is a `404`, ' +
+        'the same as an id that does not exist. Limited to 60 requests a minute per IP address.',
+    // The handler's own codes; the rate-limit and server-error codes come from
+    // the middleware via `createAppRoute`.
+    'x-voxpop-error-codes': ['unauthenticated', 'not_found', 'service_unavailable'],
     middleware: [optionalAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: z.object({
-            postId: z.string().openapi({ description: 'The post id' }),
+            postId: z.string().openapi({ description: 'The post id', example: '3mi5a5dynk2n3' }),
         }),
     },
     responses: {
-        200: jsonResponse(AntiphonyPromptSummarySchema, 'Composed prompt view'),
-        401: errorResponse('Antiphony rejected the read'),
-        404: errorResponse('Prompt not found'),
-        502: errorResponse('Antiphony upstream error'),
-        503: errorResponse('Antiphony client not configured'),
+        200: jsonResponse(AntiphonyPromptSummarySchema, 'Composed prompt view', {
+            example: {
+                success: true,
+                data: {
+                    uri: 'at://u_8f3k2m9q/dev.antiphony.audio.post/3mi5a5dynk2n3',
+                    cid: 'bafyreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy',
+                    kind: 'prompt',
+                    authorId: 'u_8f3k2m9q',
+                    record: {
+                        title: 'What should we cover next season?',
+                        text: 'Tell us the one topic you want a whole episode on, and why.',
+                        createdAt: '2026-10-12T15:04:05.000Z',
+                    },
+                    embed: {
+                        $type: 'dev.antiphony.embed.audio#view',
+                        url: 'https://media.example.com/signed/3mi5a5dynk2n3.webm?expires=1760630700&sig=c2lnbmF0dXJl',
+                        durationMs: 18400,
+                        waveform: [4, 18, 52, 71, 40, 12],
+                    },
+                    viewer: { isAuthor: false, canReply: true },
+                    author: { id: 'u_8f3k2m9q', handle: 'myshow', displayName: 'My Show' },
+                    replyCount: 12,
+                    lastReplyAt: '2026-10-15T18:42:07.000Z',
+                    status: 'live',
+                },
+            },
+        }),
+        401: errorResponse('The read was refused upstream', {
+            example: errorExample('unauthenticated', 'Authentication required'),
+        }),
+        404: errorResponse('Prompt not found', {
+            example: errorExample('not_found', 'Prompt not found'),
+        }),
+        502: errorResponse('A service this read depends on failed', {
+            example: errorExample('service_unavailable', 'Upstream service unavailable'),
+        }),
+        503: errorResponse('A service this read depends on is not available'),
     },
 });
+
+/**
+ * The registry code for each upstream status this read can relay
+ * (`lib/error-codes.ts`). The upstream's message and requestId are relayed as
+ * they always were; only `error.code` is ours, because a public operation may
+ * return only the codes it declares and the upstream's codes are written for
+ * us, not for a caller.
+ */
+const GET_PROMPT_UPSTREAM_CODES = {
+    401: 'unauthenticated',
+    404: 'not_found',
+    502: 'service_unavailable',
+    503: 'service_unavailable',
+} as const satisfies Record<401 | 404 | 502 | 503, ErrorCode>;
 
 app.openapi(getByIdRoute, async (c) => {
     // Anonymous is a supported caller here (optionalAuth) — no acting-actor is
@@ -350,14 +414,16 @@ app.openapi(getByIdRoute, async (c) => {
         { actingActor: uid ?? undefined },
     );
     if (!result.ok || !result.data) {
+        const status = narrowUpstreamStatus(result.status, [401, 404, 503] as const);
+        const body = result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error');
         return c.json(
-            result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
-            narrowUpstreamStatus(result.status, [401, 404, 503] as const),
+            { ...body, error: { message: body.error.message, code: GET_PROMPT_UPSTREAM_CODES[status] } },
+            status,
         );
     }
 
     if (result.data.kind !== 'prompt') {
-        return c.json(errorEnvelope(c, 'Prompt not found'), 404);
+        return c.json(errorEnvelope(c, 'Prompt not found', { code: 'not_found' satisfies ErrorCode }), 404);
     }
 
     const isAuthor = result.data.viewer?.isAuthor === true;
@@ -380,7 +446,7 @@ app.openapi(getByIdRoute, async (c) => {
         (state.status === 'archived' || state.moderationHidden) &&
         !isAuthor
     ) {
-        return c.json(errorEnvelope(c, 'Prompt not found'), 404);
+        return c.json(errorEnvelope(c, 'Prompt not found', { code: 'not_found' satisfies ErrorCode }), 404);
     }
 
     return c.json(

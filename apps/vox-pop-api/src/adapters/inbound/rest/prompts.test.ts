@@ -580,6 +580,21 @@ describe('GET /api/v1/prompts/:postId', () => {
         expect(res.status).toBe(404);
         const body = await res.json();
         expect(body.error.message).toBe('Post not found');
+        // Public operation: the message is relayed, the code is the registry's.
+        expect(body.error.code).toBe('not_found');
+    });
+
+    it('maps any other upstream failure to 502 service_unavailable', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: false,
+            status: 500,
+            errorBody: { success: false, error: { message: 'boom', code: 'UPSTREAM_INTERNAL' }, requestId: 'req-1' },
+        });
+
+        const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
+
+        expect(res.status).toBe(502);
+        expect((await res.json()).error).toEqual({ message: 'boom', code: 'service_unavailable' });
     });
 });
 

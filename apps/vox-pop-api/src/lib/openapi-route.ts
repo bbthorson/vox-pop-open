@@ -51,10 +51,13 @@ const ALL_AUDIENCE_NAMES = Object.keys(SESSION_AUDIENCES);
  * mistake throws at module load, so "absence of `requireAuth()`" can no longer
  * quietly mean "public" — the forgotten-middleware case fails the build.
  *
- * `x-voxpop-public: true` is the one hand-written opt-in, and only an anonymous
- * route may carry it: it admits a credential-free entry point (the key
- * exchange, the download link target) to the public spec. An authenticated
- * route gets in only by accepting the `api` audience.
+ * `x-voxpop-public: true` is the one hand-written opt-in, and only a route that
+ * admits anonymous callers may carry it: an anonymous route (the key exchange,
+ * the download link target, the embed's profile read and pending upload) or an
+ * `optionalAuth()` route (the embed's prompt read), whose anonymous branch is
+ * then what gets published. A `requireAuth()` route gets in only by accepting
+ * the `api` audience. The flag is documentation only: it is never read at
+ * runtime, so publishing a route cannot change who may call it.
  *
  * ── Error codes ─────────────────────────────────────────────────────
  * A route may declare `x-voxpop-error-codes`: the `error.code` values its
@@ -191,10 +194,16 @@ function derivedAccess(
                 `${label}: security is derived from ${auth.kind === 'auth-required' ? 'requireAuth()' : 'optionalAuth()'}; remove the explicit value`,
             );
         }
-        if (config['x-voxpop-public'] !== undefined) {
+        // `optionalAuth()` admits anonymous callers, so its anonymous branch can
+        // be published by the same opt-in as a fully anonymous route. A route
+        // that REQUIRES a credential gets in only by accepting `api`.
+        if (auth.kind === 'auth-required' && config['x-voxpop-public'] !== undefined) {
             throw new Error(
-                `${label}: x-voxpop-public is only for anonymous routes; an authenticated route is public iff it accepts the 'api' audience`,
+                `${label}: x-voxpop-public is only for routes that admit anonymous callers; a requireAuth() route is public iff it accepts the 'api' audience`,
             );
+        }
+        if (config['x-voxpop-public'] !== undefined && config['x-voxpop-public'] !== true) {
+            throw new Error(`${label}: x-voxpop-public must be \`true\` or absent`);
         }
         return {
             audiences: [...auth.audiences],

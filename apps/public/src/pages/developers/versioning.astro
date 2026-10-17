@@ -1,0 +1,56 @@
+---
+export const prerender = true;
+
+import DevelopersLayout from '@/layouts/DevelopersLayout.astro';
+import { developerGuides } from '@/copy/developers';
+import { PUBLIC_SPEC_PATH, specVersion } from '@/lib/developers/public-spec';
+
+/**
+ * The public rendering of the API versioning policy. The policy itself is
+ * `docs/api-versioning.md` in the repo, which is private, so this page is how
+ * an outside developer reads it. Keep the two in step: a rule changed there
+ * changes here in the same commit.
+ */
+const page = developerGuides.find((g) => g.slug === 'versioning')!;
+---
+
+<DevelopersLayout title={page.title} description={page.summary} slug={page.slug}>
+  <p>
+    The API's contract is the <a href={PUBLIC_SPEC_PATH}>OpenAPI document</a> the reference is built
+    from. Its version is <code>{specVersion}</code>. Only the operations in that document are covered
+    by the rules below. Anything else our own apps call can change at any time without notice.
+  </p>
+
+  <h2>Two version numbers</h2>
+  <p>
+    The <code>/api/v1</code> in every path changes only for a break that can't be made in place. None
+    has needed it so far. The contract version, shown at the top of each page here, moves with every
+    change to the document.
+  </p>
+
+  <h2>While the version starts with 0</h2>
+  <p>
+    The API is in preview, so a breaking change raises the middle number, from <code>0.1.x</code> to{' '}
+    <code>0.2.0</code>. A breaking change is one that could stop working code from working:
+  </p>
+  <ul>
+    <li>an endpoint or field removed or renamed;</li>
+    <li>a field's type narrowed, or a new required parameter;</li>
+    <li>a field that keeps its name and type but starts meaning something different.</li>
+  </ul>
+  <p>
+    Anything else raises the last number: a new endpoint, a new optional field or parameter, or a
+    clearer description. Write your code to ignore fields it doesn't know.
+  </p>
+  <p>
+    At <code>1.0</code> the API moves to strict semantic versioning, and a breaking change raises the
+    first number.
+  </p>
+
+  <h2>Removing things</h2>
+  <p>
+    Before something is removed it is marked deprecated in the reference, and its responses carry{' '}
+    <code>Deprecation</code> and <code>Sunset</code> headers. It is removed no sooner than the next
+    breaking version. Once the API has named outside users, removal also waits at least 90 days.
+  </p>
+</DevelopersLayout>

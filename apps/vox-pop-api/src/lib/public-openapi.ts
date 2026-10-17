@@ -5,8 +5,11 @@ import { codesForStatus, type ErrorCode } from './error-codes.js';
  *
  * ── The rule ────────────────────────────────────────────────────────
  * An operation is public iff its auth middleware accepts the `api` audience,
- * plus anonymous operations explicitly flagged `x-voxpop-public: true` (the
- * entry points a caller needs before it holds a token). Both facts are emitted
+ * plus operations that admit anonymous callers and are explicitly flagged
+ * `x-voxpop-public: true`: the entry points a caller needs before it holds a
+ * token, and the anonymous reads and upload the embed widget makes. For a
+ * flagged `optionalAuth()` route only the anonymous call is published (see
+ * `publicOperation`). Both facts are emitted
  * on every operation by `createAppRoute` (`./openapi-route.ts`), from the same
  * `requireAuth({ audiences })` declaration that enforces access — so the
  * public docs cannot drift from authorization. See
@@ -39,12 +42,14 @@ import { codesForStatus, type ErrorCode } from './error-codes.js';
  */
 export const PUBLIC_OPENAPI_INFO = {
     title: 'Vox Pop API',
-    version: '0.1.0',
+    version: '0.1.1',
     description: [
-        'Programmatic access to your Vox Pop account.',
+        'Programmatic access to your Vox Pop account, and the public reads and upload',
+        'the embed widget makes.',
         '',
         'Create a personal API key in Settings, exchange it at `POST /api/v1/auth/token`',
         'for a short-lived access token, and send that token as `Authorization: Bearer <token>`.',
+        'Operations marked with no security requirement take no credential at all.',
         '',
         'Every response uses the envelope `{ success, data }` on success and',
         '`{ success, error, requestId }` on failure.',
@@ -69,13 +74,43 @@ type Json = unknown;
 type Doc = Record<string, Json>;
 type Operation = Record<string, Json>;
 
+/**
+ * True when the operation can be called with no credential: an anonymous route
+ * (`security: []`) or an `optionalAuth()` one (`[{}, { bearerAuth: [] }]`,
+ * where `{}` is the empty requirement). Read off the derived `security`, which
+ * `createAppRoute` writes from the same auth tag the runtime enforces.
+ */
+function admitsAnonymous(op: Operation): boolean {
+    const security = op.security;
+    if (!Array.isArray(security)) return false;
+    return (
+        security.length === 0 ||
+        security.some((req) => req !== null && typeof req === 'object' && Object.keys(req).length === 0)
+    );
+}
+
 /** True when an operation belongs in the public document. */
 export function isPublicOperation(op: Operation): boolean {
     const audiences = op['x-voxpop-audiences'];
     if (!Array.isArray(audiences)) return false;
     if (audiences.includes('api')) return true;
-    return audiences.includes('anonymous') && op['x-voxpop-public'] === true;
+    return op['x-voxpop-public'] === true && admitsAnonymous(op);
 }
+
+/**
+ * Public names for components whose internal name describes our supply chain
+ * rather than the domain (`specs/drafts/public-api-spec.md`, finding B3). A
+ * component name is not on the wire, so this renames nothing a caller sends or
+ * receives; it is what a generated client calls the type. The internal
+ * `openapi.json` keeps the original names.
+ *
+ * `Prompt` is deliberately not used: it is reserved for the flat public
+ * resource the draft's Phase 2 sketches, which this view is not.
+ */
+const PUBLIC_COMPONENT_NAMES: Record<string, string> = {
+    AntiphonyPromptSummary: 'PromptView',
+    AntiphonyPostView: 'PostView',
+};
 
 /**
  * The partner-facing form of one operation: the public description swapped
@@ -84,6 +119,13 @@ export function isPublicOperation(op: Operation): boolean {
  */
 function publicOperation(op: Operation): Operation {
     const out: Operation = { ...op };
+    // In by the flag rather than by accepting `api`: the published operation is
+    // the ANONYMOUS call. An `optionalAuth()` route honours only its own
+    // audiences' bearers and treats any other token, an API token included, as
+    // anonymous (`middleware/auth.ts`). Documenting the bearer would promise a
+    // partner something the route does not do for them.
+    const audiences = op['x-voxpop-audiences'];
+    if (!(Array.isArray(audiences) && audiences.includes('api'))) out.security = [];
     const publicDescription = op['x-voxpop-public-description'];
     if (typeof publicDescription === 'string') out.description = publicDescription;
 
@@ -138,6 +180,24 @@ function collectRefs(value: Json, into: Set<string>): void {
         if (k === '$ref' && typeof v === 'string' && v.startsWith('#/components/')) into.add(v);
         else collectRefs(v, into);
     }
+}
+
+/** Deep copy with every `$ref` to a renamed component pointed at its public name. */
+function renameComponentRefs(value: Json): Json {
+    if (Array.isArray(value)) return value.map(renameComponentRefs);
+    if (value && typeof value === 'object') {
+        const out: Record<string, Json> = {};
+        for (const [k, v] of Object.entries(value)) {
+            if (k === '$ref' && typeof v === 'string' && v.startsWith('#/components/schemas/')) {
+                const name = v.slice('#/components/schemas/'.length);
+                out[k] = `#/components/schemas/${PUBLIC_COMPONENT_NAMES[name] ?? name}`;
+            } else {
+                out[k] = renameComponentRefs(v);
+            }
+        }
+        return out;
+    }
+    return value;
 }
 
 /** Security scheme names named by a list of security requirements. */
@@ -217,7 +277,8 @@ export function buildPublicOpenApi(full: Doc): Doc {
                     ? usedSchemes.has(name)
                     : reached.has(`#/components/${type}/${name}`);
             if (!keep) continue;
-            kept[name] =
+            const publicName = type === 'schemas' ? (PUBLIC_COMPONENT_NAMES[name] ?? name) : name;
+            kept[publicName] =
                 type === 'securitySchemes' && name === 'bearerAuth'
                     ? { ...(value as object), description: PUBLIC_BEARER_DESCRIPTION }
                     : value;
@@ -234,5 +295,5 @@ export function buildPublicOpenApi(full: Doc): Doc {
         paths,
         ...(Object.keys(prunedComponents).length ? { components: prunedComponents } : {}),
     };
-    return stripInternalExtensions(out) as Doc;
+    return renameComponentRefs(stripInternalExtensions(out)) as Doc;
 }

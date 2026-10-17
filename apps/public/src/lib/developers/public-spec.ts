@@ -39,3 +39,21 @@ export function hasPublicOperation(method: string, path: string): boolean {
 
 /** Where the reference page and the download link find the document. */
 export const PUBLIC_SPEC_PATH = '/developers/openapi.json';
+
+/**
+ * A link into the Scalar reference for one operation: `#tag/<tag>/<method><path>`,
+ * Scalar's default operation anchor (its `generateOperationSlug` default is
+ * `${method}${path}`, with `tag/<tag-slug>/` prepended). The tag comes from
+ * the spec, so a re-tagged operation moves its link with it. An anchor Scalar
+ * does not recognise just opens the reference at the top.
+ *
+ * Throws for an operation the public spec does not declare, so a guide cannot
+ * link to an entry that is not there (the page fails to build instead).
+ */
+export function referenceHref(method: string, path: string): string {
+  const op = publicSpec.paths[path]?.[method.toLowerCase()] as { tags?: unknown } | undefined;
+  if (!op) throw new Error(`No public operation ${method.toUpperCase()} ${path}`);
+  const tag = Array.isArray(op.tags) && typeof op.tags[0] === 'string' ? op.tags[0] : 'default';
+  const slug = tag.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return `/developers/reference#tag/${slug}/${method.toLowerCase()}${path}`;
+}

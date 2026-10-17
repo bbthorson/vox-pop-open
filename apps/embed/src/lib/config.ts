@@ -23,9 +23,12 @@ function stripTrailingSlash(url: string): string {
  * Origin of the Vox Pop BFF — the embed's ONLY backend (Stream 4 F7 B).
  *
  * Anonymous calls: the public prompt read (`GET /api/v1/prompts/:postId` +
- * `GET /api/v1/resolve/:handle`) and the pending audio upload
+ * `GET /api/v1/users/:handle`) and the pending audio upload
  * (`POST /api/v1/audio/upload-pending`). The BFF's CORS allowlist carries the
- * embed origins.
+ * embed origins. All three are in the public API reference
+ * (`apps/vox-pop-api/openapi.public.json`), and
+ * `apps/vox-pop-api/src/embed-public-surface.test.ts` fails if this app names
+ * a path that is not.
  *
  * The embed used to read from core-api at `https://api.voxpop.audio`, a
  * hostname that never resolved — so those calls were dead in prod. They now

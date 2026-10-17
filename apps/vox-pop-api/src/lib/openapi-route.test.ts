@@ -48,10 +48,24 @@ describe('createAppRoute access derivation', () => {
         ).toThrow(/security is derived/);
     });
 
-    it('throws when an authenticated route sets x-voxpop-public', () => {
+    it('throws when a requireAuth() route sets x-voxpop-public', () => {
         expect(() =>
             createAppRoute({ ...base, middleware: [requireAuth()] as const, 'x-voxpop-public': true }),
-        ).toThrow(/only for anonymous routes/);
+        ).toThrow(/only for routes that admit anonymous callers/);
+    });
+
+    // The flag is documentation: an optionalAuth() route keeps its audiences
+    // and its optional bearer, so runtime access is exactly what it was.
+    it('lets an optionalAuth() route set x-voxpop-public without changing its access', () => {
+        const route = createAppRoute({ ...base, middleware: [optionalAuth()] as const, 'x-voxpop-public': true });
+        expect(audiencesOf(route)).toEqual(['creator']);
+        expect(securityOf(route)).toEqual([{}, { bearerAuth: [] }]);
+    });
+
+    it('throws when x-voxpop-public is anything but true', () => {
+        expect(() =>
+            createAppRoute({ ...base, middleware: [optionalAuth()] as const, 'x-voxpop-public': false }),
+        ).toThrow(/must be `true` or absent/);
     });
 
     it('throws when a route hand-writes x-voxpop-audiences', () => {

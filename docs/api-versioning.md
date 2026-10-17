@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-16
+last_validated: 2026-10-17
 ---
 
 # Public API versioning and stability
@@ -17,7 +17,19 @@ same rules. The reasoning is in `specs/drafts/public-api-spec.md`
 **Only the public document.** `apps/vox-pop-api/openapi.public.json` is the
 contract. It is filtered from the full document by
 `apps/vox-pop-api/src/lib/public-openapi.ts`: the operations that accept the
-`api` audience, plus anonymous ones flagged `x-voxpop-public`.
+`api` audience, plus operations that admit anonymous callers and are flagged
+`x-voxpop-public`. Those are the key exchange, the export's download link, and
+the three calls the embed widget makes (`getPrompt`, `getPublicProfile`,
+`uploadPendingAudio`). For a flagged `optionalAuth()` route only the anonymous
+call is covered; its first-party bearer branch is not part of the contract.
+
+The open-source embed (`apps/embed`, with `packages/brand-ui`) may name only
+covered paths. `apps/vox-pop-api/src/embed-public-surface.test.ts` fails the
+build if its source names any other `/api/v1/` path.
+
+Outside readers see this policy at `/developers/versioning` on apps/public
+(`apps/public/src/pages/developers/versioning.astro`), because this repo is
+private. Change the two together.
 
 **The internal `apps/vox-pop-api/openapi.json` carries no stability promise.**
 Its own description says so. A change to an operation outside the public
@@ -47,13 +59,18 @@ They may differ from the contract version. Do not "fix" that.
 | :--- | :--- |
 | Operation or field removed or renamed, type tightened, new required input | **minor** (breaking) |
 | Same shape, different meaning (a field now reports a different value) | **minor** (breaking) |
+| Operation dropped from the public document (unflagged, or `api` removed from its audiences) | **minor** (breaking) |
 | New operation, new optional field, new optional input | patch |
+| Operation added to the public document (flagged, or `api` added) | patch |
 | Description, example or error-text clarification | patch |
 
 A meaning-only change is the dangerous one, because it looks additive in a
 diff. Antiphony's `0.4.0` is the precedent: the post view's `durationMs` began
 reporting the processed audio's duration. No field moved, and it was still a
 minor bump.
+
+`0.1.1` is the worked additive case: it published the embed's three
+operations and changed none that were already public, so it was a patch.
 
 At `1.0` the contract moves to strict semver: breaking → major, with a `/v2`
 path if the break cannot be staged in place.

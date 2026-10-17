@@ -39,6 +39,11 @@ export const developerGuides: DevelopersPage[] = [
     title: 'Embed widget',
     summary: 'Put a prompt and its record button on your own site with two lines of HTML.',
   },
+  {
+    slug: 'versioning',
+    title: 'Versioning',
+    summary: 'What the version number means, what counts as a breaking change, and how removals are announced.',
+  },
 ];
 
 export const developerReference: DevelopersPage = {
@@ -51,7 +56,8 @@ export const developersIntro = {
   title: 'Build on Vox Pop',
   subtitle:
     'The Vox Pop API lets a script download the voice replies to your prompts. ' +
-    'You can also put a prompt on any web page, with the embed widget or through oEmbed.',
+    'You can also put a prompt on any web page, with the embed widget or through oEmbed, ' +
+    'and read a prompt the way the widget does.',
 };
 
 /**
@@ -62,6 +68,10 @@ export const API_ROUTES = {
   token: ['post', '/api/v1/auth/token'],
   exportReplies: ['get', '/api/v1/exports/replies'],
   media: ['get', '/api/v1/media/{token}'],
+  // The embed widget's three calls. None takes a credential.
+  getPrompt: ['get', '/api/v1/prompts/{postId}'],
+  getPublicProfile: ['get', '/api/v1/users/{handle}'],
+  uploadPending: ['post', '/api/v1/audio/upload-pending'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 /** The full URL for a route in `API_ROUTES`, on the given API origin. */

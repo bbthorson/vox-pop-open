@@ -103,8 +103,10 @@ async function getAccessToken() {
 
   <h2>What a token can do</h2>
   <p>
-    An access token made from an API key works only on the endpoints listed in the{' '}
-    <a href="/developers/reference">API reference</a>. Today that's the reply export. Anything else
-    answers <code>403</code>, and a token can never be used to make or revoke API keys.
+    An access token made from an API key works only on the endpoints the{' '}
+    <a href="/developers/reference">API reference</a> lists as needing one. Today that's the reply
+    export. The reference's other endpoints take no credential, and ignore a token if you send one.
+    Endpoints outside the reference that need a sign-in answer <code>403</code> to a token, and a token can never be used
+    to make or revoke API keys.
   </p>
 </DevelopersLayout>

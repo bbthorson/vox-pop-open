@@ -188,17 +188,27 @@ describe('OpenAPI contract', () => {
     });
 
     /**
-     * `x-voxpop-public` admits a credential-free entry point to the public
-     * spec. An authenticated route must get in through its audience instead,
-     * so the flag on one would be a second, drifting declaration. Also enforced
-     * at module load by `createAppRoute`; this checks the emitted result.
+     * `x-voxpop-public` admits a call that takes no credential to the public
+     * spec: an anonymous route, or the anonymous branch of an `optionalAuth()`
+     * one. A `requireAuth()` route must get in through its audience instead, so
+     * the flag on one would be a second, drifting declaration. Also enforced at
+     * module load by `createAppRoute`; this checks the emitted result.
      */
-    it('flags x-voxpop-public only on anonymous routes', () => {
+    it('flags x-voxpop-public only on routes that admit anonymous callers', () => {
         const flagged = operations().filter((o) => o.op['x-voxpop-public'] !== undefined);
-        expect(
-            flagged.filter((o) => JSON.stringify(o.op['x-voxpop-audiences']) !== '["anonymous"]').map(label),
-        ).toEqual([]);
-        expect(flagged.map((o) => o.op.operationId).sort()).toEqual(['exchangeApiKey', 'streamReplyDownload']);
+        const admitsAnonymous = (op: Operation) =>
+            JSON.stringify(op.security) === '[]' || JSON.stringify(op.security) === JSON.stringify([{}, { bearerAuth: [] }]);
+        expect(flagged.filter((o) => !admitsAnonymous(o.op)).map(label)).toEqual([]);
+        expect(flagged.map((o) => o.op.operationId).sort()).toEqual([
+            'exchangeApiKey',
+            // The embed widget's three calls (apps/embed + brand-ui's ReplyDot).
+            // `embed-public-surface.test.ts` fails if the embed calls a path
+            // missing from the public document.
+            'getPrompt',
+            'getPublicProfile',
+            'streamReplyDownload',
+            'uploadPendingAudio',
+        ]);
     });
 
     it('keeps every response enveloped', () => {
@@ -388,7 +398,36 @@ describe('public OpenAPI document', () => {
             .map((o) => o.op.operationId)
             .sort();
         expect(ids).toEqual(derived);
-        expect(ids).toEqual(['exchangeApiKey', 'exportReplies', 'streamReplyDownload']);
+        expect(ids).toEqual([
+            'exchangeApiKey',
+            'exportReplies',
+            'getPrompt',
+            'getPublicProfile',
+            'streamReplyDownload',
+            'uploadPendingAudio',
+        ]);
+    });
+
+    /**
+     * A flagged `optionalAuth()` route is published as its anonymous call only.
+     * Its bearer is honoured for its own audiences (the first-party creator
+     * session), and any other token, an API token included, is treated as
+     * anonymous, so documenting the bearer would promise a partner something
+     * the route does not do. The runtime is untouched: the full document still
+     * says optional, and the credential-free pins above are unchanged.
+     */
+    it('publishes a flagged optional-auth route as its anonymous call only', () => {
+        expect(full.paths['/api/v1/prompts/{postId}']!.get!.security).toEqual([{}, { bearerAuth: [] }]);
+        expect(full.paths['/api/v1/prompts/{postId}']!.get!['x-voxpop-audiences']).toEqual(['creator']);
+        expect(pub.paths['/api/v1/prompts/{postId}']!.get!.security).toEqual([]);
+        // An operation in by audience keeps its bearer.
+        expect(pub.paths['/api/v1/exports/replies']!.get!.security).toEqual([{ bearerAuth: [] }]);
+    });
+
+    it('publishes components under domain names, never supply-chain ones', () => {
+        const names = Object.keys(pub.components?.schemas ?? {});
+        expect(names.filter((n) => /^(Antiphony|Composed)|Record$/.test(n))).toEqual([]);
+        expect(names).toContain('PromptView');
     });
 
     it('carries no internal bookkeeping keys', () => {
@@ -502,9 +541,27 @@ describe('public OpenAPI document', () => {
             }
         });
 
+        /**
+         * Examples are skipped: they show the wire as it is, and the wire
+         * carries protocol identifiers (`dev.antiphony.*` in a post `uri` and an
+         * embed `$type`). Those are a known shape finding, not prose, and an
+         * example that hid them would be wrong. Descriptions, summaries and
+         * every other key are still scanned.
+         */
         it('uses no internal vocabulary in any public operation', () => {
+            const withoutExamples = (v: unknown): unknown => {
+                if (Array.isArray(v)) return v.map(withoutExamples);
+                if (v && typeof v === 'object') {
+                    return Object.fromEntries(
+                        Object.entries(v)
+                            .filter(([k]) => k !== 'example' && k !== 'examples')
+                            .map(([k, x]) => [k, withoutExamples(x)]),
+                    );
+                }
+                return v;
+            };
             const hits = operations(pub).flatMap((o) => {
-                const text = JSON.stringify(o.op);
+                const text = JSON.stringify(withoutExamples(o.op));
                 return INTERNAL_VOCABULARY.filter((re) => re.test(text)).map((re) => `${label(o)}: ${re}`);
             });
             expect(hits).toEqual([]);

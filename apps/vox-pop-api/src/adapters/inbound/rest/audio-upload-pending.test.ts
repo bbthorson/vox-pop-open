@@ -114,7 +114,33 @@ describe('POST /api/v1/audio/upload-pending', () => {
 
         expect(res.status).toBe(500);
         await expect(res.json()).resolves.toMatchObject({
-            error: { message: 'Upload failed' },
+            error: { message: 'Upload failed', code: 'internal_error' },
         });
+    });
+
+    // Public operation (openapi.public.json): each documented failure carries
+    // the registry code the reference promises.
+    it('returns the documented error codes', async () => {
+        const missing = await post(audioFile(), null);
+        expect((await missing.json()).error).toEqual({ message: 'Missing "promptId" field', code: 'validation_failed' });
+
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404, 'not found'));
+        const ghost = await post(audioFile(), 'ghost');
+        expect((await ghost.json()).error).toEqual({ message: 'Prompt not found', code: 'not_found' });
+    });
+
+    // The multipart body is documented with a plain JSON Schema precisely so
+    // that @hono/zod-openapi attaches no form validator or media-type gate.
+    // A non-multipart body must still reach the handler's own parsing, not a
+    // library 415 or a different 400.
+    it('documents the body without validating it: a JSON body still gets the handler\'s 400', async () => {
+        const res = await app().request('/api/v1/audio/upload-pending', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: '{}',
+        });
+
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toEqual({ message: 'Invalid multipart body', code: 'validation_failed' });
     });
 });

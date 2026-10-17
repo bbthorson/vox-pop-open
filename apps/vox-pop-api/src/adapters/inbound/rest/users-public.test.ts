@@ -60,5 +60,7 @@ describe('GET /api/v1/users/:handle', () => {
         expect(res.status).toBe(404);
         const body = await res.json();
         expect(body.success).toBe(false);
+        // Public operation: the code the reference documents.
+        expect(body.error.code).toBe('not_found');
     });
 });

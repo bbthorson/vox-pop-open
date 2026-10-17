@@ -3,7 +3,8 @@ export const prerender = true;
 
 import DevelopersLayout from '@/layouts/DevelopersLayout.astro';
 import CodeBlock from '@/components/developers/CodeBlock.astro';
-import { developerGuides } from '@/copy/developers';
+import { API_ROUTES, developerGuides } from '@/copy/developers';
+import { referenceHref } from '@/lib/developers/public-spec';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { WIDGET_SCRIPT, WIDGET_TAG, promptEmbedCode, promptPublicUrl } from 'shared/types/prompt-share';
 
@@ -19,6 +20,13 @@ const snippet = promptEmbedCode(sample, embedBase);
 const promptUrl = promptPublicUrl(sample, APP_CONFIG.PUBLIC_BASE_URL);
 
 const sized = `<${WIDGET_TAG} handle="${sample.handle}" prompt-id="${sample.promptId}" height="500px"></${WIDGET_TAG}>`;
+
+const ref = (route: keyof typeof API_ROUTES) => referenceHref(API_ROUTES[route][0], API_ROUTES[route][1]);
+const calls = [
+  { route: 'getPrompt', what: 'reads the prompt: its text, and its audio if it was recorded.' },
+  { route: 'getPublicProfile', what: "reads the podcaster's public profile, to show their name." },
+  { route: 'uploadPending', what: "holds the visitor's recording until they confirm their phone number." },
+] as const;
 
 const iframe = `<iframe
   src="${embedBase}/${sample.handle}/${sample.promptId}"
@@ -87,6 +95,25 @@ const iframe = `<iframe
     After recording, the visitor confirms their phone number before the reply is sent. To do that the
     widget moves the whole tab to the prompt's page on <code>{APP_CONFIG.PUBLIC_BASE_URL}</code>, so
     don't put the widget inside a sandboxed iframe of your own.
+  </p>
+
+  <h2>What the widget calls</h2>
+  <p>
+    Inside the iframe, the widget makes three requests to the Vox Pop API. None of them needs a key
+    or a token, and each one is in the <a href="/developers/reference">API reference</a> under the
+    same version rules as the rest of the API:
+  </p>
+  <ul>
+    {calls.map(({ route, what }) => (
+      <li>
+        <a href={ref(route)}><code>{API_ROUTES[route][0].toUpperCase()} {API_ROUTES[route][1]}</code></a>{' '}
+        {what}
+      </li>
+    ))}
+  </ul>
+  <p>
+    The widget makes no other calls to the API. The audio plays from the link in the prompt, and the
+    reply is sent from the prompt's page once the visitor has confirmed their number.
   </p>
 
   <h2>Without JavaScript</h2>
