@@ -66,15 +66,42 @@ updates:
     # they all resolve through — which is exactly the failure mode CLAUDE.md
     # calls out: `npm ci` refuses to run when the two disagree, so the
     # Cloudflare build breaks while every local check stays green.
+    #
+    # ⚠️ npm VERSION UPDATES ARE OFF; SECURITY UPDATES ARE NOT.
+    #
+    # `open-pull-requests-limit: 0` (below) is GitHub's documented switch for
+    # "security updates only": it stops version-update PRs and leaves security
+    # PRs, which have their own fixed limit, untouched. The reason is money,
+    # not noise. This repo is private, so every Actions minute is billed, and
+    # every Dependabot PR pays for a full CI run (four jobs, ~17 min) plus
+    # another on master after the merge. Measured for October 2026, npm
+    # version updates cost ~164 min and security updates ~193 min, against a
+    # 3,000-minute allowance that month already exceeded.
+    #
+    # So npm currency is now a deliberate, by-hand act, the way the wrangler
+    # cap and the Expo hold already are. To turn version updates back on,
+    # delete the limit line. The `production-minor` and `development`
+    # groups below are dormant until then, and their exclude-patterns still
+    # carry the lessons that shaped them.
+    #
+    # The `ignore:` list below still matters with version updates off: it
+    # also governs security PRs, which would otherwise happily propose
+    # lightningcss 1.33 or a satori minor to fix an advisory.
     - package-ecosystem: npm
       directory: /
       schedule:
           interval: monthly
           day: monday
-      # A solo repo cannot read 30 dependency PRs a week. Grouping by intent
-      # keeps the volume at roughly three: the routine patch sweep, the dev
-      # tooling, and anything major that genuinely wants reading on its own.
+      # Grouping by intent. `security` turns a batch of advisories into one PR
+      # instead of one per package. On 2026-10-09 six arrived at once
+      # (#1044-#1049), each billed a separate CI run for a one-line lockfile
+      # change. The other two groups apply only to version updates, so they
+      # do nothing while the limit is 0.
       groups:
+          security:
+              applies-to: security-updates
+              patterns:
+                  - '*'
           # Patch and minor across the whole tree, in one PR. These are the
           # ones that are almost always safe and almost never read.
           #
@@ -163,8 +190,10 @@ updates:
                   - 'next'
                   - '@next/*'
                   - 'eslint-config-next'
-      # Majors stay ungrouped so each arrives with its own changelog.
-      open-pull-requests-limit: 2
+      # Version updates OFF; see the header of this entry. Was 2. When it is
+      # raised again, majors stay ungrouped so each arrives with its own
+      # changelog.
+      open-pull-requests-limit: 0
       commit-message:
           prefix: 'deps'
           prefix-development: 'deps(dev)'
