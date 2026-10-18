@@ -5,12 +5,11 @@ last_validated: 2026-10-18
 
 # Open-sourcing the embed widget as a one-way mirror
 
-> **Status:** plan written 2026-10-17. The public repo exists (created empty
-> 2026-10-18). § 9 step 1, the monorepo prep, is built:
-> `scripts/build-embed-mirror.mjs`, `scripts/embed-mirror/template/` and
-> `.github/workflows/sync-embed-mirror.yml`, the last on manual dispatch only.
-> Nothing is published yet: the first sync waits on the deploy key and on the
-> licence decision (§ 8).
+> **Status:** done, 2026-10-18. `bbthorson/vox-pop-embed` is public and MIT
+> (§ 8 decided: option (a)). The first sync was run by hand and reviewed;
+> `.github/workflows/sync-embed-mirror.yml` now runs on every push to `master`
+> that touches a published path. Tooling: `scripts/build-embed-mirror.mjs` and
+> `scripts/embed-mirror/template/`.
 > **Supersedes** the publishing half of
 > [`embed-widget-carve-out.md`](embed-widget-carve-out.md), which assumed a
 > `vox-pop-core` auto-sync that was never built (see
@@ -197,7 +196,7 @@ analytics IDs.
 - **`CONTRIBUTING.md`:** issues welcome. PRs are reviewed, then landed upstream
   and synced back.
 
-## 8. Open decision: licence posture
+## 8. Licence posture (decided 2026-10-18: option (a))
 
 The monorepo's README says MIT, and the root `LICENSE` is MIT. But
 `docs/features.yaml` and `specs/data-separation.md` § 1 call the hosted tier
@@ -212,7 +211,14 @@ Before the mirror goes public, Brad needs to confirm one of these:
 Either way the mirror can be MIT. What must not happen is a public mirror whose
 licence contradicts the repo it says is its source.
 
+**Decided: (a).** Everything stays MIT. "Commercial" in the tier tables means
+Vox Pop runs the hosted tier, not that its code is under another licence.
+
 ## 9. Order of work
+
+All six steps are done (2026-10-18): prep in #1081, the repo created and the
+deploy key added by Brad, the first sync reviewed, the `push` trigger and links
+in the follow-up PR, and the two older docs updated.
 
 1. **Monorepo prep PR** (safe, no outward effect):
    - remove the unused `@vox-pop/shared` dependency and commit the lockfile;

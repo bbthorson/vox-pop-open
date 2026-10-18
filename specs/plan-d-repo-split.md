@@ -5,6 +5,12 @@ last_validated: 2026-07-16
 
 # Plan D — Repo split (post-launch, trigger-gated)
 
+> **Update 2026-10-18:** the `vox-pop-core` mirror this plan describes was never
+> built (the sync it assumes does not exist). The one public mirror is
+> `bbthorson/vox-pop-embed`, for the embed widget only; see
+> [`drafts/embed-open-source-mirror.md`](drafts/embed-open-source-mirror.md).
+> Read the `vox-pop-core` passages below as history.
+
 > **Status:** parked — gated on Plan A and on a real trigger · **Scope:** private
 > `vox-pop` monorepo + the package-publishing setup.
 >

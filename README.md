@@ -155,3 +155,9 @@ npm run test
 
 MIT — see [LICENSE](LICENSE) at the repo root.
 
+The embed widget (`apps/embed`, `packages/brand-ui`, `packages/design-tokens`) is
+also published as a public one-way mirror,
+[bbthorson/vox-pop-embed](https://github.com/bbthorson/vox-pop-embed), regenerated
+from this repo by `.github/workflows/sync-embed-mirror.yml`. Edit it here, never
+there.
+

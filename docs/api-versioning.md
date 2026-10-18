@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-17
+last_validated: 2026-10-18
 ---
 
 # Public API versioning and stability
@@ -23,8 +23,9 @@ the three calls the embed widget makes (`getPrompt`, `getPublicProfile`,
 `uploadPendingAudio`). For a flagged `optionalAuth()` route only the anonymous
 call is covered; its first-party bearer branch is not part of the contract.
 
-The open-source embed (`apps/embed`, with `packages/brand-ui`) may name only
-covered paths. `apps/vox-pop-api/src/embed-public-surface.test.ts` fails the
+The open-source embed (`apps/embed`, with `packages/brand-ui`, published as the
+one-way mirror [bbthorson/vox-pop-embed](https://github.com/bbthorson/vox-pop-embed);
+see `specs/drafts/embed-open-source-mirror.md`) may name only covered paths. `apps/vox-pop-api/src/embed-public-surface.test.ts` fails the
 build if its source names any other `/api/v1/` path.
 
 Outside readers see this policy at `/developers/versioning` on apps/public

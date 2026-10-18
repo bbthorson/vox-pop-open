@@ -16,7 +16,7 @@
 #
 # `layer` maps to the openness tiers in `specs/data-separation.md` § 1:
 #   platform = Tier 1 (Antiphony, open, separate repo)
-#   hosted   = Tier 2 (BFF + hosted services, commercial)
+#   hosted   = Tier 2 (BFF + hosted services; run by Vox Pop, not published)
 #   client   = Tier 3 (UI surfaces)
 
 # ---------------------------------------------------------------------------

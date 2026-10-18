@@ -80,6 +80,9 @@ const EXCLUDE = [
     // The eslint-rules tests run in the monorepo's `test:eslint-rules`; the
     // mirror has no runner for them.
     /^eslint-rules\/.*\.test\.mjs$/,
+    // Checks the tokens against the private `specs/design-system.md`, so it
+    // cannot run in the mirror. Its `test:spec` script is dropped below.
+    /^packages\/design-tokens\/spec-header\.test\.mjs$/,
 ];
 
 const TEMPLATE_DIR = path.join(repoRoot, 'scripts/embed-mirror/template');
@@ -212,6 +215,15 @@ for (const rel of walk(TEMPLATE_DIR)) {
 }
 
 fs.writeFileSync(path.join(outDir, 'package.json'), JSON.stringify(rootManifest(), null, 2) + '\n');
+
+// design-tokens' `test:spec` runs the spec-header test excluded above; without
+// the file it can only fail, so the published manifest does not offer it.
+{
+    const tokensManifest = path.join(outDir, 'packages/design-tokens/package.json');
+    const manifest = JSON.parse(fs.readFileSync(tokensManifest, 'utf8'));
+    delete manifest.scripts['test:spec'];
+    fs.writeFileSync(tokensManifest, JSON.stringify(manifest, null, 2) + '\n');
+}
 published.add('package.json');
 
 const sha = git('rev-parse', 'HEAD').trim();

@@ -5,11 +5,12 @@
 # truth; the mirror is regenerated from it on every sync and never edited by hand.
 #
 # ── Trigger ─────────────────────────────────────────────────────────────────
-# MANUAL ONLY for now. The `push` trigger below stays commented out until the
-# first published tree has been reviewed (spec § 9, step 5). Unlike ci.yml, this
-# workflow is NOT a required check, so a `paths:` filter is safe here: a run
-# that never starts blocks nothing (see the header of ci.yml for why that
-# matters there).
+# Every push to master that touches a published path, plus manual dispatch.
+# The first sync (2026-10-18, by hand) was reviewed before this was switched
+# on. Unlike ci.yml, this workflow is NOT a required check, so a `paths:`
+# filter is safe here: a run that never starts blocks nothing (see the header
+# of ci.yml for why that matters there). Keep the list in step with the
+# allowlist in scripts/build-embed-mirror.mjs.
 #
 # ── Credentials ─────────────────────────────────────────────────────────────
 # `EMBED_MIRROR_DEPLOY_KEY`: the private half of an SSH deploy key added to
@@ -24,24 +25,24 @@ name: Sync embed mirror
 
 on:
   workflow_dispatch:
-  # push:
-  #   branches: [master]
-  #   paths:
-  #     - 'apps/embed/**'
-  #     - 'packages/brand-ui/**'
-  #     - 'packages/design-tokens/**'
-  #     - 'packages/shared/types/audio-limits.ts'
-  #     - 'eslint-config/**'
-  #     - 'eslint-rules/**'
-  #     - 'vitest-config/**'
-  #     - 'tsconfig/**'
-  #     - 'LICENSE'
-  #     - '.nvmrc'
-  #     - '.npmrc'
-  #     - 'package.json'
-  #     - 'scripts/build-embed-mirror.mjs'
-  #     - 'scripts/embed-mirror/**'
-  #     - '.github/workflows/sync-embed-mirror.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'apps/embed/**'
+      - 'packages/brand-ui/**'
+      - 'packages/design-tokens/**'
+      - 'packages/shared/types/audio-limits.ts'
+      - 'eslint-config/**'
+      - 'eslint-rules/**'
+      - 'vitest-config/**'
+      - 'tsconfig/**'
+      - 'LICENSE'
+      - '.nvmrc'
+      - '.npmrc'
+      - 'package.json'
+      - 'scripts/build-embed-mirror.mjs'
+      - 'scripts/embed-mirror/**'
+      - '.github/workflows/sync-embed-mirror.yml'
 
 permissions:
   contents: read

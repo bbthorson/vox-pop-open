@@ -19,8 +19,8 @@ Three tiers, each with a clear role:
 | Tier | What it owns | Open-source? |
 |---|---|---|
 | **Tier 1 — Antiphony** | Canonical records: posts, public profiles. Identity primitives. Visibility rules. The minimum surface required for an open-source instance. | ✅ open (at `bbthorson/antiphony`) |
-| **Tier 2 — hosted services & BFF** | (a) **BFF Gateway** — composite read/write gateway, session authority. (b) **Doors** — channel-specific adapters that translate inbound input into canonical writes. (c) **Enrichments** — derived/computed data over canonical records. | ❌ commercial |
-| **Tier 3 — clients** | UI surfaces that read composed views from the BFF (dashboard, public prompts, embed widget, mobile app). | mixed |
+| **Tier 2 — hosted services & BFF** | (a) **BFF Gateway** — composite read/write gateway, session authority. (b) **Doors** — channel-specific adapters that translate inbound input into canonical writes. (c) **Enrichments** — derived/computed data over canonical records. | ❌ hosted only (MIT like this repo, but run by Vox Pop and not published) |
+| **Tier 3 — clients** | UI surfaces that read composed views from the BFF (dashboard, public prompts, embed widget, mobile app). | mixed: the embed widget is published (`bbthorson/vox-pop-embed`) |
 
 ---
 
