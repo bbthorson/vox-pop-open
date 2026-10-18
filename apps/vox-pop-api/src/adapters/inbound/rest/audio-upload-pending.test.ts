@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { antiphonyOk, antiphonyError } from '../../../testing/factories.js';
+import { antiphonyOk, antiphonyError, makeAntiphonyPost, makeAntiphonyReply } from '../../../testing/factories.js';
 
 /**
  * Tests for `POST /api/v1/audio/upload-pending` (F7 D pt.2) — the anonymous
  * staging route the off-domain embed uploads to. Covers: no auth required, the
  * size/MIME gates, parent-post validation against Antiphony (NOT legacy
- * Firestore), and the staging failure path.
+ * Firestore), the "prompt the public can reply to" rule, and the staging
+ * failure path.
  */
 
 vi.mock('../../../lib/pending-uploads.js', () => ({
@@ -18,6 +19,12 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
 }));
 
+// The archived / hidden half of the rule is app state in Postgres.
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
+    getPromptAppState: vi.fn(),
+}));
+
 vi.mock('../../../lib/auth/session-verifier.js', () =>
     import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
 );
@@ -25,6 +32,14 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 const { app } = await import('../../../app.js');
 const { createPendingUpload } = await import('../../../lib/pending-uploads.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getPromptAppState } = await import('../../../lib/ports/bindings.js');
+
+/** What Antiphony returns to this route's anonymous read of a live prompt. */
+const livePrompt = () =>
+    makeAntiphonyPost({
+        id: 'post-1',
+        viewer: { isAuthor: false, canReply: false, replyDisabledReason: 'unauthenticated' },
+    });
 
 const audioFile = (bytes = 4096, type = 'audio/webm') =>
     new File([new Uint8Array(bytes)], 'reply.webm', { type });
@@ -39,7 +54,8 @@ const post = (file: File | null, promptId: string | null) => {
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk({ uri: 'at://x/p1', cid: 'c1' }));
+    vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(livePrompt()));
+    vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, status: 'live' });
     vi.mocked(createPendingUpload).mockResolvedValue({ pendingId: 'pend_abc' });
 });
 
@@ -76,6 +92,64 @@ describe('POST /api/v1/audio/upload-pending', () => {
         const res = await post(audioFile(), 'ghost');
 
         expect(res.status).toBe(404);
+        expect(createPendingUpload).not.toHaveBeenCalled();
+    });
+
+    // The public read's rule: the embed can upload to exactly the prompts it
+    // can render. Each of these is a 404 from `GET /prompts/{postId}` to a
+    // caller with no credential, so each is the same 404 here, with nothing
+    // staged. One message for all of them, so the answer does not reveal that
+    // an archived or hidden prompt exists.
+    describe('refuses a post the public cannot reply to', () => {
+        it('a reply, not a prompt', async () => {
+            vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(makeAntiphonyReply({ id: 'reply-1' })));
+
+            const res = await post(audioFile(), 'reply-1');
+
+            expect(res.status).toBe(404);
+            expect((await res.json()).error).toEqual({ message: 'Prompt not found', code: 'not_found' });
+            expect(createPendingUpload).not.toHaveBeenCalled();
+        });
+
+        it('an archived prompt', async () => {
+            vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 3, status: 'archived' });
+
+            const res = await post(audioFile(), 'post-1');
+
+            expect(res.status).toBe(404);
+            expect((await res.json()).error).toEqual({ message: 'Prompt not found', code: 'not_found' });
+            expect(createPendingUpload).not.toHaveBeenCalled();
+        });
+
+        it('a prompt an operator has hidden', async () => {
+            vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, status: 'live', moderationHidden: true });
+
+            const res = await post(audioFile(), 'post-1');
+
+            expect(res.status).toBe(404);
+            expect((await res.json()).error).toEqual({ message: 'Prompt not found', code: 'not_found' });
+            expect(createPendingUpload).not.toHaveBeenCalled();
+        });
+    });
+
+    it('reads the app state of the prompt being replied to', async () => {
+        await post(audioFile(), 'post-1');
+
+        expect(getPromptAppState).toHaveBeenCalledWith('post-1');
+    });
+
+    // Fails closed: nothing is taken yet, and a 502 tells the widget to retry
+    // the same upload, where a fail-open would stage against a closed prompt.
+    it('502s without staging when the app-state read fails', async () => {
+        vi.mocked(getPromptAppState).mockRejectedValue(new Error('db down'));
+
+        const res = await post(audioFile(), 'post-1');
+
+        expect(res.status).toBe(502);
+        expect((await res.json()).error).toEqual({
+            message: 'Upstream service unavailable',
+            code: 'service_unavailable',
+        });
         expect(createPendingUpload).not.toHaveBeenCalled();
     });
 

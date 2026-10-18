@@ -18,6 +18,22 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.2.1] — 2026-10-18
+
+`uploadPendingAudio` now holds a recording only for a prompt that `getPrompt`
+returns to a caller with no credential. A patch: every request it now refuses
+was already a dead end, because the visitor finishes the reply on the prompt's
+page, and that page was already a `404` for each of them.
+
+### Fixed
+
+- `uploadPendingAudio`: `promptId` must be a top-level prompt that is neither
+  archived nor hidden by an operator. The id of a reply, or of an archived or
+  hidden prompt, is now the same `404` (`not_found`) as an id that does not
+  exist, and nothing is held. Before, any existing post id was accepted.
+- `uploadPendingAudio`: when the prompt's state cannot be read, the answer is
+  the documented `502` (`service_unavailable`), and nothing is held.
+
 ## [0.2.0] — 2026-10-17
 
 The two reads the embed widget makes now describe what a caller with no

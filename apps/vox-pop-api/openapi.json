@@ -17056,7 +17056,7 @@
         "summary": "Upload audio (anonymous, embed)",
         "description": "Anonymous multipart/form-data upload for the embed-redirect flow. Fields: `file` (512B–25MB; types: m4a, mp4, mpeg, webm, ogg, wav) and `promptId` (the Antiphony post being replied to). Stages a post-scoped pending upload and returns its `pendingId`; the authenticated `POST /api/v1/replies` later binds it and moves the bytes to Antiphony. Rate-limited per IP.",
         "x-voxpop-public": true,
-        "x-voxpop-public-description": "Hold a recorded reply to a prompt until the person who recorded it confirms their phone number. Takes no credential. This is what the embed widget does when a visitor finishes recording.\n\nSend `multipart/form-data` with the recording in `file` and the prompt's id in `promptId`. The response is a `pendingId`. Nothing is published yet: the reply is sent only once the visitor opens the prompt's page with `?pending=<pendingId>` and confirms their phone number there. The embed widget moves the browser tab to that page itself. A held recording expires ten minutes after upload and can no longer be sent.\n\nLimited to 5 uploads an hour per IP address. A prompt id that does not exist is a `404`. A `502` means the prompt could not be checked right now; nothing was held, and the same upload can be retried.",
+        "x-voxpop-public-description": "Hold a recorded reply to a prompt until the person who recorded it confirms their phone number. Takes no credential. This is what the embed widget does when a visitor finishes recording.\n\nSend `multipart/form-data` with the recording in `file` and the prompt's id in `promptId`. The response is a `pendingId`. Nothing is published yet: the reply is sent only once the visitor opens the prompt's page with `?pending=<pendingId>` and confirms their phone number there. The embed widget moves the browser tab to that page itself. A held recording expires ten minutes after upload and can no longer be sent.\n\nLimited to 5 uploads an hour per IP address. `promptId` must be a prompt that `getPrompt` returns to a caller with no credential; anything else, including the id of a reply or of a prompt that no longer takes replies, is a `404`. A `502` means the prompt could not be checked right now; nothing was held, and the same upload can be retried.",
         "x-voxpop-error-codes": [
           "validation_failed",
           "not_found",
@@ -17185,7 +17185,7 @@
             }
           },
           "404": {
-            "description": "Prompt not found",
+            "description": "No prompt with this id is taking replies",
             "content": {
               "application/json": {
                 "example": {

@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ReplyDot } from './ReplyDot';
+import { PROMPT_CLOSED_MESSAGE, ReplyDot } from './ReplyDot';
 
 /**
  * Stand in for `@antiphony/capture-kit`'s recorder — jsdom has no
@@ -240,5 +240,40 @@ describe('ReplyDot ↔ capture-kit wiring', () => {
             expect(onError).toHaveBeenCalledWith(expect.stringMatching(/no microphone found/i)),
         );
         expect(screen.queryByText(/no microphone found/i)).not.toBeInTheDocument();
+    });
+});
+
+describe('ReplyDot embed upload', () => {
+    // The anonymous upload refuses a prompt that was archived or taken down
+    // after the widget loaded. "Prompt not found" reads like a bug to someone
+    // who was just looking at the prompt, so the widget says what it means.
+    it('explains a 404 as a prompt that no longer takes replies', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () =>
+                new Response(
+                    JSON.stringify({ success: false, error: { message: 'Prompt not found', code: 'not_found' }, requestId: 'r1' }),
+                    { status: 404, headers: { 'content-type': 'application/json' } },
+                ),
+            ),
+        );
+        const onError = vi.fn();
+        const user = userEvent.setup();
+        render(
+            <ReplyDot
+                promptId="p1"
+                isEmbed
+                creatorHandle="brad"
+                maxDurationMs={MAX_MS}
+                voxPopApiBaseUrl="https://api.example"
+                hostAppBaseUrl="https://host.example"
+                onError={onError}
+            />,
+        );
+
+        await recordSomething(user);
+        await user.click(await screen.findByRole('button', { name: /^Send reply to/ }));
+
+        await waitFor(() => expect(onError).toHaveBeenCalledWith(PROMPT_CLOSED_MESSAGE));
     });
 });

@@ -17,6 +17,7 @@ import { ensureReplySpace } from '../../../lib/reply-space.js';
 import { MAX_AUDIO_SIZE } from '../../../lib/audio-validation.js';
 import { actingIdentity } from '../../../lib/acting-identity.js';
 import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
+import { isPromptGoneToPublic } from '../../../lib/public-prompt.js';
 import {
     getPromptAppState,
     getPromptAppStates,
@@ -494,10 +495,7 @@ app.openapi(getByIdRoute, async (c) => {
     // An operator's takedown is the same answer for the same audience: gone for
     // everyone but the author. The author still sees it so their own dashboard
     // does not lose a record they may need to ask about.
-    if (
-        (state.status === 'archived' || state.moderationHidden) &&
-        !isAuthor
-    ) {
+    if (isPromptGoneToPublic(state) && !isAuthor) {
         return c.json(errorEnvelope(c, 'Prompt not found', { code: 'not_found' satisfies ErrorCode }), 404);
     }
 

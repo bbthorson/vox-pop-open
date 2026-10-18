@@ -9,6 +9,8 @@ import type { ErrorCode } from '../../../lib/error-codes.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, errorExample, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { logger } from '../../../lib/logger.js';
+import { getPromptAppState } from '../../../lib/ports/bindings.js';
+import { isPromptGoneToPublic } from '../../../lib/public-prompt.js';
 
 /**
  * `POST /api/v1/audio/upload-pending` — anonymous audio upload for the
@@ -29,8 +31,10 @@ import { logger } from '../../../lib/logger.js';
  * Abuse surface:
  *   - Unauthenticated → `RATE_LIMITS.sensitive` (5/hour/IP).
  *   - MIME allowlist + size bounds mirror the authenticated `/audio/upload`.
- *   - `promptId` must resolve to a real post — no staging bytes against a
- *     nonexistent parent.
+ *   - `promptId` must resolve to a prompt the public can reply to: a top-level
+ *     prompt (not a reply) that is neither archived nor hidden. Anything else
+ *     is the same 404 the public read `GET /prompts/{postId}` gives, so this
+ *     route is no oracle for which archived or hidden prompts exist.
  *   - Rows are post-scoped at write time; the reply-bind refuses a mismatch.
  */
 
@@ -82,6 +86,37 @@ const UPLOAD_PENDING_BODY = {
 const invalid = (c: Parameters<typeof errorEnvelope>[0], message: string) =>
     c.json(errorEnvelope(c, message, { code: 'validation_failed' satisfies ErrorCode }), 400);
 
+/**
+ * The one 404, for every prompt the public cannot reply to: no such post, a
+ * reply rather than a prompt, or an archived or hidden prompt. One message for
+ * all of them on purpose: a different answer for "archived" would tell a
+ * stranger the prompt exists, which the public read is careful not to do.
+ */
+const notTakingReplies = (c: Parameters<typeof errorEnvelope>[0]) =>
+    c.json(errorEnvelope(c, 'Prompt not found', { code: 'not_found' satisfies ErrorCode }), 404);
+
+/**
+ * The 502: the prompt could not be checked, so nothing was held. Logged with
+ * whichever cause is known (an upstream status from Antiphony, or the thrown
+ * error from the app-state read) so the failure can be found from the
+ * `requestId` the widget shows.
+ */
+function parentCheckFailed(
+    c: Parameters<typeof errorEnvelope>[0],
+    promptId: string,
+    upstreamStatus: number | undefined,
+    cause: unknown,
+) {
+    logger.warn(
+        { requestId: c.get('requestId'), promptId, upstreamStatus, err: cause },
+        '[audio/upload-pending] parent post check failed',
+    );
+    return c.json(
+        errorEnvelope(c, 'Upstream service unavailable', { code: 'service_unavailable' satisfies ErrorCode }),
+        502,
+    );
+}
+
 // Multipart body (`file` + `promptId`) parsed manually in the handler — see the
 // note on the sibling `/audio/upload` route.
 const uploadPendingRoute = createAppRoute({
@@ -112,8 +147,10 @@ const uploadPendingRoute = createAppRoute({
         'the prompt\'s page with `?pending=<pendingId>` and confirms their phone number there. The embed ' +
         'widget moves the browser tab to that page itself. A held recording expires ten minutes after upload and ' +
         'can no longer be sent.\n\n' +
-        'Limited to 5 uploads an hour per IP address. A prompt id that does not exist is a `404`. A `502` ' +
-        'means the prompt could not be checked right now; nothing was held, and the same upload can be retried.',
+        'Limited to 5 uploads an hour per IP address. `promptId` must be a prompt that `getPrompt` returns to a ' +
+        'caller with no credential; anything else, including the id of a reply or of a prompt that no longer ' +
+        'takes replies, is a `404`. A `502` means the prompt could not be checked right now; nothing was held, ' +
+        'and the same upload can be retried.',
     // The handler's own codes; rate-limit and server-error codes come from the
     // middleware via `createAppRoute`. The 500 below carries `internal_error`.
     'x-voxpop-error-codes': ['validation_failed', 'not_found', 'service_unavailable'],
@@ -131,7 +168,7 @@ const uploadPendingRoute = createAppRoute({
         400: errorResponse('Missing/oversized/undersized file, missing promptId, or unsupported type', {
             example: errorExample('validation_failed', 'File too small'),
         }),
-        404: errorResponse('Prompt not found', {
+        404: errorResponse('No prompt with this id is taking replies', {
             example: errorExample('not_found', 'Prompt not found'),
         }),
         502: errorResponse('The prompt could not be checked', {
@@ -188,22 +225,31 @@ app.openapi(uploadPendingRoute, async (c) => {
     // failing, and calling that "not found" told the embed to give up on a
     // prompt that was there, with a recording the visitor would then lose.
     if (!parent.ok && parent.status === 404) {
-        return c.json(errorEnvelope(c, 'Prompt not found', { code: 'not_found' satisfies ErrorCode }), 404);
+        return notTakingReplies(c);
     }
     if (!parent.ok || !parent.data) {
-        logger.warn(
-            {
-                requestId: c.get('requestId'),
-                promptId,
-                upstreamStatus: parent.status,
-                upstreamError: parent.errorBody?.error,
-            },
-            '[audio/upload-pending] parent post check failed',
-        );
-        return c.json(
-            errorEnvelope(c, 'Upstream service unavailable', { code: 'service_unavailable' satisfies ErrorCode }),
-            502,
-        );
+        return parentCheckFailed(c, promptId, parent.status, parent.errorBody?.error);
+    }
+
+    // A post that exists is not necessarily one a stranger may answer. The rule
+    // is the public read's, so the embed can upload to exactly the prompts it
+    // can render: a reply id, or an archived or hidden prompt, is a 404 there
+    // and is a 404 here. Without this, anyone could stage bytes against a
+    // reply or a prompt its owner had closed.
+    if (parent.data.kind !== 'prompt') {
+        return notTakingReplies(c);
+    }
+    // Fails CLOSED, unlike the moderation check in `reply-creation.ts`. That
+    // one fails open so a database blip cannot drop a voicemail; here nothing
+    // has been taken yet, and the 502 tells the widget to retry the same upload.
+    let gone: boolean;
+    try {
+        gone = isPromptGoneToPublic(await getPromptAppState(promptId));
+    } catch (err) {
+        return parentCheckFailed(c, promptId, undefined, err);
+    }
+    if (gone) {
+        return notTakingReplies(c);
     }
 
     let pendingId: string;

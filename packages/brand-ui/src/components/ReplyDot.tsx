@@ -165,6 +165,15 @@ interface ReplyDotProps {
  * The HairlineRipple visualizer extends beyond the dot edge during recording,
  * creating concentric hairline rings that emanate from the circle.
  */
+
+/**
+ * What the embed tells a visitor whose upload was refused with a 404: the
+ * prompt exists no longer for the public (archived, or hidden by an operator),
+ * or never did. The API answers all of those the same way on purpose, so the
+ * copy does not try to tell them apart.
+ */
+export const PROMPT_CLOSED_MESSAGE = 'This prompt isn’t taking replies any more.';
+
 export function ReplyDot({
     promptId,
     hostName = 'the creator',
@@ -353,6 +362,12 @@ export function ReplyDot({
                 // (rate-limit, prompt-not-live, storage) collapsed into the
                 // generic "Upload failed". Surface the actual reason, and fall
                 // back to the status code so it's never fully opaque.
+                // A 404 is the one answer a visitor can act on differently:
+                // the prompt is gone (archived or taken down since this page
+                // loaded) and no retry will help. The server says "Prompt not
+                // found", which reads as a bug to someone who was just looking
+                // at the prompt, so say what it means instead.
+                if (res.status === 404) throw new Error(PROMPT_CLOSED_MESSAGE);
                 const body = await res.json().catch(() => ({} as Record<string, unknown>));
                 const serverMessage =
                     (body as { error?: { message?: string }; message?: string })?.error?.message ||
