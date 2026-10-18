@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-28
+last_validated: 2026-10-18
 ---
 
 # Dedicated phone hotline
@@ -63,7 +63,10 @@ route, same gate, different number kind.
 
 ## Current state
 
-Doubly unreachable: the tier gate has no one who can pass it (nothing writes
-`creator_pro`), and the kill-switch is off, so even a paying account gets a 503.
-Both are intentional pre-launch. Re-enabling means flipping both halves of the
-kill-switch **and** landing a tier write path.
+Unreachable because the kill-switch is off: even a `creator_pro` account gets a
+503. The tier side is not the obstacle. There is no billing, but an operator
+grants `creator_pro` with `scripts/grant-tier.mjs`
+([`../feature-gates.md`](../feature-gates.md) § How an account becomes
+`creator_pro`). Re-enabling means testing number purchase and release end to
+end, then flipping both halves of the kill-switch; the steps are in
+[`../../specs/drafts/partner-readiness.md`](../../specs/drafts/partner-readiness.md) § 5.

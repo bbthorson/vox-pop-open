@@ -18,6 +18,13 @@ This document outlines the long-term plans and future features for Vox Pop.
 
 ## Future Features
 
+### Partner readiness
+
+What has to be true before a station, network or brand airs listener audio: a
+release on every channel, honest deletion wording then real erasure, a
+subprocessor list and DPA, dedicated numbers, and widget branding. Phased plan:
+[`specs/drafts/partner-readiness.md`](../specs/drafts/partner-readiness.md).
+
 ### AI Enrichment
 > **Status (2026-10):** Scoring shipped in the BFF on Cloudflare Workers AI; transcription
 > belongs to Antiphony. Sentiment, energy level and engagement score are produced by
