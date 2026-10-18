@@ -1,86 +1,110 @@
-# @vox-pop/embed (Vite Widget Client)
+# @vox-pop/embed
 
-A standalone Vite + React single-page application serving the chrome-less prompt iframe embed. 
+The Vox Pop embed widget: a small recorder that lets listeners leave a voice reply
+to a creator's prompt from any website.
 
----
+It is two pieces:
 
-## Purpose & Boundaries
+- **`public/widget.js`**: a hand-written script that registers a
+  `<vox-pop-prompt>` custom element. The element renders an iframe pointing back
+  at the origin the script was loaded from.
+- **The iframe app** (`src/`): a Vite single-page app (Preact through
+  `preact/compat`) that shows the prompt, records the reply and uploads it. It is
+  chrome-less, sets no cookies and has no sign-in, so any site can frame it.
 
-The embed widget is hosted cross-origin at `embed.voxpop.audio` and rendered inside host iframes (typically `340px–480px` wide).
-1. **Interactive voice capture**: Renders the prompt display and records listener replies anonymously.
-2. **Modular primitives**: Composes layout from the framework-portable package `@vox-pop/brand-ui`.
-3. **Cross-Origin upload**: Posts pending audio uploads directly to the Hono BFF.
+The UI comes from `@vox-pop/brand-ui`, and the colours, type and Tailwind preset
+from `@vox-pop/design-tokens`.
 
----
+## Using it on a page
 
-## Environment Variables
-
-Build-time configurations are specified in `.env.production`:
-
-*   **`VITE_VOXPOP_API_BASE_URL`**: Target origin of the Hono BFF service where the uploads and authentication verification endpoints are hosted.
-*   **`VITE_HOST_APP_BASE_URL`**: Target origin of the public capture app, apps/public at the apex (`https://voxpop.audio`), that completes the onboarding/verification redirect handoff.
-
----
-
-## Development & Operations
-
-### Run locally
-```bash
-npm run dev -w @vox-pop/embed
+```html
+<script src="https://embed.voxpop.audio/widget.js" async></script>
+<vox-pop-prompt handle="yourhandle" prompt-id="PROMPT_ID"></vox-pop-prompt>
 ```
 
-### Build for Production
-Compiles static assets into `dist/`, which deploys as an **assets-only
-Cloudflare Worker** named `vox-pop-embed` — no `main`, no server code, nothing
-executing. Built and deployed by **Workers Builds** on push; there is no GitHub
-Actions workflow, and `wrangler deploy` creates the Worker on first run, so
-there is no project to provision by hand.
+| Attribute | Meaning |
+| --- | --- |
+| `handle` | The creator's Vox Pop handle, without the `@`. |
+| `prompt-id` | The prompt's id, from its URL (`voxpop.audio/@handle/PROMPT_ID`). |
+| `height` | Optional CSS height. The default is a 600px minimum. |
+| `mode` | Optional. `card` is a compact layout that sizes itself; the default is `embed`. |
 
-Workers Builds settings live in the Cloudflare dashboard, so they are recorded
-here:
+The iframe asks for `allow="microphone"`. The listener's browser prompts for
+microphone access the first time they record.
 
-| Setting | Value |
-|---|---|
-| Root directory | `apps/embed` |
-| Build command | `npm run build:cf` |
-| Deploy command | `npx wrangler deploy` |
-| Build watch paths | `apps/embed/*`, `packages/design-tokens/*`, `packages/brand-ui/*` |
+## How a reply gets in
 
-`build:cf` builds ONLY this app's two workspace packages (design-tokens,
-brand-ui) — not the root `build:packages`, which also builds `shared`, `ui` and
-`hosted`. `@vox-pop/shared` dropped off this list on 2026-08-22: the embed used
-one eight-line Zod helper from it (`httpsUrl`), which is now inlined in
-`src/lib/api.ts`, so the app depends on brand-ui and design-tokens alone.
-⚠️ The watch paths above are a **Workers Builds dashboard setting** — dropping
-`packages/shared/*` there is a manual edit, and leaving it costs only an
-occasional unnecessary rebuild. Workers Builds runs a SCOPED `npm clean-install` from the root
-directory (357 packages here vs ~960 for a full install), so packages this app
-does not depend on may not have their dependencies present at all.
+The widget calls three anonymous endpoints of the Vox Pop API, all part of the
+public, versioned contract (see the API reference at voxpop.audio/developers):
 
-The SPA fallback is `not_found_handling: "single-page-application"` in
-`wrangler.jsonc` — **not** a `_redirects` file any more. Pages inferred SPA
-behaviour from the presence of `index.html`; Workers refuses to guess, so it is
-declared. `public/_headers` still carries the caching rules and Vite still
-copies it to the deploy root; Workers supports it natively.
+1. `GET /api/v1/prompts/{postId}`: the prompt and its audio.
+2. `GET /api/v1/users/{handle}`: the creator's public profile.
+3. `POST /api/v1/audio/upload-pending`: the recorded reply, held for ten minutes.
+
+After the upload, the widget sends the top window to the prompt page on the host
+app with `?pending=<id>`. The listener confirms their phone number there and the
+reply is filed. Nothing in the iframe ever signs in.
+
+## Running it locally
+
+Requires Node 22.
+
+```bash
+npm install
+npm run build:packages:embed   # builds design-tokens and brand-ui
+npm run dev -w @vox-pop/embed  # http://localhost:5173
+```
+
+Open `http://localhost:5173/{handle}/{promptId}`. The app needs a Vox Pop API to
+talk to. Configure it with two build-time variables, copied from `.env.example`:
+
+| Variable | What it is | Local default |
+| --- | --- | --- |
+| `VITE_VOXPOP_API_BASE_URL` | Origin of the Vox Pop API | `http://localhost:8091` |
+| `VITE_HOST_APP_BASE_URL` | Origin of the public prompt page that finishes the reply | `http://localhost:9002` |
+
+The API must list the embed's origin in its CORS allowlist. A missing entry shows
+up as a network error, not a 404.
+
+Other scripts: `npm run test`, `npm run lint` and `npm run typecheck` (each with
+`-w @vox-pop/embed`).
+
+## Building and deploying
 
 ```bash
 npm run build -w @vox-pop/embed
 ```
 
-Exercise the real Workers runtime — SPA routing and `_headers` only take effect
-there, not under `vite preview`:
+This writes a static site to `dist/`, plus `dist/version.json` (built from
+`COMMIT_SHA` and `BUILD_TIME`, when set). `wrangler.jsonc` deploys it as an
+**assets-only Cloudflare Worker**: no Worker script, with SPA routing from
+`not_found_handling: "single-page-application"` and caching rules from
+`public/_headers`. `npx wrangler dev` runs it in the real Workers runtime, where
+that routing and those headers take effect. `vite preview` doesn't apply them.
 
-```bash
-npx wrangler dev
-```
+> **Never add `X-Frame-Options` or a `frame-ancestors` CSP to this app.** Third-party
+> sites frame it from arbitrary origins, and oEmbed unfurls point at it. A frame
+> header here silently breaks every embed in the wild.
 
-> **Never add `X-Frame-Options` or a `frame-ancestors` CSP here.** This app is
-> the chrome-less recorder a creator's own site frames from an arbitrary origin,
-> and it is what oEmbed unfurls point at. apps/public is the one locked to
-> `frame-ancestors 'none'`; a frame header on *this* app silently breaks every
-> embed in the wild.
+### How Vox Pop deploys it
 
-Whatever origin this is served from must also appear in the BFF's
-`ALLOWED_ORIGINS` (set on the Cloud Run service, not in this repo) — the embed
-calls it cross-origin for the prompt read and the pending upload, so a missing
-entry fails CORS as a network error rather than a 404.
+In the Vox Pop monorepo, the `deploy_embed` job in `.github/workflows/deploy.yml`
+deploys this app to `embed.voxpop.audio` after CI passes on `master`. It runs a
+clean install scoped to this workspace (`npm ci --workspace=apps/embed`), then
+`npm run build:cf -w @vox-pop/embed`, then `wrangler deploy`, and checks that
+`/version.json` reports the deployed commit. Cloudflare Workers Builds also
+builds each push, as a preview only; its watch paths are kept in step by
+`scripts/workers-builds-config.mjs`.
+
+`build:cf` builds only this app's two workspace packages, because the scoped
+install brings in nothing else from the monorepo. The one file the app reads
+from `@vox-pop/shared`, `types/audio-limits.ts` (the recording cap), comes in
+through a path alias rather than a package dependency.
+
+## Source
+
+This app is open-sourced as a one-way mirror,
+[bbthorson/vox-pop-embed](https://github.com/bbthorson/vox-pop-embed). The
+private Vox Pop monorepo is the source of truth. Issues are welcome on the
+mirror; pull requests are re-applied upstream with credit and come back in the
+next sync.

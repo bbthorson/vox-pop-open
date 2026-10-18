@@ -4,21 +4,16 @@
  * These interfaces let `ReplyDot` and `MergedDotSuccess` work without
  * directly importing `useAuth()`, the storage-client, `useTwoDotsAuth()`,
  * or Next.js `Link`. Callers provide adapters that fulfill the
- * interfaces — apps/web wires up its Firebase + Next.js implementations,
- * embed contexts pass `null` (or no-op adapters) because they don't
- * need auth.
- *
- * This is preparation for the `packages/brand-ui/` extraction (PR 3
- * of the embed carve-out plan). When the components move to that
- * package, this file moves with them — apps/web becomes a consumer
- * that provides the adapters.
+ * interfaces — the public prompt page wires up its session-auth and BFF
+ * upload implementations, embed contexts pass `null` (or no-op adapters)
+ * because they don't need auth.
  *
  * Why ports + adapters here:
  *
- * The same `<ReplyDot>` will eventually render inside both apps/web's
- * public pages (with Firebase Auth + Firebase Storage as the
- * implementations) AND the standalone `apps/embed/` Vite app (with no
- * auth and a raw fetch as the implementation). Decoupling component
+ * The same `<ReplyDot>` renders inside both the public prompt page (with
+ * phone-OTP session auth and BFF uploads as the implementations) AND the
+ * standalone `apps/embed/` Vite app (with no auth and a raw fetch as the
+ * implementation). Decoupling component
  * code from framework/SDK choices is the only way to avoid duplicating
  * the UX.
  */
@@ -64,8 +59,8 @@ export interface AuthProvider {
 }
 
 /**
- * How components upload audio. Apps/web wraps the Firebase Storage
- * client + storage-path helper. The standalone embed never uses this —
+ * How components upload audio. The public prompt page wraps its BFF
+ * upload client + storage-path helper. The standalone embed never uses this —
  * its only upload path is anonymous `fetch` to
  * `/api/v1/audio/upload-pending`, which ReplyDot handles inline (no
  * port needed for that path).

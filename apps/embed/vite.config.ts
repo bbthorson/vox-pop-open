@@ -6,8 +6,8 @@ import react from '@vitejs/plugin-react';
 /**
  * Vite config for apps/embed.
  *
- * Build emits a static SPA to `dist/` which Cloudflare Pages serves as plain
- * assets — no Worker, no adapter (see `wrangler.jsonc`). No SSR: the browser
+ * Build emits a static SPA to `dist/`, served as an assets-only Cloudflare
+ * Worker — no Worker script, no adapter (see `wrangler.jsonc`). No SSR: the browser
  * fetches prompt data from the Vox Pop BFF at runtime over CORS.
  *
  * Note on `shared/*` paths: these used to be type-only imports, erased at
@@ -54,7 +54,7 @@ export default defineConfig({
         },
     },
     server: {
-        // Default Vite port — also the origin we add to core-api's
+        // Default Vite port — also the origin the BFF must list in
         // ALLOWED_ORIGINS for local dev. Bump here = bump there.
         port: 5173,
     },

@@ -61,10 +61,9 @@ export class ApiError extends Error {
 }
 
 /**
- * Antiphony's hydrated audio embed. `url` is a short-lived SIGNED Storage URL —
- * already playable, so the embed plays it directly and makes no API call for
- * audio (the retired core-api audio proxy's job, path → signed URL, is done
- * upstream by hydration).
+ * Antiphony's hydrated audio embed. `url` points at Antiphony's audio proxy,
+ * which streams the bytes — already playable, so the embed plays it directly
+ * and makes no Vox Pop API call for audio.
  */
 const AudioEmbedViewSchema = z.object({
     url: httpsUrl(),

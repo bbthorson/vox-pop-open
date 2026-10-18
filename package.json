@@ -23,7 +23,7 @@
     "prebuild": "npm run build:packages",
     "build": "node -e \"const ws = process.env.VOXPOP_BUILD_WORKSPACE || 'web'; require('child_process').execSync('npm run build -w @vox-pop/' + ws, {stdio: 'inherit'})\"",
     "pretest": "npm run build:packages",
-    "test": "node scripts/check-test-workspaces.mjs && npm run test:eslint-rules && npm run test -w @vox-pop/design-tokens && vitest run",
+    "test": "node scripts/check-test-workspaces.mjs && npm run test:eslint-rules && npm run test -w @vox-pop/design-tokens && npm run test:spec -w @vox-pop/design-tokens && vitest run",
     "test:eslint-rules": "node --test eslint-rules/*.test.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "icons:check": "node scripts/generate-icons.mjs && git diff --exit-code -- apps/web/public/favicon.svg apps/web/public/favicon.ico apps/web/public/icons apps/public/public/favicon.svg apps/public/public/favicon.ico apps/public/public/icons",

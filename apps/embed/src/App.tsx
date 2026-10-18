@@ -9,8 +9,8 @@ import { ApiError, fetchEmbedData, type ProfileView, type PromptView } from './l
 /**
  * Parse `{handle, promptId}` from the URL.
  *
- * Path-based, mirroring apps/web's `/@handle/promptId` URL — drop-in
- * replacement for existing iframe srcs (`s/voxpop.com/embed.voxpop.com/`).
+ * Path-based, mirroring the public prompt page's `/@handle/promptId` URL, so
+ * an embed URL is the prompt page URL with the embed's host swapped in.
  * The leading `@` on the handle segment is optional; trimmed if present
  * so the URL normalization matches the API's handle space.
  */

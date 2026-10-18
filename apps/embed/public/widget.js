@@ -6,18 +6,16 @@
     // is only valid during this initial execution, not inside the later element
     // callbacks — so resolve it once here and reuse it in getDomain().
     //
-    // This widget.js is served from the EMBED origin (embed.voxpop). Because the
-    // iframe target is derived from the script's own origin, the element frames
-    // `embed.voxpop/{handle}/{promptId}` — the standalone, chrome-less,
-    // COOKIE-LESS recorder app (apps/embed), which is safe to frame from any
-    // third-party site. This is the public embeddable widget: the snippet a
-    // creator pastes on their own page, and what the marketing landing demo uses.
+    // This widget.js is served from the EMBED origin (embed.voxpop.audio in
+    // production). Because the iframe target is derived from the script's own
+    // origin, the element frames `<embed origin>/{handle}/{promptId}` — the
+    // standalone, chrome-less, COOKIE-LESS recorder app (apps/embed), which is
+    // safe to frame from any third-party site. This is the public embeddable
+    // widget: the snippet a creator pastes on their own page.
     //
-    // Contrast with apps/public's own widget.js, which frames `prompts.?mode=embed`
-    // directly. `prompts.` carries the responder session cookie, so its
-    // `frame-ancestors` is locked to `'self' + the embed origin` (clickjacking
-    // control in apps/public/src/middleware.ts) — meaning that copy only works
-    // same-origin (on prompts. itself), never from a third-party page.
+    // The embed is the only origin meant to be framed by third parties: the
+    // public prompt page carries a session cookie, so it refuses framing from
+    // anywhere but itself and the embed origin.
     const SCRIPT_ORIGIN = (() => {
         try {
             if (document.currentScript && document.currentScript.src) {

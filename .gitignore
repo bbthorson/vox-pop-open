@@ -113,6 +113,10 @@ apps/web/public/sw.js
 # Run by the root `npm test` (and so by CI): fails if a workspace's test suite
 # is not covered by the root vitest projects run.
 !/scripts/check-test-workspaces.mjs
+# The public embed mirror (bbthorson/vox-pop-embed): the script that assembles
+# its tree and the root files it overlays. Run by sync-embed-mirror.yml.
+!/scripts/build-embed-mirror.mjs
+!/scripts/embed-mirror/
 # Run by ci.yml after the tests: posts the per-workspace coverage table.
 !/scripts/coverage-summary.mjs
 

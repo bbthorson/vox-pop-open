@@ -29,10 +29,6 @@ function stripTrailingSlash(url: string): string {
  * (`apps/vox-pop-api/openapi.public.json`), and
  * `apps/vox-pop-api/src/embed-public-surface.test.ts` fails if this app names
  * a path that is not.
- *
- * The embed used to read from core-api at `https://api.voxpop.audio`, a
- * hostname that never resolved — so those calls were dead in prod. They now
- * point at the BFF and that hostname is gone from this app.
  */
 export const VOXPOP_API_BASE_URL: string = stripTrailingSlash(
     env.VITE_VOXPOP_API_BASE_URL ?? 'http://localhost:8091',

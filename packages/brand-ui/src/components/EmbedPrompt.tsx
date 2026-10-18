@@ -62,9 +62,9 @@ export interface EmbedPromptProps {
  *
  * This is the SINGLE source of the embed layout. Both consumers render it:
  *   - `apps/embed` — the standalone cross-origin Vite bundle
- *     (`embed.voxpop…`), which has no Next.js / Firebase.
- *   - `apps/web` — the `?mode=embed` branch of `PublicPrompt`, served from
- *     the main origin.
+ *     (embed.voxpop.audio), which has no Next.js and no auth.
+ *   - the public prompt page's `?mode=embed` branch, served from its own
+ *     origin.
  *
  * The full public prompt page (`EditorialPublicPrompt`) is intentionally NOT
  * this component — it's a superset (in-page auth, share, the merged-dot

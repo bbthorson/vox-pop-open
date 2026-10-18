@@ -1,12 +1,16 @@
 ---
 status: draft
-last_validated: 2026-10-17
+last_validated: 2026-10-18
 ---
 
 # Open-sourcing the embed widget as a one-way mirror
 
-> **Status:** plan, written 2026-10-17. Nothing is built yet. Creating the public
-> repo waits on Brad's approval and on the licence decision (§ 8).
+> **Status:** plan written 2026-10-17. The public repo exists (created empty
+> 2026-10-18). § 9 step 1, the monorepo prep, is built:
+> `scripts/build-embed-mirror.mjs`, `scripts/embed-mirror/template/` and
+> `.github/workflows/sync-embed-mirror.yml`, the last on manual dispatch only.
+> Nothing is published yet: the first sync waits on the deploy key and on the
+> licence decision (§ 8).
 > **Supersedes** the publishing half of
 > [`embed-widget-carve-out.md`](embed-widget-carve-out.md), which assumed a
 > `vox-pop-core` auto-sync that was never built (see

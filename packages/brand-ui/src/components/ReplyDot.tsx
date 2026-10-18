@@ -100,8 +100,8 @@ interface ReplyDotProps {
      * and `window.top.location.href` is set to it.
      *
      * Required for the embed path. The standalone apps/embed app
-     * passes the apps/web origin (e.g., `https://inbox.voxpop.audio`);
-     * apps/web embedding its own page passes its own origin.
+     * passes the public prompt page's origin (`https://voxpop.audio` in
+     * production); the prompt page embedding itself passes its own origin.
      */
     hostAppBaseUrl?: string;
     /**
@@ -272,7 +272,7 @@ export function ReplyDot({
 
     const needsAuth = useCallback((): boolean => {
         // Embed never auths in the iframe — it uploads anonymously and
-        // hands off to the prompt page on voxpop.com where OTP happens.
+        // hands off to the public prompt page, where OTP happens.
         if (isEmbed) return false;
         const user = auth?.user;
         return !user || !user.phoneNumber;
@@ -314,7 +314,7 @@ export function ReplyDot({
     // ─── Embed path: anonymous upload + top-frame redirect ──────────────────
     //
     // Record → accept → POST to /audio/upload-pending (anonymous, rate-limited)
-    // → top frame navigates to voxpop.com/@handle/promptId?pending=xxx, where
+    // → top frame navigates to {hostAppBaseUrl}/@handle/promptId?pending=xxx, where
     // OTP + reply submission happen on our origin. No popup, no postMessage,
     // no cross-origin auth state.
     const submitPendingEmbed = useCallback(async () => {
@@ -425,8 +425,8 @@ export function ReplyDot({
         setError(null);
         authGate.dismissAuth();
 
-        // Token retrieval — `forceRefresh: false` (the default). Firebase
-        // Auth auto-refreshes the cached ID token ~5 minutes before expiry,
+        // Token retrieval — `forceRefresh: false` (the default). The auth
+        // adapter refreshes the cached session token before it expires,
         // so for any user on the page less than ~55 minutes the cached
         // token is valid. The 401-retry path in `authenticatedApi` is the
         // only legitimate force-refresh case; paying it on every submit
@@ -504,7 +504,7 @@ export function ReplyDot({
             return;
         }
 
-        // Embed: hand off to voxpop.com via the pending-upload flow.
+        // Embed: hand off to the prompt page via the pending-upload flow.
         if (isEmbed) {
             await submitPendingEmbed();
             return;

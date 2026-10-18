@@ -1,0 +1,125 @@
+# Publish apps/embed, packages/brand-ui and packages/design-tokens to the public
+# one-way mirror, bbthorson/vox-pop-embed.
+#
+# Design: specs/drafts/embed-open-source-mirror.md. This repo stays the source of
+# truth; the mirror is regenerated from it on every sync and never edited by hand.
+#
+# ── Trigger ─────────────────────────────────────────────────────────────────
+# MANUAL ONLY for now. The `push` trigger below stays commented out until the
+# first published tree has been reviewed (spec § 9, step 5). Unlike ci.yml, this
+# workflow is NOT a required check, so a `paths:` filter is safe here: a run
+# that never starts blocks nothing (see the header of ci.yml for why that
+# matters there).
+#
+# ── Credentials ─────────────────────────────────────────────────────────────
+# `EMBED_MIRROR_DEPLOY_KEY`: the private half of an SSH deploy key added to
+# bbthorson/vox-pop-embed with write access. Scoped to that one repo, which is
+# why it is preferred over a PAT.
+#
+# ── Order ───────────────────────────────────────────────────────────────────
+# assemble (allowlist + leak guard) → gitleaks → lockfile → build and test a
+# COPY of the tree → push the tree. Nothing reaches the public repo unless every
+# step before the push passed.
+name: Sync embed mirror
+
+on:
+  workflow_dispatch:
+  # push:
+  #   branches: [master]
+  #   paths:
+  #     - 'apps/embed/**'
+  #     - 'packages/brand-ui/**'
+  #     - 'packages/design-tokens/**'
+  #     - 'packages/shared/types/audio-limits.ts'
+  #     - 'eslint-config/**'
+  #     - 'eslint-rules/**'
+  #     - 'vitest-config/**'
+  #     - 'tsconfig/**'
+  #     - 'LICENSE'
+  #     - '.nvmrc'
+  #     - '.npmrc'
+  #     - 'package.json'
+  #     - 'scripts/build-embed-mirror.mjs'
+  #     - 'scripts/embed-mirror/**'
+  #     - '.github/workflows/sync-embed-mirror.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-embed-mirror
+  cancel-in-progress: false
+
+env:
+  MIRROR_REPO: git@github.com:bbthorson/vox-pop-embed.git
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-node
+
+      - name: Assemble the mirror tree (allowlist + leak guard)
+        run: node scripts/build-embed-mirror.mjs "$RUNNER_TEMP/out"
+
+      - name: Scan the tree for secrets (gitleaks)
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/out:/scan:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.28.0 dir /scan --no-banner --redact --exit-code 1
+
+      - name: Resolve the mirror's own lockfile
+        working-directory: ${{ runner.temp }}/out
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      # A COPY, so node_modules and build output never reach the push below.
+      - name: Build and test a copy, exactly as a fresh clone would
+        run: |
+          cp -a "$RUNNER_TEMP/out" "$RUNNER_TEMP/verify"
+          cd "$RUNNER_TEMP/verify"
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Push to the mirror
+        env:
+          DEPLOY_KEY: ${{ secrets.EMBED_MIRROR_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::EMBED_MIRROR_DEPLOY_KEY is not set."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/mirror_key
+          chmod 600 ~/.ssh/mirror_key
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes"
+
+          # Cloning an empty repo works (with a warning); `checkout -B main`
+          # then covers both the first sync and every later one.
+          git clone --quiet "$MIRROR_REPO" "$RUNNER_TEMP/mirror"
+          cd "$RUNNER_TEMP/mirror"
+          git checkout -B main
+
+          # Replace the whole tree, keeping only the mirror's own .git, so a
+          # file deleted upstream is deleted here too.
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/out/." .
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Mirror already up to date."
+            exit 0
+          fi
+          git -c user.name="vox-pop-embed sync" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Sync from bbthorson/vox-pop@${GITHUB_SHA::12}"
+          # Appended, never forced: forks and links keep working. The message
+          # names only the commit, never a PR title, which could describe
+          # private work.
+          git push origin main
