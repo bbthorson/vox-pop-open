@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { z } from 'zod';
 import { TierRequiredErrorSchema } from 'shared/types/features';
+import { AntiphonyPromptSummarySchema } from '../../../lib/antiphony-post-view.js';
+import { ViewerState } from '../../../lib/openapi-components.js';
+import { ProfileViewPublic, PromptViewPublic } from '../../../lib/public-views.js';
 import { asUser } from '../../../testing/requests.js';
 import { composeWithoutAppState, makeAntiphonyPost, makeProfile, profileMap, wire } from '../../../testing/factories.js';
 
@@ -579,12 +583,12 @@ describe('GET /api/v1/prompts/:postId', () => {
 
         expect(res.status).toBe(404);
         const body = await res.json();
-        expect(body.error.message).toBe('Post not found');
-        // Public operation: the message is relayed, the code is the registry's.
-        expect(body.error.code).toBe('not_found');
+        // Public operation: the message and code are ours, not the upstream's.
+        expect(body.error).toEqual({ message: 'Prompt not found', code: 'not_found' });
+        expect(body.requestId).not.toBe('req-1');
     });
 
-    it('maps any other upstream failure to 502 service_unavailable', async () => {
+    it('maps any other upstream failure to 502 service_unavailable, without relaying its text', async () => {
         vi.mocked(callAntiphonyJson).mockResolvedValue({
             ok: false,
             status: 500,
@@ -594,7 +598,145 @@ describe('GET /api/v1/prompts/:postId', () => {
         const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
 
         expect(res.status).toBe(502);
-        expect((await res.json()).error).toEqual({ message: 'boom', code: 'service_unavailable' });
+        const body = await res.json();
+        expect(body.error).toEqual({ message: 'Upstream service unavailable', code: 'service_unavailable' });
+        expect(body.requestId).not.toBe('req-1');
+    });
+});
+
+/**
+ * The anonymous read is the public contract (`openapi.public.json` publishes
+ * `PromptViewPublic` for it), and apps/embed's source, which calls it, is
+ * published. These pin the wire to that schema from both sides: everything the
+ * contract promises is there, and nothing reaches an anonymous caller beyond
+ * it except the fields `lib/public-views.ts` leaves out by name.
+ */
+describe('GET /api/v1/prompts/:postId — the public contract', () => {
+    /**
+     * The anonymous response, exactly: the published schema plus the fields it
+     * deliberately does not promise. `.strict()` at both levels, so a new field
+     * on the wire fails here rather than reaching strangers unreviewed.
+     */
+    const AnonymousWire = PromptViewPublic.extend({
+        viewer: ViewerState,
+        author: ProfileViewPublic.extend({
+            stats: z.object({ followers: z.number(), following: z.number(), prompts: z.number() }).strict(),
+            isVerified: z.boolean().optional(),
+            createdAt: z.iso.datetime().optional(),
+        }).strict(),
+    }).strict();
+
+    const SIGNED_OUT = { isAuthor: false, canReply: false, replyDisabledReason: 'unauthenticated' as const };
+
+    /** A recorded prompt whose author linked Bluesky, with every app-state counter set. */
+    function arrange(opts: { viewer?: z.input<typeof ViewerState>; showBlueskyPublicly?: boolean } = {}) {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: fakePost({
+                authorDid: 'did:plc:creator',
+                viewer: opts.viewer ?? SIGNED_OUT,
+                embed: {
+                    $type: 'dev.antiphony.embed.audio#view',
+                    url: 'https://media.example.com/p1.webm',
+                    durationMs: 18400,
+                    waveform: [4, 52, 12],
+                },
+            }),
+        });
+        vi.mocked(getPromptAppState).mockResolvedValue({
+            replyCount: 3,
+            lastReplyAt: new Date('2026-10-15T18:42:07.000Z'),
+            status: 'live',
+            viewCount: 40,
+            listenCount: 9,
+        });
+        vi.mocked(getPromptEnrichmentRollups).mockResolvedValue(new Map([['p1', ROLLUP]]));
+        vi.mocked(loadUserProfiles).mockResolvedValue(
+            profileMap({
+                id: 'author-1',
+                handle: 'author1',
+                displayName: 'Author One',
+                email: 'author@example.com',
+                phoneNumber: '+15550100',
+                bluesky: { handle: 'author.bsky.social', did: 'did:plc:creator' },
+                showBlueskyPublicly: opts.showBlueskyPublicly ?? false,
+                stats: { followers: 0, following: 0, prompts: 0 },
+                createdAt: new Date('2026-01-02T03:04:05.000Z'),
+            }),
+        );
+    }
+
+    it('gives an anonymous caller exactly the published shape, and no more', async () => {
+        arrange();
+
+        const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
+
+        expect(res.status).toBe(200);
+        const data = (await res.json()).data;
+        expect(() => AnonymousWire.parse(data)).not.toThrow();
+        // And everything the contract promises is really there.
+        expect(PromptViewPublic.parse(data)).toMatchObject({
+            kind: 'prompt',
+            authorId: 'author-1',
+            author: { id: 'author-1', handle: 'author1', displayName: 'Author One' },
+            embed: { url: 'https://media.example.com/p1.webm', waveform: [4, 52, 12] },
+            replyCount: 3,
+            lastReplyAt: '2026-10-15T18:42:07.000Z',
+            status: 'live',
+        });
+    });
+
+    it('keeps reach counts and the engagement rollup from a reader who is not the author', async () => {
+        arrange();
+
+        const data = (await (await app().request('/api/v1/prompts/p1', { method: 'GET' })).json()).data;
+
+        expect(data).not.toHaveProperty('views');
+        expect(data).not.toHaveProperty('listens');
+        expect(data).not.toHaveProperty('engagement');
+        expect(getPromptEnrichmentRollups).not.toHaveBeenCalled();
+    });
+
+    it("withholds the author's DID while they keep Bluesky off their profile", async () => {
+        arrange({ showBlueskyPublicly: false });
+
+        const data = (await (await app().request('/api/v1/prompts/p1', { method: 'GET' })).json()).data;
+
+        expect(data).not.toHaveProperty('authorDid');
+        expect(data.author).not.toHaveProperty('bluesky');
+        expect(JSON.stringify(data)).not.toContain('did:plc:creator');
+    });
+
+    it("shows the author's DID once they show Bluesky on their profile", async () => {
+        arrange({ showBlueskyPublicly: true });
+
+        const data = (await (await app().request('/api/v1/prompts/p1', { method: 'GET' })).json()).data;
+
+        expect(() => AnonymousWire.parse(data)).not.toThrow();
+        expect(data.authorDid).toBe('did:plc:creator');
+        expect(data.author.bluesky).toEqual({ handle: 'author.bsky.social', did: 'did:plc:creator' });
+    });
+
+    it('leaves the author tier unaffected: reach, rollup and DID, in the internal shape', async () => {
+        arrange({ viewer: { isAuthor: true, canReply: true }, showBlueskyPublicly: false });
+
+        const res = await app().request('/api/v1/prompts/p1', getInit());
+
+        expect(res.status).toBe(200);
+        const data = (await res.json()).data;
+        expect(() => AntiphonyPromptSummarySchema.parse(data)).not.toThrow();
+        expect(data).toMatchObject({
+            authorDid: 'did:plc:creator',
+            views: 40,
+            listens: 9,
+            engagement: ROLLUP,
+            viewer: { isAuthor: true },
+        });
+        // Still the basic projection: an author reading their own prompt gets
+        // their PII from /users/me, never from here.
+        expect(data.author).not.toHaveProperty('email');
+        expect(data.author).not.toHaveProperty('phoneNumber');
     });
 });
 
@@ -629,6 +771,35 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
             expect.objectContaining({ actingActor: 'author-1' }),
         );
         expect(getPromptAppStates).toHaveBeenCalledWith(['p1']);
+    });
+
+    // Antiphony computes `viewer` here as if the listed author were reading, so
+    // `isAuthor` is true on every item. The DID gate must not trust it.
+    it("withholds the author's DID unless they show Bluesky publicly, whatever `viewer` says", async () => {
+        const items = [fakePost({ authorDid: 'did:plc:creator', viewer: { isAuthor: true, canReply: true } })];
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items, nextCursor: null } });
+        vi.mocked(loadUserProfiles).mockResolvedValue(
+            profileMap({
+                id: 'author-1',
+                handle: 'author1',
+                bluesky: { handle: 'author.bsky.social', did: 'did:plc:creator' },
+                showBlueskyPublicly: false,
+            }),
+        );
+
+        const hidden = await (await app().request('/api/v1/prompts/by-author/author-1', { method: 'GET' })).json();
+        expect(hidden.data.items[0]).not.toHaveProperty('authorDid');
+
+        vi.mocked(loadUserProfiles).mockResolvedValue(
+            profileMap({
+                id: 'author-1',
+                handle: 'author1',
+                bluesky: { handle: 'author.bsky.social', did: 'did:plc:creator' },
+                showBlueskyPublicly: true,
+            }),
+        );
+        const shown = await (await app().request('/api/v1/prompts/by-author/author-1', { method: 'GET' })).json();
+        expect(shown.data.items[0].authorDid).toBe('did:plc:creator');
     });
 
     it('forwards a caller-supplied limit and cursor', async () => {

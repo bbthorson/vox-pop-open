@@ -62,3 +62,32 @@ export async function resolvePromptAuthors(
 export function unknownPromptAuthor(authorId: string): ProfileView {
     return toProfileViewBasic({ id: authorId }) as ProfileView;
 }
+
+/**
+ * The `authorDid` a prompt read may carry, given who is reading.
+ *
+ * Antiphony stamps `authorDid` at create time from the author's linked DID
+ * (`actingIdentity`, via `getLinkedDid`), and deliberately ignores
+ * `showBlueskyPublicly`: the stamp records authorship, which the display
+ * preference does not change. Relaying it unchanged, though, published the DID
+ * of every creator who had chosen to keep their Bluesky account off their
+ * profile, to anyone holding a prompt id. The opt-out held on the profile and
+ * leaked one hop away.
+ *
+ * So the stamp is only shown to the author, or to anyone else while the author
+ * shows Bluesky publicly, which is exactly when `author.bluesky` survives the
+ * basic projection (`toProfileViewBasic`). It is the author's CURRENT choice
+ * that decides: turning the toggle off hides the DID on prompts written while
+ * it was on.
+ *
+ * `author` must be what `resolvePromptAuthors` returned, never a wider profile:
+ * a full one carries `bluesky` whatever the toggle says.
+ */
+export function visibleAuthorDid(
+    authorDid: string | undefined,
+    author: ProfileView,
+    viewerIsAuthor: boolean,
+): string | undefined {
+    if (!authorDid) return undefined;
+    return viewerIsAuthor || author.bluesky ? authorDid : undefined;
+}

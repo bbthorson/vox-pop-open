@@ -41,11 +41,12 @@ export function hasPublicOperation(method: string, path: string): boolean {
 export const PUBLIC_SPEC_PATH = '/developers/openapi.json';
 
 /**
- * A link into the Scalar reference for one operation: `#tag/<tag>/<method><path>`,
- * Scalar's default operation anchor (its `generateOperationSlug` default is
- * `${method}${path}`, with `tag/<tag-slug>/` prepended). The tag comes from
- * the spec, so a re-tagged operation moves its link with it. An anchor Scalar
- * does not recognise just opens the reference at the top.
+ * A link into the Scalar reference for one operation: `#tag/<tag>/<METHOD><path>`,
+ * the hash Scalar writes when you open the operation in its own sidebar. The
+ * method is UPPERCASE: a lowercase one is an anchor Scalar does not recognise,
+ * and it silently opens the reference at the top instead. That shipped once;
+ * every link from the guides landed on the introduction. The tag comes from the
+ * spec, so a re-tagged operation moves its link with it.
  *
  * Throws for an operation the public spec does not declare, so a guide cannot
  * link to an entry that is not there (the page fails to build instead).
@@ -55,5 +56,5 @@ export function referenceHref(method: string, path: string): string {
   if (!op) throw new Error(`No public operation ${method.toUpperCase()} ${path}`);
   const tag = Array.isArray(op.tags) && typeof op.tags[0] === 'string' ? op.tags[0] : 'default';
   const slug = tag.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return `/developers/reference#tag/${slug}/${method.toLowerCase()}${path}`;
+  return `/developers/reference#tag/${slug}/${method.toUpperCase()}${path}`;
 }

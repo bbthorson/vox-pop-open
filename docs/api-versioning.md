@@ -71,6 +71,15 @@ minor bump.
 
 `0.1.1` is the worked additive case: it published the embed's three
 operations and changed none that were already public, so it was a patch.
+`0.2.0` is the worked narrowing: it removed fields from the published
+`getPrompt` and `getPublicProfile` responses, so it was a minor bump even
+though first-party callers saw no change.
+
+**An undocumented field is not a promise.** A public response may carry fields
+its published schema leaves out (`x-voxpop-public-response`,
+`apps/vox-pop-api/src/lib/public-views.ts`). Removing one of those is not a
+contract change. Adding one to the published schema is a patch. Outside
+readers are told the same on `/developers/versioning`.
 
 At `1.0` the contract moves to strict semver: breaking → major, with a `/v2`
 path if the break cannot be staged in place.

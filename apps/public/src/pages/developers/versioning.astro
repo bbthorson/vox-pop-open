@@ -43,6 +43,10 @@ const page = developerGuides.find((g) => g.slug === 'versioning')!;
     clearer description. Write your code to ignore fields it doesn't know.
   </p>
   <p>
+    A response can carry fields the reference doesn't list. Those aren't part of the contract: they
+    can change or disappear in any version, so don't build on them.
+  </p>
+  <p>
     At <code>1.0</code> the API moves to strict semantic versioning, and a breaking change raises the
     first number.
   </p>

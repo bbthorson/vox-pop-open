@@ -112,10 +112,11 @@ const uploadPendingRoute = createAppRoute({
         'the prompt\'s page with `?pending=<pendingId>` and confirms their phone number there. The embed ' +
         'widget moves the browser tab to that page itself. A held recording expires ten minutes after upload and ' +
         'can no longer be sent.\n\n' +
-        'Limited to 5 uploads an hour per IP address. A prompt id that does not exist is a `404`.',
+        'Limited to 5 uploads an hour per IP address. A prompt id that does not exist is a `404`. A `502` ' +
+        'means the prompt could not be checked right now; nothing was held, and the same upload can be retried.',
     // The handler's own codes; rate-limit and server-error codes come from the
     // middleware via `createAppRoute`. The 500 below carries `internal_error`.
-    'x-voxpop-error-codes': ['validation_failed', 'not_found'],
+    'x-voxpop-error-codes': ['validation_failed', 'not_found', 'service_unavailable'],
     middleware: [rateLimit(RATE_LIMITS.sensitive)] as const,
     request: {
         body: {
@@ -132,6 +133,9 @@ const uploadPendingRoute = createAppRoute({
         }),
         404: errorResponse('Prompt not found', {
             example: errorExample('not_found', 'Prompt not found'),
+        }),
+        502: errorResponse('The prompt could not be checked', {
+            example: errorExample('service_unavailable', 'Upstream service unavailable'),
         }),
         500: errorResponse('Staging failure', {
             example: errorExample('internal_error', 'Upload failed'),
@@ -180,8 +184,26 @@ app.openapi(uploadPendingRoute, async (c) => {
         'GET',
         `/api/v1/posts/${encodeURIComponent(promptId)}`,
     );
-    if (!parent.ok || !parent.data) {
+    // Only a 404 means the prompt does not exist. Anything else is the check
+    // failing, and calling that "not found" told the embed to give up on a
+    // prompt that was there, with a recording the visitor would then lose.
+    if (!parent.ok && parent.status === 404) {
         return c.json(errorEnvelope(c, 'Prompt not found', { code: 'not_found' satisfies ErrorCode }), 404);
+    }
+    if (!parent.ok || !parent.data) {
+        logger.warn(
+            {
+                requestId: c.get('requestId'),
+                promptId,
+                upstreamStatus: parent.status,
+                upstreamError: parent.errorBody?.error,
+            },
+            '[audio/upload-pending] parent post check failed',
+        );
+        return c.json(
+            errorEnvelope(c, 'Upstream service unavailable', { code: 'service_unavailable' satisfies ErrorCode }),
+            502,
+        );
     }
 
     let pendingId: string;

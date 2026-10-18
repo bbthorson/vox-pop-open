@@ -18,6 +18,42 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.2.0] — 2026-10-17
+
+The two reads the embed widget makes now describe what a caller with no
+credential actually receives. 0.1.1 published the shapes our own signed-in
+apps read, which listed fields a caller without a credential was never sent
+(the asker's email and phone number among them). Fields were removed from
+published responses, so this is a minor version. All three embed operations
+stay **preview**.
+
+### Changed
+
+- **BREAKING** `getPrompt`: `PromptView` lists only what a caller with no
+  credential receives. Removed from the published schema:
+  - `views`, `listens` and `engagement`. They are now sent only to the
+    person who asked the question; a caller with no credential no longer
+    receives `views` or `listens` at all.
+  - `viewer`. It is still sent, but it is not part of the contract.
+  - Every `author` field other than `id`, `handle`, `displayName`,
+    `avatarUrl`, `bio`, `website`, `links` and `bluesky`.
+- **BREAKING** `getPrompt`: `authorDid` is now sent only when the asker shows
+  their Bluesky account on their profile. Before, it was sent whenever they
+  had linked one.
+- **BREAKING** `getPrompt`: `kind` is always `prompt` and `status` is always
+  `live`. `lastReplyAt` is an ISO 8601 date-time string. The schema used to
+  allow other timestamp encodings, which were never sent.
+- **BREAKING** `getPrompt`: an error's `message` and `requestId` are always
+  Vox Pop's own. Before, some errors passed on another service's text.
+- **BREAKING** `getPublicProfile`: the response is `ProfileView`: `id`,
+  `handle`, `displayName`, `avatarUrl`, `bio`, `website`, `links` and, when
+  the person shows it, `bluesky`. `stats`, `badges`, `isVerified` and
+  `createdAt` are no longer in the contract. `stats`, `isVerified` and
+  `createdAt` may still be sent, so don't rely on them.
+- **BREAKING** `uploadPendingAudio`: a failure to check the prompt is now a
+  `502` with `service_unavailable`, not a `404`. A `404` now always means the
+  prompt does not exist. Retry the `502`.
+
 ## [0.1.1] — 2026-10-17
 
 Additive: three operations, all **preview**. They are the calls the embed

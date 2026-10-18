@@ -88,6 +88,342 @@
       }
     },
     "schemas": {
+      "ProfileViewPublic": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The person's id. A prompt's `authorId` is this value."
+          },
+          "handle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their handle, without the `@`. Absent or `null` for someone who has not chosen one."
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatarUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "url"
+              ]
+            }
+          },
+          "bluesky": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string"
+              },
+              "did": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "handle",
+              "did"
+            ],
+            "description": "Their Bluesky account. Present only when they chose to show it."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "description": "A public profile. Email, phone number and account settings are never included."
+      },
+      "PromptViewPublic": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "cid": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "prompt"
+            ]
+          },
+          "authorId": {
+            "type": "string",
+            "description": "The asker's id: `author.id`."
+          },
+          "authorDid": {
+            "type": "string",
+            "description": "The asker's AT Protocol DID. Present only when they chose to show their Bluesky account on their profile."
+          },
+          "record": {
+            "$ref": "#/components/schemas/PostRecordPublic"
+          },
+          "embed": {
+            "$ref": "#/components/schemas/AudioEmbedView"
+          },
+          "author": {
+            "$ref": "#/components/schemas/ProfileViewPublic"
+          },
+          "replyCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lastReplyAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the latest reply arrived."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "live"
+            ],
+            "description": "Always `live`: a closed prompt is a `404` to anyone but its author."
+          }
+        },
+        "required": [
+          "uri",
+          "cid",
+          "kind",
+          "authorId",
+          "record",
+          "author",
+          "replyCount",
+          "status"
+        ]
+      },
+      "PostRecordPublic": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 3000
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 3000
+          },
+          "reply": {
+            "type": "object",
+            "properties": {
+              "root": {
+                "type": "object",
+                "properties": {
+                  "uri": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "pattern": "^at:\\/\\/.+"
+                  },
+                  "cid": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "uri",
+                  "cid"
+                ]
+              },
+              "parent": {
+                "type": "object",
+                "properties": {
+                  "uri": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "pattern": "^at:\\/\\/.+"
+                  },
+                  "cid": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "uri",
+                  "cid"
+                ]
+              }
+            },
+            "required": [
+              "root",
+              "parent"
+            ]
+          },
+          "langs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3
+          },
+          "selfLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "createdAt"
+        ]
+      },
+      "AudioEmbedView": {
+        "type": "object",
+        "properties": {
+          "$type": {
+            "type": "string",
+            "enum": [
+              "dev.antiphony.embed.audio#view"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "waveform": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "maxItems": 1000
+          },
+          "transcript": {
+            "type": "object",
+            "properties": {
+              "segments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "startMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "endMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "startMs",
+                    "endMs",
+                    "text"
+                  ]
+                }
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "segments"
+            ]
+          },
+          "processing": {
+            "type": "object",
+            "properties": {
+              "transcribe": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "failed",
+                  "skipped"
+                ]
+              },
+              "denoise": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "failed",
+                  "skipped"
+                ]
+              },
+              "trim": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "failed",
+                  "skipped"
+                ]
+              },
+              "waveform": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "failed",
+                  "skipped"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "$type",
+          "url"
+        ]
+      },
       "ConnectorConfigRecord": {
         "type": "object",
         "properties": {
@@ -486,204 +822,6 @@
               "author"
             ]
           }
-        ]
-      },
-      "PostRecordPublic": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string",
-            "maxLength": 3000
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 3000
-          },
-          "reply": {
-            "type": "object",
-            "properties": {
-              "root": {
-                "type": "object",
-                "properties": {
-                  "uri": {
-                    "type": "string",
-                    "maxLength": 512,
-                    "pattern": "^at:\\/\\/.+"
-                  },
-                  "cid": {
-                    "type": "string",
-                    "maxLength": 128
-                  }
-                },
-                "required": [
-                  "uri",
-                  "cid"
-                ]
-              },
-              "parent": {
-                "type": "object",
-                "properties": {
-                  "uri": {
-                    "type": "string",
-                    "maxLength": 512,
-                    "pattern": "^at:\\/\\/.+"
-                  },
-                  "cid": {
-                    "type": "string",
-                    "maxLength": 128
-                  }
-                },
-                "required": [
-                  "uri",
-                  "cid"
-                ]
-              }
-            },
-            "required": [
-              "root",
-              "parent"
-            ]
-          },
-          "langs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 3
-          },
-          "selfLabels": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "createdAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "string",
-                "format": "date-time"
-              }
-            ]
-          }
-        },
-        "required": [
-          "text",
-          "createdAt"
-        ]
-      },
-      "AudioEmbedView": {
-        "type": "object",
-        "properties": {
-          "$type": {
-            "type": "string",
-            "enum": [
-              "dev.antiphony.embed.audio#view"
-            ]
-          },
-          "url": {
-            "type": "string",
-            "format": "uri"
-          },
-          "durationMs": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "alt": {
-            "type": "string",
-            "maxLength": 10000
-          },
-          "waveform": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 100
-            },
-            "maxItems": 1000
-          },
-          "transcript": {
-            "type": "object",
-            "properties": {
-              "segments": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "startMs": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "endMs": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "text": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "startMs",
-                    "endMs",
-                    "text"
-                  ]
-                }
-              },
-              "text": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "segments"
-            ]
-          },
-          "processing": {
-            "type": "object",
-            "properties": {
-              "transcribe": {
-                "type": "string",
-                "enum": [
-                  "pending",
-                  "ready",
-                  "failed",
-                  "skipped"
-                ]
-              },
-              "denoise": {
-                "type": "string",
-                "enum": [
-                  "pending",
-                  "ready",
-                  "failed",
-                  "skipped"
-                ]
-              },
-              "trim": {
-                "type": "string",
-                "enum": [
-                  "pending",
-                  "ready",
-                  "failed",
-                  "skipped"
-                ]
-              },
-              "waveform": {
-                "type": "string",
-                "enum": [
-                  "pending",
-                  "ready",
-                  "failed",
-                  "skipped"
-                ]
-              }
-            }
-          }
-        },
-        "required": [
-          "$type",
-          "url"
         ]
       },
       "ViewerState": {
@@ -14306,6 +14444,19 @@
           "rate_limited",
           "internal_error"
         ],
+        "x-voxpop-public-response": {
+          "schema": "ProfileViewPublic",
+          "example": {
+            "success": true,
+            "data": {
+              "id": "u_8f3k2m9q",
+              "handle": "myshow",
+              "displayName": "My Show",
+              "avatarUrl": null,
+              "bio": "A weekly show about the questions our listeners send in."
+            }
+          }
+        },
         "x-voxpop-audiences": [
           "anonymous"
         ],
@@ -16905,12 +17056,13 @@
         "summary": "Upload audio (anonymous, embed)",
         "description": "Anonymous multipart/form-data upload for the embed-redirect flow. Fields: `file` (512B–25MB; types: m4a, mp4, mpeg, webm, ogg, wav) and `promptId` (the Antiphony post being replied to). Stages a post-scoped pending upload and returns its `pendingId`; the authenticated `POST /api/v1/replies` later binds it and moves the bytes to Antiphony. Rate-limited per IP.",
         "x-voxpop-public": true,
-        "x-voxpop-public-description": "Hold a recorded reply to a prompt until the person who recorded it confirms their phone number. Takes no credential. This is what the embed widget does when a visitor finishes recording.\n\nSend `multipart/form-data` with the recording in `file` and the prompt's id in `promptId`. The response is a `pendingId`. Nothing is published yet: the reply is sent only once the visitor opens the prompt's page with `?pending=<pendingId>` and confirms their phone number there. The embed widget moves the browser tab to that page itself. A held recording expires ten minutes after upload and can no longer be sent.\n\nLimited to 5 uploads an hour per IP address. A prompt id that does not exist is a `404`.",
+        "x-voxpop-public-description": "Hold a recorded reply to a prompt until the person who recorded it confirms their phone number. Takes no credential. This is what the embed widget does when a visitor finishes recording.\n\nSend `multipart/form-data` with the recording in `file` and the prompt's id in `promptId`. The response is a `pendingId`. Nothing is published yet: the reply is sent only once the visitor opens the prompt's page with `?pending=<pendingId>` and confirms their phone number there. The embed widget moves the browser tab to that page itself. A held recording expires ten minutes after upload and can no longer be sent.\n\nLimited to 5 uploads an hour per IP address. A prompt id that does not exist is a `404`. A `502` means the prompt could not be checked right now; nothing was held, and the same upload can be retried.",
         "x-voxpop-error-codes": [
           "validation_failed",
           "not_found",
           "rate_limited",
-          "internal_error"
+          "internal_error",
+          "service_unavailable"
         ],
         "x-voxpop-audiences": [
           "anonymous"
@@ -17133,6 +17285,56 @@
                   "error": {
                     "message": "Upload failed",
                     "code": "internal_error"
+                  },
+                  "requestId": "req_01JABCDEF0123456789"
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The prompt could not be checked",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "error": {
+                    "message": "Upstream service unavailable",
+                    "code": "service_unavailable"
                   },
                   "requestId": "req_01JABCDEF0123456789"
                 },
@@ -18161,9 +18363,9 @@
         ],
         "operationId": "getPrompt",
         "summary": "Get a prompt by id (public)",
-        "description": "Returns the composed `PromptSummaryView` (Antiphony's hydrated post + the BFF's own reply-count app-enrichment). 404s if the post exists but is a reply, not a prompt — fetch replies via `GET /api/v1/prompts/:postId/replies` instead. Public: a prompt is readable without a session (this is what the capture surface renders to an anonymous visitor). A signed-in caller additionally gets a populated `viewer` state.",
+        "description": "Returns the composed `PromptSummaryView` (Antiphony's hydrated post + the BFF's own reply-count app-enrichment). 404s if the post exists but is a reply, not a prompt — fetch replies via `GET /api/v1/prompts/:postId/replies` instead. Public: a prompt is readable without a session (this is what the capture surface renders to an anonymous visitor). A signed-in caller additionally gets a populated `viewer` state. Author-only: `views`, `listens`, `engagement`, and `authorDid` when the author keeps their Bluesky account off their profile. The public document publishes the anonymous shape (`PromptViewPublic`) instead of this one.",
         "x-voxpop-public": true,
-        "x-voxpop-public-description": "One prompt, by id. Takes no credential. This is the read the embed widget renders: the question (`record.title`, with `record.text` as its body), and, when the prompt was recorded, a playable audio URL in `embed.url` with waveform peaks (0 to 100) in `embed.waveform`.\n\n`embed.url` is a signed link that expires; fetch the prompt again for a fresh one rather than storing it. `author` is the public profile of whoever asked, and `authorId` is its `id`.\n\nA prompt that has been closed, or an id that belongs to a reply rather than a prompt, is a `404`, the same as an id that does not exist. Limited to 60 requests a minute per IP address.",
+        "x-voxpop-public-description": "One prompt, by id. Takes no credential. This is the read the embed widget renders: the question (`record.title`, with `record.text` as its body), and, when the prompt was recorded, a playable audio URL in `embed.url` with waveform peaks (0 to 100) in `embed.waveform`.\n\n`embed.url` is a signed link that expires; fetch the prompt again for a fresh one rather than storing it. `author` is the public profile of whoever asked, and `authorId` is its `id`. Audience counts are not part of this response: they are visible only to the person who asked.\n\nA prompt that has been closed, or an id that belongs to a reply rather than a prompt, is a `404`, the same as an id that does not exist. Limited to 60 requests a minute per IP address.",
         "x-voxpop-error-codes": [
           "unauthenticated",
           "not_found",
@@ -18171,6 +18373,44 @@
           "internal_error",
           "service_unavailable"
         ],
+        "x-voxpop-public-response": {
+          "schema": "PromptViewPublic",
+          "example": {
+            "success": true,
+            "data": {
+              "uri": "at://u_8f3k2m9q/dev.antiphony.audio.post/3mi5a5dynk2n3",
+              "cid": "bafyreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy",
+              "kind": "prompt",
+              "authorId": "u_8f3k2m9q",
+              "record": {
+                "title": "What should we cover next season?",
+                "text": "Tell us the one topic you want a whole episode on, and why.",
+                "createdAt": "2026-10-12T15:04:05.000Z"
+              },
+              "embed": {
+                "$type": "dev.antiphony.embed.audio#view",
+                "url": "https://media.example.com/signed/3mi5a5dynk2n3.webm?expires=1760630700&sig=c2lnbmF0dXJl",
+                "durationMs": 18400,
+                "waveform": [
+                  4,
+                  18,
+                  52,
+                  71,
+                  40,
+                  12
+                ]
+              },
+              "author": {
+                "id": "u_8f3k2m9q",
+                "handle": "myshow",
+                "displayName": "My Show"
+              },
+              "replyCount": 12,
+              "lastReplyAt": "2026-10-15T18:42:07.000Z",
+              "status": "live"
+            }
+          }
+        },
         "security": [
           {},
           {

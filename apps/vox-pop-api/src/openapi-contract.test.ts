@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { app, OPENAPI_INFO } from './app.js';
 import { buildPublicOpenApi, isPublicOperation, PUBLIC_OPENAPI_INFO } from './lib/public-openapi.js';
 import { ERROR_CODES, isErrorCode } from './lib/error-codes.js';
+import { ProfileViewPublic, PromptViewPublic } from './lib/public-views.js';
 
 /**
  * Invariants on the emitted OpenAPI document.
@@ -428,6 +429,64 @@ describe('public OpenAPI document', () => {
         const names = Object.keys(pub.components?.schemas ?? {});
         expect(names.filter((n) => /^(Antiphony|Composed)|Record$/.test(n))).toEqual([]);
         expect(names).toContain('PromptView');
+    });
+
+    /**
+     * The anonymous reads promise an outside caller only what they get
+     * (`lib/public-views.ts`). 0.1.x published the internal shapes, which named
+     * the author's email and phone and the creator's reach counts: never sent
+     * to a stranger, but promised to them in writing.
+     */
+    describe('anonymous reads', () => {
+        const ANONYMOUS_READS = [
+            { path: '/api/v1/prompts/{postId}', schema: PromptViewPublic },
+            { path: '/api/v1/users/{handle}', schema: ProfileViewPublic },
+        ];
+        const NEVER_PROMISED = ['email', 'phoneNumber', 'settings', 'tier', 'views', 'listens', 'engagement', 'viewer'];
+
+        /** Every property name under `value`, following `$ref`s into the public document. */
+        const propertyNames = (value: unknown, seen = new Set<string>()): string[] => {
+            if (Array.isArray(value)) return value.flatMap((v) => propertyNames(v, seen));
+            if (!value || typeof value !== 'object') return [];
+            const out: string[] = [];
+            for (const [k, v] of Object.entries(value)) {
+                if (k === '$ref' && typeof v === 'string' && !seen.has(v)) {
+                    seen.add(v);
+                    const [, , type, name] = v.split('/');
+                    out.push(...propertyNames(pub.components?.[type]?.[name], seen));
+                } else if (k === 'properties' && v && typeof v === 'object') {
+                    out.push(...Object.keys(v), ...propertyNames(v, seen));
+                } else {
+                    out.push(...propertyNames(v, seen));
+                }
+            }
+            return out;
+        };
+
+        it.each(ANONYMOUS_READS)('$path names no private or author-only field', ({ path }) => {
+            const ok = pub.paths[path]!.get!.responses!['200']!;
+            expect(propertyNames(ok).filter((n) => NEVER_PROMISED.includes(n))).toEqual([]);
+        });
+
+        it.each(ANONYMOUS_READS)('$path shows an example that its published schema accepts', ({ path, schema }) => {
+            const example = pub.paths[path]!.get!.responses!['200']!.content!['application/json']!.example as {
+                data: unknown;
+            };
+            expect(() => schema.strict().parse(example.data)).not.toThrow();
+        });
+
+        it('swaps the response only on public operations', () => {
+            const swapped = operations(full).filter((o) => 'x-voxpop-public-response' in o.op);
+            expect(swapped.every((o) => isPublicOperation(o.op as Record<string, unknown>))).toBe(true);
+            expect(swapped.map((o) => o.op.operationId).sort()).toEqual(['getPrompt', 'getPublicProfile']);
+        });
+
+        it('leaves the internal document describing the first-party shape', () => {
+            const internal = full.paths['/api/v1/prompts/{postId}']!.get!.responses!['200']!.content![
+                'application/json'
+            ]!.schema as { properties: { data: { $ref: string } } };
+            expect(internal.properties.data.$ref).toBe('#/components/schemas/AntiphonyPromptSummary');
+        });
     });
 
     it('carries no internal bookkeeping keys', () => {

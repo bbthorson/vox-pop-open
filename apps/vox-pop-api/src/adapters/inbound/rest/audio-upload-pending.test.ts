@@ -79,6 +79,21 @@ describe('POST /api/v1/audio/upload-pending', () => {
         expect(createPendingUpload).not.toHaveBeenCalled();
     });
 
+    // A failed check is not a missing prompt. A 404 tells the embed the prompt
+    // is gone; a 502 tells it to retry, so the visitor keeps their recording.
+    it.each([500, 502, 503, 401])('502s, not 404s, when the parent check fails upstream with %i', async (status) => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(status, 'internal detail'));
+
+        const res = await post(audioFile(), 'post-1');
+
+        expect(res.status).toBe(502);
+        expect((await res.json()).error).toEqual({
+            message: 'Upstream service unavailable',
+            code: 'service_unavailable',
+        });
+        expect(createPendingUpload).not.toHaveBeenCalled();
+    });
+
     it('400s a missing promptId', async () => {
         const res = await post(audioFile(), null);
 

@@ -18,6 +18,7 @@ import { codesForStatus, type ErrorCode } from './error-codes.js';
  * Everything else is presentation: a public `info`, the production server
  * only, the tags and components the kept operations actually use, each
  * operation's `x-voxpop-public-description` in place of its internal one,
+ * its `x-voxpop-public-response` in place of its 200 (`./public-views.ts`),
  * `error.code` typed as an enum of the codes the operation declares
  * (`x-voxpop-error-codes`, per response status), and no `x-voxpop-*`
  * bookkeeping keys.
@@ -42,7 +43,7 @@ import { codesForStatus, type ErrorCode } from './error-codes.js';
  */
 export const PUBLIC_OPENAPI_INFO = {
     title: 'Vox Pop API',
-    version: '0.1.1',
+    version: '0.2.0',
     description: [
         'Programmatic access to your Vox Pop account, and the public reads and upload',
         'the embed widget makes.',
@@ -110,7 +111,34 @@ export function isPublicOperation(op: Operation): boolean {
 const PUBLIC_COMPONENT_NAMES: Record<string, string> = {
     AntiphonyPromptSummary: 'PromptView',
     AntiphonyPostView: 'PostView',
+    // The anonymous views (`./public-views.ts`) take the plain names: in the
+    // public document they ARE the prompt and the profile. `PromptView` is the
+    // name `getPrompt` published under in 0.1.x. `buildPublicOpenApi` throws if
+    // two components that both reach the document map to one name.
+    PromptViewPublic: 'PromptView',
+    ProfileViewPublic: 'ProfileView',
 };
+
+/**
+ * `x-voxpop-public-response`: the 200 response a public operation publishes in
+ * place of its own. `schema` names a registered component that becomes the
+ * envelope's `data`; `example` replaces the response example, which has to
+ * match. See `./public-views.ts` for why a route needs one.
+ */
+interface PublicResponse {
+    schema: string;
+    example?: Json;
+}
+
+function publicResponseOf(op: Operation): PublicResponse | undefined {
+    const value = op['x-voxpop-public-response'];
+    if (value === undefined) return undefined;
+    const schema = (value as { schema?: unknown } | null)?.schema;
+    if (typeof schema !== 'string') {
+        throw new Error(`${String(op.operationId)}: x-voxpop-public-response needs a component name in \`schema\``);
+    }
+    return value as PublicResponse;
+}
 
 /**
  * The partner-facing form of one operation: the public description swapped
@@ -129,8 +157,11 @@ function publicOperation(op: Operation): Operation {
     const publicDescription = op['x-voxpop-public-description'];
     if (typeof publicDescription === 'string') out.description = publicDescription;
 
+    const swap = publicResponseOf(op);
+    if (swap) out.responses = withPublicSuccess(op, swap);
+
     const codes = op['x-voxpop-error-codes'] as ErrorCode[] | undefined;
-    const responses = op.responses as Record<string, Record<string, Json>> | undefined;
+    const responses = out.responses as Record<string, Record<string, Json>> | undefined;
     if (!codes || !responses) return out;
 
     const typed: Record<string, Json> = {};
@@ -153,6 +184,27 @@ function publicOperation(op: Operation): Operation {
     }
     out.responses = typed;
     return out;
+}
+
+/**
+ * The operation's responses with the 200 envelope's `data` pointed at the
+ * public schema, and its example replaced when one is given. Throws rather than
+ * publishing the internal shape when the 200 is not the usual JSON envelope.
+ */
+function withPublicSuccess(op: Operation, swap: PublicResponse): Record<string, Json> {
+    const responses = op.responses as Record<string, Record<string, Json>>;
+    const ok = responses?.['200'];
+    const media = (ok?.content as Record<string, Record<string, Json>> | undefined)?.['application/json'];
+    const schema = structuredClone(media?.schema) as { properties?: Record<string, Json> } | undefined;
+    if (!ok || !media || !schema?.properties || !('data' in schema.properties)) {
+        throw new Error(`${String(op.operationId)}: x-voxpop-public-response needs a JSON 200 envelope with \`data\``);
+    }
+    schema.properties.data = { $ref: `#/components/schemas/${swap.schema}` };
+    // The internal example shows the internal shape, so it never carries over.
+    const publicMedia: Record<string, Json> = { ...media, schema };
+    delete publicMedia.example;
+    if (swap.example !== undefined) publicMedia.example = swap.example;
+    return { ...responses, 200: { ...ok, content: { ...(ok.content as object), 'application/json': publicMedia } } };
 }
 
 /** Deep copy with every `x-voxpop-*` key removed, at any depth. */
@@ -237,6 +289,19 @@ export function buildPublicOpenApi(full: Doc): Doc {
             .map(([, op]) => op as Operation),
     );
 
+    const fullSchemas = ((full.components as Record<string, Record<string, Json>> | undefined)?.schemas ?? {});
+    for (const [, item] of Object.entries(fullPaths)) {
+        for (const [key, op] of Object.entries(item)) {
+            if (!HTTP_METHODS.has(key) || !isPublicOperation(op as Operation)) continue;
+            const swap = publicResponseOf(op as Operation);
+            if (swap && !(swap.schema in fullSchemas)) {
+                throw new Error(
+                    `${String((op as Operation).operationId)}: x-voxpop-public-response names ${swap.schema}, which is not a registered component`,
+                );
+            }
+        }
+    }
+
     // 2. Tags in use, in the order the full document declares them.
     const usedTags = new Set(operations.flatMap((op) => (op.tags as string[] | undefined) ?? []));
     const tags = ((full.tags ?? []) as { name: string }[]).filter((t) => usedTags.has(t.name));
@@ -278,6 +343,9 @@ export function buildPublicOpenApi(full: Doc): Doc {
                     : reached.has(`#/components/${type}/${name}`);
             if (!keep) continue;
             const publicName = type === 'schemas' ? (PUBLIC_COMPONENT_NAMES[name] ?? name) : name;
+            if (publicName in kept) {
+                throw new Error(`Two components publish as ${type}/${publicName}; fix PUBLIC_COMPONENT_NAMES`);
+            }
             kept[publicName] =
                 type === 'securitySchemes' && name === 'bearerAuth'
                     ? { ...(value as object), description: PUBLIC_BEARER_DESCRIPTION }

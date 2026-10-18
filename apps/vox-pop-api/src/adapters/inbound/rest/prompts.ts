@@ -1,6 +1,8 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { CreateAudioPostRequestSchema } from 'shared/api-codecs';
-import { resolvePromptAuthors, unknownPromptAuthor } from '../../../lib/prompt-author.js';
+import { resolvePromptAuthors, unknownPromptAuthor, visibleAuthorDid } from '../../../lib/prompt-author.js';
+import { PromptViewPublic } from '../../../lib/public-views.js';
+import { logger } from '../../../lib/logger.js';
 import {
     AntiphonyPromptSummarySchema,
     postIdFromUri,
@@ -322,7 +324,9 @@ const getByIdRoute = createAppRoute({
         'app-enrichment). 404s if the post exists but is a reply, not a prompt — fetch replies via ' +
         '`GET /api/v1/prompts/:postId/replies` instead. Public: a prompt is readable without a session ' +
         '(this is what the capture surface renders to an anonymous visitor). A signed-in caller ' +
-        'additionally gets a populated `viewer` state.',
+        'additionally gets a populated `viewer` state. Author-only: `views`, `listens`, `engagement`, and ' +
+        "`authorDid` when the author keeps their Bluesky account off their profile. The public document " +
+        'publishes the anonymous shape (`PromptViewPublic`) instead of this one.',
     // In the public spec: the embed widget (apps/embed) renders this read, and
     // its source is published. Only the ANONYMOUS call is published — this
     // stays `optionalAuth()` with the default creator audience, so an API token
@@ -334,12 +338,42 @@ const getByIdRoute = createAppRoute({
         '(`record.title`, with `record.text` as its body), and, when the prompt was recorded, a playable ' +
         'audio URL in `embed.url` with waveform peaks (0 to 100) in `embed.waveform`.\n\n' +
         '`embed.url` is a signed link that expires; fetch the prompt again for a fresh one rather than ' +
-        'storing it. `author` is the public profile of whoever asked, and `authorId` is its `id`.\n\n' +
+        'storing it. `author` is the public profile of whoever asked, and `authorId` is its `id`. Audience ' +
+        'counts are not part of this response: they are visible only to the person who asked.\n\n' +
         'A prompt that has been closed, or an id that belongs to a reply rather than a prompt, is a `404`, ' +
         'the same as an id that does not exist. Limited to 60 requests a minute per IP address.',
     // The handler's own codes; the rate-limit and server-error codes come from
     // the middleware via `createAppRoute`.
     'x-voxpop-error-codes': ['unauthenticated', 'not_found', 'service_unavailable'],
+    // What an anonymous caller gets, which is all the public document covers.
+    // See lib/public-views.ts; `prompts.test.ts` pins the response against it.
+    'x-voxpop-public-response': {
+        schema: 'PromptViewPublic',
+        example: {
+            success: true,
+            data: {
+                uri: 'at://u_8f3k2m9q/dev.antiphony.audio.post/3mi5a5dynk2n3',
+                cid: 'bafyreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy',
+                kind: 'prompt',
+                authorId: 'u_8f3k2m9q',
+                record: {
+                    title: 'What should we cover next season?',
+                    text: 'Tell us the one topic you want a whole episode on, and why.',
+                    createdAt: '2026-10-12T15:04:05.000Z',
+                },
+                embed: {
+                    $type: 'dev.antiphony.embed.audio#view',
+                    url: 'https://media.example.com/signed/3mi5a5dynk2n3.webm?expires=1760630700&sig=c2lnbmF0dXJl',
+                    durationMs: 18400,
+                    waveform: [4, 18, 52, 71, 40, 12],
+                },
+                author: { id: 'u_8f3k2m9q', handle: 'myshow', displayName: 'My Show' },
+                replyCount: 12,
+                lastReplyAt: '2026-10-15T18:42:07.000Z',
+                status: 'live',
+            },
+        },
+    },
     middleware: [optionalAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: z.object({
@@ -388,18 +422,22 @@ const getByIdRoute = createAppRoute({
 });
 
 /**
- * The registry code for each upstream status this read can relay
- * (`lib/error-codes.ts`). The upstream's message and requestId are relayed as
- * they always were; only `error.code` is ours, because a public operation may
- * return only the codes it declares and the upstream's codes are written for
- * us, not for a caller.
+ * Our answer for each upstream status this read can relay: the registry code
+ * (`lib/error-codes.ts`) and our own message.
+ *
+ * Neither is the upstream's. This is a public operation, so it may return only
+ * the codes it declares, and the upstream's messages and request ids are
+ * written for us: relaying them verbatim published whatever an internal service
+ * chose to say (`Post not found`, a stack-trace-ish `boom`) under a contract
+ * that never promised it. The upstream's own text is logged instead, against
+ * our requestId, for the 5xx cases where someone will need it.
  */
-const GET_PROMPT_UPSTREAM_CODES = {
-    401: 'unauthenticated',
-    404: 'not_found',
-    502: 'service_unavailable',
-    503: 'service_unavailable',
-} as const satisfies Record<401 | 404 | 502 | 503, ErrorCode>;
+const GET_PROMPT_UPSTREAM_ERRORS = {
+    401: { code: 'unauthenticated', message: 'Authentication required' },
+    404: { code: 'not_found', message: 'Prompt not found' },
+    502: { code: 'service_unavailable', message: 'Upstream service unavailable' },
+    503: { code: 'service_unavailable', message: 'Upstream service unavailable' },
+} as const satisfies Record<401 | 404 | 502 | 503, { code: ErrorCode; message: string }>;
 
 app.openapi(getByIdRoute, async (c) => {
     // Anonymous is a supported caller here (optionalAuth) — no acting-actor is
@@ -415,11 +453,20 @@ app.openapi(getByIdRoute, async (c) => {
     );
     if (!result.ok || !result.data) {
         const status = narrowUpstreamStatus(result.status, [401, 404, 503] as const);
-        const body = result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error');
-        return c.json(
-            { ...body, error: { message: body.error.message, code: GET_PROMPT_UPSTREAM_CODES[status] } },
-            status,
-        );
+        if (status >= 500) {
+            logger.warn(
+                {
+                    requestId: c.get('requestId'),
+                    postId,
+                    upstreamStatus: result.status,
+                    upstreamError: result.errorBody?.error,
+                    upstreamRequestId: result.errorBody?.requestId,
+                },
+                '[prompts/getPrompt] upstream read failed',
+            );
+        }
+        const { code, message } = GET_PROMPT_UPSTREAM_ERRORS[status];
+        return c.json(errorEnvelope(c, message, { code }), status);
     }
 
     if (result.data.kind !== 'prompt') {
@@ -429,9 +476,14 @@ app.openapi(getByIdRoute, async (c) => {
     const isAuthor = result.data.viewer?.isAuthor === true;
     // The engagement rollup is the author's alone (it is AI enrichment of
     // replies addressed to them), so a public read never pays for the query.
-    const [state, rollups] = await Promise.all([
+    //
+    // The author is a one-post batch. This read is what the public capture
+    // page, the OG card renderer and the oEmbed route all resolve, so it is the
+    // one that most needs a real handle on the author.
+    const [state, rollups, authors] = await Promise.all([
         getPromptAppState(postId),
         isAuthor ? getPromptEnrichmentRollups([postId]) : Promise.resolve(undefined),
+        resolvePromptAuthors([result.data.authorId]),
     ]);
 
     // An archived prompt is gone for everyone but its author. This read is what
@@ -449,23 +501,28 @@ app.openapi(getByIdRoute, async (c) => {
         return c.json(errorEnvelope(c, 'Prompt not found', { code: 'not_found' satisfies ErrorCode }), 404);
     }
 
+    const author = authors.get(result.data.authorId) ?? unknownPromptAuthor(result.data.authorId);
+    const { authorDid, ...post } = result.data;
+    const did = visibleAuthorDid(authorDid, author, isAuthor);
+
     return c.json(
         {
             success: true as const,
             data: {
-                ...result.data,
-                // A one-post batch. This read is what the public capture page,
-                // the OG card renderer and the oEmbed route all resolve, so it
-                // is the one that most needs a real handle on the author.
-                author:
-                    (await resolvePromptAuthors([result.data.authorId])).get(result.data.authorId) ??
-                    unknownPromptAuthor(result.data.authorId),
+                ...post,
+                ...(did ? { authorDid: did } : {}),
+                author,
                 replyCount: state.replyCount,
                 lastReplyAt: state.lastReplyAt,
                 status: state.status,
-                views: state.viewCount,
-                listens: state.listenCount,
-                engagement: rollups?.get(postId),
+                // Reach is the author's, like the rollup. The beacon that feeds
+                // it is public, so the counts are advisory and inflatable
+                // (`specs/prompt-reach-analytics.md`): publishing them to every
+                // reader would invite exactly the ranking-by-reach that spec
+                // rules out, for numbers nobody but the author has a use for.
+                ...(isAuthor
+                    ? { views: state.viewCount, listens: state.listenCount, engagement: rollups?.get(postId) }
+                    : {}),
             },
         },
         200,
@@ -601,10 +658,17 @@ app.openapi(byAuthorRoute, async (c) => {
     const composed = items
         .map((item) => {
             const state = appStates.get(postIdFromUri(item.uri));
+            const author = authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId);
+            // Never the author's view, whatever `viewer` says: Antiphony computes
+            // it as if the listed author were reading (see the block comment
+            // above), so `isAuthor` is true on every item of this public list.
+            const { authorDid, ...post } = item;
+            const did = visibleAuthorDid(authorDid, author, false);
             return {
                 item: {
-                    ...item,
-                    author: authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId),
+                    ...post,
+                    ...(did ? { authorDid: did } : {}),
+                    author,
                     replyCount: state?.replyCount ?? 0,
                     lastReplyAt: state?.lastReplyAt,
                     status: state?.status ?? 'live',
@@ -823,5 +887,9 @@ app.openapi(repliesRoute, async (c) => {
     const items = await composeRepliesForView(result.data.items, { isRootAuthor });
     return c.json({ success: true as const, data: { items, nextCursor: result.data.nextCursor } }, 200);
 });
+
+// Referenced only from an `x-voxpop-public-response`, which the generator
+// cannot follow, so it is registered by hand.
+app.openAPIRegistry.register('PromptViewPublic', PromptViewPublic);
 
 export { app as promptsRoute };

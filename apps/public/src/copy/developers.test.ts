@@ -17,10 +17,10 @@ describe('developers docs', () => {
 
   it('links each named route to its reference entry', () => {
     expect(referenceHref('get', '/api/v1/prompts/{postId}')).toBe(
-      '/developers/reference#tag/prompts/get/api/v1/prompts/{postId}',
+      '/developers/reference#tag/prompts/GET/api/v1/prompts/{postId}',
     );
     for (const [method, path] of Object.values(API_ROUTES)) {
-      expect(referenceHref(method, path)).toMatch(/^\/developers\/reference#tag\/[a-z0-9-]+\/(get|post)\/api\/v1\//);
+      expect(referenceHref(method, path)).toMatch(/^\/developers\/reference#tag\/[a-z0-9-]+\/(GET|POST)\/api\/v1\//);
     }
     expect(() => referenceHref('get', '/api/v1/not-public')).toThrow();
   });

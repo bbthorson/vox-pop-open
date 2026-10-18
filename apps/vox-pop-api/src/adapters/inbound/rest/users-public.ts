@@ -6,6 +6,7 @@ import { jsonResponse, errorResponse, errorExample, envelopeValidationHook } fro
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import type { ErrorCode } from '../../../lib/error-codes.js';
 import { ProfileViewBasic } from '../../../lib/openapi-components.js';
+import { ProfileViewPublic } from '../../../lib/public-views.js';
 import {
     getUserProfileByHandle,
     listAllHandles,
@@ -80,6 +81,22 @@ const getPublicProfileRoute = createAppRoute({
         'chose to show. Email, phone number and account settings never are. An unknown handle is a `404`. ' +
         'Limited to 60 requests a minute per IP address.',
     'x-voxpop-error-codes': ['not_found'],
+    // The public document promises the fields a person chose to show and no
+    // more: not `stats`, `isVerified` or `createdAt`, which are on the wire but
+    // are not worth promising (lib/public-views.ts says why for each).
+    'x-voxpop-public-response': {
+        schema: 'ProfileViewPublic',
+        example: {
+            success: true,
+            data: {
+                id: 'u_8f3k2m9q',
+                handle: 'myshow',
+                displayName: 'My Show',
+                avatarUrl: null,
+                bio: 'A weekly show about the questions our listeners send in.',
+            },
+        },
+    },
     middleware: [rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: z.object({
@@ -114,5 +131,9 @@ app.openapi(getPublicProfileRoute, async (c) => {
     if (!user) return c.json(errorEnvelope(c, 'User not found', { code: 'not_found' satisfies ErrorCode }), 404);
     return c.json({ success: true as const, data: toProfileViewBasic(user) }, 200);
 });
+
+// Referenced only from an `x-voxpop-public-response`, which the generator
+// cannot follow, so it is registered by hand.
+app.openAPIRegistry.register('ProfileViewPublic', ProfileViewPublic);
 
 export { app as usersPublicRoute };

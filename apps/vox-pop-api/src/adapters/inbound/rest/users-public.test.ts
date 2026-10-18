@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { z } from 'zod';
 import { makeProfile } from '../../../testing/factories.js';
+import { ProfileViewPublic } from '../../../lib/public-views.js';
 
 /**
  * Tests for the public actor-identity reads (Stream 4 F7 G3):
@@ -51,6 +53,40 @@ describe('GET /api/v1/users/:handle', () => {
         expect(body.data.handle).toBe('brad');
         expect(body.data.email).toBeUndefined();
         expect(getUserProfileByHandle).toHaveBeenCalledWith('brad');
+    });
+
+    // The public contract publishes `ProfileViewPublic` for this read. The
+    // response is that plus exactly the fields lib/public-views.ts leaves out
+    // by name, so a new field reaching strangers fails here.
+    it('returns exactly the published profile plus the fields it deliberately leaves out', async () => {
+        getUserProfileByHandle.mockResolvedValueOnce(
+            makeProfile({
+                id: 'u1',
+                handle: 'brad',
+                displayName: 'Brad',
+                bio: null,
+                links: [{ label: 'Show', url: 'https://example.com' }],
+                email: 'secret@example.com',
+                phoneNumber: '+15550100',
+                bluesky: { handle: 'brad.bsky.social', did: 'did:plc:brad' },
+                showBlueskyPublicly: false,
+                stats: { followers: 0, following: 0, prompts: 0 },
+                tier: 'creator_pro',
+                createdAt: new Date('2026-01-02T03:04:05.000Z'),
+            }),
+        );
+
+        const data = (await (await app().request('/api/v1/users/brad')).json()).data;
+
+        const Wire = ProfileViewPublic.extend({
+            stats: z.object({ followers: z.number(), following: z.number(), prompts: z.number() }).strict(),
+            isVerified: z.boolean().optional(),
+            createdAt: z.iso.datetime().optional(),
+        }).strict();
+        expect(() => Wire.parse(data)).not.toThrow();
+        expect(ProfileViewPublic.parse(data)).toMatchObject({ id: 'u1', handle: 'brad', displayName: 'Brad' });
+        // Opted out, so the linked account stays off the public profile.
+        expect(data).not.toHaveProperty('bluesky');
     });
 
     it('404s when no user matches (client maps to null)', async () => {

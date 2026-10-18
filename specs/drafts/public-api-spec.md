@@ -46,8 +46,15 @@ Audited at `ec919306` (master, 2026-10-14). Snapshot: 63 paths, 77 operations,
 > `AntiphonyPromptSummary` is published as `PromptView`, by a component
 > rename in the filter, not a schema change.
 > `apps/vox-pop-api/src/embed-public-surface.test.ts` fails if the embed's
-> source names a path outside the public document. Every other change is a
-> proposal.
+> source names a path outside the public document. **Contract `0.2.0`
+> (2026-10-17)** narrowed the two anonymous reads to what a caller with no
+> credential receives: `x-voxpop-public-response` swaps the route's 200 `data`
+> for a public schema (`apps/vox-pop-api/src/lib/public-views.ts`) in the public
+> document only, so `PromptView` and `ProfileView` there no longer name the
+> author's PII, the reach counts, the engagement rollup or `viewer`. It also
+> made two runtime changes: reach counts are composed for the author only, and
+> `authorDid` reaches other readers only while the author shows Bluesky
+> publicly. Every other change is a proposal.
 
 ---
 
