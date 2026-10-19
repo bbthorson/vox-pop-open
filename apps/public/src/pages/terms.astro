@@ -12,7 +12,7 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
     <Container size="md">
       <h1 class="text-4xl font-bold text-foreground mb-4 font-heading">Terms of Service</h1>
       <p class="text-sm text-muted-foreground mb-12">
-        Last updated: April 2026
+        Last updated: October 2026
       </p>
 
       <div class="prose prose-neutral dark:prose-invert max-w-none space-y-8">
@@ -35,7 +35,9 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
           <ul class="list-disc pl-6 text-muted-foreground space-y-2">
             <li>You retain ownership of audio recordings you create.</li>
             <li>By submitting a reply, you grant the creator a license to use your recording in their content (podcasts, videos, social media).</li>
-            <li>You can delete your replies at any time through your account settings.</li>
+            <li>To have a reply you sent removed, email us at{' '}
+              <a href={`mailto:${APP_CONFIG.SUPPORT_EMAIL}`} class="text-primary underline">{APP_CONFIG.SUPPORT_EMAIL}</a>. Our{' '}
+              <a href="/privacy" class="text-primary underline">Privacy Policy</a> explains how erasure works.</li>
           </ul>
         </section>
 
@@ -58,8 +60,8 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
         <section>
           <h2 class="text-2xl font-bold text-foreground font-heading">Account Termination</h2>
           <p class="text-muted-foreground leading-relaxed">
-            You can delete your account at any time from settings. We may suspend or terminate accounts that violate these terms. Upon deletion, your data is removed in accordance with our{' '}
-            <a href="/privacy" class="text-primary underline">Privacy Policy</a>.
+            You can deactivate your account at any time from Settings. Deactivating removes your profile and stops you signing in, but it doesn't delete your recordings; to have them erased, follow the steps in our{' '}
+            <a href="/privacy" class="text-primary underline">Privacy Policy</a>. We may suspend or terminate accounts that violate these terms.
           </p>
         </section>
 
