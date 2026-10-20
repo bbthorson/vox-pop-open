@@ -87,6 +87,19 @@ describe('classifyOtpError', () => {
         expect(describeAuthError(error).message).toMatch(/already linked/i);
     });
 
+    // The code was right, but the account behind the number may not sign in.
+    // These used to fall through to "Something went wrong. Please try again.",
+    // which no retry can fix.
+    it.each([
+        ['account_disabled', 'disabled'],
+        ['account_deactivated', 'deactivated'],
+    ] as const)('classifies a 403 %s as account-unavailable (%s)', (code, reason) => {
+        const error = classifyOtpError(new ApiError(403, 'refused', { code }), 'code');
+
+        expect(error).toEqual({ code: 'account-unavailable', reason });
+        expect(describeAuthError(error).recovery).toBe('contact-support');
+    });
+
     it('classifies a network failure as internal-error, not a bad credential', () => {
         const error = classifyOtpError(new TypeError('Failed to fetch'), 'phone');
         expect(error).toEqual({ code: 'internal-error', cause: 'Failed to fetch' });

@@ -5,8 +5,7 @@ import { rateLimit, RATE_LIMITS, checkRateLimit } from '../../../middleware/rate
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import {
-    AccountDisabledError,
-    ACCOUNT_DISABLED_CODE,
+    AccountUnavailableError,
     issueSession,
 } from '../../../lib/identity/issue-session.js';
 import { requireAuth } from '../../../middleware/auth.js';
@@ -424,8 +423,8 @@ authOtpRouter.openapi(
         try {
             session = await issueSession(uid, 'responder');
         } catch (err) {
-            if (!(err instanceof AccountDisabledError)) throw err;
-            return c.json(errorEnvelope(c, err.message, { code: ACCOUNT_DISABLED_CODE }), 403);
+            if (!(err instanceof AccountUnavailableError)) throw err;
+            return c.json(errorEnvelope(c, err.message, { code: err.code }), 403);
         }
 
         return c.json(

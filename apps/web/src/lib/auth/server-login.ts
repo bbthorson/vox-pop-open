@@ -115,6 +115,11 @@ async function systemPost(path: string, body: unknown, reason: string): Promise<
         if (res.status === 403 && /"(account_disabled|ACCOUNT_DISABLED)"/.test(text)) {
             throw new ServerLoginError('account_disabled', `${path} refused a disabled account`);
         }
+        // Its owner deactivated this account. Restoring it is an operator's
+        // job, so the sign-in page says to contact support rather than retry.
+        if (res.status === 403 && /"account_deactivated"/.test(text)) {
+            throw new ServerLoginError('account_deactivated', `${path} refused a deactivated account`);
+        }
         throw new ServerLoginError(reason, `${path} returned ${res.status}`);
     }
 

@@ -170,3 +170,23 @@ describe('findUidByDedicatedNumber', () => {
         expect(await deps.findUidByDedicatedNumber('+15550001111')).toBeNull();
     });
 });
+
+// partner-readiness § 0.4: a deactivated account has no live connections, so
+// neither of its numbers routes a call to it any more. The config itself is
+// untouched, which is what lets an operator restore the account with its
+// routing intact.
+describe('a deactivated owner', () => {
+    beforeEach(async () => {
+        await harness.db.query("UPDATE users SET status = 'deactivated' WHERE uid = 'u-1'");
+    });
+
+    it('is not found by forwarded phone number', async () => {
+        await seedConfig({ ownerId: 'u-1', settings: { phoneNumber: '+15550001111' } });
+        expect(await deps.findUidByPhoneNumber('+15550001111')).toBeNull();
+    });
+
+    it('is not found by dedicated number, even though `enabled` is ignored there', async () => {
+        await seedConfig({ ownerId: 'u-1', settings: { voxpopNumber: '+15550002222', tier: 'paid' } });
+        expect(await deps.findUidByDedicatedNumber('+15550002222')).toBeNull();
+    });
+});

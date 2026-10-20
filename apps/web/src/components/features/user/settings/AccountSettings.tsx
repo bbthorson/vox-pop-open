@@ -19,6 +19,7 @@ import {
   DialogTrigger,
 } from '@vox-pop/ui/components/ui/dialog';
 import { EnableNotificationsButton } from '@/components/notifications/NotificationManager';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import type { ProfileView } from 'shared/types/views';
 import {
   getSettingsSection,
@@ -533,7 +534,7 @@ function DangerZone({ item }: { item: SettingsItemDescriptor }) {
       <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5">
         <SettingsRow
           label={item.label}
-          blurb="Deactivates your account and releases your handle. Your prompts and replies stay visible, unlinked from a profile."
+          blurb="Deactivates your account: your prompts are archived and stop taking replies, calls to your numbers stop, and you can't sign in again. Nothing is erased."
           right={
             <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
               <DialogTrigger asChild>
@@ -553,8 +554,10 @@ function DangerZone({ item }: { item: SettingsItemDescriptor }) {
                   </div>
                   <DialogTitle className="text-center">Delete your account?</DialogTitle>
                   <DialogDescription className="text-center">
-                    This will deactivate your account and release your handle. Your prompts and replies will remain
-                    visible but will no longer be linked to an active profile. This action cannot be easily undone.
+                    This deactivates your account and releases your handle. Every prompt is archived, so it disappears
+                    from your public pages and stops taking replies. Calls to your numbers stop reaching you, and you
+                    won&apos;t be able to sign in again. Your recordings aren&apos;t erased; email{' '}
+                    {APP_CONFIG.SUPPORT_EMAIL} to have the account restored or erased.
                   </DialogDescription>
                 </DialogHeader>
                 <DialogFooter className="mt-4 gap-2 sm:justify-center">

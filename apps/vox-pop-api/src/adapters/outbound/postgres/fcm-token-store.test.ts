@@ -16,7 +16,7 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-const { registerFcmToken, disableFcmToken, isFcmTokenRegistered, listFcmTokens } =
+const { registerFcmToken, disableFcmToken, deleteAllFcmTokens, isFcmTokenRegistered, listFcmTokens } =
     await import('./fcm-token-store.js');
 
 beforeEach(async () => {
@@ -160,5 +160,18 @@ describe('listFcmTokens', () => {
         for (const t of ['t3', 't1', 't2']) await registerFcmToken('u-1', t);
 
         expect(await listFcmTokens('u-1')).toEqual(await listFcmTokens('u-1'));
+    });
+});
+
+describe('deleteAllFcmTokens', () => {
+    it('drops every token for the uid and none of anyone else', async () => {
+        await registerFcmToken('u-1', 'phone');
+        await registerFcmToken('u-1', 'laptop');
+        await registerFcmToken('u-2', 'theirs');
+
+        await deleteAllFcmTokens('u-1');
+
+        expect(await listFcmTokens('u-1')).toEqual([]);
+        expect(await listFcmTokens('u-2')).toEqual(['theirs']);
     });
 });

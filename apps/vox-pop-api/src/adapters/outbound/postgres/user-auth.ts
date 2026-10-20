@@ -266,6 +266,26 @@ export async function isUserDisabled(uid: string): Promise<boolean> {
 }
 
 /**
+ * Why this account may not sign in, if it may not: an operator disabled it, or
+ * its owner deactivated it. `null` for a live account, and for a uid with no
+ * row (the callers that care about existence check it themselves).
+ *
+ * Read by `issueSession` before every mint. Deactivation refuses sign-in as
+ * well as disabling does (`specs/drafts/partner-readiness.md` § 0.4): a
+ * deactivated account keeps its row, its phone number and its linked DID, so
+ * without this check signing in again found the old uid and minted it a fresh
+ * session. Kept separate from {@link isUserDisabled}, which the responder
+ * middleware and the API-key exchange still read on their own.
+ */
+export async function getAccountBlock(uid: string): Promise<'disabled' | 'deactivated' | null> {
+    const rows = (await getSql()`
+        SELECT status FROM users
+        WHERE uid = ${uid} AND status IN ('disabled', 'deactivated')
+    `) as { status: 'disabled' | 'deactivated' }[];
+    return rows[0]?.status ?? null;
+}
+
+/**
  * Invalidate every live session for a uid.
  *
  * Sessions are Ed25519 JWTs verified against our own JWKS, and their refresh

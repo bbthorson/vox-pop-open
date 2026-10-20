@@ -242,6 +242,8 @@ describe('Result<T, E> helpers', () => {
                     // and packages/core (where this file used to live) didn't
                     // typecheck it. Moving it into web-auth for E2 surfaced the gap.
                     return 'That number is already linked to another account.';
+                case 'account-unavailable':
+                    return error.reason === 'deactivated' ? 'Account deactivated.' : 'Account disabled.';
                 case 'internal-error':
                     return `Something went wrong (${error.cause}). Please try again.`;
                 default: {

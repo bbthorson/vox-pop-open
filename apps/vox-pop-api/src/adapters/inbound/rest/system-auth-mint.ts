@@ -4,8 +4,7 @@ import { SessionMintResponseSchema, type SessionMintResponse } from 'shared/api-
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { revokeRefreshTokenFamily } from '../../../lib/ports/bindings.js';
 import {
-    AccountDisabledError,
-    ACCOUNT_DISABLED_CODE,
+    AccountUnavailableError,
     issueSession,
     renewSession,
     resolveLinkedDidClaim,
@@ -241,11 +240,12 @@ app.post('/session', requireSystemAuth({ callers: ['web'] }), async (c) => {
             client,
         });
     } catch (err) {
-        if (!(err instanceof AccountDisabledError)) throw err;
+        if (!(err instanceof AccountUnavailableError)) throw err;
         // 403 with a code apps/web maps to its own sign-in message. Logged,
-        // because a disabled account trying to sign in is worth seeing.
-        logger.warn({ requestId: c.get('requestId'), uid, audience }, '[auth] mint refused: account disabled');
-        return c.json(errorEnvelope(c, err.message, { code: ACCOUNT_DISABLED_CODE }), 403);
+        // because a disabled or deactivated account trying to sign in is
+        // worth seeing.
+        logger.warn({ requestId: c.get('requestId'), uid, audience, code: err.code }, '[auth] mint refused: account unavailable');
+        return c.json(errorEnvelope(c, err.message, { code: err.code }), 403);
     }
 
     // Every mint, at info. This is the only place a first-party credential

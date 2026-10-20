@@ -30,6 +30,8 @@ const ALL_ERRORS: AuthError[] = [
     { code: 'invalid-credential', which: 'token' },
     { code: 'rate-limited' },
     { code: 'rate-limited', retryAfterSeconds: 30 },
+    { code: 'account-unavailable', reason: 'disabled' },
+    { code: 'account-unavailable', reason: 'deactivated' },
     { code: 'internal-error', cause: 'Firebase: Unknown error' },
 ];
 
@@ -106,6 +108,15 @@ describe('describeAuthError — copy + recovery per code', () => {
         const r = describeAuthError({ code: 'rate-limited', retryAfterSeconds: 30 });
         expect(r.recovery).toBe('wait');
         expect(r.message).toContain('30s');
+    });
+
+    it('account-unavailable → contact-support, with copy that says which', () => {
+        const deactivated = describeAuthError({ code: 'account-unavailable', reason: 'deactivated' });
+        expect(deactivated.recovery).toBe('contact-support');
+        expect(deactivated.message).toMatch(/deactivated/);
+        const disabled = describeAuthError({ code: 'account-unavailable', reason: 'disabled' });
+        expect(disabled.recovery).toBe('contact-support');
+        expect(disabled.message).toMatch(/disabled/);
     });
 
     it('internal-error → refresh, no cause leak', () => {

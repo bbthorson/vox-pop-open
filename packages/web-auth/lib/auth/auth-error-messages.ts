@@ -155,6 +155,14 @@ export function describeAuthError(error: AuthError): AuthErrorMessage {
                     : 'Too many attempts. Please wait a moment and try again.',
                 recovery: 'wait',
             };
+        case 'account-unavailable':
+            return {
+                message:
+                    error.reason === 'deactivated'
+                        ? 'This account was deactivated. Contact support if you want it restored.'
+                        : 'This account has been disabled. Contact support if you think this is a mistake.',
+                recovery: 'contact-support',
+            };
         case 'internal-error':
             // `cause` stays in logs; the user gets a clean generic line.
             return {

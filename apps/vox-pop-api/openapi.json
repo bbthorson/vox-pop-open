@@ -13460,7 +13460,7 @@
         ],
         "operationId": "deleteCurrentUser",
         "summary": "Deactivate the viewer's account",
-        "description": "Soft-delete: marks the user doc deactivated, releases the handle, and revokes every refresh token. Prompts, replies and org memberships are left intact — this is deactivate, not erase.",
+        "description": "Deactivate, not erase: nothing is deleted, and an operator can restore the account. Archives every prompt the viewer owns (archived prompts are gone from every public surface and take no replies), drops their push tokens, releases the handle, marks the account deactivated and revokes every refresh token and API key. Calls to their forwarded or dedicated number stop routing to them, and signing in again is refused with `account_deactivated`. Replies they sent and org memberships are left as they are. If the prompts cannot be listed, answers 502 and changes nothing, so the request can be retried.",
         "security": [
           {
             "bearerAuth": []
@@ -13685,6 +13685,48 @@
           },
           "500": {
             "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The prompts to archive could not be listed; nothing was changed",
             "content": {
               "application/json": {
                 "schema": {

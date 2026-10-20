@@ -14,11 +14,11 @@ import { systemAuth } from '../../../testing/requests.js';
  */
 
 
-// The disabled-account check `issueSession` makes before every mint. Stubbed to
-// "not disabled"; the refusal itself is covered below.
+// The account check `issueSession` makes before every mint. Stubbed to "live";
+// the refusals themselves are covered below.
 vi.mock('../../outbound/postgres/user-auth.js', async (orig) => ({
     ...(await orig<typeof import('../../outbound/postgres/user-auth.js')>()),
-    isUserDisabled: vi.fn(async () => false),
+    getAccountBlock: vi.fn(async () => null),
 }));
 
 vi.mock('../../outbound/postgres/refresh-tokens.js', () => ({
@@ -42,7 +42,7 @@ const { createRefreshToken, rotateRefreshToken, revokeRefreshTokenFamily } = awa
 );
 const { verifySessionJwt } = await import('../../../lib/auth/session-jwt.js');
 const { getLinkedDid } = await import('../../outbound/postgres/user-profile-read.js');
-const { isUserDisabled } = await import('../../outbound/postgres/user-auth.js');
+const { getAccountBlock } = await import('../../outbound/postgres/user-auth.js');
 
 // Stubs `SYSTEM_AUTH_TOKEN` and holds the matching headers. A `beforeEach`, not
 // module scope: the presets undo every env stub before each test.
@@ -83,13 +83,16 @@ describe('POST /api/v1/system/auth/session', () => {
             body: JSON.stringify(body),
         });
 
-    it('403s a disabled account with a code, and mints nothing', async () => {
-        vi.mocked(isUserDisabled).mockResolvedValueOnce(true);
+    it.each([
+        ['disabled', 'account_disabled'],
+        ['deactivated', 'account_deactivated'],
+    ] as const)('403s a %s account with a code, and mints nothing', async (block, code) => {
+        vi.mocked(getAccountBlock).mockResolvedValueOnce(block);
 
-        const res = await call({ uid: 'u-disabled' });
+        const res = await call({ uid: 'u-blocked' });
 
         expect(res.status).toBe(403);
-        expect((await res.json()).error.code).toBe('account_disabled');
+        expect((await res.json()).error.code).toBe(code);
         expect(createRefreshToken).not.toHaveBeenCalled();
     });
 

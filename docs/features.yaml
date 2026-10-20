@@ -444,6 +444,26 @@
     practice never, because the inbox signs in with Bluesky, but
     `findOrCreateAuthUserByPhone` can mint a phone-only account.
 
+- id: identity.account-deactivation
+  name: Account deactivation
+  description: >-
+    Deactivate your own account from Settings. Nothing is erased; everything
+    stops being live.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/users-me.ts
+    - apps/vox-pop-api/src/lib/account-deactivation.ts
+    - apps/web/src/components/features/user/settings/AccountSettings.tsx
+  status: shipped
+  paid: false
+  ties_into: [identity.atproto, identity.two-factor-phone, prompts.authoring]
+  note: >-
+    `POST /users/me/delete` archives every prompt the account owns, drops its
+    push tokens, releases the handle and revokes sessions and API keys. Calls to
+    its forwarded or dedicated number stop routing to it, and signing in again
+    is refused with `account_deactivated`. An operator can restore it. Erasure
+    is on request only (`specs/drafts/partner-readiness.md` § 0.4 and § 4).
+
 - id: identity.public-profile
   name: Public profile page
   description: Your public page listing live prompts and letting anyone reply.

@@ -7,11 +7,11 @@ import { requireAuth } from '../../../middleware/auth.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { HandleValueSchema } from '../../../lib/handle-validation.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
+import { deactivateAccount } from '../../../lib/account-deactivation.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import {
     authUserHasBlueskyIdentity,
     claimHandle,
-    deactivateUser,
     loadUserProfile,
     resolveHandleOwner,
     unbindPhoneFromAuthUser,
@@ -316,8 +316,12 @@ const deleteAccountRoute = createAppRoute({
     operationId: 'deleteCurrentUser',
     summary: "Deactivate the viewer's account",
     description:
-        'Soft-delete: marks the user doc deactivated, releases the handle, and revokes every refresh token. ' +
-        'Prompts, replies and org memberships are left intact — this is deactivate, not erase.',
+        'Deactivate, not erase: nothing is deleted, and an operator can restore the account. Archives every ' +
+        'prompt the viewer owns (archived prompts are gone from every public surface and take no replies), ' +
+        'drops their push tokens, releases the handle, marks the account deactivated and revokes every refresh ' +
+        'token and API key. Calls to their forwarded or dedicated number stop routing to them, and signing in ' +
+        'again is refused with `account_deactivated`. Replies they sent and org memberships are left as they are. ' +
+        'If the prompts cannot be listed, answers 502 and changes nothing, so the request can be retried.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: {
         body: { content: { 'application/json': { schema: DeleteSchema } } },
@@ -326,12 +330,21 @@ const deleteAccountRoute = createAppRoute({
         200: jsonResponse(z.null(), 'Account deactivated'),
         400: errorResponse('Missing confirmation'),
         401: errorResponse('Not authenticated'),
+        502: errorResponse('The prompts to archive could not be listed; nothing was changed'),
     },
 });
 
 app.openapi(deleteAccountRoute, async (c) => {
     const uid = c.get('viewerUid')!;
-    await deactivateUser(uid);
+    const result = await deactivateAccount(c, uid);
+    if (!result.ok) {
+        return c.json(
+            errorEnvelope(c, 'Could not deactivate your account right now. Nothing was changed; please try again.', {
+                code: 'service_unavailable',
+            }),
+            502,
+        );
+    }
     return c.json({ success: true as const, data: null }, 200);
 });
 

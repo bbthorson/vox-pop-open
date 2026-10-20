@@ -1,6 +1,6 @@
 import { SESSION_POLICY, type SessionAudience, type SessionClient } from '@vox-pop/shared';
 import { accessTokenIssuer, refreshTokenStore } from './adapters.js';
-import { getLinkedDid, isUserDisabled } from '../ports/bindings.js';
+import { getAccountBlock, getLinkedDid } from '../ports/bindings.js';
 import { logger } from '../logger.js';
 import type { AccessTokenClaims } from './ports.js';
 import type { ErrorCode } from '../error-codes.js';
@@ -76,19 +76,43 @@ export interface IssuedSession {
     audience: SessionAudience;
 }
 
+export const ACCOUNT_DISABLED_CODE = 'account_disabled' satisfies ErrorCode;
+
 /**
- * Thrown by {@link issueSession} for an account an operator has disabled.
- * Callers answer 403 with {@link ACCOUNT_DISABLED_CODE}, so a client can say
- * "this account is disabled" rather than "try again".
+ * Not in the public registry (`error-codes.ts`): no public operation can return
+ * it. `POST /auth/token` cannot, because deactivation revokes every API key, so
+ * a deactivated account's key is already `invalid_api_key`.
  */
-export class AccountDisabledError extends Error {
+export const ACCOUNT_DEACTIVATED_CODE = 'account_deactivated';
+
+/**
+ * Thrown by {@link issueSession} for an account that may not sign in. Callers
+ * answer 403 with `err.code`, so a client can say why rather than "try again".
+ */
+export abstract class AccountUnavailableError extends Error {
+    abstract readonly code: typeof ACCOUNT_DISABLED_CODE | typeof ACCOUNT_DEACTIVATED_CODE;
+}
+
+/** An operator disabled the account from the console. */
+export class AccountDisabledError extends AccountUnavailableError {
+    readonly code = ACCOUNT_DISABLED_CODE;
     constructor() {
         super('This account has been disabled');
         this.name = 'AccountDisabledError';
     }
 }
 
-export const ACCOUNT_DISABLED_CODE = 'account_disabled' satisfies ErrorCode;
+/**
+ * Its owner deactivated the account. Restoring it is an operator's job, so the
+ * message says where to ask; the clients show their own copy for the code.
+ */
+export class AccountDeactivatedError extends AccountUnavailableError {
+    readonly code = ACCOUNT_DEACTIVATED_CODE;
+    constructor() {
+        super('This account was deactivated. Contact support to restore it.');
+        this.name = 'AccountDeactivatedError';
+    }
+}
 
 /**
  * Issue a session for a uid that has **already** been authenticated.
@@ -106,8 +130,10 @@ export async function issueSession(
 
     // The one check every door passes through, which is why it is here and not
     // in the routes. Fails closed: a lookup error throws like any other, and a
-    // login that cannot confirm the account is not disabled does not complete.
-    if (await isUserDisabled(uid)) throw new AccountDisabledError();
+    // login that cannot confirm the account is live does not complete.
+    const block = await getAccountBlock(uid);
+    if (block === 'disabled') throw new AccountDisabledError();
+    if (block === 'deactivated') throw new AccountDeactivatedError();
 
     const wantsRefresh = SESSION_POLICY[audience].refreshTtlSeconds !== null;
 

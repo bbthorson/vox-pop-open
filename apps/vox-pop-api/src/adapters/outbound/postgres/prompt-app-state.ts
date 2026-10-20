@@ -109,6 +109,25 @@ export async function setPromptStatus(postId: string, status: PromptStatus): Pro
 }
 
 /**
+ * {@link setPromptStatus} for many prompts in one statement.
+ *
+ * Written for account deactivation, which archives everything a creator owns
+ * at once (`specs/drafts/partner-readiness.md` § 0.4); one round trip rather
+ * than one per prompt. Same upsert, same caller-checks-ownership rule.
+ */
+export async function setPromptStatuses(postIds: string[], status: PromptStatus): Promise<void> {
+    const uniqueIds = [...new Set(postIds)];
+    if (uniqueIds.length === 0) return;
+    await getSql()`
+        INSERT INTO prompt_app_state (post_id, status)
+        SELECT id, ${status} FROM unnest(${uniqueIds}::text[]) AS t(id)
+        ON CONFLICT (post_id) DO UPDATE
+            SET status     = EXCLUDED.status,
+                updated_at = now()
+    `;
+}
+
+/**
  * Hide a prompt from Vox Pop's public surfaces, or restore it — the operator
  * console's takedown (`specs/admin-dashboard.md` § 8, migration 0010).
  *

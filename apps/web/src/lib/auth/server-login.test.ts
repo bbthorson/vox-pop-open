@@ -102,6 +102,26 @@ describe('completeServerLogin', () => {
         });
     });
 
+    // The BFF refuses an account that may not sign in with a 403 and a code.
+    // Each gets its own reason, so /login can say "contact support" instead of
+    // "try again", which would never help.
+    it.each([
+        ['account_disabled', 'account_disabled'],
+        ['account_deactivated', 'account_deactivated'],
+    ])('reports a 403 %s as reason %s', async (code, reason) => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({
+                ok: false,
+                status: 403,
+                json: async () => ({}),
+                text: async () => JSON.stringify({ success: false, error: { message: 'refused', code }, requestId: 'r' }),
+            }),
+        );
+
+        await expect(completeServerLogin('uid-1')).rejects.toMatchObject({ reason });
+    });
+
     it('never lets an empty access token through', async () => {
         mockBffResponse({ ...NEW_SHAPE, accessToken: '' });
 

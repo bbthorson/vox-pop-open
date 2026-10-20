@@ -17,6 +17,7 @@ const {
     getPromptAppState,
     getPromptAppStates,
     setPromptStatus,
+    setPromptStatuses,
     incrementPromptReplyCount,
     bumpPromptReach,
     startPromptReach,
@@ -109,6 +110,28 @@ describe('setPromptStatus', () => {
         await seedState('p1', 1, 'archived');
         await setPromptStatus('p1', 'live');
         expect((await getPromptAppState('p1')).status).toBe('live');
+    });
+});
+
+describe('setPromptStatuses', () => {
+    it('archives many prompts at once, creating rows and keeping counters', async () => {
+        await seedState('p1', 4);
+
+        await setPromptStatuses(['p1', 'p2', 'p2'], 'archived');
+
+        expect(await getPromptAppState('p1')).toMatchObject({ replyCount: 4, status: 'archived' });
+        expect(await getPromptAppState('p2')).toMatchObject({ replyCount: 0, status: 'archived' });
+    });
+
+    it('does nothing for an empty list', async () => {
+        await setPromptStatuses([], 'archived');
+        expect(await getPromptAppStates(['p1'])).toEqual(new Map());
+    });
+
+    it('leaves prompts it was not given alone', async () => {
+        await seedState('other', 1);
+        await setPromptStatuses(['p1'], 'archived');
+        expect((await getPromptAppState('other')).status).toBe('live');
     });
 });
 

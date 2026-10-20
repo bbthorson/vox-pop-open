@@ -37,6 +37,15 @@ export async function disableFcmToken(uid: string, token: string): Promise<void>
 }
 
 /**
+ * Drop every push token for a uid, so nothing is pushed to a deactivated
+ * account's devices. A device registers again on its next sign-in, which a
+ * deactivated account cannot make.
+ */
+export async function deleteAllFcmTokens(uid: string): Promise<void> {
+    await getSql()`DELETE FROM fcm_tokens WHERE uid = ${uid}`;
+}
+
+/**
  * Is `token` currently registered for `uid`?
  *
  * Scoped by `uid` as well as `token`, exactly as the Firestore version was by

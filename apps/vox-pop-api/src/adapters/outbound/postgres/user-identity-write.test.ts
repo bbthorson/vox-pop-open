@@ -238,6 +238,16 @@ describe('the bluesky identity pair', () => {
 });
 
 describe('deactivateUser', () => {
+    // partner-readiness § 0.4: signing in again must not revive the account.
+    // `issueSession` refuses whatever `getAccountBlock` names.
+    it('makes the account refuse sign-in', async () => {
+        expect(await auth.getAccountBlock('u-1')).toBeNull();
+
+        await write.deactivateUser('u-1');
+
+        expect(await auth.getAccountBlock('u-1')).toBe('deactivated');
+    });
+
     it('releases the handle, marks the row, and kills the sessions', async () => {
         await write.claimHandle('u-1', 'brad');
         await harness.db.query(
@@ -304,6 +314,7 @@ describe('setUserDisabled', () => {
 
         expect(await status('u-1')).toBe('disabled');
         expect(await auth.isUserDisabled('u-1')).toBe(true);
+        expect(await auth.getAccountBlock('u-1')).toBe('disabled');
         // Reversible block, not deactivation: the name is still theirs.
         expect(await handleOwner('brad')).toBe('u-1');
         const { rows } = await harness.db.query<{ n: number }>(

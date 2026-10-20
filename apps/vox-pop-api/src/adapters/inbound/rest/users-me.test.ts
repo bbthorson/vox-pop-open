@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { asUser, jsonRequest } from '../../../testing/requests.js';
-import { makeProfile } from '../../../testing/factories.js';
+import { antiphonyError, antiphonyPage, makeAntiphonyPost, makeAntiphonyReply, makeProfile } from '../../../testing/factories.js';
 
 /**
  * Tests for the viewer's own account surface on the Vox Pop BFF — `GET
@@ -49,6 +49,22 @@ vi.mock('../../outbound/postgres/user-auth.js', () => ({
     deleteAuthUser: vi.fn(),
 }));
 
+// Deactivation lists the viewer's prompts from Antiphony, archives them, and
+// drops their push tokens before marking the account (`account-deactivation.ts`).
+vi.mock('../../../lib/antiphony-client.js', () => ({
+    callAntiphonyJson: vi.fn(),
+}));
+
+vi.mock('../../outbound/postgres/prompt-app-state.js', async (orig) => ({
+    ...(await orig<typeof import('../../outbound/postgres/prompt-app-state.js')>()),
+    setPromptStatuses: vi.fn(),
+}));
+
+vi.mock('../../outbound/postgres/fcm-token-store.js', async (orig) => ({
+    ...(await orig<typeof import('../../outbound/postgres/fcm-token-store.js')>()),
+    deleteAllFcmTokens: vi.fn(),
+}));
+
 vi.mock('../../../lib/auth/session-verifier.js', () =>
     import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
 );
@@ -63,6 +79,9 @@ const { unbindPhoneFromAuthUser, authUserHasBlueskyIdentity } = await import(
     '../../outbound/postgres/user-auth.js'
 );
 const { ConflictError } = await import('shared/errors');
+const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { setPromptStatuses } = await import('../../outbound/postgres/prompt-app-state.js');
+const { deleteAllFcmTokens } = await import('../../outbound/postgres/fcm-token-store.js');
 
 const authed = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', body?: unknown, uid = 'u-brad') =>
     jsonRequest(method, body, asUser(uid));
@@ -243,11 +262,69 @@ describe('POST /api/v1/users/me/delete', () => {
         vi.resetAllMocks();
     });
 
+    const own = (id: string) =>
+        makeAntiphonyPost({ id, viewer: { isAuthor: true, canReply: true } });
+
     it('deactivates the token uid on an explicit confirmation', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyPage([own('p1')]));
+
         const res = await app().request('/api/v1/users/me/delete', authed('POST', { confirm: true }));
 
         expect(res.status).toBe(200);
         expect(deactivateUser).toHaveBeenCalledWith('u-brad');
+    });
+
+    // Nothing stays live (partner-readiness § 0.4): every prompt the viewer owns
+    // is archived, across every page, before the account is marked.
+    it('archives every prompt the viewer owns, across pages, as the viewer', async () => {
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce(antiphonyPage([own('p1'), own('p2')], 'next-page'))
+            .mockResolvedValueOnce(antiphonyPage([own('p3')]));
+
+        const res = await app().request('/api/v1/users/me/delete', authed('POST', { confirm: true }));
+
+        expect(res.status).toBe(200);
+        expect(setPromptStatuses).toHaveBeenCalledWith(['p1', 'p2', 'p3'], 'archived');
+        // Listed with the viewer as the acting actor, which is what scopes the
+        // list to their own prompts, and paged by the cursor Antiphony returned.
+        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
+            1, expect.anything(), 'GET', '/api/v1/posts?kind=prompt&limit=100', { actingActor: 'u-brad' },
+        );
+        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
+            2, expect.anything(), 'GET', '/api/v1/posts?kind=prompt&limit=100&cursor=next-page', { actingActor: 'u-brad' },
+        );
+        // Archived and switched off before the account is marked, so a failure
+        // part-way never leaves a deactivated account with live prompts.
+        const archivedAt = vi.mocked(setPromptStatuses).mock.invocationCallOrder[0];
+        const markedAt = vi.mocked(deactivateUser).mock.invocationCallOrder[0];
+        expect(archivedAt).toBeLessThan(markedAt);
+        expect(deleteAllFcmTokens).toHaveBeenCalledWith('u-brad');
+    });
+
+    it('archives only prompts the viewer authored', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue(
+            antiphonyPage([
+                own('mine'),
+                makeAntiphonyPost({ id: 'theirs', viewer: { isAuthor: false, canReply: true } }),
+                makeAntiphonyReply({ id: 'a-reply', viewer: { isAuthor: true, canReply: true } }),
+            ]),
+        );
+
+        await app().request('/api/v1/users/me/delete', authed('POST', { confirm: true }));
+
+        expect(setPromptStatuses).toHaveBeenCalledWith(['mine'], 'archived');
+    });
+
+    it('502s and changes nothing when the prompts cannot be listed', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(503, 'down'));
+
+        const res = await app().request('/api/v1/users/me/delete', authed('POST', { confirm: true }));
+
+        expect(res.status).toBe(502);
+        expect((await res.json()).error.code).toBe('service_unavailable');
+        expect(setPromptStatuses).not.toHaveBeenCalled();
+        expect(deleteAllFcmTokens).not.toHaveBeenCalled();
+        expect(deactivateUser).not.toHaveBeenCalled();
     });
 
     it.each([

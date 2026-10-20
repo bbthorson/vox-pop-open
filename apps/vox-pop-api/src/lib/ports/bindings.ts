@@ -262,6 +262,9 @@ export const isFcmTokenRegistered = (uid: string, token: string): Promise<boolea
 export const listFcmTokens = (uid: string): Promise<string[]> =>
     postgresFcmTokens.listFcmTokens(uid);
 
+export const deleteAllFcmTokens = (uid: string): Promise<void> =>
+    postgresFcmTokens.deleteAllFcmTokens(uid);
+
 // --- users badge counters --------------------------------------------------
 
 export const resetBadgeCounter = (
@@ -305,6 +308,9 @@ export const getPromptAppState = (postId: string): Promise<PromptAppState> =>
 
 export const setPromptStatus = (postId: string, status: PromptStatus): Promise<void> =>
     postgresPromptState.setPromptStatus(postId, status);
+
+export const setPromptStatuses = (postIds: string[], status: PromptStatus): Promise<void> =>
+    postgresPromptState.setPromptStatuses(postIds, status);
 
 export const setPromptModeration = (
     ...args: Parameters<typeof postgresPromptState.setPromptModeration>
@@ -749,6 +755,9 @@ export const revokeUserSessions = (uid: string): Promise<void> =>
 
 export const isUserDisabled = (uid: string): Promise<boolean> =>
     postgresUserAuth.isUserDisabled(uid);
+
+export const getAccountBlock = (uid: string): Promise<'disabled' | 'deactivated' | null> =>
+    postgresUserAuth.getAccountBlock(uid);
 
 export const deleteAuthUser = (uid: string): Promise<void> =>
     postgresUserAuth.deleteAuthUser(uid);

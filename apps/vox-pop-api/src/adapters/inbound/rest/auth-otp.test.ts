@@ -15,11 +15,11 @@ const { ensureUserForPhone, linkPhoneToUser, localDev } = vi.hoisted(() => ({
     localDev: { enabled: true },
 }));
 
-// The disabled-account check `issueSession` makes before every mint. Stubbed to
-// "not disabled"; the refusal itself is covered below.
+// The account check `issueSession` makes before every mint. Stubbed to "live";
+// the refusals themselves are covered below.
 vi.mock('../../outbound/postgres/user-auth.js', async (orig) => ({
     ...(await orig<typeof import('../../outbound/postgres/user-auth.js')>()),
-    isUserDisabled: vi.fn(async () => false),
+    getAccountBlock: vi.fn(async () => null),
 }));
 
 vi.mock('../../outbound/postgres/user-identity-write.js', async (orig) => ({
@@ -130,9 +130,14 @@ describe('POST /api/v1/auth/otp/verify', () => {
         expect(json.data.user.phoneNumber).toBe('+15551234567');
     });
 
-    it('403s a disabled account instead of issuing it a session', async () => {
-        const { isUserDisabled } = await import('../../outbound/postgres/user-auth.js');
-        vi.mocked(isUserDisabled).mockResolvedValueOnce(true);
+    // A deactivated account keeps its phone number, so without the refusal the
+    // number found the old uid and signed it straight back in.
+    it.each([
+        ['disabled', 'account_disabled'],
+        ['deactivated', 'account_deactivated'],
+    ] as const)('403s a %s account instead of issuing it a session', async (block, code) => {
+        const { getAccountBlock } = await import('../../outbound/postgres/user-auth.js');
+        vi.mocked(getAccountBlock).mockResolvedValueOnce(block);
 
         const res = await instance.request('/api/v1/auth/otp/verify', {
             method: 'POST',
@@ -141,7 +146,7 @@ describe('POST /api/v1/auth/otp/verify', () => {
         });
 
         expect(res.status).toBe(403);
-        expect((await res.json()).error.code).toBe('account_disabled');
+        expect((await res.json()).error.code).toBe(code);
     });
 
     /**

@@ -41,6 +41,15 @@ import { getSql } from '../../../lib/neon.js';
 
 type UidRow = { owner_id: string };
 
+/*
+ * Both lookups skip an owner whose account is deactivated, so a call to that
+ * person's forwarded or dedicated number no longer reaches their voicemail
+ * (`specs/drafts/partner-readiness.md` § 0.4). A filter rather than a write to
+ * `connector_configs`: the config is left exactly as it was, so an operator who
+ * restores the account restores the routing with it. `NOT EXISTS` rather than a
+ * join, so a config whose owner has no `users` row still routes as before.
+ */
+
 export const postgresCallForwardingDependencies: CallForwardingDependencies = {
     /**
      * Which uid has verified, enabled call-forwarding from this phone number.
@@ -61,6 +70,10 @@ export const postgresCallForwardingDependencies: CallForwardingDependencies = {
               AND settings ->> 'phoneNumber' = ${phoneNumber}
               AND status -> 'data' ->> 'verificationStatus' = 'verified'
               AND enabled = true
+              AND NOT EXISTS (
+                  SELECT 1 FROM users u
+                  WHERE u.uid = connector_configs.owner_id AND u.status = 'deactivated'
+              )
             LIMIT 1
         `) as UidRow[];
 
@@ -90,6 +103,10 @@ export const postgresCallForwardingDependencies: CallForwardingDependencies = {
               AND settings ->> 'voxpopNumber' = ${voxpopNumber}
               AND (settings ->> 'numberKind' = 'dedicated' OR settings ->> 'tier' = 'paid')
               AND status -> 'data' ->> 'verificationStatus' = 'verified'
+              AND NOT EXISTS (
+                  SELECT 1 FROM users u
+                  WHERE u.uid = connector_configs.owner_id AND u.status = 'deactivated'
+              )
             LIMIT 1
         `) as UidRow[];
 

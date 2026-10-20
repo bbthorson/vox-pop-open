@@ -176,6 +176,16 @@ export const AuthErrorSchema = z.discriminatedUnion('code', [
     }),
     z.object({
         /**
+         * The credential checked out, but this account may not sign in: an
+         * operator `disabled` it, or its owner `deactivated` it. Retrying never
+         * helps, so the catalog points at support instead. The BFF answers 403
+         * with `account_disabled` or `account_deactivated`.
+         */
+        code: z.literal('account-unavailable'),
+        reason: z.enum(['disabled', 'deactivated']),
+    }),
+    z.object({
+        /**
          * Catch-all for adapter errors that don't fit a more specific
          * code. Carries the underlying message for logs and diagnostic
          * display, but should be USED SPARINGLY — every recurring
