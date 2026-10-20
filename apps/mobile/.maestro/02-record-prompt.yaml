@@ -47,9 +47,15 @@ appId: com.voxpop.mobile
     timeout: 30000
 - back  # closes the share sheet
 
-# The new prompt is in the list, and opens to its performance screen.
+# The new prompt is in the list, and opens to its performance screen. Its
+# title appears twice: the greeting card names it too (it is the newest live
+# prompt), and that copy is static text, so the tap has to land on the row
+# below the greeting picker.
 - assertVisible: "Maestro smoke prompt"
-- tapOn: "Maestro smoke prompt"
+- tapOn:
+    text: "Maestro smoke prompt"
+    below:
+      id: greeting-picker
 - assertVisible: "Reach"
 - assertVisible: "Not tracked|Views"
 - assertVisible: "No replies yet.*"

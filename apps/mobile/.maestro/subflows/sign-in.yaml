@@ -7,35 +7,91 @@
 # DEV_CLIENT_URL: the app is an Expo dev client, which opens on a launcher
 # rather than the app, and `clearState` forgets the bundler it last used. CI
 # passes the deep link that points it at Metro; run by hand against a dev build
-# that already remembers Metro, leave it empty and this step is skipped.
+# that already remembers Metro, leave it unset and this step is skipped.
+#
+# No `env:` default for it here: a subflow's own `env:` overrides what the CLI's
+# `-e` passed in, so an empty default silently skipped the openLink on every CI
+# run (run 39088206459: "Run flow when ${DEV_CLIENT_URL != ''} is true SKIPPED",
+# and the dev client sat on its launcher). Hence the `typeof` guard instead.
+#
+# The deep link must START the app, not reach one already running. With
+# `launchApp` first, the dev launcher was up when the link arrived, and it
+# dropped it: run 39138676604 opened the link three times and Metro saw no
+# request from the device. The CI pre-flight's cold `am start` of the same link
+# loads the app every time. So: clear state (`pm clear` also kills the process
+# and revokes every runtime permission, so the mic prompt stays part of the
+# flow under test), then let openLink do the launch.
 appId: com.voxpop.mobile
-env:
-  DEV_CLIENT_URL: ""
 ---
-- launchApp:
-    clearState: true
-    # Revoked on every run so the mic prompt is part of the flow under test.
-    permissions: { all: deny }
+# Clear, launch and wait, retried once. Straight after the previous flow's
+# clearState, Android can still be tearing down that flow's task, and the
+# cleanup killed the freshly launched process 70 ms after it started
+# ("Killing <pid>: remove task"), leaving a bare splash screen: the full suite's
+# third flow failed that way locally while each flow passed alone. A second
+# clean launch recovers. 90s per attempt: Metro is warm by now (the CI
+# pre-flight requests the same bundle), so the app is up in seconds.
+- retry:
+    maxRetries: 1
+    commands:
+      - clearState
+      # Lets Android finish removing the cleared task before the next launch,
+      # so the race above is the exception rather than every second flow.
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - runFlow:
+          when:
+            true: ${typeof DEV_CLIENT_URL !== 'undefined' && DEV_CLIENT_URL != ''}
+          commands:
+            - openLink: ${DEV_CLIENT_URL}
+      - runFlow:
+          when:
+            true: ${typeof DEV_CLIENT_URL === 'undefined' || DEV_CLIENT_URL == ''}
+          commands:
+            - launchApp:
+                permissions: { all: deny }
+      # A slow emulator can raise "System UI isn't responding" over the app, and the
+      # dialog hides everything under it. CI turns these dialogs off; this covers the
+      # case where one still shows (or a local emulator without that setting).
+      - runFlow:
+          when:
+            visible: ".*isn't responding"
+          commands:
+            - tapOn: "Wait"
+      # The dev client's first-run "developer menu" intro sheet covers the app and
+      # hides the button from Maestro (run 39144922341), and its "Continue" only opens
+      # the full dev menu (run 39148692738). DEV_CLIENT_URL carries
+      # `disableOnboarding=1`, which skips the sheet. Maestro quotes the link for the
+      # device shell (`am start ... -d "<link>"`), so its `&` is safe.
+      - extendedWaitUntil:
+          visible:
+            id: dev-login-button
+          # Includes the first Metro bundle load.
+          timeout: 90000
+# The handle field autofocuses, and the keyboard that slides up after it covers
+# the dev-login button: the tap landed on Gboard's clipboard key instead. Maestro's
+# hideKeyboard is a bare Back press, which with no keyboard up would leave the
+# screen, so it runs only while a Gboard view is on screen.
+- waitForAnimationToEnd
 - runFlow:
     when:
-      true: ${DEV_CLIENT_URL != ''}
+      visible:
+        id: "com.google.android.inputmethod.latin:id/.*"
     commands:
-      - openLink: ${DEV_CLIENT_URL}
-- extendedWaitUntil:
-    visible:
-      id: dev-login-button
-    # Includes the first Metro bundle load.
-    timeout: 180000
-# First launch of a dev client shows its "developer menu" intro sheet over the
-# app. It appears with the bundle, so it is checked here, after the app has
-# rendered: checked straight after openLink, it was never there yet.
-- runFlow:
-    when:
-      visible: "Continue"
-    commands:
-      - tapOn: "Continue"
+      - hideKeyboard
 - tapOn:
     id: dev-login-button
+# A fresh sign-in lands on first-run onboarding ("Claim your handle"), which these
+# flows are not about. Ids match as regexes, so wait for whichever screen comes
+# up; "Skip setup" completes onboarding and goes to the inbox.
+- extendedWaitUntil:
+    visible:
+      id: "tab-inbox|onboarding-handle-input"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Skip setup"
+    commands:
+      - tapOn: "Skip setup"
 - extendedWaitUntil:
     visible:
       id: tab-inbox

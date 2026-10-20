@@ -37,6 +37,11 @@ appId: com.voxpop.mobile
 # Archive from the detail's action sheet, then restore from the banner.
 - tapOn:
     id: reply-detail-actions
+# Let the sheet finish sliding up before tapping. Archive is optimistic and rolls
+# back if the server refuses the write, so a failure on the assertion below
+# usually means the BFF's `write` rate limit (10 per 15 min, one shared bucket on
+# a local stack): back-to-back local suite runs exhaust it. One CI run does not.
+- waitForAnimationToEnd
 - tapOn: "Archive"
 - assertVisible: "This voicemail is archived"
 - tapOn: "Restore"

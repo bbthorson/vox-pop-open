@@ -85,8 +85,21 @@ export default function NewPromptScreen() {
         );
     }, [state.stage, state.postId, router]);
 
+    // Publishing ends the composer's life, so it stays locked through `done`
+    // rather than unlocking for the one frame before it leaves. That frame is
+    // not just cosmetic on Android: unlocking drops the inputs' `opacity-50`,
+    // and opacity < 1 is what makes a view its own stacking context in Fabric,
+    // so dropping it re-parents the title field's EditText out of its frame.
+    // That move lands in the same frame as the `router.replace` above, after
+    // react-native-screens has called `startViewTransition` on the leaving
+    // screen's views — which keeps a removed view attached to its old parent —
+    // and the insert into the new one throws ("addViewAt: … already has a
+    // parent"), taking the whole app down. Found by the Maestro flow
+    // 02-record-prompt.
+    const isLocked = isSubmitting || state.stage === 'done';
+
     const requestClose = useCallback(() => {
-        if (isSubmitting) return;
+        if (isLocked) return;
         // An unpublished take is the one thing on this screen that cannot be
         // recreated, so closing over it asks first.
         if (hasRecording) {
@@ -94,7 +107,7 @@ export default function NewPromptScreen() {
             return;
         }
         router.back();
-    }, [hasRecording, isSubmitting, router]);
+    }, [hasRecording, isLocked, router]);
 
     const confirmDiscard = useCallback(() => {
         const intent = discardIntent;
@@ -118,12 +131,12 @@ export default function NewPromptScreen() {
                     headerTintColor: colors.foreground,
                     // Publishing is two network calls; letting the sheet be
                     // swiped away mid-flight would strand them.
-                    gestureEnabled: !isSubmitting,
+                    gestureEnabled: !isLocked,
                     headerLeft: () => (
                         <Button
                             variant="ghost"
                             size="sm"
-                            disabled={isSubmitting}
+                            disabled={isLocked}
                             onPress={requestClose}
                             testID="new-prompt-cancel"
                         >
@@ -134,8 +147,13 @@ export default function NewPromptScreen() {
             />
             <StepProgressBar value={progress} accessibilityLabel="Prompt creation progress" />
 
+            {/* `style`, not `className`: KeyboardAvoidingView is not one of the
+                css-enabled wrappers in `@/tw`, so a className is silently dropped,
+                the view collapses to zero height and takes the whole form with it
+                (found by the Maestro flow: a blank screen under the header).
+                StepShell does the same for the same reason. */}
             <KeyboardAvoidingView
-                className="flex-1"
+                style={{ flex: 1 }}
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             >
                 <ScrollView
@@ -172,7 +190,7 @@ export default function NewPromptScreen() {
 
                             <RecordingPanel
                                 recorder={recorder}
-                                disabled={isSubmitting}
+                                disabled={isLocked}
                                 onDiscard={() => setDiscardIntent('rerecord')}
                             />
 
@@ -195,7 +213,7 @@ export default function NewPromptScreen() {
                                         <Input
                                             value={title}
                                             onChangeText={setTitle}
-                                            editable={!isSubmitting}
+                                            editable={!isLocked}
                                             maxLength={MAX_TITLE_LENGTH}
                                             placeholder="E.g., What made you start your business?"
                                             // The visible <Label> is not read as
@@ -227,7 +245,7 @@ export default function NewPromptScreen() {
                                         <Textarea
                                             value={description}
                                             onChangeText={setDescription}
-                                            editable={!isSubmitting}
+                                            editable={!isLocked}
                                             maxLength={MAX_DESCRIPTION_LENGTH}
                                             placeholder="Add context (optional)…"
                                             accessibilityLabel="Prompt description"
@@ -240,7 +258,7 @@ export default function NewPromptScreen() {
 
                                     <Button
                                         disabled={!canSubmit}
-                                        isLoading={isSubmitting}
+                                        isLoading={isLocked}
                                         onPress={() => void submit()}
                                         testID="prompt-submit-button"
                                     >

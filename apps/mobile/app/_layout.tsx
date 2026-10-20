@@ -1,9 +1,19 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { LogBox } from 'react-native';
 import { AppProviders } from '@/providers/AppProviders';
 // Side-effect import: this is what registers the compiled stylesheet with
 // react-native-css. Without it every `className` in the app resolves to nothing.
 import '@/styles/global.css';
+
+// Maestro E2E runs (`.maestro/`, `.github/workflows/mobile-e2e.yml`) set
+// EXPO_PUBLIC_E2E=true. LogBox's dev-mode error toast sits over the bottom of the
+// screen, where Skip setup, the tab bar and Newer/Older are, and a tap meant for
+// one of those opens the full-screen log instead. Only the on-screen UI goes:
+// the errors still print to Metro's log. Never in a production bundle.
+if (__DEV__ && process.env.EXPO_PUBLIC_E2E === 'true') {
+    LogBox.ignoreAllLogs();
+}
 
 /**
  * Root layout — wraps the whole app in the provider stack (DB, React Query,

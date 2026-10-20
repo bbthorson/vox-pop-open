@@ -129,7 +129,7 @@ files and zero screen tests.
 
 - ✅ Screen-test harness in `apps/mobile` (vitest + react-native-web; see the README § Testing)
 - 🟡 Screen tests: the three tabs, prompt detail, the person detail and the reply detail's links are covered; still to do: reply detail playback/actions, composer, settings
-- 🟡 Maestro flows written (`apps/mobile/.maestro/`): sign in → record → play → archive, and Relationships. wired into `.github/workflows/mobile-e2e.yml` (not a required check); **not yet run** — first run will need selector/timing fixes
+- 🟡 Maestro flows (`apps/mobile/.maestro/`): sign in → record → play → archive, and Relationships, wired into `.github/workflows/mobile-e2e.yml` (opt-in, not a required check). All three pass locally (API 34 emulator, Maestro 2.0.0, 2026-10-19); a full green CI run is still to come. Getting there fixed a blank New prompt screen, a crash on publishing a prompt, and an empty People rollup in the dev seed
 
 ## Suggested order
 
@@ -137,4 +137,4 @@ files and zero screen tests.
 2. ~~`app/prompts/[id].tsx` showing Reach, summary, sentiment, replies.~~ — done.
 3. ~~Link prompt and sender from the reply detail.~~ — done.
 4. ~~Screen-test harness~~ and ~~tab tests~~ — done; remaining details next.
-5. ~~Maestro smoke flow~~ — written and wired into CI (`mobile-e2e.yml`), unrun; expect the first run to need fixes.
+5. ~~Maestro smoke flow~~ — written, wired into CI (`mobile-e2e.yml`) and passing locally; the first green CI run is pending.

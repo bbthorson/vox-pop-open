@@ -52,6 +52,7 @@
       "expo-notifications",
       "@react-native-firebase/app",
       "./plugins/with-gradle-wrapper-version",
+      "./plugins/with-e2e-dev-menu",
       [
         "expo-build-properties",
         {

@@ -7,6 +7,8 @@ import {
     setPromptStatus,
     incrementPromptReplyCount,
     getPromptAppState,
+    recordPersonReply,
+    listPeople,
 } from '../src/lib/ports/bindings.js';
 import { loadMigrations } from '../migrations/load.js';
 import { getPool } from '../src/lib/neon.js';
@@ -124,6 +126,25 @@ const REPLY_ENRICHMENTS = [
     },
 ];
 
+/**
+ * The People rollup the stub's replies imply: Jane wrote `seed-reply-3` on the
+ * test user's prompt (`apps/vox-pop-api/src/lib/antiphony-stub.ts`). The other
+ * two seed replies are the owner's own, and an owner is never in their own list.
+ *
+ * Without this the People tab was empty in every local stack, because the
+ * rollup is only written by the reply-creation path, which the seed bypasses.
+ * The mobile E2E flows need it: the reply detail's sender link renders only for
+ * a caller in the rollup.
+ */
+const PEOPLE_ROLLUPS = [
+    {
+        ownerUid: 'dev-test-user-001',
+        personUid: 'seed-user-jane',
+        totalReplies: 1,
+        lastReplyAt: new Date('2026-07-13T11:00:00.000Z'),
+    },
+];
+
 /** Prompt ids the stub serves, and the reply counts app-state should agree with. */
 const PROMPT_REPLY_COUNTS: Record<string, number> = {
     'seed-prompt-audio': 0,
@@ -219,6 +240,17 @@ async function main(): Promise<void> {
         }
     }
     console.log(`[seed] ${Object.keys(PROMPT_REPLY_COUNTS).length} prompt app-states`);
+
+    // Counted up to the target through the production write, for the same
+    // reasons as the reply counts above: no fixture-only setter, and a re-run
+    // stays idempotent.
+    for (const { ownerUid, personUid, totalReplies, lastReplyAt } of PEOPLE_ROLLUPS) {
+        const existing = (await listPeople(ownerUid)).find((row) => row.personUid === personUid);
+        for (let i = existing?.totalReplies ?? 0; i < totalReplies; i++) {
+            await recordPersonReply({ ownerUid, personUid, at: lastReplyAt });
+        }
+    }
+    console.log(`[seed] ${PEOPLE_ROLLUPS.length} people rollups`);
 
     console.log('[seed] done — try:');
     console.log(`       /@${TEST_USER.handle}`);

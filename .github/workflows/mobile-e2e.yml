@@ -120,6 +120,7 @@ jobs:
           EXPO_PUBLIC_WEB_URL=http://${HOST_FROM_EMULATOR}:3000
           EXPO_PUBLIC_TELEPHONY_URL=http://${HOST_FROM_EMULATOR}:8092
           EXPO_PUBLIC_DEV_LOGIN=true
+          EXPO_PUBLIC_E2E=true
           ENV
 
       # The APK build is most of the run (18-22 minutes cold). Restore and save
@@ -235,6 +236,13 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
+          # No "<app> isn't responding" dialogs. On this 2-core runner the
+          # emulator shares the CPU with Metro and the dev stack, and System UI
+          # misses its ANR deadline: run 39056426353 rendered the sign-in screen
+          # behind a "System UI isn't responding" dialog that sat on top for the
+          # whole wait, hiding every element from uiautomator and Maestro.
+          # Suppressed, Android restarts a stuck System UI instead of asking.
+          adb shell settings put global hide_error_dialogs 1
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
 
       # ── The local stack ─────────────────────────────────────────────────────
@@ -306,6 +314,13 @@ jobs:
             if grep -q 'dev-login-button' <<<"$ui"; then
               echo "app rendered from Metro after $((i * 10))s"; exit 0
             fi
+            # Should hide_error_dialogs not hold, answer an ANR dialog with "Wait".
+            wait_btn="$(grep -oE 'text="Wait"[^>]*bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' <<<"$ui" | grep -oE '[0-9]+' | tail -n 4 | tr '\n' ' ')"
+            if [ -n "$wait_btn" ]; then
+              read -r x1 y1 x2 y2 <<<"$wait_btn"
+              echo "::warning::an ANR dialog was on screen; tapping Wait"
+              adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)) || true
+            fi
             echo "--- $((i * 10))s: $(grep -oE '(text|content-desc)="[^"]+"' <<<"$ui" | head -n 12 | tr '\n' ' ')"
           done
           echo "::error::the dev client did not render the app from Metro within 4 minutes"
@@ -327,7 +342,7 @@ jobs:
         timeout-minutes: 12
         run: |
           maestro test \
-            -e DEV_CLIENT_URL="exp+mobile://expo-development-client/?url=http%3A%2F%2F${HOST_FROM_EMULATOR}%3A8081" \
+            -e DEV_CLIENT_URL="exp+mobile://expo-development-client/?url=http%3A%2F%2F${HOST_FROM_EMULATOR}%3A8081&disableOnboarding=1" \
             --format junit --output "$GITHUB_WORKSPACE/maestro-report.xml" \
             .maestro
 
