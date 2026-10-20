@@ -9,11 +9,13 @@
 # stale on its own schedule. An EXPIRED security.txt is a worse signal than no
 # security.txt: it says the project stopped paying attention. Renew it (bump
 # `Expires`, re-check the contact address still reaches someone) before the
-# date below, and keep it in step with `docs/SECURITY.md`, which is the policy
-# this file points at.
+# date below, and keep it in step with `docs/SECURITY.md`.
+#
+# No `Policy:` field: the only policy document is `docs/SECURITY.md`, and this
+# repo is private, so a link to it 404s for exactly the people reading this
+# file. Add `Policy:` back only for a page researchers can open.
 
 Contact: mailto:security@voxpop.audio
 Expires: 2027-09-01T00:00:00.000Z
 Preferred-Languages: en
 Canonical: https://voxpop.audio/.well-known/security.txt
-Policy: https://github.com/bbthorson/vox-pop/blob/master/docs/SECURITY.md

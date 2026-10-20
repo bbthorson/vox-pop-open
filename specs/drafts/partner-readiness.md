@@ -1,11 +1,13 @@
 ---
 status: draft
-last_validated: 2026-10-18
+last_validated: 2026-10-20
 ---
 
 # Partner readiness
 
-> **Status:** plan, written 2026-10-18. Nothing here is built yet.
+> **Status:** plan, written 2026-10-18; decisions recorded 2026-10-20 (§ 8).
+> Phase 0.1–0.3 are done as of 2026-10-19. 0.4, added with the decisions, is
+> not built, and nothing later is.
 > **Owner:** Brad. Items marked **(lawyer)** need legal review before they ship.
 > **Partner** means a station, network or brand that airs or reuses listener
 > audio collected through Vox Pop, as opposed to a single podcaster using it
@@ -50,8 +52,8 @@ Each gap was checked against the tree on 2026-10-18.
 - **Antiphony has no delete operation** for posts or blobs (its live OpenAPI
   document has no `DELETE`). Real erasure starts upstream.
 - **Security contact (gap 2).** `docs/SECURITY.md` and
-  `apps/public/public/.well-known/security.txt` both name an address at
-  REDACTED-ORG.com.
+  `apps/public/public/.well-known/security.txt` both named a work address on
+  another domain. Fixed 2026-10-19: both now say security@voxpop.audio.
 - **Dedicated numbers (gap 5).**
   - Off on both switches: `DEDICATED_NUMBERS_ENABLED` in
     `packages/shared/types/channels.ts`, and `TELEPHONY_DEDICATED_NUMBERS_ENABLED`
@@ -94,16 +96,34 @@ Done when the old address appears nowhere in the repo or on the live site.
 
 **0.3 Correct the dedicated-numbers doc.** Done in the same change as this plan.
 
+**0.4 Deactivation archives everything** (decision 3). Today deactivating
+leaves a creator's prompts public, "unlinked from a profile". Brad's decision is
+that a deactivated account has no live connections. So `POST /api/v1/me/delete`
+also:
+- archives every prompt the user owns. An archived prompt is already a 404 to
+  the public read, the embed and `upload-pending`, and closed to new replies;
+- turns off anything that still routes to the account: call forwarding, a
+  dedicated number, connectors and push tokens. Check each one in the code;
+  don't assume.
+
+It does not erase anything (decision 3), so this is reversible by an operator.
+In the same change, update:
+- the privacy and Terms wording from 0.1, which now says prompts stay
+  available;
+- the settings control's description in
+  `apps/web/src/components/features/user/settings/AccountSettings.tsx`;
+- the route's OpenAPI description, regenerating `openapi.json`.
+
 ## 3. Phase 1: consent and release (before any partner airs audio)
 
 This is the gap that turns into exposure the moment a reply is broadcast, so it
 comes before any partner work.
 
-**1.1 The release (lawyer).** One release, used on every channel. Brad's
-decisions to bring to the lawyer:
-- **Licensee:** the creator, plus anyone the creator distributes through (their
-  network, a station, a sponsor)? Or the creator only, with partners added per
-  prompt?
+**1.1 The release (lawyer).** One release, used on every channel. What to bring
+to the lawyer:
+- **Licensee (decided, decision 1):** the creator, plus anyone the creator
+  distributes through, such as their network, a station or a sponsor. The
+  lawyer sets the exact scope and wording.
 - **Uses:** broadcast, podcast, social, advertising? Excerpting and editing?
 - **Terms:** perpetual and worldwide, no payment, attribution by first name or
   handle or none, and what happens when the listener later asks for erasure
@@ -146,14 +166,13 @@ phase 5; it's listed here so the release copy is written with it in mind.
 ## 4. Phase 2: data rights (when a partner is signed)
 
 **2.1 Subprocessor list.** A page at voxpop.audio listing every service that
-handles personal data, linked from the privacy page. The draft list from the
-code, to verify before publishing:
+handles personal data, linked from the privacy page. No third-party analytics
+are live (decision 5), so none are listed. The draft list from the code, to
+verify before publishing:
 - Cloudflare: Workers, R2, Workers AI;
 - Neon: Postgres;
 - Twilio: voice and SMS verification;
-- Google: Firebase Cloud Messaging for push, plus analytics if Google Tag
-  Manager is still loaded;
-- Plausible, if it's live;
+- Google: Firebase Cloud Messaging, for push only;
 - Antiphony, which is Vox Pop's own platform, plus what it uses: Cloudflare,
   Neon, and ElevenLabs for noise removal.
 
@@ -174,10 +193,16 @@ Pop job in 2.4 can retry it.
 - **A listener deletes their own reply:** a route plus a control on their
   apps/public account page. It removes the reply's app state and asks
   Antiphony to delete the post and audio.
-- **Account erasure:** a job that runs after deactivation, after a grace period
-  (proposed: 30 days), and retries until it finishes. It removes:
+- **Account erasure, on request only** (decision 3): no automatic erasure after
+  deactivation. When someone asks, by the email route from 0.1, an operator
+  runs an erasure job, which retries until it finishes. It removes:
   - the user's replies and prompts;
-  - the replies to those prompts (a policy call, see § 8);
+  - the replies to those prompts, **except** a reply whose listener has linked
+    an AT Protocol identity (the reply's `authorDid` facet). That reply is
+    kept and loses its link to the prompt (decision 2). How it survives is
+    Antiphony's to design in 2.3, because the reply lives in the prompt's
+    reply space: either the space stays, closed and holding only those
+    replies, or the reply is moved out to a standalone post;
   - avatars in R2;
   - every Postgres row keyed to the user: people and CRM entries,
     notifications, push tokens, API keys, connectors, enrichment;
@@ -228,33 +253,41 @@ up:
 - an org-level release, if the lawyer's answer in 1.1 makes the partner, not
   the creator, the licensee.
 
-## 8. Decisions for Brad
+## 8. Decisions (recorded 2026-10-20)
 
-1. **Who the release licenses** (1.1): the creator only, or the creator and
-   their distribution partners.
-2. **What happens to listeners' replies** when a creator erases their account
-   (2.4): erased with the prompts, or kept for the listener?
-3. **The grace period** before account erasure (proposed: 30 days).
-4. **Whether a first partner can run on a shared creator account** (3.2), or
-   whether phase 5 has to come first.
-5. **Which analytics are actually live** (Google Tag Manager, Plausible), so
-   the subprocessor list is right.
+1. **Who the release licenses** (1.1): **the creator and their distribution
+   partners**, such as their network, a station or a sponsor. The lawyer sets
+   the exact scope.
+2. **Listeners' replies when a creator's account is erased** (2.4): **erased
+   with the prompts**, unless the listener has linked an AT Protocol identity.
+   Then the reply is kept and loses its link to the prompt.
+3. **Erasure timing** (0.4, 2.4): **no automatic erasure.** Deactivation
+   instead archives everything, so nothing stays live (0.4). Erasure happens
+   only on request, within the 30 days the privacy page promises.
+4. **A first partner on a shared creator account** (3.2): **yes**, until
+   organizations land. The contract should say so.
+5. **Analytics:** **none are live.** Checked 2026-10-20: voxpop.audio, the
+   inbox and the embed load no Google Tag Manager, Google Analytics,
+   Plausible or Cloudflare beacon. The only usage counting is Vox Pop's own
+   reach beacon. The inbox's security policy still allows Google's analytics
+   hosts; that can be narrowed.
 
 ## 9. Order of work
 
 | Step | What | Who | Blocked by |
 | --- | --- | --- | --- |
-| 1 | 0.1 deletion wording, 0.3 doc fix | Claude | nothing |
-| 2 | 0.2 security contact | Brad (alias), then Claude | the alias |
-| 3 | 1.1 release wording | Brad + lawyer | decision 1 |
+| 1 | ~~0.1 deletion wording, 0.3 doc fix~~ (done) | Claude | — |
+| 2 | ~~0.2 security contact~~ (done) | Brad (alias), then Claude | — |
+| 2a | 0.4 deactivation archives everything | Claude | nothing |
+| 3 | 1.1 release wording | Brad + lawyer | nothing (decision 1 made) |
 | 4 | 1.2–1.4 release on web, embed and phone, and the per-reply record | Claude | step 3 |
-| 5 | 2.1 subprocessor page | Claude, Brad checks | decision 5 |
+| 5 | 2.1 subprocessor page | Claude, Brad checks | nothing (decision 5 made) |
 | 6 | 2.2 DPA | Brad + lawyer | step 5 |
 | 7 | 2.3 Antiphony delete operations | Claude, in `bbthorson/antiphony` | nothing; can run alongside 3–6 |
-| 8 | 2.4 reply and account erasure | Claude | step 7, decisions 2 and 3 |
+| 8 | 2.4 reply and account erasure | Claude | step 7 |
 | 9 | 3.1 dedicated numbers | Claude, Brad runs the Twilio test | a signed partner |
 | 10 | Phase 4 branding | Claude | a partner who needs it |
-| 11 | Phase 5 organizations | Claude | decision 4 |
+| 11 | Phase 5 organizations | Claude | after a first partner (decision 4) |
 
-Steps 1, 2, 5 and 7 can start today. Step 4 is the one that matters most and
-waits only on the lawyer.
+Steps 2a, 5 and 7 can start now, and step 3 can go to the lawyer. Step 4 is the
+one that matters most and waits only on the lawyer.

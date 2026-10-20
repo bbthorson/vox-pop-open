@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-22
+last_validated: 2026-10-19
 ---
 
 # Security Policy
