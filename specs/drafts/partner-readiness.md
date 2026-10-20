@@ -6,8 +6,8 @@ last_validated: 2026-10-20
 # Partner readiness
 
 > **Status:** plan, written 2026-10-18; decisions recorded 2026-10-20 (§ 8).
-> Phase 0.1–0.3 are done as of 2026-10-19. 0.4, added with the decisions, is
-> not built, and nothing later is.
+> Phase 0 is done: 0.1–0.3 on 2026-10-19, 0.4 on 2026-10-20 (#1092). Nothing
+> later is built.
 > **Owner:** Brad. Items marked **(lawyer)** need legal review before they ship.
 > **Partner** means a station, network or brand that airs or reuses listener
 > audio collected through Vox Pop, as opposed to a single podcaster using it
@@ -278,7 +278,7 @@ up:
 | --- | --- | --- | --- |
 | 1 | ~~0.1 deletion wording, 0.3 doc fix~~ (done) | Claude | — |
 | 2 | ~~0.2 security contact~~ (done) | Brad (alias), then Claude | — |
-| 2a | 0.4 deactivation archives everything | Claude | nothing |
+| 2a | ~~0.4 deactivation archives everything~~ (done, #1092) | Claude | — |
 | 3 | 1.1 release wording | Brad + lawyer | nothing (decision 1 made) |
 | 4 | 1.2–1.4 release on web, embed and phone, and the per-reply record | Claude | step 3 |
 | 5 | 2.1 subprocessor page | Claude, Brad checks | nothing (decision 5 made) |
@@ -289,5 +289,5 @@ up:
 | 10 | Phase 4 branding | Claude | a partner who needs it |
 | 11 | Phase 5 organizations | Claude | after a first partner (decision 4) |
 
-Steps 2a, 5 and 7 can start now, and step 3 can go to the lawyer. Step 4 is the
+Steps 5 and 7 can start now, and step 3 can go to the lawyer. Step 4 is the
 one that matters most and waits only on the lawyer.
