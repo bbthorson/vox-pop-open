@@ -84,7 +84,7 @@ npm run test -w @vox-pop/api                    # one workspace
 npm run test -w @vox-pop/web -- src/path/to/foo.test.ts
 npm run test:e2e -w @vox-pop/web                # Playwright
 npm run typecheck                               # all workspaces
-npm run lint                                    # all workspaces + lint:docs
+npm run lint                                    # oxlint, then lint:docs, then ESLint in every workspace
 ```
 
 ### Generated files CI will fail you on
@@ -121,6 +121,11 @@ repo path in `docs/`, `specs/`, `.claude/skills/`, `README.md` and this file
 actually exists**, and fails a `status: active` doc whose `last_validated` is
 over 60 days old (warns at 45). Renaming a file means fixing the docs that cite
 it, in the same change.
+
+It also runs **Oxlint first** (`lint:ox`, config in `.oxlintrc.json`), as a
+sub-second pre-pass. ESLint stays authoritative: Oxlint carries only the
+correctness rules ESLint does not already run, so nothing reports twice. Before
+adding a rule to `.oxlintrc.json`, check ESLint does not own it already.
 
 ---
 

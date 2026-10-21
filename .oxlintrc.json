@@ -1,0 +1,69 @@
+// Oxlint: a fast pre-pass ahead of ESLint in `npm run lint`.
+//
+// ESLint is authoritative. Every rule it runs — js/ts recommended, the
+// per-workspace import boundaries, React/Next/a11y, vitest, and everything in
+// eslint-rules/ — stays there, unchanged. This file adds only what ESLint does
+// NOT already enforce, so nothing is reported twice.
+//
+// How the list below was chosen: Oxlint's `correctness` rules for the four
+// plugins enabled here, MINUS every rule ESLint's resolved config enables in
+// any workspace (`eslint --print-config` per workspace; a base rule counts as
+// enforced when ESLint runs its `@typescript-eslint/` twin, e.g.
+// no-unused-vars), MINUS the type-aware rules, which need `--type-aware`.
+// That left 34 of 111. The category is OFF and the rules are named one by one
+// so an Oxlint upgrade cannot quietly start double-reporting a rule ESLint
+// already owns: a new rule lands here only when someone adds it.
+//
+// Adding a rule: first check ESLint does not already run it
+// (`npx eslint --print-config <file> | grep <rule>` in the workspace). If it
+// does, leave it to ESLint.
+//
+// The React, Next.js, jsx-a11y, import and vitest plugins are deliberately not
+// enabled: every correctness rule they would contribute that ESLint also has
+// is already ESLint's.
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "off"
+  },
+  "rules": {
+    "no-caller": "error",
+    "no-eval": "error",
+    "no-iterator": "error",
+    "no-unassigned-vars": "error",
+    "no-useless-rename": "error",
+
+    "oxc/bad-array-method-on-arguments": "error",
+    "oxc/bad-char-at-comparison": "error",
+    "oxc/bad-comparison-sequence": "error",
+    "oxc/bad-match-all-arg": "error",
+    "oxc/bad-min-max-func": "error",
+    "oxc/bad-object-literal-comparison": "error",
+    "oxc/bad-replace-all-arg": "error",
+    "oxc/const-comparisons": "error",
+    "oxc/double-comparisons": "error",
+    "oxc/erasing-op": "error",
+    "oxc/missing-throw": "error",
+    "oxc/number-arg-out-of-range": "error",
+    "oxc/only-used-in-recursion": "error",
+    "oxc/uninvoked-array-callback": "error",
+
+    "typescript/no-unnecessary-parameter-property-assignment": "error",
+    "typescript/no-useless-empty-export": "error",
+
+    "unicorn/no-await-in-promise-methods": "error",
+    "unicorn/no-empty-file": "error",
+    "unicorn/no-invalid-fetch-options": "error",
+    "unicorn/no-invalid-remove-event-listener": "error",
+    "unicorn/no-new-array": "error",
+    "unicorn/no-single-promise-in-promise-methods": "error",
+    "unicorn/no-thenable": "error",
+    "unicorn/no-unnecessary-await": "error",
+    "unicorn/no-useless-fallback-in-spread": "error",
+    "unicorn/no-useless-length-check": "error",
+    "unicorn/no-useless-spread": "error",
+    "unicorn/prefer-set-size": "error",
+    "unicorn/prefer-string-starts-ends-with": "error"
+  }
+}

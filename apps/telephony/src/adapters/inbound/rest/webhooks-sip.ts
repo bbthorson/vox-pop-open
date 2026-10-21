@@ -41,7 +41,7 @@ const byCallingNumber = (c: RateLimitContext): string | null =>
 
 function twiml(body: IvrResponse, headers?: Record<string, string>): Response {
     return new Response(serializeIvrResponse(body), {
-        headers: { 'content-type': 'text/xml', ...(headers ?? {}) },
+        headers: { 'content-type': 'text/xml', ...headers },
     });
 }
 

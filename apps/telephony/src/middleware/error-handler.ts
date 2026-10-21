@@ -37,9 +37,7 @@ export const errorHandler: ErrorHandler = (error, c) => {
     if (error instanceof ServiceError) {
         logger.warn({ ...meta, status: error.status, message: error.message }, 'service error');
         return c.json(
-            errorEnvelope(c, error.message, {
-                ...(error.details !== undefined ? { details: error.details } : {}),
-            }),
+            errorEnvelope(c, error.message, error.details !== undefined ? { details: error.details } : {}),
             error.status as ContentfulStatusCode,
         );
     }

@@ -61,7 +61,7 @@ describe('amplitudeFromWaveform', () => {
     });
 
     it('returns silence for an empty or all-zero waveform', () => {
-        expect(Array.from(amplitudeFromWaveform([], 1, 30))).toEqual(new Array(30).fill(0));
+        expect(Array.from(amplitudeFromWaveform([], 1, 30))).toEqual(Array.from({ length: 30 }, () => 0));
         expect(Math.max(...amplitudeFromWaveform([0, 0], 1, 30))).toBe(0);
     });
 });

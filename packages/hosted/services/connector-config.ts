@@ -218,7 +218,7 @@ export class ConnectorConfigService {
         // updateConfig) so reporting one status field doesn't drop the others
         // (e.g. updating verificationStatus mustn't wipe verificationAttempts).
         const data = status.data
-            ? { ...(existing.status.data ?? {}), ...status.data }
+            ? { ...existing.status.data, ...status.data }
             : existing.status.data;
         const nextStatus: ConnectorStatus = { ...existing.status, ...status, data, updatedAt: now };
         const enabled = opts?.enabled ?? existing.enabled;
@@ -275,7 +275,7 @@ export class ConnectorConfigService {
             existing !== null &&
             existing.settings.phoneNumber !== settings.phoneNumber;
 
-        const mergedSettings = { ...(existing?.settings ?? {}), ...settings };
+        const mergedSettings = { ...existing?.settings, ...settings };
 
         const status: ConnectorStatus = phoneChanged
             ? {

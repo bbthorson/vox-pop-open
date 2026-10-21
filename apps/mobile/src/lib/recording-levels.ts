@@ -39,7 +39,7 @@ export function normalizeMeteringDb(db: number | undefined | null): number {
 
 /** A silent buffer — what the waveform renders before recording starts. */
 export function createLevelBuffer(barCount: number = WAVEFORM_BAR_COUNT): number[] {
-    return new Array<number>(barCount).fill(0);
+    return Array.from({ length: barCount }, () => 0);
 }
 
 /**

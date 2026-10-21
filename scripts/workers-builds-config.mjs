@@ -111,7 +111,7 @@ async function cf(path, init = {}) {
         headers: {
             Authorization: `Bearer ${apiToken}`,
             'Content-Type': 'application/json',
-            ...(init.headers ?? {}),
+            ...init.headers,
         },
     });
 
