@@ -8,22 +8,10 @@
         "forceConsistentCasingInFileNames": true,
         "declaration": true,
         "outDir": "./dist",
-        // NOT our baseUrl. tsup's dts build injects one unconditionally
-        // (`baseUrl: compilerOptions.baseUrl || "."` in tsup/dist/rollup.js),
-        // and TS6 errors on the deprecated option. No tsconfig in this repo
-        // sets baseUrl any more — they were all removed in the TS6 bump. tsup
-        // 8.5.1 is the latest release and still does this, so this is the only
-        // lever on our side.
-        //
-        // It expires with TS7, which removes the option outright rather than
-        // deprecating it. Revisit when tsup ships a fix; do NOT copy this key
-        // into another package to silence a baseUrl we actually own.
-        "ignoreDeprecations": "6.0",
-        // Explicit because tsup's dts worker does not pick up the hoisted
-        // `@types/node` on its own under TS6, so `report-error.ts` (which reads
-        // `process.env.K_SERVICE`) fails with TS2591 while a plain `tsc
-        // --noEmit` over the same tsconfig resolves it fine. Naming it here
-        // makes the build independent of that difference.
+        // Explicit so the declaration build never depends on how a bundler's dts
+        // worker discovers the hoisted `@types/node`: tsup's did not under TS6,
+        // and `report-error.ts` (which reads `process.env.K_SERVICE`) failed
+        // with TS2591 while a plain `tsc --noEmit` resolved it fine.
         //
         // Safe to pin to just "node": every test in this package imports
         // `describe`/`it`/`expect` from "vitest" explicitly rather than relying

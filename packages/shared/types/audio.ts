@@ -47,11 +47,12 @@ import { httpsUrl } from './records';
  */
 
 /**
- * The contract, whole — a named list rather than `export *`, and that is forced
- * rather than stylistic. tsup keeps `@antiphony/shared` external, and esbuild
- * cannot resolve a named import through a star re-export it is not allowed to
- * look inside: `api-codecs.ts` importing `AudioEmbedSchema` from here fails the
- * ESM build outright.
+ * The contract, whole — a named list rather than `export *`. That was forced
+ * under tsup: it kept `@antiphony/shared` external, and esbuild could not
+ * resolve a named import through a star re-export it was not allowed to look
+ * inside (`api-codecs.ts` importing `AudioEmbedSchema` from here failed the ESM
+ * build outright). tsdown's Rolldown does resolve it, so the list is now a
+ * choice, kept because it makes every re-exported name greppable here.
  *
  * A named list is also the classic way a re-export quietly becomes a fork
  * again — the schema added upstream that nobody adds here. So the completeness

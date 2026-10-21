@@ -117,7 +117,7 @@ Where it lives: **(a)** ships in a deployed Worker bundle, **(b)** build/dev too
 | `http-cache-semantics` | (b) `astro/dist/assets/build/remote.js`, the build-time remote-image cache; not in the `vox-pop-public` bundle | 1 high | **Open**: no patched release |
 | `sprintf-js` | (b) `depcheck` -> js-yaml 3 -> argparse (an `apps/web` dev script) | 1 medium | **Open**: no patched release |
 | `decode-uri-component` | **(c)** `query-string` 7 under `expo-router` / `@react-navigation/core`, which parses incoming deep-link paths | 1 medium | **Open**: fix is 0.5.0 (ESM-only), which `query-string` 7 cannot `require` |
-| `esbuild` 0.27 | (b) nested under `tsup` (`packages/shared` build) | 1 low | **Open**: tsup 8.5.1 takes ^0.27 |
+| `esbuild` 0.27 | (b) nested under `tsup` (`packages/shared` build) | 1 low | **Open**: tsup 8.5.1 takes ^0.27. *Cleared 2026-10-21: `packages/shared` moved to tsdown, and tsup and its esbuild left the tree.* |
 
 **Recommended GitHub dismissal reasons for the 12 still open** (not dismissed; that is the maintainer's call):
 

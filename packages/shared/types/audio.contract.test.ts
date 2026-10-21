@@ -71,10 +71,9 @@ describe('types/audio.ts and types/blob.ts are re-exports, not copies', () => {
 
     /**
      * **The assertion that does the work.** Both modules re-export by NAME, not
-     * with `export *`, and that is forced: tsup keeps `@antiphony/shared`
-     * external, and esbuild cannot resolve a named import through a star
-     * re-export it may not look inside — `records.ts` importing `BlobRefSchema`
-     * fails the ESM build outright.
+     * with `export *`. That was forced under tsup (esbuild could not resolve a
+     * named import through a star re-export of an external package); tsdown's
+     * Rolldown can, but the named lists stay, and so does this guard on them.
      *
      * A named list is exactly how a re-export drifts back into a fork: upstream
      * adds a schema, nobody adds the line, and the two disagree again. Since the

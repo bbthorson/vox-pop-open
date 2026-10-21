@@ -175,9 +175,11 @@ imported nowhere. Upstream's `ProcessingViewSchema` is the equivalent and alread
 arrives via `AudioEmbedView.processing`.
 
 One thing the phase assumed that did not hold: the re-export is a **named list**,
-not `export *`. tsup keeps `@antiphony/shared` external, and esbuild cannot
+not `export *`. tsup kept `@antiphony/shared` external, and esbuild could not
 resolve a named import through a star re-export it may not look inside —
-`records.ts` importing `BlobRefSchema` fails the ESM build outright. A named list
+`records.ts` importing `BlobRefSchema` failed the ESM build outright. (Since
+2026-10-21 `packages/shared` builds with tsdown, whose Rolldown does resolve it;
+the named list and its guard stayed.) A named list
 is also the classic way a re-export drifts back into a fork, so phase 5's
 guardrail asserts the list stays complete.
 

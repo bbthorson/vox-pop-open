@@ -119,8 +119,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "node ./scripts/clean.mjs && tsup",
-    "watch": "tsup --watch",
+    "build": "node ./scripts/clean.mjs && tsdown",
+    "watch": "tsdown --watch",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run"
@@ -130,15 +130,14 @@
     "@antiphony/shared": "0.9.1",
     "zod": "^4.0.0"
   },
-  "//esbuild": "tsup bundles through `bundle-require`, which declares esbuild as a PEER and resolves it from wherever npm hoists bundle-require — the root. Nothing else guarantees a root esbuild: root vite 8 bundles with Rolldown, and Workers Builds installs SCOPED to one app (`npm ci --workspace=apps/<app>`, no workspace root), so a root-level devDependency never lands there. Declaring it on the package that runs tsup is the one placement that survives every install shape, because a workspace dependency's devDependencies are installed with it. Keep the range in step with the root `esbuild` entry.",
+  "//tsdown": "Declared HERE, on the package that runs it, never at the root. Workers Builds installs SCOPED to one app (`npm ci --workspace=apps/<app>`, no workspace root), so a root-level devDependency never lands there; a workspace dependency's devDependencies are installed with it, which makes this the one placement that survives every install shape. The same holds for anything tsdown needs at build time: its Rolldown is a regular dependency of tsdown, so it arrives with it. (This replaced tsup, whose `bundle-require` resolved an esbuild PEER from the root and needed an `esbuild` declaration here and at the root to survive scoped installs.)",
   "devDependencies": {
     "@eslint/js": "^9.39.2",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.20.1",
-    "esbuild": "^0.28.2",
     "eslint": "^9.39.2",
     "js-yaml": "^5.4.3",
-    "tsup": "^8.5.1",
+    "tsdown": "^0.23.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.70.1",
     "vitest": "^4.1.9"

@@ -56,7 +56,7 @@ worked examples), and keep the *transport* with each client. The split runs
 where the platforms genuinely differ: `prompt-share.ts` owns every string in a
 share sheet and neither `navigator.share` nor React Native's `Share`;
 `envelope.ts` owns the four failure modes and neither app's `ApiError`. Add new
-entry points to `tsup.config.ts` — a module that isn't listed there builds
+entry points to `tsdown.config.ts` — a module that isn't listed there builds
 nothing and fails at the consumer.
 
 ---

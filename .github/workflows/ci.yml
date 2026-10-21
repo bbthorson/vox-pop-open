@@ -386,8 +386,8 @@ jobs:
   # devDependencies — `npm --prefix ../.. run` needs only the root package.json,
   # not its install. The workspace packages it builds get their toolchains
   # because apps/web depends on them, so every build-time tool a package needs
-  # — tsup's esbuild included — must be declared ON THAT PACKAGE, never at the
-  # root. See the `//esbuild` note in packages/shared/package.json.)
+  # — packages/shared's tsdown included — must be declared ON THAT PACKAGE,
+  # never at the root. See the `//tsdown` note in packages/shared/package.json.)
   #
   # A green check here still does NOT guarantee a deploy: it cannot see the
   # Workers Builds project settings, which live in the Cloudflare dashboard.

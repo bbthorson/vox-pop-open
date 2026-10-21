@@ -249,7 +249,7 @@ jobs:
       # Started only AFTER the APK is built, on purpose. The first two runs died
       # inside Gradle ("the daemon has disappeared", then "the runner has
       # received a shutdown signal") with the stack's BFF, Next dev server,
-      # telephony and tsup watchers all resident alongside it: the usual shape of
+      # telephony and tsdown watchers all resident alongside it: the usual shape of
       # running a 7 GB runner out of memory. The build needs the machine to
       # itself, and so does the emulator's boot (above); the stack only has to
       # be up before the flows run.
