@@ -29,8 +29,18 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
             <li><strong class="text-foreground">Phone number</strong> — Used for SMS verification when submitting a voice reply. Your number is shared with the creator you are replying to.</li>
             <li><strong class="text-foreground">Audio recordings</strong> — Voice replies you submit are stored and made available to the creator who posted the prompt.</li>
             <li><strong class="text-foreground">Profile information</strong> — Display name, handle, and bio provided during onboarding.</li>
-            <li><strong class="text-foreground">Usage data</strong> — Standard analytics such as page views and feature usage to improve the product.</li>
+            <li><strong class="text-foreground">Prompt views</strong> — We count how many times each prompt page is viewed and show the count to the creator. The count isn't linked to who viewed it. We don't use any third-party analytics or advertising services.</li>
+            <li><strong class="text-foreground">Technical data</strong> — Your IP address and browser details, which our hosting provider logs with each request and which we use to limit abuse.</li>
           </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold text-foreground font-heading">Who Processes Your Data</h2>
+          <p class="text-muted-foreground leading-relaxed">
+            We use a small number of other companies to run {APP_CONFIG.NAME}: hosting and storage, our database, phone verification and calls, and push notifications. Our{' '}
+            <a href="/subprocessors" class="text-primary underline">subprocessor list</a>{' '}
+            names each one, what data it receives, why, and where it processes it.
+          </p>
         </section>
 
         <section>

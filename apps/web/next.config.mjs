@@ -228,19 +228,20 @@ const nextConfig = {
     // headers, so a `connect-src` entry would grant a capability that does not
     // work anyway.
     const antiphonyBaseUrl = process.env.NEXT_PUBLIC_ANTIPHONY_BASE_URL;
+    // No analytics hosts, here or in any directive below. Nothing on this app
+    // loads Google Tag Manager, Google Analytics or the Cloudflare Web
+    // Analytics beacon (partner-readiness decision 5, checked against the live
+    // inbox 2026-10-20), and reCAPTCHA went with Firebase phone auth, which is
+    // what `www.google.com` was for. The public subprocessor list
+    // (apps/public/src/pages/subprocessors.astro) says no analytics run, so
+    // adding one back means changing that page in the same PR.
     const connectSrc = [
       "'self'",
       // FCM web push: token registration goes to `fcmregistrations` and
       // `firebaseinstallations` under googleapis.com.
       'https://*.googleapis.com',
       'https://firebasestorage.googleapis.com',
-      'https://www.google.com',
       'https://www.gstatic.com',
-      'https://www.googletagmanager.com',
-      'https://www.google-analytics.com',
-      // Where the edge-injected Cloudflare Web Analytics beacon POSTs to
-      // (the script itself is allowed in `script-src` — see the note there).
-      'https://cloudflareinsights.com',
       voxPopApiBaseUrl,
       telephonyBaseUrl,
     ].filter(Boolean).join(' ');
@@ -257,15 +258,14 @@ const nextConfig = {
         key: 'Content-Security-Policy',
         value: [
           "default-src 'self'",
-          // `static.cloudflareinsights.com` is NOT in any bundle — Cloudflare
-          // Web Analytics injects the beacon <script> at the EDGE, after this
-          // header is written, so it appears only on the deployed Worker and
-          // never in a local `next build`. Without this source every page load
-          // on inbox.voxpop.audio logs a script-src violation and files a
-          // report at /api/v1/csp-report. The matching `connect-src` entry is
-          // in `connectSrc` — the beacon POSTs its payload back, and script-src
-          // alone would block that half.
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://www.google.com https://www.googletagmanager.com https://static.cloudflareinsights.com",
+          // `www.gstatic.com` is the service worker's `importScripts` of the
+          // Firebase messaging SDK (src/sw-template.js), for FCM web push.
+          //
+          // `static.cloudflareinsights.com` used to be here for an edge-injected
+          // Cloudflare Web Analytics beacon. It isn't injected (decision 5), so
+          // it's gone. If Web Analytics is ever switched on for this zone, it
+          // will show up as script-src reports at /api/v1/csp-report.
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com",
           // `fonts.googleapis.com` (stylesheet) + `fonts.gstatic.com` (the
           // woff2 files it points at) are needed by the three self-contained
           // fallback pages — `global-error.tsx`, `public/404.html`,
@@ -288,10 +288,11 @@ const nextConfig = {
           // this ships would CSP-block every avatar, and — § 8.3's first trap —
           // a row pointing at a blocked host still validates, so nothing would
           // error and there would be no failing read to alert on.
-          "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://avatars.voxpop.audio https://picsum.photos https://www.gstatic.com https://www.googletagmanager.com",
+          "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://avatars.voxpop.audio https://picsum.photos",
           "font-src 'self' https://fonts.gstatic.com",
           `connect-src ${connectSrc}`,
-          "frame-src 'self' https://www.google.com https://www.gstatic.com",
+          // reCAPTCHA's iframe was the only third-party frame. It's gone.
+          "frame-src 'self'",
           // Audio comes from Antiphony's audio PROXY (`antiphonyBaseUrl`
           // above), not from a signed Storage URL. That changed in Antiphony
           // 0.5.0 — the proxy streams the bytes because R2 bindings cannot mint

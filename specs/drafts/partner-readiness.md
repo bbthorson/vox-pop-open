@@ -6,8 +6,9 @@ last_validated: 2026-10-20
 # Partner readiness
 
 > **Status:** plan, written 2026-10-18; decisions recorded 2026-10-20 (§ 8).
-> Phase 0 is done: 0.1–0.3 on 2026-10-19, 0.4 on 2026-10-20 (#1092). Nothing
-> later is built.
+> Phase 0 is done: 0.1–0.3 on 2026-10-19, 0.4 on 2026-10-20 (#1092). 2.1, the
+> subprocessor page, is built and waiting on Brad's checks before it's linked
+> from anything a partner signs (see 2.1). Nothing else later is built.
 > **Owner:** Brad. Items marked **(lawyer)** need legal review before they ship.
 > **Partner** means a station, network or brand that airs or reuses listener
 > audio collected through Vox Pop, as opposed to a single podcaster using it
@@ -165,16 +166,27 @@ phase 5; it's listed here so the release copy is written with it in mind.
 
 ## 4. Phase 2: data rights (when a partner is signed)
 
-**2.1 Subprocessor list.** A page at voxpop.audio listing every service that
-handles personal data, linked from the privacy page. No third-party analytics
-are live (decision 5), so none are listed. The draft list from the code, to
-verify before publishing:
-- Cloudflare: Workers, R2, Workers AI;
+**2.1 Subprocessor list.** Built 2026-10-20:
+`apps/public/src/pages/subprocessors.astro`, linked from the privacy page and
+the footer. No third-party analytics are live (decision 5), so none are
+listed. The inventory came from the code and the live config, and it found
+more than the first draft did:
+- Cloudflare: Workers, R2 (all buckets `ENAM`), Workers AI;
 - Neon: Postgres;
-- Twilio: voice and SMS verification;
-- Google: Firebase Cloud Messaging, for push only;
-- Antiphony, which is Vox Pop's own platform, plus what it uses: Cloudflare,
-  Neon, and ElevenLabs for noise removal.
+- Twilio: Verify, voice and recordings, Lookup, and the caller-invite SMS.
+  Nothing deletes Twilio's copy of a recording;
+- Google: FCM for push, **plus** the old Firebase Storage bucket, which still
+  holds pre-August audio and avatars that older replies play from, and Google
+  Fonts on every voxpop.audio page;
+- jsDelivr, for the API reference page's viewer;
+- Antiphony, our own platform, plus what it uses: Cloudflare (including Workers
+  AI for transcription), Neon, ElevenLabs for noise removal, Google Cloud Run
+  for trim, waveform and MP3, and its own legacy GCS bucket.
+
+Open before the DPA cites it: Brad confirms the Neon regions, that ElevenLabs is
+live on Antiphony, and where `support@` mail is delivered (that inbox receives
+erasure requests, so its provider belongs on the list). Moving the legacy GCS
+files and self-hosting the fonts would each remove a Google row.
 
 **2.2 DPA (lawyer).** A standard data processing agreement a partner can sign,
 referencing 2.1.
@@ -269,8 +281,9 @@ up:
 5. **Analytics:** **none are live.** Checked 2026-10-20: voxpop.audio, the
    inbox and the embed load no Google Tag Manager, Google Analytics,
    Plausible or Cloudflare beacon. The only usage counting is Vox Pop's own
-   reach beacon. The inbox's security policy still allows Google's analytics
-   hosts; that can be narrowed.
+   reach beacon. The inbox's security policy no longer allows Google Tag
+   Manager, Google Analytics, the Cloudflare beacon or reCAPTCHA (narrowed
+   with 2.1).
 
 ## 9. Order of work
 
@@ -281,7 +294,7 @@ up:
 | 2a | ~~0.4 deactivation archives everything~~ (done, #1092) | Claude | — |
 | 3 | 1.1 release wording | Brad + lawyer | nothing (decision 1 made) |
 | 4 | 1.2–1.4 release on web, embed and phone, and the per-reply record | Claude | step 3 |
-| 5 | 2.1 subprocessor page | Claude, Brad checks | nothing (decision 5 made) |
+| 5 | 2.1 subprocessor page (built; Brad's checks in 2.1 open) | Claude, Brad checks | nothing (decision 5 made) |
 | 6 | 2.2 DPA | Brad + lawyer | step 5 |
 | 7 | 2.3 Antiphony delete operations | Claude, in `bbthorson/antiphony` | nothing; can run alongside 3–6 |
 | 8 | 2.4 reply and account erasure | Claude | step 7 |

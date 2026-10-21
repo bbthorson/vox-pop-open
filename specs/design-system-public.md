@@ -140,7 +140,7 @@ The test is whether the graphic would still be there if it said nothing. A speak
 
 ## 9. Marketing sub-register (`.register-marketing`)
 
-The marketing surface (`/`, `/pricing`, `/help*`, `/privacy`, `/terms`, `/growth`, `/mvno`) runs the editorial palette at a different density. Applied by `MarketingLayout.astro`, which passes `register="marketing"` to `RootLayout`, which puts the class on `<body>` alongside `theme-editorial`. The capture surface does not get it.
+The marketing surface (`/`, `/pricing`, `/help*`, `/privacy`, `/terms`, `/subprocessors`, `/growth`, `/mvno`) runs the editorial palette at a different density. Applied by `MarketingLayout.astro`, which passes `register="marketing"` to `RootLayout`, which puts the class on `<body>` alongside `theme-editorial`. The capture surface does not get it.
 
 **Why it exists.** Both surfaces want one palette — one brand across one origin, which is what the `RootLayout` comment argues for and why the editorial register was extended to the apex in the first place. But they want opposite density. A stranger deciding whether to press record needs a calm, roomy, rounded page. A visitor deciding whether to sign up is reading a directory. Splitting the *palette* would have given the origin two brands; splitting the *layout character* gives it one brand with two voices.
 

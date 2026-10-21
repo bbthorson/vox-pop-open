@@ -1,0 +1,290 @@
+---
+export const prerender = true;
+
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import { Section } from '@/components/layout/Section';
+import { Container } from '@/components/layout/Container';
+import { MetaLabel } from '@vox-pop/ui/components/ui/meta-label';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+
+/**
+ * The subprocessor list (partner-readiness 2.1, specs/drafts/partner-readiness.md).
+ *
+ * The DPA cites this page, so every line has to match the code and the live
+ * config. It was derived on 2026-10-20 from the outbound calls and SDKs in
+ * apps/*, the wrangler.jsonc files here and in bbthorson/antiphony, and the
+ * live R2 and GCP resources. The PR that added it lists the evidence for each
+ * row.
+ *
+ * Adding a provider, SDK, script tag or font host anywhere in apps/* means
+ * adding it here, and bumping LAST_UPDATED, in the same PR.
+ */
+const LAST_UPDATED = 'October 20, 2026';
+
+type Provider = {
+  name: string;
+  role: string;
+  receives: string[];
+  why: string;
+  where: string;
+  terms: { label: string; href: string };
+};
+
+const CLOUDFLARE_DPA = {
+  label: 'Cloudflare customer DPA',
+  href: 'https://www.cloudflare.com/cloudflare-customer-dpa/',
+};
+const NEON_DPA = { label: 'Neon DPA', href: 'https://neon.com/dpa' };
+const GOOGLE_CLOUD_DPA = {
+  label: 'Google Cloud data processing addendum',
+  href: 'https://cloud.google.com/terms/data-processing-addendum',
+};
+
+const providers: Provider[] = [
+  {
+    name: 'Cloudflare',
+    role: 'Hosting, network, storage and reply scoring',
+    receives: [
+      'Every request to voxpop.audio, inbox.voxpop.audio, embed.voxpop.audio, api.voxpop.audio and telephony.voxpop.audio, including your IP address. All of Vox Pop runs on Cloudflare Workers, and Cloudflare keeps request logs for us.',
+      'Profile photos, stored in Cloudflare R2.',
+      'Reply audio for the short time between uploading it and attaching it to a reply.',
+      "Reply transcripts, which Cloudflare's Workers AI scores for sentiment and energy.",
+    ],
+    why: 'It runs every Vox Pop app and our API, stores files, and scores replies so podcasters can sort them.',
+    where:
+      "Requests are handled in the Cloudflare data center closest to you. R2 storage is in eastern North America. Workers AI runs on Cloudflare's network and isn't pinned to one region.",
+    terms: CLOUDFLARE_DPA,
+  },
+  {
+    name: 'Neon',
+    role: 'Database',
+    receives: [
+      'Account details: handle, display name, bio and profile photo address.',
+      'The phone numbers listeners verify with, and reply records and their scores.',
+      'Contacts and notes podcasters keep about the people who reply.',
+      'Notification, screening and call-forwarding settings, push tokens, and sign-in sessions.',
+    ],
+    why: "It's the Postgres database that holds Vox Pop's app data.",
+    where: 'United States.',
+    terms: NEON_DPA,
+  },
+  {
+    name: 'Twilio',
+    role: 'Phone verification, calls and texts',
+    receives: [
+      'Phone numbers you verify, and the one-time code we text to them.',
+      "Calls to Vox Pop phone lines and forwarded numbers: the caller's number, the call audio, and voicemail recordings. Twilio keeps its own copy of each recording after we copy it into Vox Pop.",
+      "The phone number a podcaster forwards calls from, to check what kind of line it is.",
+      'A one-time text inviting a caller to Vox Pop after their first voicemail.',
+    ],
+    why: 'It verifies that each reply comes from a real phone number, and it runs the phone line.',
+    where: "United States (Twilio's US1 region).",
+    terms: {
+      label: 'Twilio data protection addendum',
+      href: 'https://www.twilio.com/en-us/legal/data-protection-addendum',
+    },
+  },
+  {
+    name: 'Google (Firebase Cloud Messaging)',
+    role: 'Push notifications',
+    receives: [
+      'A device token for each browser or phone you turn notifications on for.',
+      'Each notification, which says who sent you a new reply.',
+    ],
+    why: 'It delivers the notification that you have a new reply.',
+    where:
+      "Google's network, which isn't tied to one region. Google hands each notification to your browser's or phone's own push service to deliver, such as Apple's for Safari.",
+    terms: {
+      label: 'Firebase data processing terms',
+      href: 'https://firebase.google.com/terms/data-processing-terms',
+    },
+  },
+  {
+    name: 'Google Cloud Storage',
+    role: 'Older files',
+    receives: [
+      'Reply and prompt audio and profile photos uploaded before Vox Pop moved its storage to Cloudflare in August 2026. Older replies still play from here.',
+    ],
+    why: "These files haven't been moved to Cloudflare yet.",
+    where: 'United States (us-central1, Iowa).',
+    terms: GOOGLE_CLOUD_DPA,
+  },
+];
+
+const antiphonyProviders: Provider[] = [
+  {
+    name: 'Cloudflare',
+    role: 'Hosting, storage and transcription',
+    receives: [
+      'Prompt and reply audio, stored in Cloudflare R2.',
+      'Reply audio, which Workers AI transcribes.',
+    ],
+    why: 'Antiphony runs on Cloudflare Workers, like the rest of Vox Pop.',
+    where:
+      "R2 storage is in eastern North America. Workers and Workers AI run on Cloudflare's network.",
+    terms: CLOUDFLARE_DPA,
+  },
+  {
+    name: 'Neon',
+    role: 'Database',
+    receives: ['Post records: who published each prompt and reply, when, and its transcript.'],
+    why: "It's Antiphony's database.",
+    where: 'United States (US East).',
+    terms: NEON_DPA,
+  },
+  {
+    name: 'ElevenLabs',
+    role: 'Noise removal',
+    receives: ['Reply audio.'],
+    why: 'It removes background noise from recordings.',
+    where: "ElevenLabs' standard API, which isn't its EU data residency service.",
+    terms: { label: 'ElevenLabs DPA', href: 'https://elevenlabs.io/dpa' },
+  },
+  {
+    name: 'Google Cloud Run',
+    role: 'Audio processing',
+    receives: ['Reply audio.'],
+    why: 'It trims silence, draws the waveform and converts recordings to MP3.',
+    where: 'United States (us-east4, Northern Virginia).',
+    terms: GOOGLE_CLOUD_DPA,
+  },
+  {
+    name: 'Google Cloud Storage',
+    role: 'Older files',
+    receives: ["Audio uploaded to Antiphony before its storage moved to Cloudflare."],
+    why: "These files haven't been moved to Cloudflare yet.",
+    where: 'United States (us-east1, South Carolina).',
+    terms: GOOGLE_CLOUD_DPA,
+  },
+];
+
+const browserLoaded: Provider[] = [
+  {
+    name: 'Google Fonts',
+    role: 'Fonts',
+    receives: [
+      "Your IP address and browser details, when a voxpop.audio page or one of the inbox's error pages loads its fonts.",
+    ],
+    why: 'Those pages load their typefaces from Google.',
+    where: "Google's network.",
+    terms: { label: 'Google Fonts privacy FAQ', href: 'https://fonts.google.com/faq#privacy' },
+  },
+  {
+    name: 'jsDelivr',
+    role: 'Code delivery',
+    receives: [
+      'Your IP address and browser details, when you open the API reference at voxpop.audio/developers/reference.',
+    ],
+    why: 'That page loads its viewer from jsDelivr.',
+    where: "jsDelivr's network.",
+    terms: { label: 'jsDelivr privacy policy', href: 'https://www.jsdelivr.com/terms/privacy-policy' },
+  },
+];
+
+const groups = [
+  {
+    id: 'vox-pop',
+    title: 'Vox Pop',
+    intro: null,
+    providers,
+  },
+  {
+    id: 'antiphony',
+    title: 'Antiphony',
+    intro:
+      "Antiphony is our own audio platform, and Vox Pop is built on it. It stores every prompt and reply recording, transcribes them, cleans up the audio, and makes the MP3 copies podcasters download. It runs on Cloudflare too, and uses these providers:",
+    providers: antiphonyProviders,
+  },
+  {
+    id: 'browser',
+    title: 'Loaded by your browser',
+    intro:
+      "These don't hold any Vox Pop data, but your browser contacts them directly on some pages, so they see your IP address.",
+    providers: browserLoaded,
+  },
+];
+---
+
+<MarketingLayout
+  title={`Subprocessors | ${APP_CONFIG.NAME}`}
+  description={`The companies that process personal data for ${APP_CONFIG.NAME}: what each one receives, why, and where.`}
+>
+  <Section className="py-20 md:py-32">
+    <Container size="md">
+      <h1 class="text-4xl font-bold text-foreground mb-4 font-heading">Subprocessors</h1>
+      <p class="text-sm text-muted-foreground mb-12">
+        Last updated: {LAST_UPDATED}
+      </p>
+
+      <div class="space-y-6 mb-16">
+        <p class="text-muted-foreground leading-relaxed">
+          These are the companies that handle personal data for {APP_CONFIG.NAME}: podcasters' accounts, and the replies listeners send them. For each one you'll find what it receives, why we use it, where it processes the data, and a link to its own data protection terms. Our{' '}
+          <a href="/privacy" class="text-primary underline">Privacy Policy</a> covers what we collect and what you can ask us to do with it.
+        </p>
+        <p class="text-muted-foreground leading-relaxed">
+          We don't use any analytics or advertising services. The only thing we count is how many times each prompt page is viewed, and we count that ourselves, without recording who viewed it.
+        </p>
+      </div>
+
+      {groups.map((group) => (
+        <section id={group.id} class="mb-16">
+          <h2 class="text-2xl font-bold text-foreground font-heading mb-4">{group.title}</h2>
+          {group.intro && <p class="text-muted-foreground leading-relaxed mb-6">{group.intro}</p>}
+          <div class="border-b border-rule">
+            {group.providers.map((provider) => (
+              <article class="border-t border-rule py-6">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-4">
+                  <h3 class="text-lg font-bold text-foreground font-heading">{provider.name}</h3>
+                  <MetaLabel size="2xs" className="text-ink-subtle">{provider.role}</MetaLabel>
+                </div>
+                <dl class="grid gap-x-6 gap-y-3 md:grid-cols-4">
+                  <MetaLabel as="dt" size="2xs" className="text-ink-subtle md:pt-1">Receives</MetaLabel>
+                  <dd class="md:col-span-3">
+                    <ul class="list-disc pl-5 space-y-1 text-sm text-muted-foreground leading-relaxed">
+                      {provider.receives.map((item) => <li>{item}</li>)}
+                    </ul>
+                  </dd>
+                  <MetaLabel as="dt" size="2xs" className="text-ink-subtle md:pt-1">Why</MetaLabel>
+                  <dd class="md:col-span-3 text-sm text-muted-foreground leading-relaxed">{provider.why}</dd>
+                  <MetaLabel as="dt" size="2xs" className="text-ink-subtle md:pt-1">Where</MetaLabel>
+                  <dd class="md:col-span-3 text-sm text-muted-foreground leading-relaxed">{provider.where}</dd>
+                  <MetaLabel as="dt" size="2xs" className="text-ink-subtle md:pt-1">Their terms</MetaLabel>
+                  <dd class="md:col-span-3 text-sm">
+                    <a href={provider.terms.href} target="_blank" rel="noopener noreferrer" class="text-primary underline">
+                      {provider.terms.label}
+                    </a>
+                  </dd>
+                </dl>
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      <div class="prose prose-neutral dark:prose-invert max-w-none space-y-8">
+        <section>
+          <h2 class="text-2xl font-bold text-foreground font-heading">Not on this list</h2>
+          <ul class="list-disc pl-6 text-muted-foreground space-y-2">
+            <li>
+              <strong class="text-foreground">Bluesky and other AT Protocol hosts.</strong> If you sign in with a Bluesky handle, the server that hosts that account is a service you chose, so it isn't our subprocessor.
+            </li>
+            <li>
+              <strong class="text-foreground">Payments.</strong> {APP_CONFIG.NAME} doesn't take payments yet, so there's no payment processor.
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold text-foreground font-heading">When this list changes</h2>
+          <p class="text-muted-foreground leading-relaxed">
+            We update this page and the date at the top whenever we add or remove a provider. If your organization has a data processing agreement with us, we'll also email you before a new provider starts handling your data.
+          </p>
+          <p class="text-muted-foreground leading-relaxed">
+            Questions about any of this go to{' '}
+            <a href={`mailto:${APP_CONFIG.SUPPORT_EMAIL}`} class="text-primary underline">{APP_CONFIG.SUPPORT_EMAIL}</a>.
+          </p>
+        </section>
+      </div>
+    </Container>
+  </Section>
+</MarketingLayout>
