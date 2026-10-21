@@ -70,7 +70,9 @@ export const BRAND_COLORS = {
 /**
  * Font families used across the brand.
  *
- * Web: loaded from Google Fonts in the page <head>
+ * Web: self-hosted. apps/web uses next/font (plus public/fonts/fallback-fonts.css
+ *   for the pages outside the root layout), apps/public and apps/embed use
+ *   @fontsource. No surface loads fonts from Google at runtime.
  * OG images: loaded from public/fonts/ via the app's own asset store
  * Cloud Functions: bundled in functions/assets/fonts/
  *

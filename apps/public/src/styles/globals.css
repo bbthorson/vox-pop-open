@@ -21,14 +21,20 @@
  * lookups resolved to nothing. Body text silently fell back to -apple-system
  * and `font-heading` collapsed to the browser's default serif.
  *
+ * The fonts are now self-hosted through the @fontsource imports at the top of
+ * RootLayout.astro, and the family names must match what those packages
+ * register. Note Rubik: the variable package calls it 'Rubik Variable', not
+ * 'Rubik', so a bare 'Rubik' here would miss it on every machine without
+ * Rubik installed locally and look fine on any machine that has it.
+ *
  * Declared outside @layer base so they cannot be reordered below the rules
- * that consume them. Family names must match the RootLayout.astro <link>.
+ * that consume them.
  */
 :root {
-  --font-rubik: 'Rubik';
+  --font-rubik: 'Rubik Variable';
   --font-arvo: 'Arvo';
   /* The utility face, added with the marketing sub-register. Same contract as
-     the two above: the name must match the RootLayout.astro <link>, or every
+     the two above: the name must match the @fontsource family, or every
      `font-mono` lookup silently resolves to the browser default. */
   --font-courier: 'Courier Prime';
 }

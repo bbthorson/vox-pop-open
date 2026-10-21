@@ -266,16 +266,13 @@ const nextConfig = {
           // it's gone. If Web Analytics is ever switched on for this zone, it
           // will show up as script-src reports at /api/v1/csp-report.
           "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com",
-          // `fonts.googleapis.com` (stylesheet) + `fonts.gstatic.com` (the
-          // woff2 files it points at) are needed by the three self-contained
-          // fallback pages — `global-error.tsx`, `public/404.html`,
-          // `public/offline.html`. Those render OUTSIDE the root layout, so
-          // they can't use the `next/font` self-hosted Rubik/Arvo the rest of
-          // the app does, and link the Google-hosted copies instead. Without
-          // these two exact hosts the links are CSP-blocked, the branded
-          // fallbacks silently render in Times New Roman, and every one of
-          // them files a violation report at `/api/v1/csp-report`.
-          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+          // No Google Fonts hosts. The three self-contained fallback pages
+          // (`global-error.tsx`, `public/404.html`, `public/offline.html`)
+          // render outside the root layout, so they can't use next/font. They
+          // used to link Google-hosted copies; they now load
+          // `public/fonts/fallback-fonts.css`, which `'self'` covers here and
+          // in font-src.
+          "style-src 'self' 'unsafe-inline'",
           // `avatars.voxpop.audio` is the public R2 bucket avatars moved to
           // (§ 8.3); `firebasestorage.googleapis.com` stays for the rows
           // written before that. Both are needed — see the matching
@@ -289,7 +286,7 @@ const nextConfig = {
           // a row pointing at a blocked host still validates, so nothing would
           // error and there would be no failing read to alert on.
           "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://avatars.voxpop.audio https://picsum.photos",
-          "font-src 'self' https://fonts.gstatic.com",
+          "font-src 'self'",
           `connect-src ${connectSrc}`,
           // reCAPTCHA's iframe was the only third-party frame. It's gone.
           "frame-src 'self'",

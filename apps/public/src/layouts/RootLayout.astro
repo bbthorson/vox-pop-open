@@ -1,4 +1,17 @@
 ---
+// Fonts are self-hosted: Vite bundles these into /_astro/, so no page on
+// voxpop.audio sends a visitor's IP to Google Fonts. The family names they
+// register ('Rubik Variable', 'Arvo', 'Courier Prime') are what the
+// `--font-*` variables in globals.css point at. Each file is the full set of
+// unicode-range subsets, so a browser only downloads the ones a page uses.
+import '@fontsource-variable/rubik/wght.css';
+import '@fontsource-variable/rubik/wght-italic.css';
+import '@fontsource/arvo/400.css';
+import '@fontsource/arvo/400-italic.css';
+import '@fontsource/arvo/700.css';
+import '@fontsource/arvo/700-italic.css';
+import '@fontsource/courier-prime/400.css';
+import '@fontsource/courier-prime/700.css';
 import '@/styles/globals.css';
 
 interface Props {
@@ -73,11 +86,6 @@ const registerClass = register === 'marketing' ? ' register-marketing' : '';
     {!ogImage && <meta name="twitter:card" content="summary" />}
     <meta name="twitter:title" content={ogTitle} />
     <meta name="twitter:description" content={description} />
-
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Arvo:ital,wght@0,400;0,700;1,400;1,700&family=Courier+Prime:wght@400;700&family=Rubik:ital,wght@0,300..900;1,300..900&display=swap" rel="stylesheet" />
 
     <!-- Icons + PWA manifest. Carried over from the Next `metadata`/`viewport`
          exports, which the migration dropped along with layout.tsx: the

@@ -50,6 +50,11 @@ const OFFLINE_URL = '/offline.html';
 // Only cache core static assets. Avoid caching '/' (HTML) here to prevent stale deployments.
 const ASSETS_TO_CACHE = [
   '/offline.html',
+  // The offline page's fonts, so it renders in Rubik and Arvo with no network.
+  '/fonts/fallback-fonts.css',
+  '/fonts/rubik-latin-wght-normal.woff2',
+  '/fonts/arvo-latin-400-normal.woff2',
+  '/fonts/arvo-latin-700-normal.woff2',
   '/manifest.json',
   '/icons/icon-192x192.png',
   '/icons/icon-512x512.png',

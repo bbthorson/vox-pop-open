@@ -1,0 +1,38 @@
+/*
+ * Self-hosted fonts for the three pages that render outside the root layout,
+ * and so can't use the `next/font` Rubik and Arvo the rest of the app gets:
+ * `src/app/global-error.tsx`, `public/404.html` and `public/offline.html`.
+ *
+ * These replaced a Google Fonts <link>, which sent every visitor who hit one
+ * of these pages to Google (see the subprocessor list on voxpop.audio).
+ *
+ * The woff2 files are copied from @fontsource/arvo and
+ * @fontsource-variable/rubik (Latin subset only; these pages are English
+ * text). Both faces are SIL Open Font License 1.1. `sw-template.js`
+ * precaches this file and the three fonts so the offline page has them
+ * offline: rename a file here and change it there too.
+ */
+
+@font-face {
+  font-family: 'Rubik';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 900;
+  src: url('/fonts/rubik-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@font-face {
+  font-family: 'Arvo';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/arvo-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Arvo';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('/fonts/arvo-latin-700-normal.woff2') format('woff2');
+}

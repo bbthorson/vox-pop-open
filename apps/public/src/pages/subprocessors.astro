@@ -158,17 +158,9 @@ const antiphonyProviders: Provider[] = [
   },
 ];
 
+// Fonts are self-hosted on every surface (apps/public through @fontsource,
+// apps/web through next/font and public/fonts/), so Google Fonts isn't here.
 const browserLoaded: Provider[] = [
-  {
-    name: 'Google Fonts',
-    role: 'Fonts',
-    receives: [
-      "Your IP address and browser details, when a voxpop.audio page or one of the inbox's error pages loads its fonts.",
-    ],
-    why: 'Those pages load their typefaces from Google.',
-    where: "Google's network.",
-    terms: { label: 'Google Fonts privacy FAQ', href: 'https://fonts.google.com/faq#privacy' },
-  },
   {
     name: 'jsDelivr',
     role: 'Code delivery',
@@ -199,7 +191,7 @@ const groups = [
     id: 'browser',
     title: 'Loaded by your browser',
     intro:
-      "These don't hold any Vox Pop data, but your browser contacts them directly on some pages, so they see your IP address.",
+      "This doesn't hold any Vox Pop data, but your browser contacts it directly on one page, so it sees your IP address.",
     providers: browserLoaded,
   },
 ];

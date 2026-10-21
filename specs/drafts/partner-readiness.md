@@ -176,8 +176,9 @@ more than the first draft did:
 - Twilio: Verify, voice and recordings, Lookup, and the caller-invite SMS.
   Nothing deletes Twilio's copy of a recording;
 - Google: FCM for push, **plus** the old Firebase Storage bucket, which still
-  holds pre-August audio and avatars that older replies play from, and Google
-  Fonts on every voxpop.audio page;
+  holds pre-August audio and avatars that older replies play from. Google
+  Fonts was on every voxpop.audio page until the fonts were self-hosted in the
+  follow-up to this page;
 - jsDelivr, for the API reference page's viewer;
 - Antiphony, our own platform, plus what it uses: Cloudflare (including Workers
   AI for transcription), Neon, ElevenLabs for noise removal, Google Cloud Run
@@ -186,7 +187,7 @@ more than the first draft did:
 Open before the DPA cites it: Brad confirms the Neon regions, that ElevenLabs is
 live on Antiphony, and where `support@` mail is delivered (that inbox receives
 erasure requests, so its provider belongs on the list). Moving the legacy GCS
-files and self-hosting the fonts would each remove a Google row.
+files would remove the remaining Google Cloud Storage rows.
 
 **2.2 DPA (lawyer).** A standard data processing agreement a partner can sign,
 referencing 2.1.

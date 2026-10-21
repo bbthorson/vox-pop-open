@@ -49,13 +49,11 @@ export default function GlobalError({
                 <meta charSet="UTF-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>Something Went Wrong – Vox Pop</title>
-                <link rel="preconnect" href="https://fonts.googleapis.com" />
-                <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-                {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-                <link
-                    href="https://fonts.googleapis.com/css2?family=Arvo:wght@400;700&family=Rubik:wght@300;400;500;700&display=swap"
-                    rel="stylesheet"
-                />
+                {/* Self-hosted (public/fonts/fallback-fonts.css): this page
+                    renders outside the root layout, so it can't use next/font,
+                    and it no longer calls Google Fonts. */}
+                {/* eslint-disable-next-line @next/next/no-css-tags */}
+                <link rel="stylesheet" href="/fonts/fallback-fonts.css" />
                 <style dangerouslySetInnerHTML={{ __html: `
                     :root {
                         --background: 0 0% 100%;
