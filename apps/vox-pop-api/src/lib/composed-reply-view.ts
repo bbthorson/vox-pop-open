@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { toProfileViewBasic, type ProfileView } from 'shared/types/views';
-import { ProfileView as ProfileViewComponent } from './openapi-components.js';
+import { ReplierForOwner as ReplierForOwnerComponent } from './openapi-components.js';
 import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
 import { AntiphonyPostViewSchema, type AntiphonyPostView } from './antiphony-post-view.js';
 import { resolveReplierIdentities } from './reply-identity.js';
 import { replyAppEnrichmentService } from './ports/bindings.js';
+import { toReplierForOwner } from './contact-pii.js';
 
 /**
  * The composed reply view the BFF returns for thread + inbox reads (Stream 4
@@ -22,14 +23,16 @@ import { replyAppEnrichmentService } from './ports/bindings.js';
  *
  * Author-tier gating: the private cluster (notes, sentiment, energy,
  * engagement, AI summary/labels/status, inbox `status`, real `isRead`) and the
- * author's PII (phone/email via the full `ProfileView`) are populated ONLY for
- * the thread-root (prompt) owner. Non-owner viewers get the basic (PII-stripped)
+ * author's contact details (phone/email) are populated ONLY for the thread-root
+ * (prompt) owner — and even then not for an author with a handle
+ * (`toReplierForOwner`, an allowlist). Non-owner viewers get the basic (PII-stripped)
  * author and no private cluster — defense-in-depth mirroring `toReplyViewPublic`.
  */
 export const ComposedReplyViewSchema = AntiphonyPostViewSchema.extend({
-    /** Hydrated reply author. Full `ProfileView` for the prompt owner; the
-     *  PII-stripped basic shape (validates against the same schema) otherwise. */
-    author: ProfileViewComponent,
+    /** Hydrated reply author. `toReplierForOwner` for the prompt owner (public
+     *  profile plus contact details of a handle-less replier); the PII-stripped
+     *  basic shape (validates against the same schema) otherwise. */
+    author: ReplierForOwnerComponent,
     /** Antiphony transcript, falling back to the enrichment record's. */
     transcription: z.string().optional(),
     /** Derived from the enrichment doc's `readAt`. Always false for non-owners. */
@@ -61,30 +64,6 @@ interface ComposeContext {
 }
 
 /**
- * Drop the account-entitlement cluster from a hydrated author.
- *
- * `loadUserProfiles` returns `ProfileView`, which extends `ProfileViewSelf` and
- * therefore carries `tier` (plus its provenance fields). Those describe *the
- * replier's billing relationship with Vox Pop* — they are account-management
- * state, not identity, and the prompt owner reading their inbox has no use for
- * them.
- *
- * This mattered less when `tier` was `.optional()` and usually absent. It now
- * defaults to `'free'` (so gates can't forget to normalise), which would
- * otherwise stamp a tier onto every author in every feed page. Strip at the
- * composition seam, where the owner/non-owner decision already lives — the
- * non-owner branch gets this for free, since `toProfileViewBasic` never had
- * these fields to begin with.
- */
-function withoutEntitlement(profile: ProfileView): ProfileView {
-    /* eslint-disable @typescript-eslint/no-unused-vars */
-    const { tier, tierSource, tierGrantedAt, tierGrantedBy, ...rest } =
-        profile as ProfileView & Record<'tierSource' | 'tierGrantedAt' | 'tierGrantedBy', unknown>;
-    /* eslint-enable @typescript-eslint/no-unused-vars */
-    return rest as ProfileView;
-}
-
-/**
  * Pure merge of relayed posts + pre-fetched identity/enrichment maps into
  * composed views. Exported (kept side-effect-free) for standalone unit coverage
  * — the async `composeRepliesForView` below does the batched database reads
@@ -94,16 +73,19 @@ export function composeReplyViews(posts: AntiphonyPostView[], ctx: ComposeContex
     return posts.map((post) => {
         const postId = postIdFromUri(post.uri);
         const enr = ctx.enrichments.get(postId);
-        const profile = ctx.identities.get(post.authorId) ?? ({ id: post.authorId } as ProfileView);
+        const profile = ctx.identities.get(post.authorId);
 
         // Transcript is not private (legacy ReplyViewPublic keeps it); everything
         // else in the private cluster is owner-gated.
         const transcription = post.embed?.transcript?.text ?? enr?.transcription;
         const base = {
             ...post,
-            author: ctx.isRootAuthor
-                ? withoutEntitlement(profile)
-                : (toProfileViewBasic(profile) as ProfileView),
+            // A missing profile (deleted/deactivated author) degrades to id-only.
+            author: !profile
+                ? { id: post.authorId }
+                : ctx.isRootAuthor
+                  ? toReplierForOwner(profile)
+                  : toProfileViewBasic(profile),
             transcription,
             isRead: ctx.isRootAuthor ? !!enr?.readAt : false,
             status: (ctx.isRootAuthor ? enr?.status : undefined) ?? ('live' as const),

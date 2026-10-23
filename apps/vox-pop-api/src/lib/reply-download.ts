@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import type { ProfileView } from 'shared/types/views';
+import type { ReplierForOwner } from 'shared/types/views';
 import { buildAudioDownloadFilename, phoneLastFour, playbackUrlExpiresAt } from 'shared/utils';
 import { buildRenditionDownloadUrl, isRenditionReady } from './audio-rendition.js';
 import { MEDIA_TOKEN_TTL_SECONDS, mediaDownloadUrl, mintMediaToken } from './media-token.js';
@@ -14,6 +14,9 @@ import { MEDIA_TOKEN_TTL_SECONDS, mediaDownloadUrl, mintMediaToken } from './med
  * media token records who passed the gate, and the byte route re-checks it.
  */
 
+/** The profile fields a download name is built from. */
+type NamedProfile = Pick<ReplierForOwner, 'handle' | 'displayName' | 'phoneNumber'>;
+
 /**
  * How a replier is named in a filename or an export manifest.
  *
@@ -23,16 +26,16 @@ import { MEDIA_TOKEN_TTL_SECONDS, mediaDownloadUrl, mintMediaToken } from './med
  * travels with them. `||`, not `??`: a caller-ID identity is minted with
  * `handle: ''`, which `??` would stop at.
  */
-export function replierLabel(replier: ProfileView | undefined): string | undefined {
+export function replierLabel(replier: NamedProfile | undefined): string | undefined {
     const lastFour = phoneLastFour(replier?.phoneNumber);
     return replier?.handle || replier?.displayName || (lastFour ? `caller ${lastFour}` : undefined);
 }
 
 /** `show-prompt-replier.mp3`, from the prompt owner, the prompt, and the replier. */
 export function replyDownloadFilename(parts: {
-    owner: ProfileView | undefined;
+    owner: Pick<ReplierForOwner, 'handle' | 'displayName'> | undefined;
     promptTitle: string | undefined;
-    replier: ProfileView | undefined;
+    replier: NamedProfile | undefined;
 }): string {
     return buildAudioDownloadFilename({
         show: parts.owner?.handle ?? parts.owner?.displayName,

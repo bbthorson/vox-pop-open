@@ -2,7 +2,7 @@
   "name": "@vox-pop/api",
   "version": "0.1.0",
   "private": true,
-  "description": "Vox Pop API / BFF (Hono). App-layer composition service: owns Vox Pop app data (connectors, organizations, screening, notifications, channels, app-enrichment) AND calls api.antiphony.dev over HTTP for canonical posts/audio. Single origin for apps/web. Closed source \u2014 NEVER imports @antiphony/core. See specs/archive/vox-pop-bff.md.",
+  "description": "Vox Pop API / BFF (Hono). App-layer composition service: owns Vox Pop app data (connectors, organizations, screening, notifications, channels, app-enrichment) AND calls api.antiphony.dev over HTTP for canonical posts/audio. Single origin for apps/web. Closed source — NEVER imports @antiphony/core. See specs/archive/vox-pop-bff.md.",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -25,6 +25,7 @@
     "openapi:version-check": "node scripts/check-public-api-version.mjs"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "^2.0.0",
     "@hono/node-server": "^2.1.1",
     "@hono/zod-openapi": "^1.6.3",
     "@neondatabase/serverless": "^1.1.0",

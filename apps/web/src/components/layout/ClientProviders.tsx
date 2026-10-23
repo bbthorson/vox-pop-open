@@ -23,7 +23,7 @@ import { MotionProviderMax } from '@vox-pop/brand-ui';
  *  - The session-token `AuthAdapterScope` — only needed when a route actually
  *    authenticates. See specs/data-separation.md for the role/auth axis this
  *    split codifies.
- *  - `NotificationManager` — FCM registration depends on a signed-in user.
+ *  - `NotificationManager` — badge sync depends on a signed-in user.
  */
 export default function ClientProviders({ children }: { children: React.ReactNode }) {
     return (

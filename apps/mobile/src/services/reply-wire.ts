@@ -44,8 +44,8 @@ export function postIdFromUri(uri: string): string {
  *
  * The server schema (`TimestampSchema`) transforms to a `Date`, but
  * `Date` does not survive JSON — by the time it reaches the device it is an ISO
- * string. Numbers are accepted too, since that schema also takes epoch input
- * and the BFF has no single guaranteed serialization. Unparseable input yields
+ * string. Numbers are still accepted defensively; the server schema no
+ * longer takes epoch input, so a number here would be a bug upstream. Unparseable input yields
  * `0` rather than `NaN`, so a malformed timestamp sorts to the bottom of the
  * feed instead of poisoning `ORDER BY created_at`.
  */

@@ -152,7 +152,7 @@ describe('revokeUserSessions', () => {
 describe('deleteAuthUser', () => {
     it('cascades to everything keyed on the uid', async () => {
         await harness.seedUsers('u-1');
-        await harness.db.query(`INSERT INTO fcm_tokens (uid, token) VALUES ('u-1', 'tok')`);
+        await harness.db.query(`INSERT INTO push_tokens (uid, kind, token) VALUES ('u-1', 'expo', 'tok')`);
         await harness.db.query(
             `INSERT INTO refresh_tokens (token_hash, uid, family_id, audience, ttl_seconds, expires_at)
              VALUES ('h', 'u-1', 'f', 'creator', 300, now() + interval '1 day')`,
@@ -160,7 +160,7 @@ describe('deleteAuthUser', () => {
 
         await auth.deleteAuthUser('u-1');
 
-        for (const table of ['users', 'fcm_tokens', 'refresh_tokens']) {
+        for (const table of ['users', 'push_tokens', 'refresh_tokens']) {
             const { rows } = await harness.db.query<{ n: number }>(
                 `SELECT count(*)::int AS n FROM ${table}`,
             );

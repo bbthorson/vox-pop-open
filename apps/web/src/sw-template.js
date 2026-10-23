@@ -1,44 +1,3 @@
-// --- Firebase SDK for Messaging ---
-importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
-
-// --- Firebase Config ---
-const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: "",
-};
-// Skip Firebase Messaging init when config is unpopulated (e.g. local dev without
-// .env.local). Without this guard, `firebase.initializeApp({apiKey: "", ...})`
-// throws and the SW fails to evaluate — blocking installability and PWA shortcuts.
-const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
-if (hasFirebaseConfig) {
-  firebase.initializeApp(firebaseConfig);
-  // Called for its SIDE EFFECT, not its value — initializing messaging in a SW
-  // is what makes the FCM SDK auto-display background `notification` payloads
-  // (see the FCM section below). The returned instance is deliberately not
-  // bound: nothing in this SW calls a method on it, because we intentionally
-  // register no onBackgroundMessage/notificationclick handlers of our own.
-  // DO NOT delete this line to satisfy a linter — background notifications
-  // stop rendering, silently.
-  //
-  // Wrapped because this THROWS `messaging/unsupported-browser` wherever the
-  // Push API is absent — notably iOS Safari in a normal tab (Push is installed-
-  // PWA-only there). At SW top level an unhandled throw fails registration of
-  // the ENTIRE worker, so an unsupported-push browser would also lose offline
-  // caching and the fetch handlers below. Same class of hazard as the
-  // `hasFirebaseConfig` guard above. Not logged as an error: on those origins
-  // this is the expected outcome, not a fault.
-  try {
-    firebase.messaging();
-  } catch (err) {
-    console.debug('[SW] Firebase Messaging unavailable; push disabled:', err);
-  }
-}
-
 // --- PWA Asset Caching ---
 // Bumped v3 → v4 to evict poisoned caches. v3 accumulated RSC payloads (see
 // the fetch handler), and the `activate` cleanup below is the only thing that
@@ -235,18 +194,58 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// --- FCM Push Notifications ---
-// We intentionally do NOT register an onBackgroundMessage handler here. The
-// backend (functions/src/triggers/replies.ts) sends a `notification` payload,
-// which the FCM SW SDK auto-displays once `firebase.messaging()` is initialized
-// above. Calling showNotification ourselves on top of that produced TWO
-// notifications per push.
+// --- Web Push ---
+// The BFF sends a VAPID-signed, encrypted Web Push message whose JSON payload is
+// { title, body, url, postId } (apps/vox-pop-api .../push/web-push.ts). Nothing
+// renders it for us, so this worker does, exactly once.
 //
-// Click-through is handled entirely by FCM's built-in notificationclick
-// handler via `webpush.fcmOptions.link` in the message. We do NOT register our
-// own notificationclick listener: FCM is the only source of notifications in
-// this SW, and a second listener would run alongside FCM's on every click —
-// opening/focusing the URL twice (and ours could resolve to '/' since the
-// original `data.url` is not reliably present on SDK-rendered notifications).
-// If we ever move to data-only payloads, re-add both an onBackgroundMessage
-// handler (rendering exactly once) and a notificationclick listener.
+// Always shown, even when a tab is focused. Safari (installed PWAs, the only
+// place iOS has Web Push) revokes a subscription that receives pushes without
+// showing a notification, and "skip it when the page is visible" is exactly
+// that.
+//
+// Wrapped so a malformed payload still produces a notification: a push event
+// that shows nothing counts against the subscription in the same way.
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (err) {
+    console.debug('[SW] Push payload was not JSON:', err);
+  }
+  const title = typeof payload.title === 'string' && payload.title ? payload.title : 'New reply';
+  const body = typeof payload.body === 'string' ? payload.body : 'You have a new audio reply.';
+  const url = typeof payload.url === 'string' ? payload.url : '/';
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/icons/icon-192x192.png',
+      // Same post, same tag: a second push for it replaces rather than stacks.
+      tag: typeof payload.postId === 'string' ? `reply-${payload.postId}` : undefined,
+      data: { url },
+    })
+  );
+});
+
+// Open (or focus) the inbox page the notification points at. Only same-origin
+// URLs are followed: the payload is signed by our server, but a notification
+// click is a navigation, and resolving against the worker's own origin keeps a
+// mistaken absolute URL from leaving the app.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(
+    (event.notification.data && event.notification.data.url) || '/',
+    self.location.origin
+  );
+  const destination = target.origin === self.location.origin ? target.href : self.location.origin + '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      for (const client of windows) {
+        if (client.url === destination && 'focus' in client) return client.focus();
+      }
+      return self.clients.openWindow(destination);
+    })
+  );
+});

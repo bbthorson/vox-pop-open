@@ -2,30 +2,16 @@
 
 import React, { useEffect } from 'react';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
-import { registerForegroundMessageListener } from '@/lib/firebase/foreground-messages';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Bell, BellOff } from 'lucide-react';
 import { useBadgeCounts } from '@/hooks/use-badge-counts';
 import { useNotifications } from '@/hooks/use-notifications';
-
-// VAPID key is now managed in useNotifications hook
 
 const NotificationManager: React.FC = () => {
   const authState = useAuthState();
   const { counts } = useBadgeCounts();
 
   const isSignedIn = authState.status === 'signed-in';
-
-  // Subscribe to FCM foreground-message toasts. The support probe inside the
-  // helper is cached, so the wasteful re-probe on cross-group remounts is gone
-  // (docs/tech-debt.md → "NotificationManager re-mounts on cross-group
-  // navigation"); the cheap `onMessage` subscription stays tied to this
-  // effect's lifecycle, so it's torn down on unmount / sign-out rather than
-  // lingering and toasting another user's notification on a shared browser.
-  useEffect(() => {
-    if (!isSignedIn) return;
-    return registerForegroundMessageListener();
-  }, [isSignedIn]);
 
   // Handle App Badge updates based on unread count
   useEffect(() => {
@@ -63,7 +49,10 @@ const NotificationManager: React.FC = () => {
   // a signed-out user (the nit Gemini surfaced in PR #540).
   if (!isSignedIn) return null;
 
-  // Renders nothing itself — the effects above are the whole job. The visible
+  // Renders nothing itself — the effect above is the whole job. (Foreground
+  // pushes are shown by the service worker as ordinary notifications; there is
+  // no in-page toast, because Safari revokes a subscription whose pushes are
+  // not shown.) The visible
   // control is `EnableNotificationsButton` below, mounted by the Notifications
   // row of `/settings/account`.
   return null;
@@ -77,7 +66,7 @@ const NotificationManager: React.FC = () => {
  *
  * The two unavailable cases are distinct and neither is a button:
  *
- *  - **Unsupported** (`!fcmSupported`): no service worker / Push API — iOS
+ *  - **Unsupported** (`!pushSupported`): no service worker / Push API — iOS
  *    Safari outside an installed PWA is the common one. Nothing to click.
  *  - **Denied**: the user, or their browser's defaults, refused the permission
  *    and the refusal is sticky. This used to render an "Enable" button that
@@ -89,13 +78,13 @@ const NotificationManager: React.FC = () => {
 export const EnableNotificationsButton: React.FC = () => {
   const {
     permission,
-    fcmSupported,
+    pushSupported,
     isTokenStored,
     requestPermission,
     disableNotifications
   } = useNotifications();
 
-  if (!fcmSupported) {
+  if (!pushSupported) {
     return (
       <span className="text-xs text-muted-foreground">Not supported on this browser</span>
     );

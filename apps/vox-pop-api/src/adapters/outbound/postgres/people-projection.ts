@@ -1,4 +1,6 @@
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows } from '../../../lib/sql-rows.js';
 import { logger } from '../../../lib/logger.js';
 import type { PersonRollup } from '../../../lib/ports/people-projection.js';
 
@@ -17,12 +19,12 @@ import type { PersonRollup } from '../../../lib/ports/people-projection.js';
  * `timestamptz NOT NULL`, so a malformed row cannot be inserted — the check
  * would be unreachable code asserting something the database already enforces.
  */
-type PeopleRow = {
-    person_uid: string;
-    total_replies: number;
-    first_reply_at: Date;
-    last_reply_at: Date;
-};
+const PeopleRowSchema = z.object({
+    person_uid: z.string(),
+    total_replies: z.number(),
+    first_reply_at: z.date(),
+    last_reply_at: z.date(),
+});
 
 /**
  * Record one reply against the audience rollup for `ownerUid`.
@@ -77,13 +79,13 @@ export async function recordPersonReply(input: {
  * hit the cap shows up in the logs while the cursor is still unbuilt.
  */
 export async function listPeople(ownerUid: string, limit = 200): Promise<PersonRollup[]> {
-    const rows = (await getSql()`
+    const rows = parseRows(PeopleRowSchema, await getSql()`
         SELECT person_uid, total_replies, first_reply_at, last_reply_at
         FROM people
         WHERE owner_uid = ${ownerUid}
         ORDER BY last_reply_at DESC
         LIMIT ${limit}
-    `) as PeopleRow[];
+    `);
 
     if (rows.length === limit) {
         // Exactly-at-limit is indistinguishable from over-limit without a

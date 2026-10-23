@@ -254,7 +254,7 @@ in the client depends on push-based data.
 
 The only Firebase imports in client code are `firebase/app` and
 `firebase/messaging`, both in
-[`packages/web-auth/lib/firebase/messaging-client.ts`](../../packages/web-auth/lib/firebase/messaging-client.ts).
+`packages/web-auth/lib/firebase/messaging-client.ts` (removed 2026-10-23, when push moved to Expo push and Web Push).
 `firestore.rules` (233 lines) is defense-in-depth against a client that does not
 exist.
 

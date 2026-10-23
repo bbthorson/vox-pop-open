@@ -141,11 +141,42 @@ export const UpdateProfileRequestSchema = z.object({
   showBlueskyPublicly: z.boolean().optional(),
 });
 
-export const FcmTokenRequestSchema = z.object({
-  // FCM registration tokens are typically ~163–200 chars; Google's docs
-  // don't publish a hard max but 4096 is a safe upper bound that prevents
-  // multi-MB payloads while accommodating any plausible FCM token format.
-  token: z.string().min(1).max(4096),
+/**
+ * A device the viewer can be pushed to. Two transports:
+ *
+ * - `expo`: an Expo push token from the mobile app (`ExponentPushToken[...]`).
+ * - `web`: a browser Web Push subscription. `token` is the push service
+ *   endpoint (always https) and `keys` are the `p256dh` / `auth` values from
+ *   `PushSubscription.toJSON()`.
+ *
+ * The kind is explicit rather than sniffed from the token, because a token of
+ * the wrong kind is accepted at registration and only fails at send time, per
+ * message, where nothing is watching.
+ */
+export const PushDeviceSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('expo'),
+    token: z.string().regex(/^Expo(nent)?PushToken\[[^\]]+\]$/, 'Not an Expo push token').max(512),
+  }),
+  z.object({
+    kind: z.literal('web'),
+    // https only: push services are https, and `httpsUrl()` also lets http through.
+    token: httpsUrl().refine((u) => u.startsWith('https://') && u.length <= 2048, {
+      message: 'Endpoint must be an https URL of at most 2048 characters',
+    }),
+    keys: z.object({
+      p256dh: z.string().min(1).max(256),
+      auth: z.string().min(1).max(64),
+    }),
+  }),
+]);
+export type PushDevice = z.infer<typeof PushDeviceSchema>;
+export type PushDeviceKind = PushDevice['kind'];
+
+/** Identifies one registered device without its keys (disable / status). */
+export const PushDeviceRefSchema = z.object({
+  kind: z.enum(['expo', 'web']),
+  token: z.string().min(1).max(2048),
 });
 
 export const BadgeResetRequestSchema = z.object({
@@ -256,17 +287,6 @@ export const ScreeningRuleInputSchema = z.object({
     }),
 });
 export const ScreeningRuleUpdateSchema = ScreeningRuleInputSchema.partial();
-
-// Reply lifecycle management
-export const UpdateReplyStatusRequestSchema = z.object({
-  status: z.enum(['live', 'archived', 'deleted']),
-});
-
-// Bulk reply actions
-export const BulkReplyActionRequestSchema = z.object({
-  replyIds: z.array(z.string()).min(1).max(100),
-  action: z.enum(['markRead', 'archive', 'delete', 'restore']),
-});
 
 // Phone OTP & Authentication (HTTP-based auth for apps/public and public surfaces)
 export const SendOtpRequestSchema = z.object({

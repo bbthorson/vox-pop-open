@@ -74,15 +74,18 @@ The controls that protect what ships to production:
   There is **no Firebase Auth** — `firebase-admin` is banned by ESLint
   (`no-firebase-data-access`) and does not run on the Cloudflare Workers
   runtime.
-- **Contact PII (phone number, email) is visible to the prompt owner today, and
-  is stored in plaintext.** Reviewed 2026-10-15; the fixes are *decided, not
-  built*. The decisions: a creator never sees a replier's phone number or email
-  beside a public identity (handle present means both are omitted, server-side,
-  from `GET /api/v1/people` and from the composed reply reads in
-  `apps/vox-pop-api/src/lib/composed-reply-view.ts`), and both are to be stored
-  as a keyed blind index plus authenticated encryption rather than plaintext.
-  Existing backups and branches are to be purged before real users are
-  onboarded. Until those land, the current behavior stands. Plan and open questions:
+- **Contact PII (phone number, email): exposure half fixed 2026-10-23, storage
+  half still open.** Reviewed 2026-10-15. *Fixed:* a creator no longer receives
+  a replier's phone number or email beside a public identity: when the replier
+  has a handle, both are omitted server-side from `GET /api/v1/people` and from
+  the composed reply reads, through the one check in
+  `apps/vox-pop-api/src/lib/contact-pii.ts`, which also makes the owner's view
+  of a replier an allowlist of the public profile fields. Phone-only contacts (no handle) are
+  unchanged. *Still open, decided, not built:* both fields are stored in
+  plaintext, and are to be stored as a keyed blind index plus authenticated
+  encryption; existing backups and branches are to be purged before real users
+  are onboarded. Clients (`apps/web`, `apps/mobile`) have not yet been audited
+  for reading the removed fields. Plan and open questions:
   `specs/drafts/relationship-prompt-depth.md`.
 - **Production secrets** (`DATABASE_URL`, `SESSION_JWT_PRIVATE_KEY`, the R2
   credentials) are set out-of-band as Worker secrets with `wrangler secret put`

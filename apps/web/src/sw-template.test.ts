@@ -31,7 +31,7 @@ type FakeEvent = {
 };
 
 /** Evaluate sw-template.js in a fake ServiceWorkerGlobalScope, return its listeners. */
-function loadServiceWorker(): Map<string, (event: FakeEvent) => void> {
+function loadServiceWorker(extra: Record<string, unknown> = {}): Map<string, (event: FakeEvent) => void> {
     const source = fs.readFileSync(
         path.join(__dirname, 'sw-template.js'),
         'utf8',
@@ -44,6 +44,7 @@ function loadServiceWorker(): Map<string, (event: FakeEvent) => void> {
         },
         skipWaiting: vi.fn(),
         clients: { claim: vi.fn() },
+        ...extra,
     };
 
     const caches = {
@@ -55,18 +56,13 @@ function loadServiceWorker(): Map<string, (event: FakeEvent) => void> {
         delete: vi.fn(async () => true),
     };
 
-    // `importScripts` and `firebase` are top-level in the template. The
-    // committed template has an EMPTY firebase config, so `hasFirebaseConfig`
-    // is false and neither `initializeApp` nor `messaging` is reached.
-    const importScripts = vi.fn();
-    const firebase = { initializeApp: vi.fn(), messaging: vi.fn() };
     const fetchStub = vi.fn(async () => new Response('', { status: 200 }));
 
     // Bare identifiers in the template resolve to these parameters.
     new Function(
-        'self', 'caches', 'importScripts', 'firebase', 'fetch', 'console',
+        'self', 'caches', 'fetch', 'console',
         source,
-    )(self, caches, importScripts, firebase, fetchStub, console);
+    )(self, caches, fetchStub, console);
 
     return listeners;
 }
@@ -165,5 +161,102 @@ describe('sw-template fetch handler', () => {
         // v2 held build output, v3 held RSC payloads. Both are evicted only by
         // the `activate` cleanup, which fires only when this name changes.
         expect(Number(match![1])).toBeGreaterThanOrEqual(4);
+    });
+});
+
+
+/**
+ * The Web Push half: the BFF's encrypted payload ({ title, body, url, postId })
+ * arrives as a `push` event, and nothing renders it for us.
+ */
+describe('sw-template Web Push', () => {
+    const origin = 'https://inbox.voxpop.audio';
+
+    function setup() {
+        const showNotification = vi.fn(async () => undefined);
+        const openWindow = vi.fn(async () => undefined);
+        const matchAll = vi.fn(async () => [] as Array<{ url: string; focus: () => Promise<void> }>);
+        const listeners = loadServiceWorker({
+            registration: { showNotification },
+            location: { origin },
+            clients: { claim: vi.fn(), matchAll, openWindow },
+        }) as unknown as Map<string, (event: unknown) => void>;
+        return { listeners, showNotification, openWindow, matchAll };
+    }
+
+    function pushEvent(payload: unknown) {
+        const waits: Promise<unknown>[] = [];
+        return {
+            data: { json: () => { if (payload instanceof Error) throw payload; return payload; } },
+            waitUntil: (p: Promise<unknown>) => waits.push(p),
+            settled: () => Promise.all(waits),
+        };
+    }
+
+    it('shows the notification with the payload title, body and a per-post tag', async () => {
+        const { listeners, showNotification } = setup();
+        const event = pushEvent({ title: 'New reply from Alice', body: 'Reply to your prompt', url: `${origin}/replies?post=p1`, postId: 'p1' });
+
+        listeners.get('push')!(event);
+        await event.settled();
+
+        expect(showNotification).toHaveBeenCalledWith('New reply from Alice', expect.objectContaining({
+            body: 'Reply to your prompt',
+            tag: 'reply-p1',
+            data: { url: `${origin}/replies?post=p1` },
+        }));
+    });
+
+    it('still shows a notification when the payload is not JSON', async () => {
+        const { listeners, showNotification } = setup();
+        const event = pushEvent(new Error('not json'));
+
+        listeners.get('push')!(event);
+        await event.settled();
+
+        expect(showNotification).toHaveBeenCalledTimes(1);
+    });
+
+    function clickEvent(url: string | undefined) {
+        const waits: Promise<unknown>[] = [];
+        return {
+            notification: { close: vi.fn(), data: url === undefined ? undefined : { url } },
+            waitUntil: (p: Promise<unknown>) => waits.push(p),
+            settled: () => Promise.all(waits),
+        };
+    }
+
+    it('opens the notification url on click when no window is open', async () => {
+        const { listeners, openWindow } = setup();
+        const event = clickEvent(`${origin}/replies?post=p1`);
+
+        listeners.get('notificationclick')!(event);
+        await event.settled();
+
+        expect(event.notification.close).toHaveBeenCalled();
+        expect(openWindow).toHaveBeenCalledWith(`${origin}/replies?post=p1`);
+    });
+
+    it('focuses an already-open window on that url instead of opening another', async () => {
+        const { listeners, openWindow, matchAll } = setup();
+        const focus = vi.fn(async () => undefined);
+        matchAll.mockResolvedValue([{ url: `${origin}/replies?post=p1`, focus }]);
+        const event = clickEvent(`${origin}/replies?post=p1`);
+
+        listeners.get('notificationclick')!(event);
+        await event.settled();
+
+        expect(focus).toHaveBeenCalled();
+        expect(openWindow).not.toHaveBeenCalled();
+    });
+
+    it('never follows an off-origin url from a payload', async () => {
+        const { listeners, openWindow } = setup();
+        const event = clickEvent('https://evil.example/phish');
+
+        listeners.get('notificationclick')!(event);
+        await event.settled();
+
+        expect(openWindow).toHaveBeenCalledWith(`${origin}/`);
     });
 });

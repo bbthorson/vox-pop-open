@@ -249,13 +249,13 @@ function EmailSection({ item, profile }: { item: SettingsItemDescriptor; profile
 /**
  * Notifications — the push toggle for this device.
  *
- * **Per-device, not per-account.** The BFF keeps a list of FCM tokens on
- * `users/{uid}/private_data/fcm`, one per device, and this switch adds or
- * removes exactly the row belonging to the phone in your hand. Turning it off
+ * **Per-device, not per-account.** The BFF keeps a list of push devices
+ * (`push_tokens`), one row per device, and this switch adds or removes exactly
+ * the row belonging to the phone in your hand. Turning it off
  * here does not silence the web dashboard, and that is the honest model: the
  * thing being enabled is *this device's* ability to be reached.
  *
- * **The switch reads the server, not a local flag.** `token-status` is the
+ * **The switch reads the server, not a local flag.** `device-status` is the
  * source of truth (see `readPushState`), because tokens are pruned server-side
  * when a send fails and a reinstall mints a new one while the old is still
  * listed — a local boolean would confidently report the wrong thing after both.

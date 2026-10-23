@@ -78,7 +78,7 @@ describe('the DDL', () => {
                 `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`,
             );
             // Alphabetical, so the waves interleave. Wave 1 (0001):
-            // connector_configs, fcm_tokens, prompt_app_state, screening_rules,
+            // connector_configs, prompt_app_state, screening_rules,
             // user_app_state, user_sip, users, voicemail_extensions. Wave 2
             // (0002): people, person_enrichments, reply_enrichments. Wave 3
             // (0003): the three atproto_* tables and refresh_tokens. Wave 4
@@ -86,7 +86,7 @@ describe('the DDL', () => {
             // only constraints, which is why it contributes no row here. Phase
             // 4 (0006): idempotency_keys, pending_uploads, rate_limits. The
             // admin console (0009): admin_audit. Personal API keys (0012):
-            // api_keys.
+            // api_keys. Push devices (0013): push_tokens, replacing fcm_tokens.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
                 'api_keys',
@@ -94,7 +94,6 @@ describe('the DDL', () => {
                 'atproto_oauth_sessions',
                 'atproto_oauth_states',
                 'connector_configs',
-                'fcm_tokens',
                 'handles',
                 'idempotency_keys',
                 'organization_invites',
@@ -104,6 +103,7 @@ describe('the DDL', () => {
                 'people',
                 'person_enrichments',
                 'prompt_app_state',
+                'push_tokens',
                 'rate_limits',
                 'refresh_tokens',
                 'reply_enrichments',
@@ -143,16 +143,16 @@ describe('the DDL', () => {
                  WHERE c.contype = 'f' AND ref.relname = 'users'
                  ORDER BY c.conname`,
             );
-            // `api_keys` (0012) declares its constraint inline, being newer
+            // `api_keys` (0012) and `push_tokens` (0013) declare their constraint inline, being newer
             // than the backfill that made the others deferred.
             expect(rows.map((r) => r.conname)).toEqual([
                 'api_keys_uid_fkey',
                 'atproto_handoff_codes_uid_fkey',
                 'connector_configs_owner_id_fkey',
-                'fcm_tokens_uid_fkey',
                 'organization_members_uid_fkey',
                 'people_owner_uid_fkey',
                 'person_enrichments_viewer_uid_fkey',
+                'push_tokens_uid_fkey',
                 'refresh_tokens_uid_fkey',
                 'screening_rules_owner_id_fkey',
                 'user_app_state_uid_fkey',

@@ -67,7 +67,7 @@ function writeDismissed(): void {
 }
 
 export function PermissionCheckModal() {
-    const { permission, fcmSupported, requestPermission, isLoading } = useNotifications();
+    const { permission, pushSupported, requestPermission, isLoading } = useNotifications();
     const { counts } = useBadgeCounts();
     const [isOpen, setIsOpen] = useState(false);
     const [hasAnswered, setHasAnswered] = useState(false);
@@ -80,7 +80,7 @@ export function PermissionCheckModal() {
     // the modal could not do anything about it.
     const shouldPrompt =
         !isLoading &&
-        fcmSupported &&
+        pushSupported &&
         permission === 'default' &&
         !hasAnswered &&
         counts.unreadCount > 0;
@@ -115,7 +115,7 @@ export function PermissionCheckModal() {
         close();
     }, [requestPermission, close]);
 
-    if (!fcmSupported) return null;
+    if (!pushSupported) return null;
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => (open ? setIsOpen(true) : close())}>

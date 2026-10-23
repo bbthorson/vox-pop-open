@@ -1,119 +1,119 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
-import { FcmTokenRequestSchema } from 'shared/api-codecs';
+import { PushDeviceSchema, PushDeviceRefSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import {
-    registerFcmToken,
-    disableFcmToken,
-    isFcmTokenRegistered,
+    registerPushDevice,
+    disablePushDevice,
+    isPushDeviceRegistered,
 } from '../../../lib/ports/bindings.js';
 
 /**
  * Notification endpoints mounted at `/api/v1/notifications`.
  *
- *   POST /register-token  — append an FCM device token to the viewer's
- *                           per-user token list.
- *   POST /disable-token   — remove an FCM token from the list.
+ *   POST /register-device — add a push device (an Expo token from the mobile
+ *                           app, or a browser Web Push subscription).
+ *   POST /disable-device  — remove a device.
+ *   POST /device-status   — is this device registered?
  *
- * Both auth-required; both per-viewer (no cross-user writes).
- * Idempotent at the store level — re-registering or
- * double-disabling the same token is a no-op.
+ * All auth-required and per-viewer (no cross-user writes). Idempotent at the
+ * store level — re-registering or double-disabling the same device is a no-op.
  *
  * Body validation is declarative (`request.body`), so the OpenAPIHono
- * `defaultHook` emits the 400 envelope. That replaced a hand-rolled
- * `c.req.json()` + `safeParse` pair in each handler, which produced the same
- * two 400s with more code and no schema in the document.
- *
- * Parity sources (deleted in PR-F3a):
- *   apps/web/src/app/api/v1/notifications/register-token/route.ts
- *   apps/web/src/app/api/v1/notifications/disable-token/route.ts
+ * `defaultHook` emits the 400 envelope.
  */
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
-/** Both routes share a body, a response, and their failure modes. */
-const tokenRequestBody = {
-    content: { 'application/json': { schema: FcmTokenRequestSchema } },
-    description: 'The FCM device token',
+const registerBody = {
+    content: { 'application/json': { schema: PushDeviceSchema } },
+    description: 'The device: an Expo push token, or a Web Push subscription',
+} as const;
+
+/** Disable and status identify a device by kind and token alone. */
+const deviceRefBody = {
+    content: { 'application/json': { schema: PushDeviceRefSchema } },
+    description: 'The device kind and token',
 } as const;
 
 const registerTokenRoute = createAppRoute({
     method: 'post',
-    path: '/register-token',
+    path: '/register-device',
     tags: ['Notifications'],
-    operationId: 'registerFcmToken',
+    operationId: 'registerPushDevice',
     summary: 'Register a device for push',
     description:
-        "Appends an FCM device token to the viewer's token list. Idempotent — re-registering a " +
-        'token already on the list is a no-op, so a client may call this on every app start.',
+        "Adds a push device to the viewer's list: an Expo push token (`kind: expo`) or a browser " +
+        'Web Push subscription (`kind: web`, with its `p256dh` / `auth` keys). Idempotent — ' +
+        're-registering a device already on the list is a no-op (a web subscription re-registered ' +
+        'with new keys replaces them), so a client may call this on every app start.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
-    request: { body: tokenRequestBody },
+    request: { body: registerBody },
     responses: {
-        200: jsonResponse(z.null(), 'Token registered'),
-        400: errorResponse('Malformed body or missing token'),
+        200: jsonResponse(z.null(), 'Device registered'),
+        400: errorResponse('Malformed body'),
     },
 });
 
 app.openapi(registerTokenRoute, async (c) => {
     const uid = c.get('viewerUid')!;
-    const { token } = c.req.valid('json');
-    await registerFcmToken(uid, token);
+    await registerPushDevice(uid, c.req.valid('json'));
     return c.json({ success: true as const, data: null }, 200);
 });
 
 const disableTokenRoute = createAppRoute({
     method: 'post',
-    path: '/disable-token',
+    path: '/disable-device',
     tags: ['Notifications'],
-    operationId: 'disableFcmToken',
+    operationId: 'disablePushDevice',
     summary: 'Deregister a device from push',
     description:
-        "Removes an FCM device token from the viewer's token list. Idempotent — disabling a token " +
-        'that is not on the list is a no-op.',
+        "Removes a push device from the viewer's list. Idempotent — disabling a device that is " +
+        'not on the list is a no-op.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
-    request: { body: tokenRequestBody },
+    request: { body: deviceRefBody },
     responses: {
-        200: jsonResponse(z.null(), 'Token disabled'),
-        400: errorResponse('Malformed body or missing token'),
+        200: jsonResponse(z.null(), 'Device disabled'),
+        400: errorResponse('Malformed body'),
     },
 });
 
 app.openapi(disableTokenRoute, async (c) => {
     const uid = c.get('viewerUid')!;
-    const { token } = c.req.valid('json');
-    await disableFcmToken(uid, token);
+    const { kind, token } = c.req.valid('json');
+    await disablePushDevice(uid, kind, token);
     return c.json({ success: true as const, data: null }, 200);
 });
 
 const tokenStatusRoute = createAppRoute({
     method: 'post',
-    path: '/token-status',
+    path: '/device-status',
     tags: ['Notifications'],
-    operationId: 'fcmTokenStatus',
+    operationId: 'pushDeviceStatus',
     summary: 'Is this device registered for push?',
     description:
-        "Reports whether an FCM device token is on the viewer's token list. Lets a client show an " +
-        'accurate notifications toggle without reading the private token document directly.',
+        "Reports whether a push device is on the viewer's list. Lets a client show an accurate " +
+        'notifications toggle without reading the stored tokens directly.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
-    request: { body: tokenRequestBody },
+    request: { body: deviceRefBody },
     responses: {
-        200: jsonResponse(z.object({ registered: z.boolean() }), 'Token registration status'),
-        400: errorResponse('Malformed body or missing token'),
+        200: jsonResponse(z.object({ registered: z.boolean() }), 'Device registration status'),
+        400: errorResponse('Malformed body'),
     },
 });
 
 /**
- * POST rather than GET despite being a read: the FCM token is a ~160-char
- * device credential, and a GET would put it in the query string, where it lands
+ * POST rather than GET despite being a read: a push token is a device
+ * credential (a web subscription endpoint is a capability URL), and a GET would put it in the query string, where it lands
  * in access logs and `Referer` headers. Same reason the two routes above take
  * it in a body.
  */
 app.openapi(tokenStatusRoute, async (c) => {
     const uid = c.get('viewerUid')!;
-    const { token } = c.req.valid('json');
-    const registered = await isFcmTokenRegistered(uid, token);
+    const { kind, token } = c.req.valid('json');
+    const registered = await isPushDeviceRegistered(uid, kind, token);
     return c.json({ success: true as const, data: { registered } }, 200);
 });
 

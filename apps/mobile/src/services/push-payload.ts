@@ -9,12 +9,12 @@ import { z } from 'zod';
  * opens — is the part worth asserting on, so it lives here.
  *
  * **What the server actually sends.** `notifyNewReply` in the BFF
- * (`adapters/outbound/fcm/reply-notifications.ts`) builds one FCM message
+ * (`adapters/outbound/push/reply-notifications.ts`) sends one Expo push message
  * per new reply:
  *
  * ```
- * notification: { title: 'New reply from …', body: 'Reply to your prompt' }
- * data:         { url: '<baseUrl>/dashboard', postId: '<reply post id>' }
+ * title: 'New reply from …', body: 'Reply to your prompt'
+ * data:  { url: '<baseUrl>/dashboard', postId: '<reply post id>' }
  * ```
  *
  * `postId` is the only routable thing in there. `url` is the WEB dashboard's
@@ -26,7 +26,7 @@ import { z } from 'zod';
  */
 
 /**
- * FCM data values are strings on the wire — Android's `RemoteMessage.data` is
+ * Push data values are strings on the wire — Android's `RemoteMessage.data` is
  * `Record<string, string>` and iOS's `userInfo` is JSON-decoded, so anything
  * that is not a string here is a payload we did not send.
  *

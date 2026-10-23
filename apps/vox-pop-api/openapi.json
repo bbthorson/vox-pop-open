@@ -67,7 +67,7 @@
     },
     {
       "name": "Notifications",
-      "description": "Push (FCM) device-token registration."
+      "description": "Push device registration (Expo and Web Push)."
     },
     {
       "name": "API keys",
@@ -481,31 +481,8 @@
               "updatedAt": {
                 "anyOf": [
                   {
-                    "type": "object",
-                    "properties": {
-                      "seconds": {
-                        "type": "number"
-                      },
-                      "nanoseconds": {
-                        "type": "number"
-                      }
-                    },
-                    "required": [
-                      "seconds",
-                      "nanoseconds"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "toDate": {}
-                    }
-                  },
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
+                    "type": "string",
+                    "format": "date-time"
                   },
                   {
                     "type": "string",
@@ -521,31 +498,8 @@
           "createdAt": {
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "seconds": {
-                    "type": "number"
-                  },
-                  "nanoseconds": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "seconds",
-                  "nanoseconds"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "toDate": {}
-                }
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "string",
@@ -556,31 +510,8 @@
           "updatedAt": {
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "seconds": {
-                    "type": "number"
-                  },
-                  "nanoseconds": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "seconds",
-                  "nanoseconds"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "toDate": {}
-                }
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "string",
@@ -626,31 +557,8 @@
           "updatedAt": {
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "seconds": {
-                    "type": "number"
-                  },
-                  "nanoseconds": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "seconds",
-                  "nanoseconds"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "toDate": {}
-                }
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "string",
@@ -694,31 +602,8 @@
               "createdAt": {
                 "anyOf": [
                   {
-                    "type": "object",
-                    "properties": {
-                      "seconds": {
-                        "type": "number"
-                      },
-                      "nanoseconds": {
-                        "type": "number"
-                      }
-                    },
-                    "required": [
-                      "seconds",
-                      "nanoseconds"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "toDate": {}
-                    }
-                  },
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
+                    "type": "string",
+                    "format": "date-time"
                   },
                   {
                     "type": "string",
@@ -766,31 +651,8 @@
               "lastReplyAt": {
                 "anyOf": [
                   {
-                    "type": "object",
-                    "properties": {
-                      "seconds": {
-                        "type": "number"
-                      },
-                      "nanoseconds": {
-                        "type": "number"
-                      }
-                    },
-                    "required": [
-                      "seconds",
-                      "nanoseconds"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "toDate": {}
-                    }
-                  },
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
+                    "type": "string",
+                    "format": "date-time"
                   },
                   {
                     "type": "string",
@@ -942,31 +804,8 @@
           "createdAt": {
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "seconds": {
-                    "type": "number"
-                  },
-                  "nanoseconds": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "seconds",
-                  "nanoseconds"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "toDate": {}
-                }
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "string",
@@ -980,18 +819,6 @@
               "null"
             ]
           },
-          "promptAudioUrl": {
-            "type": "string"
-          },
-          "totalPrompts": {
-            "type": "number"
-          },
-          "totalReplies": {
-            "type": "number"
-          },
-          "favoritePromptId": {
-            "type": "string"
-          },
           "phoneNumber": {
             "type": [
               "string",
@@ -1004,66 +831,8 @@
           "lastSeenAt": {
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "seconds": {
-                    "type": "number"
-                  },
-                  "nanoseconds": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "seconds",
-                  "nanoseconds"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "toDate": {}
-                }
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              },
-              {
                 "type": "string",
                 "format": "date-time"
-              }
-            ]
-          },
-          "lastActiveAt": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "seconds": {
-                    "type": "number"
-                  },
-                  "nanoseconds": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "seconds",
-                  "nanoseconds"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "toDate": {}
-                }
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
               },
               {
                 "type": "string",
@@ -1088,41 +857,6 @@
             "default": "free"
           },
           "showBlueskyPublicly": {
-            "type": "boolean"
-          },
-          "settings": {
-            "type": "object",
-            "properties": {
-              "notifications": {
-                "type": "boolean"
-              },
-              "theme": {
-                "type": "string"
-              }
-            }
-          },
-          "blockedUsers": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "followers": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "following": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reportCount": {
-            "type": "number"
-          },
-          "isBanned": {
             "type": "boolean"
           }
         },
@@ -1260,31 +994,8 @@
               "createdAt": {
                 "anyOf": [
                   {
-                    "type": "object",
-                    "properties": {
-                      "seconds": {
-                        "type": "number"
-                      },
-                      "nanoseconds": {
-                        "type": "number"
-                      }
-                    },
-                    "required": [
-                      "seconds",
-                      "nanoseconds"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "toDate": {}
-                    }
-                  },
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
+                    "type": "string",
+                    "format": "date-time"
                   },
                   {
                     "type": "string",
@@ -1398,31 +1109,8 @@
           "expiresAt": {
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "seconds": {
-                    "type": "number"
-                  },
-                  "nanoseconds": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "seconds",
-                  "nanoseconds"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "toDate": {}
-                }
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "string",
@@ -1436,31 +1124,8 @@
           "createdAt": {
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "seconds": {
-                    "type": "number"
-                  },
-                  "nanoseconds": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "seconds",
-                  "nanoseconds"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "toDate": {}
-                }
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "string",
@@ -1780,31 +1445,8 @@
           "createdAt": {
             "anyOf": [
               {
-                "type": "object",
-                "properties": {
-                  "seconds": {
-                    "type": "number"
-                  },
-                  "nanoseconds": {
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "seconds",
-                  "nanoseconds"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "toDate": {}
-                }
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "string",
@@ -1826,7 +1468,7 @@
             "type": "object",
             "properties": {
               "author": {
-                "$ref": "#/components/schemas/ProfileView"
+                "$ref": "#/components/schemas/ReplierForOwner"
               },
               "transcription": {
                 "type": "string"
@@ -1891,6 +1533,127 @@
               "author"
             ]
           }
+        ]
+      },
+      "ReplierForOwner": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "handle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatarUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "url"
+              ]
+            }
+          },
+          "bluesky": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string"
+              },
+              "did": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "handle",
+              "did"
+            ]
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "followers": {
+                "type": "number",
+                "default": 0
+              },
+              "following": {
+                "type": "number",
+                "default": 0
+              },
+              "prompts": {
+                "type": "number",
+                "default": 0
+              }
+            }
+          },
+          "badges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isVerified": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          },
+          "phoneNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ]
       },
       "ExportReplyItem": {
@@ -4350,31 +4113,8 @@
                               "joinedAt": {
                                 "anyOf": [
                                   {
-                                    "type": "object",
-                                    "properties": {
-                                      "seconds": {
-                                        "type": "number"
-                                      },
-                                      "nanoseconds": {
-                                        "type": "number"
-                                      }
-                                    },
-                                    "required": [
-                                      "seconds",
-                                      "nanoseconds"
-                                    ]
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "toDate": {}
-                                    }
-                                  },
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "number"
+                                    "type": "string",
+                                    "format": "date-time"
                                   },
                                   {
                                     "type": "string",
@@ -4491,31 +4231,8 @@
                               "createdAt": {
                                 "anyOf": [
                                   {
-                                    "type": "object",
-                                    "properties": {
-                                      "seconds": {
-                                        "type": "number"
-                                      },
-                                      "nanoseconds": {
-                                        "type": "number"
-                                      }
-                                    },
-                                    "required": [
-                                      "seconds",
-                                      "nanoseconds"
-                                    ]
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "toDate": {}
-                                    }
-                                  },
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "number"
+                                    "type": "string",
+                                    "format": "date-time"
                                   },
                                   {
                                     "type": "string",
@@ -7195,31 +6912,8 @@
                             "createdAt": {
                               "anyOf": [
                                 {
-                                  "type": "object",
-                                  "properties": {
-                                    "seconds": {
-                                      "type": "number"
-                                    },
-                                    "nanoseconds": {
-                                      "type": "number"
-                                    }
-                                  },
-                                  "required": [
-                                    "seconds",
-                                    "nanoseconds"
-                                  ]
-                                },
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "toDate": {}
-                                  }
-                                },
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "number"
+                                  "type": "string",
+                                  "format": "date-time"
                                 },
                                 {
                                   "type": "string",
@@ -7230,31 +6924,8 @@
                             "expiresAt": {
                               "anyOf": [
                                 {
-                                  "type": "object",
-                                  "properties": {
-                                    "seconds": {
-                                      "type": "number"
-                                    },
-                                    "nanoseconds": {
-                                      "type": "number"
-                                    }
-                                  },
-                                  "required": [
-                                    "seconds",
-                                    "nanoseconds"
-                                  ]
-                                },
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "toDate": {}
-                                  }
-                                },
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "number"
+                                  "type": "string",
+                                  "format": "date-time"
                                 },
                                 {
                                   "type": "string",
@@ -7739,14 +7410,14 @@
         }
       }
     },
-    "/api/v1/notifications/register-token": {
+    "/api/v1/notifications/register-device": {
       "post": {
         "tags": [
           "Notifications"
         ],
-        "operationId": "registerFcmToken",
+        "operationId": "registerPushDevice",
         "summary": "Register a device for push",
-        "description": "Appends an FCM device token to the viewer's token list. Idempotent — re-registering a token already on the list is a no-op, so a client may call this on every app start.",
+        "description": "Adds a push device to the viewer's list: an Expo push token (`kind: expo`) or a browser Web Push subscription (`kind: web`, with its `p256dh` / `auth` keys). Idempotent — re-registering a device already on the list is a no-op (a web subscription re-registered with new keys replaces them), so a client may call this on every app start.",
         "security": [
           {
             "bearerAuth": []
@@ -7756,20 +7427,70 @@
           "creator"
         ],
         "requestBody": {
-          "description": "The FCM device token",
+          "description": "The device: an Expo push token, or a Web Push subscription",
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "token": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 4096
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "expo"
+                        ]
+                      },
+                      "token": {
+                        "type": "string",
+                        "maxLength": 512,
+                        "pattern": "^Expo(nent)?PushToken\\[[^\\]]+\\]$"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "token"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "web"
+                        ]
+                      },
+                      "token": {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      "keys": {
+                        "type": "object",
+                        "properties": {
+                          "p256dh": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "auth": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "p256dh",
+                          "auth"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "token",
+                      "keys"
+                    ]
                   }
-                },
-                "required": [
-                  "token"
                 ]
               }
             }
@@ -7777,7 +7498,7 @@
         },
         "responses": {
           "200": {
-            "description": "Token registered",
+            "description": "Device registered",
             "content": {
               "application/json": {
                 "schema": {
@@ -7802,7 +7523,7 @@
             }
           },
           "400": {
-            "description": "Malformed body or missing token",
+            "description": "Malformed body",
             "content": {
               "application/json": {
                 "schema": {
@@ -8014,14 +7735,14 @@
         }
       }
     },
-    "/api/v1/notifications/disable-token": {
+    "/api/v1/notifications/disable-device": {
       "post": {
         "tags": [
           "Notifications"
         ],
-        "operationId": "disableFcmToken",
+        "operationId": "disablePushDevice",
         "summary": "Deregister a device from push",
-        "description": "Removes an FCM device token from the viewer's token list. Idempotent — disabling a token that is not on the list is a no-op.",
+        "description": "Removes a push device from the viewer's list. Idempotent — disabling a device that is not on the list is a no-op.",
         "security": [
           {
             "bearerAuth": []
@@ -8031,19 +7752,27 @@
           "creator"
         ],
         "requestBody": {
-          "description": "The FCM device token",
+          "description": "The device kind and token",
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
                 "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "expo",
+                      "web"
+                    ]
+                  },
                   "token": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 4096
+                    "maxLength": 2048
                   }
                 },
                 "required": [
+                  "kind",
                   "token"
                 ]
               }
@@ -8052,7 +7781,7 @@
         },
         "responses": {
           "200": {
-            "description": "Token disabled",
+            "description": "Device disabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -8077,7 +7806,7 @@
             }
           },
           "400": {
-            "description": "Malformed body or missing token",
+            "description": "Malformed body",
             "content": {
               "application/json": {
                 "schema": {
@@ -8289,14 +8018,14 @@
         }
       }
     },
-    "/api/v1/notifications/token-status": {
+    "/api/v1/notifications/device-status": {
       "post": {
         "tags": [
           "Notifications"
         ],
-        "operationId": "fcmTokenStatus",
+        "operationId": "pushDeviceStatus",
         "summary": "Is this device registered for push?",
-        "description": "Reports whether an FCM device token is on the viewer's token list. Lets a client show an accurate notifications toggle without reading the private token document directly.",
+        "description": "Reports whether a push device is on the viewer's list. Lets a client show an accurate notifications toggle without reading the stored tokens directly.",
         "security": [
           {
             "bearerAuth": []
@@ -8306,19 +8035,27 @@
           "creator"
         ],
         "requestBody": {
-          "description": "The FCM device token",
+          "description": "The device kind and token",
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
                 "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "expo",
+                      "web"
+                    ]
+                  },
                   "token": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 4096
+                    "maxLength": 2048
                   }
                 },
                 "required": [
+                  "kind",
                   "token"
                 ]
               }
@@ -8327,7 +8064,7 @@
         },
         "responses": {
           "200": {
-            "description": "Token registration status",
+            "description": "Device registration status",
             "content": {
               "application/json": {
                 "schema": {
@@ -8360,7 +8097,7 @@
             }
           },
           "400": {
-            "description": "Malformed body or missing token",
+            "description": "Malformed body",
             "content": {
               "application/json": {
                 "schema": {
@@ -16295,31 +16032,8 @@
                                 "createdAt": {
                                   "anyOf": [
                                     {
-                                      "type": "object",
-                                      "properties": {
-                                        "seconds": {
-                                          "type": "number"
-                                        },
-                                        "nanoseconds": {
-                                          "type": "number"
-                                        }
-                                      },
-                                      "required": [
-                                        "seconds",
-                                        "nanoseconds"
-                                      ]
-                                    },
-                                    {
-                                      "type": "object",
-                                      "properties": {
-                                        "toDate": {}
-                                      }
-                                    },
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "number"
+                                      "type": "string",
+                                      "format": "date-time"
                                     },
                                     {
                                       "type": "string",
@@ -16381,31 +16095,8 @@
                                     "createdAt": {
                                       "anyOf": [
                                         {
-                                          "type": "object",
-                                          "properties": {
-                                            "seconds": {
-                                              "type": "number"
-                                            },
-                                            "nanoseconds": {
-                                              "type": "number"
-                                            }
-                                          },
-                                          "required": [
-                                            "seconds",
-                                            "nanoseconds"
-                                          ]
-                                        },
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "toDate": {}
-                                          }
-                                        },
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "number"
+                                          "type": "string",
+                                          "format": "date-time"
                                         },
                                         {
                                           "type": "string",
@@ -24767,7 +24458,7 @@
         ],
         "operationId": "listPeople",
         "summary": "List the viewer's audience",
-        "description": "Everyone who has replied to the authenticated viewer's prompts, most recently active first, with all-time per-person rollups (totalReplies, firstReplyAt, lastReplyDate). Carries phone numbers for lite repliers — author-only data, scoped to the caller.",
+        "description": "Everyone who has replied to the authenticated viewer's prompts, most recently active first, with all-time per-person rollups (totalReplies, firstReplyAt, lastReplyDate). Carries phone numbers for phone-only repliers — author-only data, scoped to the caller. The phone number is omitted for any account that has a handle, so a number is never paired with a public identity.",
         "security": [
           {
             "bearerAuth": []
@@ -24893,31 +24584,8 @@
                               "createdAt": {
                                 "anyOf": [
                                   {
-                                    "type": "object",
-                                    "properties": {
-                                      "seconds": {
-                                        "type": "number"
-                                      },
-                                      "nanoseconds": {
-                                        "type": "number"
-                                      }
-                                    },
-                                    "required": [
-                                      "seconds",
-                                      "nanoseconds"
-                                    ]
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "toDate": {}
-                                    }
-                                  },
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "number"
+                                    "type": "string",
+                                    "format": "date-time"
                                   },
                                   {
                                     "type": "string",

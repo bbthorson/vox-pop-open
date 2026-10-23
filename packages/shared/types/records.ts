@@ -35,62 +35,31 @@ export function httpsUrl() {
 /**
  * Timestamp schema (strict).
  *
- * Accepts every shape a timestamp reaches us as across our transports — an
- * object with `toDate()` or `{seconds, nanoseconds}` (the Firestore Timestamp
- * shapes, still accepted because some legacy stored/JSON values carry them),
- * an ISO string (what JSON gives us over HTTP), an epoch
- * number, or a native Date — and produces a `Date`. **The Date is validated**
- * — if the input
- * coerces to an Invalid Date (e.g. `new Date("")` or a malformed string),
- * the parse fails loudly via a `ZodIssue` rather than returning a
- * downstream-crashing value.
+ * Accepts the two shapes a timestamp actually reaches us as — a native `Date`
+ * (what the Postgres driver returns) or an ISO-8601 string (what JSON carries
+ * over HTTP, from the BFF, Antiphony and the clients) — and produces a `Date`.
  *
- * Why strict: PR #425 added defensive coercion in ReplyListItem after the
- * dashboard was crashing on `formatDistanceToNow(invalid)` calls. The
- * underlying issue was that `z.string()` here accepted any string and
- * `new Date(badString)` produces Invalid Date, which Zod returned
- * successfully. Rejecting at the schema boundary keeps downstream
- * `formatDistanceToNow` / `.toISOString()` callers safe by construction.
+ * It used to accept Firestore `Timestamp` shapes (`{seconds, nanoseconds}`,
+ * `{toDate}`) and epoch numbers as well. Nothing has produced either since the
+ * Firebase removal, and the extra branches made every response schema that used
+ * this one advertise, in `openapi.json`, a union of object/number/string/date
+ * that no server emits. If a caller genuinely holds epoch milliseconds, convert
+ * at that boundary (`new Date(ms)`); do not widen this.
  *
- * Store-neutral by design (it was once named `FirestoreTimestampSchema`): it
- * coerces a timestamp from whatever the wire or the store hands over, and it is
- * used by layers with no database dependency at all (`apps/mobile`'s wire
- * parsers, `packages/bff-client`, the dashboard components).
+ * Strict because PR #425 added defensive coercion in ReplyListItem after the
+ * dashboard crashed on `formatDistanceToNow(invalid)`: a string that is not a
+ * valid ISO timestamp is rejected here, at the boundary, so downstream
+ * `formatDistanceToNow` / `.toISOString()` callers are safe by construction.
+ * (`z.date()` itself rejects an Invalid Date.)
+ *
+ * Store-neutral: used by layers with no database dependency at all
+ * (`apps/mobile`'s wire parsers, `packages/bff-client`, the dashboard
+ * components).
  */
 export const TimestampSchema = z.union([
-    z.object({
-        seconds: z.number(),
-        nanoseconds: z.number(),
-    }),
-    z.object({
-        toDate: z.unknown(),
-    }),
-    z.string(),
-    z.number(),
     z.date(),
-]).transform((data: unknown, ctx) => {
-    let date: Date;
-    if (data instanceof Date) {
-        date = data;
-    } else if (typeof data === 'string') {
-        date = new Date(data);
-    } else if (typeof data === 'number') {
-        date = new Date(data);
-    } else if (typeof (data as { toDate?: () => Date }).toDate === 'function') {
-        date = (data as { toDate: () => Date }).toDate();
-    } else {
-        const timestamp = data as { seconds: number; nanoseconds: number };
-        date = new Date(timestamp.seconds * 1000 + timestamp.nanoseconds / 1000000);
-    }
-    if (Number.isNaN(date.getTime())) {
-        ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: 'Timestamp coerced to Invalid Date',
-        });
-        return z.NEVER;
-    }
-    return date;
-});
+    z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+]);
 export type Timestamp = Date;
 
 // #endregion

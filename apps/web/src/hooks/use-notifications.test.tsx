@@ -22,19 +22,18 @@ vi.mock('sonner', () => ({
     toast: Object.assign(vi.fn(), { error: toastError, success: vi.fn() }),
 }));
 
-// FCM client surface: report supported so the signed-out gate (not the
-// unsupported gate) is the one under test.
-//
-// Targets `messaging-client`, the FCM entry point (`firebase/app` +
-// `firebase/messaging`) and the only Firebase module the hook imports. Mocking
-// any other module would make the `getToken` assertion below vacuous: it would
-// be watching a module nothing under test had loaded.
-vi.mock('@vox-pop/web-auth/lib/firebase/messaging-client', () => ({
-    app: { __app: true },
-    getMessaging: vi.fn(() => ({})),
-    getToken: vi.fn(() => Promise.resolve('fcm-token')),
-    onMessage: vi.fn(),
-    isFcmSupported: vi.fn(() => Promise.resolve(true)),
+// The browser push surface. Reports supported so the signed-out gate (not the
+// unsupported gate) is the one under test; `getCurrentSubscription` is the call
+// the "disable" no-op assertion below watches.
+const { getCurrentSubscription } = vi.hoisted(() => ({
+    getCurrentSubscription: vi.fn(() => Promise.resolve(null)),
+}));
+vi.mock('@/lib/push/web-push-client', () => ({
+    VAPID_PUBLIC_KEY: 'test-public-key',
+    isWebPushSupported: () => true,
+    getCurrentSubscription,
+    subscribeToPush: vi.fn(),
+    toPushDevice: vi.fn(),
 }));
 
 function fakeAdapter(state: AuthState): AuthPort {
@@ -75,8 +74,8 @@ describe('useNotifications', () => {
 
     /**
      * iOS Safari exposes no `Notification` global unless the site is installed
-     * to the home screen. `fcmSupported` starts optimistically `true` and only
-     * flips after the async `isFcmSupported()` probe resolves, so the
+     * to the home screen. `pushSupported` starts optimistically `true` and only
+     * flips after the mount effect probes the browser, so the
      * `checkTokenStatus` effect runs at least once with the guard open — and
      * used to read `Notification.permission` unguarded, throwing
      * `ReferenceError: Notification is not defined`.
@@ -86,7 +85,7 @@ describe('useNotifications', () => {
      * is why it has to be caught at the process level here. A listener on
      * jsdom's `window` never sees it, and asserting on the hook's return value
      * cannot see it either: both the broken and fixed versions leave
-     * `permission` null and never reach `getToken`. The rejection IS the bug.
+     * `permission` null and never reach the subscription lookup. The rejection IS the bug.
      */
     it('survives a browser with no Notification API (iOS Safari)', async () => {
         const original = Object.getOwnPropertyDescriptor(globalThis, 'Notification');
@@ -129,8 +128,7 @@ describe('useNotifications', () => {
             await result.current.disableNotifications();
         });
 
-        // No token lookup or HTTP — the guard returns before touching FCM.
-        const { getToken } = await import('@vox-pop/web-auth/lib/firebase/messaging-client');
-        expect(getToken).not.toHaveBeenCalled();
+        // No subscription lookup or HTTP — the guard returns before touching the browser.
+        expect(getCurrentSubscription).not.toHaveBeenCalled();
     });
 });

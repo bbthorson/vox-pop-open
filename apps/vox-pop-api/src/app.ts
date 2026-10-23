@@ -167,7 +167,7 @@ export const OPENAPI_INFO = {
         { name: 'Voicemail', description: 'Phone-voicemail configuration — the default greeting and keypad extensions.' },
         { name: 'Screening', description: "The viewer's allowlist rules for who may reach them." },
         { name: 'Connectors', description: 'Per-connector control plane: config, status, and enable/disable.' },
-        { name: 'Notifications', description: 'Push (FCM) device-token registration.' },
+        { name: 'Notifications', description: 'Push device registration (Expo and Web Push).' },
         { name: 'API keys', description: 'Personal API keys for scripted access, exchanged at `POST /api/v1/auth/token`.' },
         { name: 'Exports', description: 'Bulk export of reply audio as a paginated manifest of download links.' },
     ],
@@ -277,7 +277,7 @@ export function app(): OpenAPIHono {
     // to proxy out; see the route file for why they had to be reimplemented.
     a.route('/api/v1/organizations', organizationsRoute);
 
-    // Notifications (Vox Pop app) — FCM device-token register/disable, per-viewer.
+    // Notifications (Vox Pop app) — push device register/disable, per-viewer.
     // Self-contained: a small Postgres token store, no shared service.
     a.route('/api/v1/notifications', notificationsRoute);
 

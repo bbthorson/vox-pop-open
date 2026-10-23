@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeProfile, profileMap } from '../../../testing/factories.js';
 import { asUser, jsonRequest } from '../../../testing/requests.js';
+import { expectNoUndeclaredFields } from '../../../testing/contract.js';
 
 /**
  * Tests for `GET /api/v1/people` on the Vox Pop BFF (Stream 4 F5).
@@ -77,7 +78,7 @@ describe('GET /api/v1/people', () => {
             { personUid: 'p-2', totalReplies: 1, firstReplyAt: '2026-02-01T00:00:00.000Z', lastReplyAt: '2026-02-01T00:00:00.000Z' },
         ]);
         vi.mocked(loadUserProfiles).mockResolvedValue(
-            profileMap(mkProfile('p-1', { phoneNumber: '+15551234567' }), mkProfile('p-2')),
+            profileMap(mkProfile('p-1', { handle: '', phoneNumber: '+15551234567' }), mkProfile('p-2')),
         );
 
         const res = await app().request('/api/v1/people', {
@@ -90,7 +91,7 @@ describe('GET /api/v1/people', () => {
 
         // Contract preserved for the existing People UI.
         expect(body.data[0]).toMatchObject({
-            profile: { id: 'p-1', handle: 'p-1-handle' },
+            profile: { id: 'p-1', handle: '' },
             totalReplies: 3,
             lastReplyDate: '2026-03-01T00:00:00.000Z',
             firstReplyAt: '2026-01-01T00:00:00.000Z',
@@ -352,5 +353,61 @@ describe('/api/v1/people enrichment routes', () => {
         vi.mocked(personEnrichmentsService.getMergeMap).mockResolvedValue({});
         await app().request('/api/v1/people/merge-map', authed());
         expect(personEnrichmentsService.getNotes).not.toHaveBeenCalled();
+    });
+});
+
+describe('GET /api/v1/people — phone numbers and public handles', () => {
+    const rollup = (personUid: string) => ({
+        personUid,
+        totalReplies: 1,
+        firstReplyAt: '2026-01-01T00:00:00.000Z',
+        lastReplyAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.mocked(personEnrichmentsService.getDisplayNames).mockResolvedValue({});
+    });
+
+    it('omits the phone number whenever the replier has a handle', async () => {
+        vi.mocked(listPeople).mockResolvedValue([rollup('p-1')]);
+        vi.mocked(loadUserProfiles).mockResolvedValue(
+            profileMap(mkProfile('p-1', { handle: 'jane', phoneNumber: '+15551234567' })),
+        );
+
+        const body = await (await app().request('/api/v1/people', { headers: asUser('owner-1') })).json();
+
+        expectNoUndeclaredFields(body, 'get', '/api/v1/people');
+        expect(body.data[0].profile.handle).toBe('jane');
+        expect(body.data[0]).not.toHaveProperty('phoneNumber');
+        expect(JSON.stringify(body)).not.toContain('5551234567');
+    });
+
+    it('keeps the phone number for a phone-only contact (no handle)', async () => {
+        vi.mocked(listPeople).mockResolvedValue([rollup('phone-1')]);
+        vi.mocked(loadUserProfiles).mockResolvedValue(
+            // `handle: ''` is the caller-ID shape; an empty string is not a handle.
+            profileMap(mkProfile('phone-1', { handle: '', phoneNumber: '+15551234567' })),
+        );
+
+        const body = await (await app().request('/api/v1/people', { headers: asUser('owner-1') })).json();
+
+        expect(body.data[0].phoneNumber).toBe('+15551234567');
+    });
+
+    it('leaves the anonymous sentinel row unchanged', async () => {
+        vi.mocked(listPeople).mockResolvedValue([rollup(ANONYMOUS_REPLIER_UID)]);
+        vi.mocked(loadUserProfiles).mockResolvedValue(new Map());
+
+        const body = await (await app().request('/api/v1/people', { headers: asUser('owner-1') })).json();
+
+        expect(body.data).toEqual([
+            {
+                profile: { id: ANONYMOUS_REPLIER_UID },
+                totalReplies: 1,
+                lastReplyDate: '2026-01-01T00:00:00.000Z',
+                firstReplyAt: '2026-01-01T00:00:00.000Z',
+            },
+        ]);
     });
 });

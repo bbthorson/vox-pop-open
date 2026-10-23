@@ -21,8 +21,8 @@ import voxPop from '../../eslint-rules/index.mjs';
  * The firewall also bans `@react-native-firebase/auth` outright. The app
  * authenticates with the session JWT in `src/auth/session-store.ts`; a
  * Firebase auth client would be a second session nothing on the server accepts.
- * (`@react-native-firebase/app` itself stays installed — it wires the FCM
- * sender config that push needs; see the note in package.json.)
+ * (`@react-native-firebase/app` is gone too: push goes through Expo, and
+ * `expo-notifications` reads the FCM sender config from `google-services.json`.)
  *
  * So the rules below are the enforcement half of that arrangement: **a path
  * mapping in tsconfig is not permission to import anything under it.** What is

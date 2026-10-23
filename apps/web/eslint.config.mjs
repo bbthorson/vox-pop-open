@@ -37,15 +37,12 @@ const config = [
     {
         // `src/sw-template.js` is the SOURCE of the generated `public/sw.js`
         // service worker (the generated file is ignored above). It runs in a
-        // ServiceWorkerGlobalScope, not a window: `importScripts` is a worker
-        // global, and `firebase` is the FCM compat SDK that those importScripts
-        // calls install. Scoped here rather than repo-wide because this is the
+        // ServiceWorkerGlobalScope, not a window, so `self` and `clients` are
+        // worker globals. Scoped here rather than repo-wide because this is the
         // only worker source in apps/web.
         files: ["src/sw-template.js"],
         languageOptions: {
             globals: {
-                importScripts: "readonly",
-                firebase: "readonly",
                 self: "readonly",
                 clients: "readonly",
             },

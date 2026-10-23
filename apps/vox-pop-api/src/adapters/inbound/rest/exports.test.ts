@@ -158,6 +158,20 @@ describe('GET /api/v1/exports/replies', () => {
         expect(item.download).toMatchObject({ url: SOURCE_URL, format: 'original', expiresAt: null });
     });
 
+    it('names a replier with a handle by the handle alone, never any digits', async () => {
+        vi.mocked(readInboxPage).mockResolvedValue({
+            ok: true,
+            items: [reply('r1', { author: { id: 'jane-uid', handle: 'jane', phoneNumber: '+15551234567' } })],
+            nextCursor: null,
+        });
+
+        const body = await (await get()).json();
+        const [item] = body.data.items;
+        expect(item.replier).toBe('jane');
+        expect(item.download.filename).not.toMatch(/\d{4}/);
+        expect(JSON.stringify(item)).not.toContain('4567');
+    });
+
     it("tells the caller when a reply's signed original link expires", async () => {
         vi.mocked(isRenditionReady).mockResolvedValue(false);
         const signed = `${SOURCE_URL}&exp=1760003600&sig=AbC_-123`;

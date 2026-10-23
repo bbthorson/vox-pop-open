@@ -256,9 +256,9 @@
         "TRUSTED_PROXY_HOPS": "0"
     }
 
-    // SECRETS ARE NOT HERE. Thirteen: the nine mirroring the Cloud Run service's
-    // Secret Manager bindings, the two halves of the R2 API token, the app DID
-    // signing key, and the admin console allowlist.
+    // SECRETS ARE NOT HERE. The ones mirroring the Cloud Run service's Secret
+    // Manager bindings, the two halves of the R2 API token, the app DID signing
+    // key, the admin console allowlist, and the push credentials.
     //
     //   npx wrangler secret put SYSTEM_AUTH_TOKEN        --name vox-pop-api
     //   npx wrangler secret put ANTIPHONY_SERVICE_TOKEN  --name vox-pop-api
@@ -267,7 +267,8 @@
     //   npx wrangler secret put TWILIO_ACCOUNT_SID       --name vox-pop-api
     //   npx wrangler secret put TWILIO_AUTH_TOKEN        --name vox-pop-api
     //   npx wrangler secret put TWILIO_VERIFY_SERVICE_SID --name vox-pop-api
-    //   npx wrangler secret put ADMIN_SERVICE_ACCOUNT_JSON --name vox-pop-api
+    //   npx wrangler secret put VAPID_PRIVATE_KEY        --name vox-pop-api
+    //   npx wrangler secret put EXPO_ACCESS_TOKEN        --name vox-pop-api   (optional)
     //   npx wrangler secret put R2_ACCESS_KEY_ID         --name vox-pop-api
     //   npx wrangler secret put R2_SECRET_ACCESS_KEY     --name vox-pop-api
     //   npx wrangler secret put APP_DID_SIGNING_KEY      --name vox-pop-api
@@ -283,9 +284,15 @@
     //    absence fails the startup probe (`assertProductionKeyConfigured`).
     //    A Worker has no startup probe, so here its absence is a 500 on the
     //    first sign-in instead — check it before pointing any client at this.
-    //  - ADMIN_SERVICE_ACCOUNT_JSON is now FCM-only. Firebase is otherwise gone;
-    //    this is the service-account key `lib/google-access-token.ts` signs an
-    //    RFC 7523 assertion with (§ 10 keeps FCM deliberately).
+    //  - Push (replaces the old FCM-only ADMIN_SERVICE_ACCOUNT_JSON, now gone):
+    //    Web Push needs a VAPID key pair — `node scripts/generate-vapid-keys.mjs`
+    //    prints it. VAPID_PRIVATE_KEY is the secret above. VAPID_PUBLIC_KEY and
+    //    VAPID_SUBJECT (a `mailto:` or https contact) are NOT secret: add them
+    //    under "vars" once generated, and put the SAME public key in apps/web as
+    //    NEXT_PUBLIC_VAPID_PUBLIC_KEY (the browser subscribes with it). Unset, web
+    //    push is off and the sender logs it. EXPO_ACCESS_TOKEN is only needed if
+    //    the Expo project enabled "enhanced push security"; mobile push otherwise
+    //    works without it.
     //  - APP_DID_SIGNING_KEY is the ONLY one here with no Secret Manager
     //    original to copy from, because it is minted rather than migrated:
     //    `node scripts/generate-app-did-key.mjs --write --secret-only` pipes

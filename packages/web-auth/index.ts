@@ -1,12 +1,9 @@
 // @vox-pop/web-auth is consumed via subpath imports (e.g.
 // `@vox-pop/web-auth/components/auth/auth-adapter-scope`,
-// `@vox-pop/web-auth/lib/auth/session-token-adapter`) so that the one remaining
-// Firebase surface — `lib/firebase/messaging-client`, which FCM cannot do
-// without — is pulled in only by the routes that actually register for push.
-//
-// The Firebase *auth* subpaths this note used to list are gone: identity
-// phase 2 moved apps/web onto the BFF-issued session token, and the client
-// SDK's auth/firestore/storage barrel went with it.
+// `@vox-pop/web-auth/lib/auth/session-token-adapter`) so a route pulls in only
+// the adapter it uses. There is no Firebase left in this package: identity moved
+// onto the BFF-issued session token, and push moved to Web Push (apps/web owns
+// that client: `apps/web/src/lib/push/web-push-client.ts`).
 //
 // This root entry re-exports the dependency-light phone formatter + HTTP OTP adapter.
 export * from './lib/phone-format';

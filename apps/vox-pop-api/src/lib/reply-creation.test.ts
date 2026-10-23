@@ -14,7 +14,7 @@ vi.mock('../adapters/outbound/postgres/user-profile-read.js', () => ({
     getLinkedDid: vi.fn(),
 }));
 
-vi.mock('../adapters/outbound/fcm/reply-notifications.js', () => ({
+vi.mock('../adapters/outbound/push/reply-notifications.js', () => ({
     notifyNewReply: vi.fn(),
 }));
 
@@ -43,7 +43,7 @@ vi.mock('./reply-space.js', () => ({
 
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/postgres/user-profile-read.js');
-const { notifyNewReply } = await import('../adapters/outbound/fcm/reply-notifications.js');
+const { notifyNewReply } = await import('../adapters/outbound/push/reply-notifications.js');
 const { incrementPromptReplyCount, setReplyRootPostId, recordPersonReply, getPromptAppState } = await import(
     './ports/bindings.js'
 );

@@ -86,6 +86,26 @@ export function toProfileViewBasic(profile: {
     } as ProfileViewBasic;
 }
 
+/**
+ * A replier as the prompt owner sees them: exactly the public profile, plus the
+ * contact details of a replier who has no public handle (phone-only callers,
+ * where calling back is the point of the contact).
+ *
+ * An allowlist by construction. The owner branch used to start from the full
+ * `ProfileView` and strip fields, so every column added to the profile reached
+ * the owner by default (the replier's last-seen time, badge counters, onboarding
+ * answer, linked Bluesky identity ignoring its opt-in). Extending the *basic*
+ * shape inverts that: a new profile field stays private until someone adds it
+ * here. Contact details are never present beside a handle
+ * (`specs/drafts/relationship-prompt-depth.md` §6); `toReplierForOwner` in the
+ * BFF enforces that, this schema only types it.
+ */
+export const ReplierForOwnerSchema = ProfileViewBasicSchema.extend({
+    phoneNumber: z.string().nullable().optional(),
+    email: z.string().optional(),
+});
+export type ReplierForOwner = z.infer<typeof ReplierForOwnerSchema>;
+
 /** Authenticated viewer — includes enrichment data visible to other users. */
 export const ProfileViewDetailedSchema = ProfileViewBasicSchema.extend({
     /** AT Protocol Identity link */
@@ -95,11 +115,6 @@ export const ProfileViewDetailedSchema = ProfileViewBasicSchema.extend({
     }).optional(),
 
     usageIntent: z.string().nullable().optional(),
-    promptAudioUrl: z.string().optional(),
-    /** @deprecated Use stats.prompts from ProfileViewBasic instead */
-    totalPrompts: z.number().optional(),
-    totalReplies: z.number().optional(),
-    favoritePromptId: z.string().optional(),
 });
 export type ProfileViewDetailed = z.infer<typeof ProfileViewDetailedSchema>;
 
@@ -108,7 +123,6 @@ export const ProfileViewSelfSchema = ProfileViewDetailedSchema.extend({
     phoneNumber: z.string().nullable().optional(),
     email: z.string().optional(),
     lastSeenAt: TimestampSchema.optional(),
-    lastActiveAt: TimestampSchema.optional(),
     unreadReplyCount: z.number().default(0),
     newReplierCount: z.number().default(0),
     /**
@@ -133,28 +147,20 @@ export const ProfileViewSelfSchema = ProfileViewDetailedSchema.extend({
      * settings form can render the toggle's current state.
      */
     showBlueskyPublicly: z.boolean().optional(),
-    settings: z.object({
-        notifications: z.boolean().optional(),
-        theme: z.string().optional(),
-    }).optional(),
 });
 export type ProfileViewSelf = z.infer<typeof ProfileViewSelfSchema>;
 
 /**
- * Admin profile — includes moderation and relationship data.
- *
- * @deprecated Use the scoped view that matches your access level:
+ * The hydrated profile `loadUserProfile(s)` returns: the self tier. It used to be
+ * a wider "admin" tier carrying `blockedUsers`, `followers`/`following` arrays,
+ * `reportCount` and `isBanned`; none was ever stored or read (migration 0004
+ * surveyed them; so did the 2026-10 schema review), so the tier is gone and this
+ * is an alias. Prefer the scoped view for your access level:
  * - ProfileViewBasicSchema (public)
- * - ProfileViewDetailedSchema (authenticated)
  * - ProfileViewSelfSchema (own profile / GET /users/me)
+ * - ReplierForOwnerSchema (a replier, as the prompt owner sees them)
  */
-export const ProfileViewSchema = ProfileViewSelfSchema.extend({
-    blockedUsers: z.array(z.string()).optional(),
-    followers: z.array(z.string()).optional(),
-    following: z.array(z.string()).optional(),
-    reportCount: z.number().optional(),
-    isBanned: z.boolean().optional(),
-});
+export const ProfileViewSchema = ProfileViewSelfSchema;
 export type ProfileView = z.infer<typeof ProfileViewSchema>;
 
 /**
@@ -318,7 +324,8 @@ export function toPromptViewPublic(prompt: PromptView): PromptViewPublic {
  */
 export const ReplyViewSchema = z.object({
     record: ReplyRecordSchema,
-    author: ProfileViewSchema,
+    /** The replier as the prompt owner sees them (public profile + handle-less contact details). */
+    author: ReplierForOwnerSchema,
     recipient: ProfileViewSchema,
     /** GCS Storage Path for audio file */
     storagePath: z.string().optional(),

@@ -21,16 +21,13 @@ const mode = process.env.NODE_ENV === 'production' ? 'production' : 'development
  *
  * ⚠️ That grep OVER-APPROXIMATES: it scans all of `web-auth` and the
  * packages' test files, but this app only imports part of the non-test code.
- * The six `NEXT_PUBLIC_FIREBASE_*` keys it reports are read only by
- * `web-auth/lib/firebase/messaging-client.ts` (FCM web push, apps/web only),
- * which nothing in this app's import graph reaches — so they are deliberately
- * absent below. apps/web gets them through its own Next build, from
- * `apps/web/wrangler.jsonc` vars. Likewise `NEXT_PUBLIC_DEV_LOGIN`, which only
- * a bff-client test sets here.
+ * It may still report `NEXT_PUBLIC_FIREBASE_*` keys from stale comments; none is
+ * read by code any more (the FCM web push client is gone). `NEXT_PUBLIC_DEV_LOGIN`
+ * is only set by a bff-client test here, so it is deliberately absent below.
  *
- * If FCM ever comes to THIS app, re-add the keys here in the same change —
- * Vite rewrites bare `process.env` to `{}`, so without an entry the config
- * silently reads `undefined` rather than failing loudly.
+ * If push ever comes to THIS app, add its keys here in the same change — Vite
+ * rewrites bare `process.env` to `{}`, so without an entry the config silently
+ * reads `undefined` rather than failing loudly.
  */
 const PUBLIC_ENV_KEYS = [
   'NEXT_PUBLIC_APP_DOMAIN',

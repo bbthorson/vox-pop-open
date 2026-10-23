@@ -28,6 +28,7 @@ for (const [k, v] of Object.entries(z)) {
 import { PostRecordPublicSchema, AudioEmbedSchema, AudioEmbedViewSchema, ViewerStateSchema } from 'shared/types/audio';
 import {
     ProfileViewBasicSchema,
+    ReplierForOwnerSchema,
     ProfileViewSchema,
     OrganizationViewSchema,
     OrganizationViewPublicSchema,
@@ -129,6 +130,13 @@ export const ProfileView = ProfileViewSchema.openapi('ProfileView');
  * change that would collapse it further, if the trade is ever worth revisiting.
  */
 export const ProfileViewBasic = ProfileViewBasicSchema.openapi('ProfileViewBasic');
+
+/**
+ * A reply's author as the composed reply reads return it: the public profile,
+ * plus phone/email for a replier with no handle when the viewer owns the prompt.
+ * The non-owner (basic) shape validates against it too.
+ */
+export const ReplierForOwner = ReplierForOwnerSchema.openapi('ReplierForOwner');
 
 /** An organization plus the viewer's membership context. */
 export const OrganizationView = OrganizationViewSchema.openapi('OrganizationView');

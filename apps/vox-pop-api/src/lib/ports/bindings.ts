@@ -15,7 +15,7 @@ import type { RateLimitStore } from './rate-limit.js';
 // Wave 1 — both candidate implementations of each leaf adapter, plus the two
 // storage-agnostic services they feed. See the Wave 1 section below.
 import { logger } from '../logger.js';
-import * as postgresFcmTokens from '../../adapters/outbound/postgres/fcm-token-store.js';
+import * as postgresPushTokens from '../../adapters/outbound/postgres/push-token-store.js';
 import * as postgresBadges from '../../adapters/outbound/postgres/user-badge-counters.js';
 import * as postgresSip from '../../adapters/outbound/postgres/user-sip-enrichment.js';
 import * as postgresPromptState from '../../adapters/outbound/postgres/prompt-app-state.js';
@@ -66,7 +66,7 @@ import type { DevUserFixture } from '../../adapters/outbound/postgres/dev-fixtur
 // Admin console — the audit log. See the section at the bottom.
 import * as postgresAdminAudit from '../../adapters/outbound/postgres/admin-audit-store.js';
 import type { AdminAuditStart } from '../../adapters/outbound/postgres/admin-audit-store.js';
-import type { AdminAuditEntry } from 'shared/api-codecs';
+import type { AdminAuditEntry, PushDevice, PushDeviceKind } from 'shared/api-codecs';
 import * as postgresAdminUsers from '../../adapters/outbound/postgres/admin-user-directory.js';
 import type {
     AdminOrgMembershipRow,
@@ -247,23 +247,23 @@ export const rateLimitStore: RateLimitStore = {
 // but they are how § 6, the migrations, and four backfill runbooks refer to
 // these groups, and renaming them would orphan all of it.
 
-// --- fcm_tokens ------------------------------------------------------------
+// --- push_tokens -----------------------------------------------------------
 
-export const registerFcmToken = (uid: string, token: string): Promise<void> =>
-    postgresFcmTokens.registerFcmToken(uid, token);
+export const registerPushDevice = (uid: string, device: PushDevice): Promise<void> =>
+    postgresPushTokens.registerPushDevice(uid, device);
 
-export const disableFcmToken = (uid: string, token: string): Promise<void> =>
-    postgresFcmTokens.disableFcmToken(uid, token);
+export const disablePushDevice = (uid: string, kind: PushDeviceKind, token: string): Promise<void> =>
+    postgresPushTokens.disablePushDevice(uid, kind, token);
 
-export const isFcmTokenRegistered = (uid: string, token: string): Promise<boolean> =>
-    postgresFcmTokens.isFcmTokenRegistered(uid, token);
+export const isPushDeviceRegistered = (uid: string, kind: PushDeviceKind, token: string): Promise<boolean> =>
+    postgresPushTokens.isPushDeviceRegistered(uid, kind, token);
 
-/** Every device token for a multicast push. Added with `incrementUnreadReplyCount` below. */
-export const listFcmTokens = (uid: string): Promise<string[]> =>
-    postgresFcmTokens.listFcmTokens(uid);
+/** Every device for a push fan-out. Added with `incrementUnreadReplyCount` below. */
+export const listPushDevices = (uid: string): Promise<PushDevice[]> =>
+    postgresPushTokens.listPushDevices(uid);
 
-export const deleteAllFcmTokens = (uid: string): Promise<void> =>
-    postgresFcmTokens.deleteAllFcmTokens(uid);
+export const deleteAllPushDevices = (uid: string): Promise<void> =>
+    postgresPushTokens.deleteAllPushDevices(uid);
 
 // --- users badge counters --------------------------------------------------
 
@@ -276,10 +276,10 @@ export const resetBadgeCounter = (
  * Add one to the unread-reply badge, returning the new count for the APNs
  * payload.
  *
- * This and `listFcmTokens` above were added together, and for one reason:
+ * This and `listPushDevices` above were added together, and for one reason:
  * `reply-notifications.ts` was reaching past this seam into Firestore for both
  * — incrementing a counter that `resetBadgeCounter` cleared in Postgres, and
- * reading tokens that `registerFcmToken` wrote to Postgres. Both failures were
+ * reading tokens that `registerPushDevice` wrote to Postgres. Both failures were
  * silent. Wave 1 enumerated *adapters* and missed a *consumer* touching the
  * same collections, the same way § 6 mis-filed `call-forwarding` by size rather
  * than by what it reads.

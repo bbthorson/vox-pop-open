@@ -19,31 +19,33 @@ import { describe, it, expect, vi } from 'vitest';
  * the Wave 1 split-brain that shipped in `reply-notifications.ts`.
  */
 
-const fcmTokens = {
-    registerFcmToken: vi.fn(async () => {}),
-    disableFcmToken: vi.fn(async () => {}),
-    isFcmTokenRegistered: vi.fn(async () => true),
-    listFcmTokens: vi.fn(async () => ['tok']),
+const pushTokens = {
+    registerPushDevice: vi.fn(async () => {}),
+    disablePushDevice: vi.fn(async () => {}),
+    isPushDeviceRegistered: vi.fn(async () => true),
+    listPushDevices: vi.fn(async () => [{ kind: 'expo' as const, token: 'ExponentPushToken[tok]' }]),
 };
 
-vi.mock('../../adapters/outbound/postgres/fcm-token-store.js', () => fcmTokens);
+vi.mock('../../adapters/outbound/postgres/push-token-store.js', () => pushTokens);
 
-const { registerFcmToken, disableFcmToken, listFcmTokens } = await import('./bindings.js');
+const device = (token: string) => ({ kind: 'expo' as const, token: `ExponentPushToken[${token}]` });
+
+const { registerPushDevice, disablePushDevice, listPushDevices } = await import('./bindings.js');
 
 describe('delegation', () => {
     it('routes writes to the Postgres adapter', async () => {
-        await registerFcmToken('u-1', 'tok');
-        expect(fcmTokens.registerFcmToken).toHaveBeenCalledWith('u-1', 'tok');
+        await registerPushDevice('u-1', device('tok'));
+        expect(pushTokens.registerPushDevice).toHaveBeenCalledWith('u-1', device('tok'));
     });
 
     it('routes reads to the Postgres adapter', async () => {
-        expect(await listFcmTokens('u-1')).toEqual(['tok']);
-        expect(fcmTokens.listFcmTokens).toHaveBeenCalledWith('u-1');
+        expect(await listPushDevices('u-1')).toEqual([device('tok')]);
+        expect(pushTokens.listPushDevices).toHaveBeenCalledWith('u-1');
     });
 
     it('passes every argument through rather than reconstructing the call', async () => {
-        await disableFcmToken('u-2', 'stale-tok');
-        expect(fcmTokens.disableFcmToken).toHaveBeenCalledWith('u-2', 'stale-tok');
+        await disablePushDevice('u-2', 'expo', 'stale-tok');
+        expect(pushTokens.disablePushDevice).toHaveBeenCalledWith('u-2', 'expo', 'stale-tok');
     });
 });
 
@@ -63,12 +65,12 @@ describe('no store switch', () => {
         // The old behaviour was that changing this mid-process changed the
         // destination. There is only one destination now.
         vi.stubEnv('DATABASE_URL', undefined);
-        await registerFcmToken('u-1', 'before');
+        await registerPushDevice('u-1', device('before'));
 
         vi.stubEnv('DATABASE_URL', 'postgresql://u:p@ep-x-pooler.us-east-1.aws.neon.tech/neondb');
-        await registerFcmToken('u-1', 'after');
+        await registerPushDevice('u-1', device('after'));
 
-        expect(fcmTokens.registerFcmToken).toHaveBeenCalledTimes(2);
+        expect(pushTokens.registerPushDevice).toHaveBeenCalledTimes(2);
         vi.stubEnv('DATABASE_URL', undefined);
     });
 });

@@ -16,10 +16,6 @@ import NotificationManager from '../notifications/NotificationManager';
  * the BFF); `SessionTokenAuthAdapter` reads the BFF-issued session JWT pair
  * from a cookie and needs no client SDK at all.
  *
- * The one SDK reachable from here is `firebase/app` + `firebase/messaging`, via
- * `NotificationManager` — FCM push's `getToken`/`onMessage` genuinely require
- * them. They are push-only and play no part in auth.
- *
  * The adapter is a module singleton (`getSessionTokenAdapter`), so its state
  * and its one boot-time `/users/me` identity fetch survive this component
  * remounting on cross-route-group navigation — otherwise auth state would
@@ -28,7 +24,7 @@ import NotificationManager from '../notifications/NotificationManager';
 export default function AuthenticatedProviders({ children }: { children: React.ReactNode }) {
     return (
         <AuthAdapterScope adapter={getSessionTokenAdapter()}>
-            {/* NotificationManager registers FCM tokens and reacts to auth
+            {/* NotificationManager syncs the app badge and reacts to auth
                 state — strictly auth-dependent, so it lives INSIDE the scope
                 where `useAuthState()` resolves to the real adapter, not the
                 root stub. */}

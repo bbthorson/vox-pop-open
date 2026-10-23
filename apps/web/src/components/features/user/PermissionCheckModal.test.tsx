@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const notifications = {
     permission: 'default' as NotificationPermission | null,
-    fcmSupported: true,
+    pushSupported: true,
     isLoading: false,
     requestPermission: vi.fn(),
     disableNotifications: vi.fn(),
@@ -39,7 +39,7 @@ describe('PermissionCheckModal', () => {
         vi.useFakeTimers();
         window.localStorage.clear();
         notifications.permission = 'default';
-        notifications.fcmSupported = true;
+        notifications.pushSupported = true;
         notifications.isLoading = false;
         notifications.requestPermission.mockResolvedValue(true);
         badge.counts = { unreadCount: 1, newReplierCount: 0 };
@@ -63,7 +63,7 @@ describe('PermissionCheckModal', () => {
     });
 
     it('renders nothing at all where push is unsupported', () => {
-        notifications.fcmSupported = false;
+        notifications.pushSupported = false;
         const { container } = render(<PermissionCheckModal />);
         expect(container).toBeEmptyDOMElement();
     });

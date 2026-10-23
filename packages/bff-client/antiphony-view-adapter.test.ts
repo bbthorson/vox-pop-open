@@ -167,6 +167,15 @@ describe('promptSummaryToPromptView', () => {
 });
 
 describe('antiphonyReplyToReplyView', () => {
+    it('does not invent private-profile defaults for the author the BFF sent', () => {
+        const { author } = replyWireFixture();
+        // `tier: 'free'` / `unreadReplyCount: 0` came from parsing the author as the
+        // wide profile; the BFF never sends either to a reply's author.
+        expect(author).not.toHaveProperty('tier');
+        expect(author).not.toHaveProperty('unreadReplyCount');
+        expect(author).not.toHaveProperty('newReplierCount');
+    });
+
     it('maps a reply post onto a valid ReplyView with the thread root as promptId', () => {
         const view = antiphonyReplyToReplyView(replyWireFixture(), 'viewer-uid');
         expect(() => ReplyViewSchema.parse(view)).not.toThrow();

@@ -15,21 +15,20 @@ describe('TimestampSchema', () => {
         if (result.success) expect(result.data.getTime()).toBe(now.getTime());
     });
 
-    it('accepts an epoch number', () => {
-        const result = TimestampSchema.safeParse(1_700_000_000_000);
+    it('accepts an ISO string with a UTC offset', () => {
+        const result = TimestampSchema.safeParse('2026-05-19T12:00:00+02:00');
         expect(result.success).toBe(true);
+        if (result.success) expect(result.data.toISOString()).toBe('2026-05-19T10:00:00.000Z');
     });
 
-    it('accepts a Timestamp-like object (toDate())', () => {
-        const ts = { toDate: () => new Date('2026-05-19T12:00:00.000Z') };
-        const result = TimestampSchema.safeParse(ts);
-        expect(result.success).toBe(true);
-    });
-
-    it('accepts a serialized {seconds, nanoseconds} timestamp', () => {
-        const ts = { seconds: 1_700_000_000, nanoseconds: 0 };
-        const result = TimestampSchema.safeParse(ts);
-        expect(result.success).toBe(true);
+    it.each([
+        ['an epoch number', 1_700_000_000_000],
+        ['a Firestore toDate() object', { toDate: () => new Date('2026-05-19T12:00:00.000Z') }],
+        ['a Firestore {seconds, nanoseconds} object', { seconds: 1_700_000_000, nanoseconds: 0 }],
+        ['a date-only string', '2026-05-19'],
+        ['an Invalid Date', new Date('nope')],
+    ])('REJECTS %s (no transport produces it any more)', (_name, input) => {
+        expect(TimestampSchema.safeParse(input).success).toBe(false);
     });
 
     it('REJECTS an empty string (would coerce to Invalid Date)', () => {

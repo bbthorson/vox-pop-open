@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { ProfileViewSchema } from 'shared/types/views';
 import type { ProfileView } from 'shared/types/views';
 import { getSql } from '../../../lib/neon.js';
@@ -41,30 +42,41 @@ import { logger } from '../../../lib/logger.js';
  * steps are unchanged, including the order.
  */
 
-/** One `users` row, as Postgres hands it back. */
-interface UserRow {
-    uid: string;
-    handle: string | null;
-    display_name: string | null;
-    bio: string | null;
-    avatar_url: string | null;
-    website: string | null;
-    usage_intent: string | null;
-    links: { label: string; url: string }[] | null;
-    email: string | null;
-    phone_number: string | null;
-    bluesky_handle: string | null;
-    bluesky_did: string | null;
-    show_bluesky_publicly: boolean | null;
-    is_verified: boolean | null;
-    stats_followers: number;
-    stats_following: number;
-    stats_prompts: number;
-    tier: string;
-    new_replier_count: number;
-    unread_reply_count: number;
-    last_seen_at: Date | null;
-    created_at: Date;
+/**
+ * One `users` row, as Postgres hands it back — a Zod schema, because the SQL
+ * result is an unchecked cast until something parses it. `tier` stays a plain
+ * string here (no CHECK constraint on the column); `ProfileViewSchema` is what
+ * rejects an unrecognised one.
+ */
+const UserRowSchema = z.object({
+    uid: z.string(),
+    handle: z.string().nullable(),
+    display_name: z.string().nullable(),
+    bio: z.string().nullable(),
+    avatar_url: z.string().nullable(),
+    website: z.string().nullable(),
+    usage_intent: z.string().nullable(),
+    links: z.array(z.object({ label: z.string(), url: z.string() })).nullable(),
+    email: z.string().nullable(),
+    phone_number: z.string().nullable(),
+    bluesky_handle: z.string().nullable(),
+    bluesky_did: z.string().nullable(),
+    show_bluesky_publicly: z.boolean().nullable(),
+    is_verified: z.boolean().nullable(),
+    stats_followers: z.number(),
+    stats_following: z.number(),
+    stats_prompts: z.number(),
+    tier: z.string(),
+    new_replier_count: z.number(),
+    unread_reply_count: z.number(),
+    last_seen_at: z.date().nullable(),
+    created_at: z.date(),
+});
+type UserRow = z.infer<typeof UserRowSchema>;
+
+/** Parse raw SQL rows; a row that does not match the schema is a bug, so throw. */
+function parseUserRows(rows: unknown): UserRow[] {
+    return z.array(UserRowSchema).parse(rows);
 }
 
 /** `.optional()`-but-not-`.nullable()` fields reject `null`. See the header. */
@@ -116,28 +128,28 @@ function rowToProfile(row: UserRow): ProfileView {
     const result = ProfileViewSchema.safeParse(candidate);
     if (result.success) return result.data;
 
-    // A narrow net: the row is already column-typed, so the only realistic
-    // failure is a value the DDL permits and the schema does not — an
-    // unrecognised `tier`, say. Dropping the member from an org list over that
-    // would be worse than serving a loose shape.
+    // Fail closed. The row is already column-typed, so the realistic failure is
+    // a value the DDL permits and the schema does not (an unrecognised `tier`).
+    // Serving a loose, unvalidated shape would let such a row bypass every gate
+    // that trusts a parsed `ProfileView`; a loud error is the safer failure.
     logger.error(
         { uid: row.uid, issues: result.error.issues },
-        '[pg/user-profile-read] schema validation failed; falling back to loose shape',
+        '[pg/user-profile-read] schema validation failed',
     );
-    return candidate as unknown as ProfileView;
+    throw new Error(`users row ${row.uid} does not match ProfileViewSchema`);
 }
 
 /** Load a single user profile by UID, or null if missing / deactivated. */
 export async function loadUserProfile(uid: string): Promise<ProfileView | null> {
     if (!uid || !uid.trim()) return null;
-    const rows = (await getSql()`
+    const rows = parseUserRows(await getSql()`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
                email, phone_number, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users
         WHERE uid = ${uid} AND status <> 'deactivated'
-    `) as UserRow[];
+    `);
     return rows[0] ? rowToProfile(rows[0]) : null;
 }
 
@@ -155,14 +167,14 @@ export async function loadUserProfiles(uids: string[]): Promise<Map<string, Prof
     const uniqueIds = Array.from(new Set(uids.filter((id) => id && id.trim())));
     if (uniqueIds.length === 0) return result;
 
-    const rows = (await getSql()`
+    const rows = parseUserRows(await getSql()`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
                email, phone_number, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users
         WHERE uid = ANY(${uniqueIds}::text[]) AND status <> 'deactivated'
-    `) as UserRow[];
+    `);
     for (const row of rows) result.set(row.uid, rowToProfile(row));
     return result;
 }
@@ -192,12 +204,12 @@ export async function getUserProfileByHandle(handle: string): Promise<ProfileVie
 
     const sql = getSql();
 
-    const owner = (await sql`SELECT uid FROM handles WHERE handle = ${sanitized}`) as {
-        uid: string;
-    }[];
+    const owner = z
+        .array(z.object({ uid: z.string() }))
+        .parse(await sql`SELECT uid FROM handles WHERE handle = ${sanitized}`);
     if (owner[0]?.uid) return loadUserProfile(owner[0].uid);
 
-    const byHandle = (await sql`
+    const byHandle = parseUserRows(await sql`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
                email, phone_number, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
@@ -205,7 +217,7 @@ export async function getUserProfileByHandle(handle: string): Promise<ProfileVie
         FROM users
         WHERE handle = ${sanitized} AND handle <> '' AND status <> 'deactivated'
         LIMIT 1
-    `) as UserRow[];
+    `);
     if (byHandle[0]) return rowToProfile(byHandle[0]);
 
     return loadUserProfile(trimmedInput);
@@ -233,9 +245,9 @@ export async function getUserProfileByHandle(handle: string): Promise<ProfileVie
  */
 export async function getLinkedDid(uid: string): Promise<string | null> {
     if (!uid || !uid.trim()) return null;
-    const rows = (await getSql()`
-        SELECT bluesky_did FROM users WHERE uid = ${uid}
-    `) as { bluesky_did: string | null }[];
+    const rows = z
+        .array(z.object({ bluesky_did: z.string().nullable() }))
+        .parse(await getSql()`SELECT bluesky_did FROM users WHERE uid = ${uid}`);
     const did = rows[0]?.bluesky_did;
     return typeof did === 'string' && did.length > 0 ? did : null;
 }
@@ -246,8 +258,8 @@ export async function getLinkedDid(uid: string): Promise<string | null> {
  * One column off one index.
  */
 export async function listAllHandles(): Promise<string[]> {
-    const rows = (await getSql()`SELECT handle FROM handles ORDER BY handle`) as {
-        handle: string;
-    }[];
+    const rows = z
+        .array(z.object({ handle: z.string() }))
+        .parse(await getSql()`SELECT handle FROM handles ORDER BY handle`);
     return rows.map((r) => r.handle);
 }

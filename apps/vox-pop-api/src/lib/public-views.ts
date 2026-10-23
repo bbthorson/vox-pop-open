@@ -41,10 +41,9 @@ import { AudioEmbedView, PostRecordPublic } from './openapi-components.js';
  * against these schemas plus exactly that list, so a new field reaching an
  * anonymous caller fails a test instead of shipping unreviewed.
  *
- * Plain ISO strings for timestamps, not the shared `TimestampSchema`: that is a
- * parser for every shape a stored timestamp has ever had, and published as-is
- * it tells a caller to expect a Firestore `{ seconds, nanoseconds }` object.
- * On this wire a timestamp is always `Date#toJSON()`.
+ * Plain ISO strings for timestamps, not the shared `TimestampSchema`: that one
+ * is a parser (string or `Date` in, `Date` out), not a description of what is
+ * sent. On this wire a timestamp is always `Date#toJSON()`.
  */
 
 /** A person's public profile: only what they chose to show. */

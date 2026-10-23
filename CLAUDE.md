@@ -36,8 +36,9 @@ podcasters. It captures high-quality audio responses from their audience.
     prompt sharing, the screening allowlist and the contacts import are wired. See `apps/mobile/README.md` § What is built vs.
     TODO for the open items.
 *   **Backend services:** **Neon Postgres** (app data), **Cloudflare R2**
-    (blobs), **FCM** (push). No Firebase — `firebase-admin` is banned by ESLint
-    and does not run on workerd.
+    (blobs), **Expo push** (mobile) and **Web Push / VAPID** (browsers) for
+    notifications. No Firebase SDK anywhere — `firebase-admin` is banned by
+    ESLint and does not run on workerd.
 *   **AI:** Cloudflare's Clef decision model on Workers AI through the BFF's
     `AI` binding (`@cf/cloudflare/clef-flash`, `CLEF_MODEL=clef` for the larger
     one) — sentiment, energy and engagement scoring. No tags or summaries since
@@ -181,7 +182,7 @@ apps/vox-pop-api/src/
     inbound/rest/        # Hono route handlers — one file per resource group
     outbound/postgres/   # Neon-wired bindings (app data, enrichment, rate limits)
     outbound/r2/         # Cloudflare R2 blob storage
-    outbound/fcm/        # push
+    outbound/push/       # Expo push + Web Push (VAPID) senders, reply notifications
     outbound/memory/     # in-memory blob stores, used when R2 is unbound (local dev)
   lib/                   # antiphony-client, auth, idempotency, composed-reply-view,
                          #   prompt-ownership, error-envelope, openapi-route, …

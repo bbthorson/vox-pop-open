@@ -5,7 +5,7 @@ import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { actingIdentity } from './acting-identity.js';
 import { ensureReplySpace } from './reply-space.js';
 import { runAfterResponse } from './after-response.js';
-import { notifyNewReply } from '../adapters/outbound/fcm/reply-notifications.js';
+import { notifyNewReply } from '../adapters/outbound/push/reply-notifications.js';
 import { getPromptAppState, incrementPromptReplyCount, setReplyRootPostId } from '../lib/ports/bindings.js';
 import {
     loadUserProfile,

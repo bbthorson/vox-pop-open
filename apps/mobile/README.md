@@ -344,20 +344,21 @@ until its controls land.
 
 ## Push notifications
 
-**No prebuild.** `expo-notifications` was already a dependency and already in
-`app.json`'s `plugins`, so its `FirebaseMessagingService` and its
-`POST_NOTIFICATIONS` declaration are already in the installed build. Nothing in
-`app.json`, `plugins/`, or `google-services.json` changed — this is a JS-only
-slice, and a Metro reload picks it all up.
+**Expo push tokens.** The device registers an `ExponentPushToken[…]`
+(`getExpoPushTokenAsync`, using the EAS project id in `app.json`'s `extra.eas`),
+and the BFF sends through Expo's push service, which delivers over FCM (Android)
+and APNs (iOS) with credentials stored on the Expo project. The Worker holds no
+Google or Apple key. `POST /notifications/register-device` takes
+`{ kind: 'expo', token }`; the web dashboard registers `{ kind: 'web', … }` for
+browser Web Push through the same route. See the note at the top of
+`src/services/push.ts`.
 
-**Native FCM tokens, not Expo push tokens.** The BFF hands its stored tokens to
-`admin.messaging().sendEachForMulticast()`, which only speaks FCM registration
-tokens, so the client uses `getDevicePushTokenAsync()`. An Expo push token would
-be *accepted* by `POST /notifications/register-token` (the schema is just a
-bounded string) and then fail at every send, which the BFF answers by pruning
-the token — a toggle that turns itself off days later. See the long note in
-`src/services/push.ts`, which also covers why `@react-native-firebase/messaging`
-is not the answer here.
+`google-services.json` and `expo-notifications` stay in the Android build — FCM
+is how Android delivers, and `expo-notifications` reads its sender config from
+that file. `@react-native-firebase/app` is **not** needed for that and has been
+removed; if an EAS Android build fails on missing Google Services wiring, that
+is the first place to look (restore the plugin, then tell us the Expo-only setup
+is not enough).
 
 | Piece | Where |
 |---|---|
@@ -374,10 +375,10 @@ to the soft-ask that appears the first time you *play* a voicemail, and the
 Account screen's toggle. Registration itself happens on sign-in, but only when
 permission is already granted.
 
-**Sign-out deregisters this device** (`AuthContext`), before Firebase drops the
-session — the disable route is auth-gated, so the order is load-bearing.
+**Sign-out deregisters this device** (`AuthContext`), before the session is
+cleared — the disable route is auth-gated, so the order is load-bearing.
 
-**Android channels.** None is declared. The BFF sends no `android_channel_id`,
+**Android channels.** None is declared. The BFF sends no `channelId`,
 so a channel created here could never be the one a tray notification lands in;
 expo-notifications' fallback channel handles delivery. Create one to match if
 the server ever starts naming a channel.
@@ -494,8 +495,8 @@ browser. See `SessionClient` in `@vox-pop/shared`.
 There is **no Firebase client SDK** in this app (identity phase 4). It used to be
 the session — the OAuth handoff ended in `signInWithCustomToken` and every
 request carried a Firebase ID token. `@react-native-firebase/auth` is now banned
-by the import firewall; `@react-native-firebase/app` stays, but only because
-`expo-notifications` needs the FCM config from `google-services.json`. Rationale
+by the import firewall, and `@react-native-firebase/app` is gone too (push goes
+through Expo; `google-services.json` is still read by `expo-notifications`). Rationale
 and the phased plan: [`docs/mobile-identity-cutover.md`](../../docs/mobile-identity-cutover.md).
 
 A **401 is not terminal**: the store renews through

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { AudioPostViewSchema } from 'shared/types/audio';
 import { TimestampSchema } from 'shared/types/records';
 import { promptAnalyticsFromWire } from 'shared/types/prompt-performance';
-import { ProfileViewSchema } from 'shared/types/views';
+import { ProfileViewSchema, ReplierForOwnerSchema } from 'shared/types/views';
 import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
 
 /**
@@ -104,7 +104,10 @@ type PromptSummaryWire = z.infer<typeof PromptSummaryWireSchema>;
  * past the base post is optional here.
  */
 export const ComposedReplyViewWireSchema = AudioPostViewSchema.extend({
-    author: ProfileViewSchema,
+    // What the BFF sends: the public profile plus a handle-less replier's contact
+    // details. Parsing it as the wide `ProfileViewSchema` filled in defaults
+    // (`tier: 'free'`, `unreadReplyCount: 0`) the server never sent.
+    author: ReplierForOwnerSchema,
     transcription: z.string().optional(),
     isRead: z.boolean().optional().default(false),
     status: z.enum(['live', 'archived']).optional().default('live'),

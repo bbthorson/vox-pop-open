@@ -3,6 +3,7 @@ import type { ProfileView } from 'shared/types/views';
 import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { composeReplyViews } from './composed-reply-view.js';
+import { expectNoUndeclaredFields } from '../testing/contract.js';
 
 /**
  * Unit tests for the PURE `composeReplyViews` merge (identity + enrichment +
@@ -51,11 +52,83 @@ function ctx(overrides: {
 }
 
 describe('composeReplyViews — identity', () => {
-    it('hydrates the flat authorId to the full profile (incl. PII) for the thread-root owner', () => {
+    it('hydrates the flat authorId to the full profile for the thread-root owner', () => {
         const [view] = composeReplyViews([post()], ctx({ isRootAuthor: true }));
         expect(view.author.id).toBe('responder-uid');
         expect(view.author.handle).toBe('responder.bsky.social');
-        expect(view.author.phoneNumber).toBe('+15550001111');
+    });
+
+    it('gives the owner only the public profile fields, not the replier\'s private state', () => {
+        const rich = {
+            ...responderProfile,
+            email: 'responder@example.com',
+            usageIntent: 'private onboarding answer',
+            lastSeenAt: new Date('2026-06-01T00:00:00Z'),
+            unreadReplyCount: 4,
+            newReplierCount: 2,
+            showBlueskyPublicly: false,
+            bluesky: { handle: 'r.bsky.social', did: 'did:plc:abc' },
+            settings: { theme: 'dark' },
+        } as ProfileView;
+        const [view] = composeReplyViews(
+            [post()],
+            ctx({ identities: new Map([['responder-uid', rich]]), isRootAuthor: true }),
+        );
+        // Judge the wire shape: `toProfileViewBasic` leaves `bluesky: undefined`
+        // keys behind, which JSON drops.
+        const wireAuthor = JSON.parse(JSON.stringify(view.author));
+        for (const field of [
+            'usageIntent', 'lastSeenAt', 'unreadReplyCount', 'newReplierCount',
+            'showBlueskyPublicly', 'bluesky', 'settings', 'tier',
+        ]) {
+            expect(wireAuthor).not.toHaveProperty(field);
+        }
+    });
+
+    it.each([true, false])('emits only fields /replies/feed declares (isRootAuthor: %s)', (isRootAuthor) => {
+        const rich = {
+            ...responderProfile,
+            email: 'responder@example.com',
+            usageIntent: 'private onboarding answer',
+            lastSeenAt: new Date('2026-06-01T00:00:00Z'),
+            unreadReplyCount: 4,
+            tier: 'creator_pro',
+        } as ProfileView;
+        const views = composeReplyViews(
+            [post()],
+            ctx({ identities: new Map([['responder-uid', rich]]), isRootAuthor }),
+        );
+        // Through JSON, as the wire sees it (drops undefined keys, Dates -> strings).
+        const body = JSON.parse(JSON.stringify({ success: true, data: { items: views, nextCursor: null } }));
+        expectNoUndeclaredFields(body, 'get', '/api/v1/replies/feed');
+    });
+
+    it('gives the owner neither phone nor email for an author with a handle', () => {
+        const withEmail = { ...responderProfile, email: 'responder@example.com' } as ProfileView;
+        const [view] = composeReplyViews(
+            [post()],
+            ctx({ identities: new Map([['responder-uid', withEmail]]), isRootAuthor: true }),
+        );
+        expect(view.author.handle).toBe('responder.bsky.social');
+        expect(view.author).not.toHaveProperty('phoneNumber');
+        expect(view.author).not.toHaveProperty('email');
+    });
+
+    it('keeps the owner-visible phone and email for an author with no handle', () => {
+        for (const handle of [undefined, '']) {
+            const caller = {
+                id: 'responder-uid',
+                handle,
+                phoneNumber: '+15550001111',
+                email: 'caller@example.com',
+            } as ProfileView;
+            const [view] = composeReplyViews(
+                [post()],
+                ctx({ identities: new Map([['responder-uid', caller]]), isRootAuthor: true }),
+            );
+            expect(view.author.phoneNumber).toBe('+15550001111');
+            expect(view.author.email).toBe('caller@example.com');
+        }
     });
 
     // The replier's plan is account-management state, not identity. It reaches
@@ -80,7 +153,6 @@ describe('composeReplyViews — identity', () => {
 
         // Identity survives...
         expect(view.author.handle).toBe('responder.bsky.social');
-        expect(view.author.phoneNumber).toBe('+15550001111');
         // ...the billing relationship does not.
         for (const field of ['tier', 'tierSource', 'tierGrantedAt', 'tierGrantedBy']) {
             expect(view.author).not.toHaveProperty(field);

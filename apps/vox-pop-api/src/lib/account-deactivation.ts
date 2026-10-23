@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { callAntiphonyJson } from './antiphony-client.js';
 import { postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
-import { deactivateUser, deleteAllFcmTokens, setPromptStatuses } from './ports/bindings.js';
+import { deactivateUser, deleteAllPushDevices, setPromptStatuses } from './ports/bindings.js';
 import { logger } from './logger.js';
 
 /**
@@ -88,7 +88,7 @@ export async function deactivateAccount(c: Context, uid: string): Promise<Deacti
     }
 
     await setPromptStatuses(listed.ids, 'archived');
-    await deleteAllFcmTokens(uid);
+    await deleteAllPushDevices(uid);
     await deactivateUser(uid);
 
     logger.info(

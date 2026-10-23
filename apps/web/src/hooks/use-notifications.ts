@@ -1,16 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import {
-    app,
-    getMessaging,
-    getToken,
-    isFcmSupported as isSupported,
-} from '@vox-pop/web-auth/lib/firebase/messaging-client';
 import { toast } from 'sonner';
-
-// VAPID key from Firebase Project Settings > Cloud Messaging > Web configuration
-const VAPID_KEY = process.env.NEXT_PUBLIC_FCM_VAPID_KEY;
+import {
+    VAPID_PUBLIC_KEY,
+    getCurrentSubscription,
+    isWebPushSupported,
+    subscribeToPush,
+    toPushDevice,
+} from '@/lib/push/web-push-client';
 
 /**
  * Read `Notification.permission` without assuming the API exists.
@@ -18,8 +16,8 @@ const VAPID_KEY = process.env.NEXT_PUBLIC_FCM_VAPID_KEY;
  * iOS Safari exposes no `Notification` global at all unless the site is
  * installed to the home screen, so a bare `Notification.permission` throws
  * `ReferenceError: Can't find variable: Notification` rather than reporting
- * 'denied'. That is not a rare edge: `fcmSupported` below starts optimistically
- * `true` and only flips false once the async `isSupported()` probe resolves, so
+ * 'denied'. That is not a rare edge: `pushSupported` below starts optimistically
+ * `true` and only flips false once the mount effect has probed the browser, so
  * every load on mobile Safari runs at least one pass with the guard open and
  * the API absent.
  *
@@ -38,82 +36,67 @@ function readNotificationPermission(): NotificationPermission | null {
     }
 }
 
+/**
+ * Browser push notifications for the signed-in viewer: Web Push (VAPID) through
+ * the service worker. The subscription is registered with the BFF, which sends
+ * to it when a reply arrives (`/notifications/register-device`).
+ */
 export function useNotifications() {
     const authState = useAuthState();
     const authenticatedApi = useAuthenticatedApi();
     const user = authState.status === 'signed-in' ? authState.user : null;
     const [permission, setPermission] = useState<NotificationPermission | null>(null);
-    const [fcmSupported, setFcmSupported] = useState(true);
+    const [pushSupported, setPushSupported] = useState(true);
     const [isTokenStored, setIsTokenStored] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
 
     // Check support and current permission on mount
     useEffect(() => {
-        let mounted = true;
-
-        const checkSupport = async () => {
-            const supported = await isSupported();
-            if (mounted) {
-                setFcmSupported(supported);
-                if (!supported) {
-                    console.warn("FCM is not supported in this browser/context.");
-                } else {
-                    setPermission(readNotificationPermission());
-                }
-                setIsLoading(false);
-            }
-        };
-
-        checkSupport();
-
-        return () => { mounted = false; };
+        const supported = isWebPushSupported();
+        setPushSupported(supported);
+        if (supported) {
+            setPermission(readNotificationPermission());
+        } else {
+            console.warn('Web Push is not supported in this browser/context.');
+        }
+        setIsLoading(false);
     }, []);
 
-    // Check if token is already stored for this user
+    // Is this browser's subscription already registered for this user?
     const checkTokenStatus = useCallback(async () => {
-        if (!user || !fcmSupported || readNotificationPermission() !== 'granted') {
+        if (!user || !pushSupported || readNotificationPermission() !== 'granted') {
             setIsTokenStored(false);
             return;
         }
 
         try {
-            const messaging = getMessaging(app);
-            const registration = await navigator.serviceWorker.getRegistration();
-            const currentToken = await getToken(messaging, {
-                vapidKey: VAPID_KEY,
-                serviceWorkerRegistration: registration
-            });
-
-            if (currentToken) {
-                // Whether this token is already registered is the BFF's to answer
-                // (it owns the stored push tokens). FCM's own
-                // `getMessaging`/`getToken` above need only `firebase/app` +
-                // `firebase/messaging` — push only, no auth.
-                const { registered } = await authenticatedApi.postData<{ registered: boolean }>(
-                    '/notifications/token-status',
-                    { token: currentToken },
-                );
-                setIsTokenStored(registered);
-            } else {
+            const subscription = await getCurrentSubscription();
+            if (!subscription) {
                 setIsTokenStored(false);
+                return;
             }
+            // Whether it is registered is the BFF's to answer (it owns the
+            // stored devices).
+            const { registered } = await authenticatedApi.postData<{ registered: boolean }>(
+                '/notifications/device-status',
+                { kind: 'web', token: subscription.endpoint },
+            );
+            setIsTokenStored(registered);
         } catch (error: unknown) {
-            console.error("Error checking token status:", error);
+            console.error('Error checking push registration:', error);
             setIsTokenStored(false);
         }
-    }, [user, fcmSupported, authenticatedApi]);
+    }, [user, pushSupported, authenticatedApi]);
 
-    // Re-check token status whenever the auth identity changes. Called
-    // unconditionally (not gated on `user`) so a sign-out transition resets
-    // `isTokenStored` to false — `checkTokenStatus` already short-circuits on
-    // `!user` via its own internal guard. `checkTokenStatus`'s identity tracks
-    // `[user, fcmSupported]`, so this re-runs on exactly those transitions.
+    // Re-check whenever the auth identity changes. Called unconditionally (not
+    // gated on `user`) so a sign-out transition resets `isTokenStored` to false —
+    // `checkTokenStatus` already short-circuits on `!user` via its own guard.
     useEffect(() => {
         checkTokenStatus();
     }, [checkTokenStatus]);
 
     const requestPermission = async () => {
-        if (!fcmSupported) {
+        if (!pushSupported) {
             toast.error('Push notifications are not supported on this browser.');
             return false;
         }
@@ -123,8 +106,8 @@ export function useNotifications() {
             return false;
         }
 
-        if (!VAPID_KEY || VAPID_KEY === "YOUR_PUBLIC_VAPID_KEY_HERE") {
-            console.error("VAPID_KEY is not set");
+        if (!VAPID_PUBLIC_KEY) {
+            console.error('NEXT_PUBLIC_VAPID_PUBLIC_KEY is not set');
             toast.error('Notification configuration missing.');
             return false;
         }
@@ -138,45 +121,29 @@ export function useNotifications() {
             const newPermission = await Notification.requestPermission();
             setPermission(newPermission);
 
-            if (newPermission === 'granted') {
-                let registration = await navigator.serviceWorker.getRegistration();
-
-                // If no registration is found, ensure we register the main sw.js
-                if (!registration) {
-                    console.log("No SW found, registering /sw.js");
-                    try {
-                        registration = await navigator.serviceWorker.register('/sw.js');
-                    } catch (regError) {
-                        console.error("Failed to register SW:", regError);
-                        toast.error("Failed to register service worker.");
-                        return false;
-                    }
-                }
-
-                const messaging = getMessaging(app);
-                const currentToken = await getToken(messaging, {
-                    vapidKey: VAPID_KEY,
-                    serviceWorkerRegistration: registration
-                });
-
-                if (currentToken) {
-                    try {
-                        await authenticatedApi.post('/notifications/register-token', { token: currentToken });
-                        setIsTokenStored(true);
-                        toast.success('Notifications turned on.');
-                        return true;
-                    } catch {
-                        toast.error('Failed to register notification token.');
-                        setIsTokenStored(false);
-                        return false;
-                    }
-                } else {
-                    toast.error('Could not get notification token.');
-                    setIsTokenStored(false);
-                    return false;
-                }
-            } else {
+            if (newPermission !== 'granted') {
                 toast('Notifications stayed off.');
+                setIsTokenStored(false);
+                return false;
+            }
+
+            let subscription: PushSubscription;
+            try {
+                subscription = await subscribeToPush(VAPID_PUBLIC_KEY);
+            } catch (subscribeError) {
+                console.error('Failed to subscribe to push:', subscribeError);
+                toast.error('Could not get a notification subscription.');
+                setIsTokenStored(false);
+                return false;
+            }
+
+            try {
+                await authenticatedApi.post('/notifications/register-device', toPushDevice(subscription));
+                setIsTokenStored(true);
+                toast.success('Notifications turned on.');
+                return true;
+            } catch {
+                toast.error('Failed to register this browser for notifications.');
                 setIsTokenStored(false);
                 return false;
             }
@@ -189,35 +156,35 @@ export function useNotifications() {
     };
 
     const disableNotifications = async () => {
-        if (!user || !fcmSupported) return;
+        if (!user || !pushSupported) return;
 
         try {
-            const messaging = getMessaging(app);
-            const registration = await navigator.serviceWorker.getRegistration();
-            const currentToken = await getToken(messaging, {
-                vapidKey: VAPID_KEY,
-                serviceWorkerRegistration: registration
-            });
-
-            if (currentToken) {
-                await authenticatedApi.post('/notifications/disable-token', { token: currentToken });
-
-                setIsTokenStored(false);
-                setPermission('default'); // Reflect that permission logic changes
-                toast('Notifications turned off.');
+            const subscription = await getCurrentSubscription();
+            if (subscription) {
+                await authenticatedApi.post('/notifications/disable-device', {
+                    kind: 'web',
+                    token: subscription.endpoint,
+                });
+                // Drop the browser's side too, so the push service stops holding
+                // messages for an endpoint nothing will read.
+                await subscription.unsubscribe();
             }
+
+            setIsTokenStored(false);
+            setPermission('default'); // Reflect that permission logic changes
+            toast('Notifications turned off.');
         } catch (error) {
-            console.error("Error disabling notifications:", error);
+            console.error('Error disabling notifications:', error);
             toast.error('Could not turn notifications off.', { description: (error as Error).message });
         }
     };
 
     return {
         permission,
-        fcmSupported,
+        pushSupported,
         isTokenStored,
         isLoading,
         requestPermission,
-        disableNotifications
+        disableNotifications,
     };
 }

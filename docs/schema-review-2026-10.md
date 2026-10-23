@@ -1,0 +1,124 @@
+---
+status: active
+last_validated: 2026-10-23
+---
+
+# Schema review, 2026-10-23
+
+A read-only sweep of the Zod schemas in `packages/shared` and the places that
+produce or consume them. Nothing here has been changed except where marked
+**done**. Findings are ranked by how much damage the problem can do, not by how
+cheap it is to fix.
+
+## What was already fixed while doing this
+
+- **done** The owner's view of a replier is an allowlist (`ReplierForOwnerSchema`),
+  not the full profile minus a denylist.
+- **done** `lastActiveAt` removed from `ProfileViewSelfSchema` (no column, writer
+  or reader).
+- **done** `TimestampSchema` accepts only `Date` or an ISO-8601 string. The
+  Firestore shapes and epoch numbers are gone; `openapi.json` lost ~540 lines of
+  union noise.
+- **done** Finding 2 (dead profile fields) and finding 6 (two unused request schemas) deleted; `ProfileViewSchema` is now an alias of `ProfileViewSelfSchema`, and the never-populated `settings` field went with them.
+- **done** Finding 1, option 1: `expectNoUndeclaredFields` (`apps/vox-pop-api/src/testing/contract.ts`) checks a body against the committed `openapi.json`; applied to `/people` and the composed `/replies/feed` shape. Extend it to more routes as they are touched.
+- **done** Finding 3, first tranche: `user-auth.ts`, `admin-user-directory.ts`, `organizations-dependencies.ts` and `people-projection.ts` parse their rows through `parseRows` (`lib/sql-rows.ts`). The remaining adapters still cast; most hand the row to a record schema right after (`connector-config`, `person-enrichments`, `screening`), so they are already validated one step later. Convert the rest only with care for column types the Neon driver returns differently from PGlite (`numeric`/`avg()` as strings, `bigint`): the tests run on PGlite and will not show it.
+- **done** Finding 4, `bff-client`: the composed reply wire schema and the legacy `ReplyView.author` parse `ReplierForOwnerSchema`, so no `tier`/counter defaults are invented. The `apps/embed` and `apps/mobile` schema copies are still separate.
+- **done** `user-profile-read.ts` parses SQL rows with Zod and fails closed.
+
+## Findings
+
+### 1. Response schemas are documentation, not enforcement (highest)
+
+Nothing in `apps/vox-pop-api/src` parses a handler's response against the schema
+its route declares. TypeScript checks the shape at compile time, but structural
+typing lets *extra* fields through (a spread of a wider object satisfies a
+narrower response type). That is exactly how the full `ProfileView` reached the
+prompt owner for months with every check green.
+
+Consequence: any "this field is private" claim in a response schema is only as
+good as the handler's discipline. Options, cheapest first:
+
+1. A test helper that runs each route's declared 200 schema with `.strict()`
+   against the handler output in the route tests. Catches extras in CI, costs
+   nothing in production.
+2. Build views by allowlist (what `toReplierForOwner` now does) wherever a view
+   is a projection of a wider record.
+3. Runtime response parsing in non-production only.
+
+### 2. The profile stack still carries dead and over-wide tiers
+
+`ProfileViewSchema` (the deprecated widest tier) declares `blockedUsers`,
+`reportCount`, `isBanned`, `promptAudioUrl`, `totalPrompts` and
+`favoritePromptId`. A repo-wide search finds no reader or writer outside the
+schema file for any of them (the 2026-08-17 survey in migration 0004 said the
+same). `followers`/`following` match only the `stats_*` columns, not the array
+fields. These should be deleted, then `ProfileViewSchema` collapses into
+`ProfileViewSelfSchema` and the "deprecated four-layer stack" is gone.
+
+`usageIntent` is stored, written and returned on the self profile; it should stay
+off every non-self shape (it now does for reply authors).
+
+### 3. Raw SQL casts instead of row schemas (about 40)
+
+Only `api-keys.ts` and `user-profile-read.ts` validate rows with Zod. The rest
+use `as SomeRow[]` or an inline `as {…}[]`. By file, most first:
+`admin-user-directory.ts` (6), `organizations-dependencies.ts` (5),
+`reply-app-enrichment.ts` (4), `prompt-app-state.ts` (3), then twos and ones in
+`user-auth.ts`, `screening-dependencies.ts`, `person-enrichments-dependencies.ts`,
+`idempotency-store.ts`, `call-forwarding-dependencies.ts`,
+`atproto-oauth-store.ts` and seven others. Do the ones that return PII or gate
+access first: `user-auth.ts`, `admin-user-directory.ts`,
+`organizations-dependencies.ts`, `people-projection.ts`.
+
+There are also ~25 `as unknown as` casts across the BFF, shared, bff-client and
+mobile (excluding tests); each one is a place a schema was skipped.
+
+### 4. Duplicate client-side schemas that can drift
+
+- `apps/embed/src/lib/api.ts` defines its own `AudioEmbedViewSchema`,
+  `PromptViewSchema` and `ProfileViewSchema`.
+- `apps/mobile/src/services/reply-wire.ts` and `prompt-wire.ts` define
+  `ReplyWireSchema`, `PromptWireSchema` and friends. Some of this is deliberate
+  (mobile is local-first and carries epoch ms), but nothing ties these to the
+  server schemas except comments saying "keep it honest".
+- `packages/bff-client/antiphony-view-adapter.ts` parses a reply `author` with
+  the wide `ProfileViewSchema`, so a narrower author gets defaults filled in
+  (`tier: 'free'`, `unreadReplyCount: 0`) that were never sent. It should parse
+  `ReplierForOwnerSchema`.
+
+Proposal: the wire shape lives once in `packages/shared`; mobile and embed derive
+their parsers from it (`.pick`, `.extend`, or a documented transform), and a
+contract test fails when a derived schema stops covering the server's.
+
+### 5. Loose escape hatches in published schemas
+
+`z.unknown()` / `z.record(z.string(), z.unknown())` appear in response schemas
+that a client has to code against: `organizations.ts` (the public org `prompts`
+array, and two member responses), `connectors-system.ts` and
+`api-codecs.ts` (`settings`, `params`, `result`), and
+`ConnectorConfigRecordSchema.settings`. The `openapi.json` entries for those say
+"any object". Two of them are real unknowns (connector settings differ per
+connector); the organization ones are just unwritten schemas.
+
+### 6. Exported schemas nothing uses
+
+Of 102 exported `*Schema` constants in `packages/shared`, two are referenced only
+by their own file: `UpdateReplyStatusRequestSchema` and
+`BulkReplyActionRequestSchema` in `api-codecs.ts`. Delete or wire them.
+
+### 7. Smaller items
+
+- The reply-scorer parses model output with `z.unknown()` fields
+  (`lib/reply-scorer.ts`) and narrows afterwards; worth a typed schema.
+- `TimestampSchema` is still used for response fields. Its inferred type is
+  `Date` but the wire is a string; the OpenAPI output is now correct (string
+  date-time) but TypeScript consumers of the generated types see `Date`. A
+  separate response-side timestamp type would close this.
+- `mobile` `reply-wire.ts` `toEpochMs` still accepts numbers defensively.
+
+## Suggested order
+
+1. Finding 1(1) and the PII-returning part of finding 3 (they stop leaks).
+2. Finding 2 (pure deletion, shrinks everything else).
+3. Finding 4 (`bff-client` author first, since it was a visible default-filling bug).
+4. The remaining casts and finding 5.

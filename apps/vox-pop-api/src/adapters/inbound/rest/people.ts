@@ -9,6 +9,7 @@ import {
     loadUserProfiles,
     personEnrichmentsService,
 } from '../../../lib/ports/bindings.js';
+import { toReplierForOwner } from '../../../lib/contact-pii.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
@@ -56,7 +57,7 @@ const listPeopleRoute = createAppRoute({
     operationId: 'listPeople',
     summary: "List the viewer's audience",
     description:
-        "Everyone who has replied to the authenticated viewer's prompts, most recently active first, with all-time per-person rollups (totalReplies, firstReplyAt, lastReplyDate). Carries phone numbers for lite repliers — author-only data, scoped to the caller.",
+        "Everyone who has replied to the authenticated viewer's prompts, most recently active first, with all-time per-person rollups (totalReplies, firstReplyAt, lastReplyDate). Carries phone numbers for phone-only repliers — author-only data, scoped to the caller. The phone number is omitted for any account that has a handle, so a number is never paired with a public identity.",
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     responses: {
         200: jsonResponse(z.array(EnrichedReplierSchema), "The viewer's audience"),
@@ -112,10 +113,9 @@ app.openapi(listPeopleRoute, async (c) => {
             return [];
         }
 
-        // `phoneNumber` is stored on the user doc but isn't part of the public
-        // ProfileView contract — it's author-only data the old path lifted the
-        // same way (`reply.author as ProfileViewBasic & { phoneNumber?: string }`).
-        const withPhone = profile as typeof profile & { phoneNumber?: string };
+        // `phoneNumber` is author-only data, and never beside a public identity:
+        // for a replier with a handle it is dropped here (see `contact-pii.ts`).
+        const { phoneNumber } = toReplierForOwner(profile);
 
         return [
             {
@@ -127,7 +127,7 @@ app.openapi(listPeopleRoute, async (c) => {
                     bio: profile.bio,
                     createdAt: profile.createdAt,
                 },
-                phoneNumber: withPhone.phoneNumber || undefined,
+                phoneNumber: phoneNumber || undefined,
                 totalReplies: r.totalReplies,
                 lastReplyDate: r.lastReplyAt,
                 firstReplyAt: r.firstReplyAt,

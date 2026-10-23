@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { apiClient } from '@/lib/api-client';
@@ -6,51 +7,37 @@ import { apiClient } from '@/lib/api-client';
 /**
  * Push notifications — the device half.
  *
- * ## Why the NATIVE FCM token, not an Expo push token
+ * ## An Expo push token
  *
- * The BFF's token store decides this. `POST /notifications/register-token`
- * appends whatever string it is given to `users/{uid}/private_data/fcm.tokens`,
- * and the sender — `notifyNewReply` in
- * `apps/vox-pop-api/src/adapters/outbound/fcm/reply-notifications.ts` — sends
- * one FCM HTTP v1 message per token in that array. FCM only speaks FCM
- * registration tokens.
+ * The BFF sends mobile push through Expo's push service
+ * (`apps/vox-pop-api/src/adapters/outbound/push/expo-push.ts`), which fans out to
+ * FCM (Android) and APNs (iOS) with credentials held by the Expo project. So the
+ * device registers an `ExponentPushToken[…]` (`getExpoPushTokenAsync`), and the
+ * registration route takes it with `kind: 'expo'`. The Worker holds no Google or
+ * Apple key.
  *
- * So `getDevicePushTokenAsync()` (a native FCM token on Android) is the only
- * shape that works. `getExpoPushTokenAsync()` would return an
- * `ExponentPushToken[…]`, which the route would happily store — the schema is
- * `z.string().max(4096)` — and which would then fail at *send* time, per
- * message, with FCM HTTP v1's `INVALID_ARGUMENT`. The BFF prunes tokens that
- * fail that way *when another token in the same batch succeeded* (an all-failed
- * batch is read as a bad payload instead), so the visible symptom would be a
- * toggle that turns itself off days later and no notification ever arriving. Routing Expo push
- * instead would mean a second sender in the BFF; that is a server slice, not
- * this one.
+ * `google-services.json` is still in the Android build: FCM is how Android
+ * delivers, and `expo-notifications` reads its sender config from it. That is
+ * Expo's dependency now, not this service's.
  *
- * ## Why expo-notifications and not @react-native-firebase/messaging
+ * ## Why expo-notifications
  *
- * Both produce the same native FCM token. `expo-notifications` is already a
- * dependency and already in `app.json`'s `plugins`, so its
- * `FirebaseMessagingService` is already registered in the manifest and already
- * in the installed build; `@react-native-firebase/messaging` is NOT installed
- * (since identity phase 4 only `/app` is, and only for the FCM config this
- * feature needs — `/auth` went with the migration), and adding it would put a second
- * `FirebaseMessagingService` in the same manifest competing for the same
- * intent — the native-module twin of the two-auth-clients failure the import
- * firewall exists to prevent. `expo-notifications` also carries the pieces this
- * feature needs anyway: the runtime permission request (POST_NOTIFICATIONS on
- * Android 13+), the foreground presentation handler, the tap listener, and the
- * launched-from-a-notification response.
- *
- * **Consequence: this is a JS-only change.** `app.json` is untouched, so no
- * prebuild is required — see README § Push notifications.
+ * It carries everything this feature needs: the Expo token, the runtime
+ * permission request (POST_NOTIFICATIONS on Android 13+), the foreground
+ * presentation handler, the tap listener, and the launched-from-a-notification
+ * response.
  *
  * ## What is deliberately NOT here
  *
- * No notification channel is created. The server sends no `android_channel_id`,
- * so a channel declared here could never be the one a tray notification lands
- * in; it would show up in Android's per-app settings as a category that
- * receives nothing. expo-notifications' own fallback channel handles delivery.
- * When the BFF starts naming a channel, create it here to match.
+ * No notification channel is created. The server sends no `channelId`, so a
+ * channel declared here could never be the one a tray notification lands in; it
+ * would show up in Android's per-app settings as a category that receives
+ * nothing. expo-notifications' own fallback channel handles delivery. When the
+ * BFF starts naming a channel, create it here to match.
+ *
+ * No token-rotation listener either: an Expo push token is stable for the
+ * install, unlike the native FCM token, and `usePushNotifications` re-registers
+ * on every start (the route is idempotent), which covers a reinstall.
  */
 
 /**
@@ -82,7 +69,10 @@ Notifications.setNotificationHandler({
  * (no Play Services, airplane mode, a rolled token). Device-local, not secret —
  * a push token is an address, not a credential.
  */
-const TOKEN_KEY = 'voxpop.push.device-token';
+// Not `voxpop.push.device-token`: installs that predate Expo push stored a native
+// FCM token under that key, and reading it back as an Expo token would send a
+// meaningless disable request on sign-out.
+const TOKEN_KEY = 'voxpop.push.expo-token';
 
 /** Set once the soft-ask has been answered either way. See `PushPrimer`. */
 const PRIMER_KEY = 'voxpop.push.primer-seen';
@@ -130,46 +120,54 @@ export async function requestPermission(): Promise<PushPermissionState> {
     return toPermissionState(await Notifications.requestPermissionsAsync());
 }
 
+/** The EAS project id Expo needs to mint a push token for this app. */
+function easProjectId(): string | undefined {
+    const fromConfig: unknown = Constants.expoConfig?.extra?.eas?.projectId;
+    if (typeof fromConfig === 'string' && fromConfig) return fromConfig;
+    return Constants.easConfig?.projectId;
+}
+
 /**
- * This device's FCM registration token, or `null` if it cannot have one.
+ * This device's Expo push token, or `null` if it cannot have one.
  *
- * Null is an ordinary answer, not a fault: a simulator or an emulator image
- * without Google Play Services has no FCM registration to hand out, and
- * `getDevicePushTokenAsync()` throws there rather than returning nothing. The
- * `Device.isDevice` guard catches the common case and the try/catch catches
- * the rest, so every caller can treat "no token" as "push is not available
- * here" instead of an error path.
+ * Null is an ordinary answer, not a fault: a simulator, an emulator image
+ * without Google Play Services, or a build with no EAS project id has no token
+ * to hand out, and `getExpoPushTokenAsync()` throws there rather than returning
+ * nothing. The `Device.isDevice` guard catches the common case and the
+ * try/catch catches the rest, so every caller can treat "no token" as "push is
+ * not available here" instead of an error path.
  */
-export async function getDeviceToken(): Promise<string | null> {
+export async function getExpoPushToken(): Promise<string | null> {
     if (!Device.isDevice) return null;
 
+    const projectId = easProjectId();
+    if (!projectId) {
+        console.warn('[push] no EAS project id in the app config; cannot mint a push token');
+        return null;
+    }
+
     try {
-        const token = await Notifications.getDevicePushTokenAsync();
-        // Native platforms type `data` as the token string; the web variant is
-        // a PushSubscription object, which this app never sees but the union
-        // still admits.
-        return typeof token.data === 'string' && token.data.length > 0 ? token.data : null;
+        const token = await Notifications.getExpoPushTokenAsync({ projectId });
+        return token.data.length > 0 ? token.data : null;
     } catch (error) {
-        console.warn('[push] could not obtain a device push token', error);
+        console.warn('[push] could not obtain an Expo push token', error);
         return null;
     }
 }
 
 /**
- * Put a specific token on the viewer's token list.
+ * Put a specific token on the viewer's device list.
  *
- * Separate from {@link registerDevice} for the rotation listener's sake:
- * `addPushTokenListener` hands over the new token and is documented as unsafe
- * to call `getDevicePushTokenAsync()` from — doing so re-triggers the listener
- * and loops. So the listener registers the token it was given.
+ * Separate from {@link registerDevice} so a caller that already holds a token
+ * does not fetch it again.
  */
 export async function registerDeviceToken(token: string): Promise<void> {
-    await apiClient.postData<null>('/notifications/register-token', { token });
+    await apiClient.postData<null>('/notifications/register-device', { kind: 'expo', token });
     await AsyncStorage.setItem(TOKEN_KEY, token);
 }
 
 /**
- * Put this device on the viewer's token list.
+ * Put this device on the viewer's device list.
  *
  * Returns false when there is no token to register. Idempotent server-side —
  * the route is documented as safe to call on every app start — so callers do
@@ -179,7 +177,7 @@ export async function registerDeviceToken(token: string): Promise<void> {
  * `auth/session-store`, so calling this signed out is a guaranteed 401.
  */
 export async function registerDevice(): Promise<boolean> {
-    const token = await getDeviceToken();
+    const token = await getExpoPushToken();
     if (!token) return false;
 
     await registerDeviceToken(token);
@@ -192,7 +190,7 @@ export async function hasStoredToken(): Promise<boolean> {
 }
 
 /**
- * Take this device off the viewer's token list.
+ * Take this device off the viewer's device list.
  *
  * Prefers the stored token over a fresh fetch: at sign-out the point is to
  * remove the row we created, and a token that has rolled since would deregister
@@ -205,22 +203,22 @@ export async function hasStoredToken(): Promise<boolean> {
  * app to turn it back on.
  */
 export async function disableDevice(): Promise<void> {
-    const token = (await AsyncStorage.getItem(TOKEN_KEY)) ?? (await getDeviceToken());
+    const token = (await AsyncStorage.getItem(TOKEN_KEY)) ?? (await getExpoPushToken());
     if (!token) return;
 
-    await apiClient.postData<null>('/notifications/disable-token', { token });
+    await apiClient.postData<null>('/notifications/disable-device', { kind: 'expo', token });
     await AsyncStorage.removeItem(TOKEN_KEY);
 }
 
 export interface PushState {
     permission: PushPermissionState;
     /**
-     * False when this device cannot hold an FCM registration at all — a
+     * False when this device cannot hold a push token at all — a
      * simulator, or an emulator image with no Play Services. The toggle says so
      * instead of offering a switch that can never turn on.
      */
     supported: boolean;
-    /** True when the BFF currently holds this device's token. */
+    /** True when the BFF currently holds this device. */
     registered: boolean;
 }
 
@@ -232,7 +230,7 @@ export interface PushState {
  * old one is still on the list, and the same account may be signed in on the
  * web dashboard and another phone. A local boolean would drift from all three.
  *
- * `token-status` is skipped when the OS permission is not granted — the answer
+ * `device-status` is skipped when the OS permission is not granted — the answer
  * could not change what the toggle shows (it reads "off" either way), and
  * spending a request on it would burn a slot of the route's 60/min budget on
  * every visit to the Account screen.
@@ -240,13 +238,13 @@ export interface PushState {
 export async function readPushState(): Promise<PushState> {
     const permission = await getPermission();
 
-    const token = await getDeviceToken();
+    const token = await getExpoPushToken();
     if (!token) return { permission, supported: false, registered: false };
     if (permission.status !== 'granted') return { permission, supported: true, registered: false };
 
     const { registered } = await apiClient.postData<{ registered: boolean }>(
-        '/notifications/token-status',
-        { token },
+        '/notifications/device-status',
+        { kind: 'expo', token },
     );
     return { permission, supported: true, registered };
 }

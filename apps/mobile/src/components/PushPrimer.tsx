@@ -51,9 +51,9 @@ export function PushPrimer({ armed }: { armed: boolean }) {
             // a denied one cannot be helped by a dialog — both would just be an
             // interruption between the user and the voicemail they are playing.
             if (cancelled || seen || status !== 'undetermined' || !canAskAgain) return;
-            // A device that cannot hold an FCM registration would show a prompt
+            // A device that cannot hold a push token would show a prompt
             // that grants a permission nothing can use.
-            if ((await push.getDeviceToken()) == null || cancelled) return;
+            if ((await push.getExpoPushToken()) == null || cancelled) return;
 
             setVisible(true);
         })();

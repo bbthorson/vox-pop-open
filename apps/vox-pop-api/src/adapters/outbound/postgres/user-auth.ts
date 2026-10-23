@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { getSql } from '../../../lib/neon.js';
+import { z } from 'zod';
+import { parseRows, UidRowSchema } from '../../../lib/sql-rows.js';
 
 /**
  * The user **directory**: create, look up, bind and revoke the identity behind
@@ -104,12 +106,12 @@ export async function ensureAuthUser(
     uid: string,
     profile: { phoneNumber?: string; displayName?: string } = {},
 ): Promise<boolean> {
-    const rows = (await getSql()`
+    const rows = parseRows(UidRowSchema, await getSql()`
         INSERT INTO users (uid, phone_number, display_name)
         VALUES (${uid}, ${profile.phoneNumber ?? null}, ${profile.displayName ?? null})
         ON CONFLICT (uid) DO NOTHING
         RETURNING uid
-    `) as { uid: string }[];
+    `);
     return rows.length > 0;
 }
 
@@ -140,9 +142,9 @@ export async function findOrCreateAuthUserByPhone(
 ): Promise<{ uid: string; created: boolean }> {
     const sql = getSql();
 
-    const existing = (await sql`
+    const existing = parseRows(UidRowSchema, await sql`
         SELECT uid FROM users WHERE phone_number = ${phoneNumber}
-    `) as { uid: string }[];
+    `);
     if (existing[0]) return { uid: existing[0].uid, created: false };
 
     const uid = newUid();
@@ -151,9 +153,9 @@ export async function findOrCreateAuthUserByPhone(
         return { uid, created: true };
     } catch (err) {
         if (!isUniqueViolation(err, 'users_phone_number_key')) throw err;
-        const winner = (await sql`
+        const winner = parseRows(UidRowSchema, await sql`
             SELECT uid FROM users WHERE phone_number = ${phoneNumber}
-        `) as { uid: string }[];
+        `);
         if (!winner[0]) throw err;
         // Lost the race, so somebody else created it — `created: false` is
         // correct for the caller's question ("is this the first time we have
@@ -189,19 +191,19 @@ export async function bindPhoneToAuthUser(
 ): Promise<{ ok: true } | { ok: false; reason: 'in-use' }> {
     const sql = getSql();
 
-    const existing = (await sql`
+    const existing = parseRows(UidRowSchema, await sql`
         SELECT uid FROM users WHERE phone_number = ${phoneNumber}
-    `) as { uid: string }[];
+    `);
     if (existing[0]) {
         return existing[0].uid === uid ? { ok: true } : { ok: false, reason: 'in-use' };
     }
 
     try {
-        const updated = (await sql`
+        const updated = parseRows(UidRowSchema, await sql`
             UPDATE users SET phone_number = ${phoneNumber}, updated_at = now()
             WHERE uid = ${uid}
             RETURNING uid
-        `) as { uid: string }[];
+        `);
         // No row means no such account. The route treats a throw as a 500,
         // which is the right answer for a session whose uid has no record.
         if (updated.length === 0) throw new Error(`No users row for uid ${uid}`);
@@ -227,11 +229,11 @@ export async function bindPhoneToAuthUser(
  * without it the UPDATE matches the row either way and always claims success.
  */
 export async function unbindPhoneFromAuthUser(uid: string): Promise<{ cleared: boolean }> {
-    const cleared = (await getSql()`
+    const cleared = parseRows(UidRowSchema, await getSql()`
         UPDATE users SET phone_number = NULL, updated_at = now()
         WHERE uid = ${uid} AND phone_number IS NOT NULL
         RETURNING uid
-    `) as { uid: string }[];
+    `);
     return { cleared: cleared.length > 0 };
 }
 
@@ -244,7 +246,7 @@ export async function unbindPhoneFromAuthUser(uid: string): Promise<{ cleared: b
  * 409 with a reason instead of silently doing nothing.
  */
 export async function authUserHasBlueskyIdentity(uid: string): Promise<boolean> {
-    const rows = (await getSql()`
+    const rows = parseRows(AccountBlockRowSchema, await getSql()`
         SELECT 1 FROM users WHERE uid = ${uid} AND bluesky_did IS NOT NULL
     `) as unknown[];
     return rows.length > 0;
@@ -265,6 +267,8 @@ export async function isUserDisabled(uid: string): Promise<boolean> {
     return rows.length > 0;
 }
 
+const AccountBlockRowSchema = z.object({ status: z.enum(['disabled', 'deactivated']) });
+
 /**
  * Why this account may not sign in, if it may not: an operator disabled it, or
  * its owner deactivated it. `null` for a live account, and for a uid with no
@@ -281,7 +285,7 @@ export async function getAccountBlock(uid: string): Promise<'disabled' | 'deacti
     const rows = (await getSql()`
         SELECT status FROM users
         WHERE uid = ${uid} AND status IN ('disabled', 'deactivated')
-    `) as { status: 'disabled' | 'deactivated' }[];
+    `);
     return rows[0]?.status ?? null;
 }
 

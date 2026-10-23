@@ -13,7 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const state = {
   permission: null as NotificationPermission | null,
-  fcmSupported: true,
+  pushSupported: true,
   isTokenStored: false,
   requestPermission: vi.fn(),
   disableNotifications: vi.fn(),
@@ -28,12 +28,12 @@ const { EnableNotificationsButton } = await import('./NotificationManager');
 describe('EnableNotificationsButton', () => {
   beforeEach(() => {
     state.permission = null;
-    state.fcmSupported = true;
+    state.pushSupported = true;
     state.isTokenStored = false;
   });
 
   it('says so instead of rendering nothing when the browser has no push support', () => {
-    state.fcmSupported = false;
+    state.pushSupported = false;
     const { container } = render(<EnableNotificationsButton />);
 
     // iOS Safari outside an installed PWA is the common case. Returning null

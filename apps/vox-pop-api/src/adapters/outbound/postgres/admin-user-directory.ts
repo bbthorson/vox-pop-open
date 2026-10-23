@@ -1,4 +1,6 @@
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows } from '../../../lib/sql-rows.js';
 
 /**
  * The operator console's user lookups (`specs/admin-dashboard.md` § 6.2).
@@ -15,30 +17,32 @@ import { getSql } from '../../../lib/neon.js';
  * would create an identity as a side effect of a search.
  */
 
-export interface AdminUserRow {
-    uid: string;
-    handle: string | null;
-    display_name: string | null;
-    email: string | null;
-    phone_number: string | null;
-    bluesky_handle: string | null;
-    bluesky_did: string | null;
-    tier: string;
-    tier_source: string | null;
-    tier_granted_at: Date | null;
-    tier_granted_by: string | null;
-    status: string;
-    last_seen_at: Date | null;
-    created_at: Date;
-}
+export const AdminUserRowSchema = z.object({
+    uid: z.string(),
+    handle: z.string().nullable(),
+    display_name: z.string().nullable(),
+    email: z.string().nullable(),
+    phone_number: z.string().nullable(),
+    bluesky_handle: z.string().nullable(),
+    bluesky_did: z.string().nullable(),
+    tier: z.string(),
+    tier_source: z.string().nullable(),
+    tier_granted_at: z.date().nullable(),
+    tier_granted_by: z.string().nullable(),
+    status: z.string(),
+    last_seen_at: z.date().nullable(),
+    created_at: z.date(),
+});
+export type AdminUserRow = z.infer<typeof AdminUserRowSchema>;
 
-export interface AdminOrgMembershipRow {
-    org_id: string;
-    name: string;
-    slug: string;
-    role: string;
-    joined_at: Date;
-}
+export const AdminOrgMembershipRowSchema = z.object({
+    org_id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    role: z.string(),
+    joined_at: z.date(),
+});
+export type AdminOrgMembershipRow = z.infer<typeof AdminOrgMembershipRowSchema>;
 
 /** How a search string was read — returned so the screen can say so. */
 export type AdminUserSearchMode = 'recent' | 'phone' | 'did' | 'handle';
@@ -71,48 +75,49 @@ export async function searchAdminUsers(raw: string, limit: number): Promise<Admi
 
     switch (mode) {
         case 'recent':
-            return (await sql.query(
+            return parseRows(AdminUserRowSchema, await sql.query(
                 `SELECT ${COLUMNS} FROM users ORDER BY created_at DESC LIMIT $1`,
                 [limit],
-            )) as AdminUserRow[];
+            ));
         case 'phone':
-            return (await sql.query(
+            return parseRows(AdminUserRowSchema, await sql.query(
                 `SELECT ${COLUMNS} FROM users WHERE phone_number = $1 ORDER BY created_at DESC LIMIT $2`,
                 [value, limit],
-            )) as AdminUserRow[];
+            ));
         case 'did':
-            return (await sql.query(
+            return parseRows(AdminUserRowSchema, await sql.query(
                 `SELECT ${COLUMNS} FROM users WHERE bluesky_did = $1 ORDER BY created_at DESC LIMIT $2`,
                 [value, limit],
-            )) as AdminUserRow[];
+            ));
         case 'handle':
             // An exact uid sorts first, so pasting one from a log line lands on
             // the account rather than on whatever handles share its prefix.
-            return (await sql.query(
+            return parseRows(AdminUserRowSchema, await sql.query(
                 `SELECT ${COLUMNS} FROM users
                  WHERE uid = $1 OR lower(handle) LIKE $2
                  ORDER BY (uid = $1) DESC, handle ASC NULLS LAST
                  LIMIT $3`,
                 [value, likePrefix(value.toLowerCase()), limit],
-            )) as AdminUserRow[];
+            ));
     }
 }
 
 /** One account by uid, deactivated or not. */
 export async function getAdminUser(uid: string): Promise<AdminUserRow | null> {
-    const rows = (await getSql().query(`SELECT ${COLUMNS} FROM users WHERE uid = $1`, [
-        uid,
-    ])) as AdminUserRow[];
+    const rows = parseRows(
+        AdminUserRowSchema,
+        await getSql().query(`SELECT ${COLUMNS} FROM users WHERE uid = $1`, [uid]),
+    );
     return rows[0] ?? null;
 }
 
 /** The orgs an account belongs to, with names hydrated in the same query. */
 export async function listAdminUserOrgs(uid: string): Promise<AdminOrgMembershipRow[]> {
-    return (await getSql()`
+    return parseRows(AdminOrgMembershipRowSchema, await getSql()`
         SELECT m.org_id, o.name, o.slug, m.role, m.joined_at
         FROM organization_members m
         JOIN organizations o ON o.id = m.org_id
         WHERE m.uid = ${uid}
         ORDER BY m.joined_at
-    `) as AdminOrgMembershipRow[];
+    `);
 }

@@ -11,7 +11,9 @@ import type {
 } from 'shared/types/records';
 import type { OrganizationDependencies } from '@vox-pop/hosted';
 import { ConflictError } from 'shared/errors';
+import { z } from 'zod';
 import { getPool, getSql } from '../../../lib/neon.js';
+import { parseRows } from '../../../lib/sql-rows.js';
 import { loadUserProfile } from './user-profile-read.js';
 
 /**
@@ -76,23 +78,24 @@ function newId(length = 20): string {
     return out.join('');
 }
 
-interface OrgRow {
-    id: string;
-    name: string;
-    slug: string;
-    avatar_url: string | null;
-    website_url: string | null;
-    description: string | null;
-    owner_id: string;
-    domain: string | null;
-    domain_verified: boolean;
-    domain_verification_token: string | null;
-    billing_email: string | null;
-    tier: string;
-    stripe_customer_id: string | null;
-    subscription_status: string | null;
-    created_at: Date;
-}
+const OrgRowSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    avatar_url: z.string().nullable(),
+    website_url: z.string().nullable(),
+    description: z.string().nullable(),
+    owner_id: z.string(),
+    domain: z.string().nullable(),
+    domain_verified: z.boolean(),
+    domain_verification_token: z.string().nullable(),
+    billing_email: z.string().nullable(),
+    tier: z.string(),
+    stripe_customer_id: z.string().nullable(),
+    subscription_status: z.string().nullable(),
+    created_at: z.date(),
+});
+type OrgRow = z.infer<typeof OrgRowSchema>;
 
 /**
  * `OrganizationRecordSchema` distinguishes `.nullable()` from `.optional()` the
@@ -125,13 +128,14 @@ function rowToOrg(row: OrgRow): OrganizationRecord {
     });
 }
 
-interface MemberRow {
-    org_id: string;
-    uid: string;
-    role: string;
-    joined_at: Date;
-    invited_by: string | null;
-}
+const MemberRowSchema = z.object({
+    org_id: z.string(),
+    uid: z.string(),
+    role: z.string(),
+    joined_at: z.date(),
+    invited_by: z.string().nullable(),
+});
+type MemberRow = z.infer<typeof MemberRowSchema>;
 
 function rowToMember(row: MemberRow): OrganizationMemberRecord {
     return OrganizationMemberRecordSchema.parse({
@@ -146,16 +150,17 @@ function rowToMember(row: MemberRow): OrganizationMemberRecord {
     });
 }
 
-interface InviteRow {
-    id: string;
-    org_id: string;
-    email: string;
-    role: string;
-    invited_by: string;
-    status: string;
-    created_at: Date;
-    expires_at: Date;
-}
+const InviteRowSchema = z.object({
+    id: z.string(),
+    org_id: z.string(),
+    email: z.string(),
+    role: z.string(),
+    invited_by: z.string(),
+    status: z.string(),
+    created_at: z.date(),
+    expires_at: z.date(),
+});
+type InviteRow = z.infer<typeof InviteRowSchema>;
 
 function rowToInvite(row: InviteRow): OrgInviteRecord {
     return OrgInviteRecordSchema.parse({
@@ -196,12 +201,12 @@ const ORG_SETTERS: Record<string, string> = {
 
 export const postgresOrganizationDependencies: OrganizationDependencies = {
     async getOrganizationBySlug(slug: string) {
-        const rows = (await getSql()`
+        const rows = parseRows(OrgRowSchema, await getSql()`
             SELECT id, name, slug, avatar_url, website_url, description, owner_id, domain,
                    domain_verified, domain_verification_token, billing_email, tier,
                    stripe_customer_id, subscription_status, created_at
             FROM organizations WHERE slug = ${slug}
-        `) as OrgRow[];
+        `);
         return rows[0] ? rowToOrg(rows[0]) : null;
     },
 
@@ -209,9 +214,9 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
         // A blank id is not a member of anything, so answer that directly
         // rather than querying for it.
         if (!orgId || !orgId.trim() || !userId || !userId.trim()) return null;
-        const rows = (await getSql()`
+        const rows = parseRows(z.object({ role: z.string() }), await getSql()`
             SELECT role FROM organization_members WHERE org_id = ${orgId} AND uid = ${userId}
-        `) as { role: string }[];
+        `);
         const role = rows[0]?.role;
         // Unrecognised roles read as "not a member" rather than throwing, which
         // is why `role` carries no CHECK constraint. See 0004.
@@ -306,12 +311,12 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
 
     async getOrganizationById(orgId: string) {
         if (!orgId || !orgId.trim()) return null;
-        const rows = (await getSql()`
+        const rows = parseRows(OrgRowSchema, await getSql()`
             SELECT id, name, slug, avatar_url, website_url, description, owner_id, domain,
                    domain_verified, domain_verification_token, billing_email, tier,
                    stripe_customer_id, subscription_status, created_at
             FROM organizations WHERE id = ${orgId}
-        `) as OrgRow[];
+        `);
         return rows[0] ? rowToOrg(rows[0]) : null;
     },
 
@@ -324,7 +329,7 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
      */
     async getOrganizationsForMember(userId: string) {
         if (!userId || !userId.trim()) return [];
-        const rows = (await getSql()`
+        const rows = parseRows(OrgRowSchema, await getSql()`
             SELECT o.id, o.name, o.slug, o.avatar_url, o.website_url, o.description, o.owner_id,
                    o.domain, o.domain_verified, o.domain_verification_token, o.billing_email,
                    o.tier, o.stripe_customer_id, o.subscription_status, o.created_at
@@ -332,7 +337,7 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
             JOIN organization_members m ON m.org_id = o.id
             WHERE m.uid = ${userId}
             ORDER BY o.created_at
-        `) as OrgRow[];
+        `);
         return rows.map(rowToOrg);
     },
 
@@ -422,11 +427,11 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
 
     async listMembers(orgId: string) {
         if (!orgId || !orgId.trim()) return [];
-        const rows = (await getSql()`
+        const rows = parseRows(MemberRowSchema, await getSql()`
             SELECT org_id, uid, role, joined_at, invited_by
             FROM organization_members WHERE org_id = ${orgId}
             ORDER BY joined_at
-        `) as MemberRow[];
+        `);
         return rows.map(rowToMember);
     },
 
@@ -473,10 +478,10 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
     },
 
     async getInviteById(orgId: string, inviteId: string) {
-        const rows = (await getSql()`
+        const rows = parseRows(InviteRowSchema, await getSql()`
             SELECT id, org_id, email, role, invited_by, status, created_at, expires_at
             FROM organization_invites WHERE id = ${inviteId} AND org_id = ${orgId}
-        `) as InviteRow[];
+        `);
         return rows[0] ? rowToInvite(rows[0]) : null;
     },
 
@@ -490,9 +495,9 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
     // --- View hydration reads (folded into OrganizationService in Phase A3) ---
 
     async countOrgMembers(orgId: string) {
-        const rows = (await getSql()`
+        const rows = parseRows(z.object({ n: z.number() }), await getSql()`
             SELECT count(*)::int AS n FROM organization_members WHERE org_id = ${orgId}
-        `) as { n: number }[];
+        `);
         return rows[0]?.n ?? 0;
     },
 
@@ -502,9 +507,9 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
 
     async getOrgName(orgId: string) {
         if (!orgId || !orgId.trim()) return null;
-        const rows = (await getSql()`
+        const rows = parseRows(z.object({ name: z.string() }), await getSql()`
             SELECT name FROM organizations WHERE id = ${orgId}
-        `) as { name: string }[];
+        `);
         return rows[0]?.name || null;
     },
 

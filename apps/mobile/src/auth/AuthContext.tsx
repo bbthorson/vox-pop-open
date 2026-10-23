@@ -117,7 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             /**
              * Deregister this device, then end the session server-side.
              *
-             * Order is load-bearing. `POST /notifications/disable-token` is
+             * Order is load-bearing. `POST /notifications/disable-device` is
              * `requireAuth`-ed and the clients read their bearer from the
              * session store, so a disable after the session is cleared is a
              * guaranteed 401 — and the token would stay on the list, leaving the
@@ -149,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 try {
                     if (await hasStoredToken()) await disablePushDevice();
                 } catch (error) {
-                    console.warn('[auth] could not deregister push token on sign-out', error);
+                    console.warn('[auth] could not deregister push device on sign-out', error);
                 }
 
                 const refreshToken = peekRefreshToken();

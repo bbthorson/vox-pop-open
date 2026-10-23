@@ -237,11 +237,10 @@ const nextConfig = {
     // adding one back means changing that page in the same PR.
     const connectSrc = [
       "'self'",
-      // FCM web push: token registration goes to `fcmregistrations` and
-      // `firebaseinstallations` under googleapis.com.
-      'https://*.googleapis.com',
+      // Legacy audio rows still read from the old Firebase Storage bucket.
+      // (Push needs no entry: Web Push subscription is the browser's own
+      // request, not a page `fetch`.)
       'https://firebasestorage.googleapis.com',
-      'https://www.gstatic.com',
       voxPopApiBaseUrl,
       telephonyBaseUrl,
     ].filter(Boolean).join(' ');
@@ -258,14 +257,11 @@ const nextConfig = {
         key: 'Content-Security-Policy',
         value: [
           "default-src 'self'",
-          // `www.gstatic.com` is the service worker's `importScripts` of the
-          // Firebase messaging SDK (src/sw-template.js), for FCM web push.
-          //
           // `static.cloudflareinsights.com` used to be here for an edge-injected
           // Cloudflare Web Analytics beacon. It isn't injected (decision 5), so
           // it's gone. If Web Analytics is ever switched on for this zone, it
           // will show up as script-src reports at /api/v1/csp-report.
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com",
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
           // No Google Fonts hosts. The three self-contained fallback pages
           // (`global-error.tsx`, `public/404.html`, `public/offline.html`)
           // render outside the root layout, so they can't use next/font. They

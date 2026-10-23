@@ -60,9 +60,9 @@ vi.mock('../../outbound/postgres/prompt-app-state.js', async (orig) => ({
     setPromptStatuses: vi.fn(),
 }));
 
-vi.mock('../../outbound/postgres/fcm-token-store.js', async (orig) => ({
-    ...(await orig<typeof import('../../outbound/postgres/fcm-token-store.js')>()),
-    deleteAllFcmTokens: vi.fn(),
+vi.mock('../../outbound/postgres/push-token-store.js', async (orig) => ({
+    ...(await orig<typeof import('../../outbound/postgres/push-token-store.js')>()),
+    deleteAllPushDevices: vi.fn(),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>
@@ -81,7 +81,7 @@ const { unbindPhoneFromAuthUser, authUserHasBlueskyIdentity } = await import(
 const { ConflictError } = await import('shared/errors');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { setPromptStatuses } = await import('../../outbound/postgres/prompt-app-state.js');
-const { deleteAllFcmTokens } = await import('../../outbound/postgres/fcm-token-store.js');
+const { deleteAllPushDevices } = await import('../../outbound/postgres/push-token-store.js');
 
 const authed = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', body?: unknown, uid = 'u-brad') =>
     jsonRequest(method, body, asUser(uid));
@@ -298,7 +298,7 @@ describe('POST /api/v1/users/me/delete', () => {
         const archivedAt = vi.mocked(setPromptStatuses).mock.invocationCallOrder[0];
         const markedAt = vi.mocked(deactivateUser).mock.invocationCallOrder[0];
         expect(archivedAt).toBeLessThan(markedAt);
-        expect(deleteAllFcmTokens).toHaveBeenCalledWith('u-brad');
+        expect(deleteAllPushDevices).toHaveBeenCalledWith('u-brad');
     });
 
     it('archives only prompts the viewer authored', async () => {
@@ -323,7 +323,7 @@ describe('POST /api/v1/users/me/delete', () => {
         expect(res.status).toBe(502);
         expect((await res.json()).error.code).toBe('service_unavailable');
         expect(setPromptStatuses).not.toHaveBeenCalled();
-        expect(deleteAllFcmTokens).not.toHaveBeenCalled();
+        expect(deleteAllPushDevices).not.toHaveBeenCalled();
         expect(deactivateUser).not.toHaveBeenCalled();
     });
 

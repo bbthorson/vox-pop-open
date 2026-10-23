@@ -13,14 +13,14 @@ import { replyHrefFromPushData } from '@/services/push-payload';
  * Push notification hooks — registration, delivery, and the settings toggle.
  *
  * The device mechanics live in `services/push.ts`; this file is where they meet
- * the session, the router, and the React Query cache. See that module for why
- * this app registers a native FCM token rather than an Expo push token.
+ * the session, the router, and the React Query cache. The device registers an
+ * Expo push token; see that module.
  */
 
 /**
- * A notification's raw Firebase payload, when there is one.
+ * A notification's raw Android FCM payload, when there is one.
  *
- * expo-notifications normalizes the FCM `data` map onto
+ * expo-notifications normalizes the message `data` map onto
  * `request.content.data`, but on Android the copy on the trigger is sometimes
  * the populated one — notably when the app is launched by tapping a tray
  * notification rather than receiving it in the foreground. Reading both and
@@ -111,25 +111,6 @@ export function usePushNotifications(): void {
         };
     }, [uid, queryClient]);
 
-    /**
-     * Tokens can roll while the app is running, which silently invalidates the
-     * one on the server. The listener registers the replacement immediately —
-     * with the token it was handed, never by asking for it again (that
-     * re-triggers the listener and loops).
-     */
-    useEffect(() => {
-        if (!uid) return;
-
-        const subscription = Notifications.addPushTokenListener((token) => {
-            if (typeof token.data !== 'string' || token.data.length === 0) return;
-            push.registerDeviceToken(token.data).catch((error) => {
-                console.warn('[push] could not register a rolled token', error);
-            });
-        });
-
-        return () => subscription.remove();
-    }, [uid]);
-
     /** A voicemail landing while the app is open still has to move the badge. */
     useEffect(() => {
         const subscription = Notifications.addNotificationReceivedListener(refreshInbox);
@@ -180,7 +161,7 @@ export function usePushNotifications(): void {
 export interface PushSettings {
     /** True until the first read of OS permission + server registration lands. */
     isLoading: boolean;
-    /** False on a device that cannot hold an FCM registration (simulator, no Play Services). */
+    /** False on a device that cannot hold a push token (simulator, no Play Services, no EAS project id). */
     isSupported: boolean;
     /** The switch's position: granted by the OS *and* registered with the BFF. */
     isEnabled: boolean;
@@ -199,7 +180,7 @@ export interface PushSettings {
 /**
  * The Account screen's notifications toggle.
  *
- * Reads its state from the server (`token-status`) rather than a local flag —
+ * Reads its state from the server (`device-status`) rather than a local flag —
  * see `readPushState` for why — and gates every write behind a real user
  * action, so this hook never causes a permission prompt on its own.
  */
@@ -210,7 +191,7 @@ export function usePushSettings(): PushSettings {
     const state = useQuery({
         queryKey: queryKeys.notifications.push(),
         queryFn: () => push.readPushState(),
-        // Same auth gate as the other BFF-backed queries: `token-status` is
+        // Same auth gate as the other BFF-backed queries: `device-status` is
         // `requireAuth`-ed, so firing it before the session store restores the session
         // spends a 401 and both retries.
         enabled: user != null,
