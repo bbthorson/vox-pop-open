@@ -3,7 +3,7 @@
 import React, { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { useForm, useFieldArray } from 'react-hook-form';
+import { useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Camera, Link as LinkIcon, Loader2, User, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -58,7 +58,6 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
   const {
     register,
     handleSubmit,
-    watch,
     formState: { isSubmitting, errors },
     setValue,
     control,
@@ -79,9 +78,15 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
     name: 'links',
   });
 
-  // Watch every field so the preview re-renders per-keystroke.
-  const watched = watch();
-  const handle = watched.handle;
+  // Watch the fields the preview and counters show, so they re-render
+  // per-keystroke. `useWatch` rather than `watch()`: the React Compiler can't
+  // memoize around `watch()`, whose result changes without React knowing, so
+  // it skipped this whole component. Naming the fields keeps each one typed as
+  // its full value rather than a partial.
+  const [handle, displayName, bio, website, links, showBlueskyPublicly] = useWatch({
+    control,
+    name: ['handle', 'displayName', 'bio', 'website', 'links', 'showBlueskyPublicly'],
+  });
 
   const identityItem = getSettingsItem('profile', 'identity');
   const linksItem = getSettingsItem('profile', 'links');
@@ -160,15 +165,15 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
       {/* The preview leads, because on this screen it is a complete rendering of
           the form's output — every control below feeds it. */}
       <ProfilePreview
-        handle={watched.handle}
-        displayName={watched.displayName}
-        bio={watched.bio}
+        handle={handle}
+        displayName={displayName}
+        bio={bio}
         avatarUrl={initialData.avatarUrl}
         avatarFile={avatarFile}
-        website={watched.website}
-        links={watched.links}
+        website={website}
+        links={links}
         bluesky={initialData.bluesky}
-        showBlueskyPublicly={watched.showBlueskyPublicly}
+        showBlueskyPublicly={showBlueskyPublicly}
       />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -237,7 +242,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
             label="Display name"
             help={
               <CharacterCount
-                value={watched.displayName}
+                value={displayName}
                 max={PROFILE_LIMITS.displayNameMaxLength}
                 help="Shown at the top of your public page. Falls back to your @handle when empty."
               />
@@ -274,7 +279,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
             label="Bio"
             help={
               <CharacterCount
-                value={watched.bio}
+                value={bio}
                 max={PROFILE_LIMITS.bioMaxLength}
                 help="Sits under your name on your public page."
               />

@@ -34,9 +34,14 @@ export function NotesField({
         onSaveRef.current = onSave;
     }, [onSave]);
 
-    useEffect(() => {
+    // A new `initialValue` (another contact selected) resets the field, during
+    // render rather than in an effect: React's pattern for adjusting state to a
+    // prop, and it keeps the old text from painting against the new contact.
+    const [syncedInitial, setSyncedInitial] = useState(initialValue);
+    if (initialValue !== syncedInitial) {
+        setSyncedInitial(initialValue);
         setValue(initialValue);
-    }, [initialValue]);
+    }
 
     const save = useCallback(async (next: string) => {
         pendingRef.current = null;

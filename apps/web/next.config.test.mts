@@ -2,74 +2,62 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
-
-import nextConfig from './next.config.mjs';
+import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
+const configDir = path.dirname(fileURLToPath(import.meta.url));
 
 /**
  * Guards the `jose` → WebCrypto pin that keeps the Cloudflare Worker able to
- * sign JWTs. See the long comment in `next.config.mjs`'s webpack hook.
+ * sign JWTs. See the long comment on `turbopack.resolveAlias` in
+ * `next.config.mjs`.
  *
  * This is worth a test precisely because nothing else catches it: the Node
- * build of jose works fine everywhere we run tests and everywhere App Hosting
- * runs, so a regression here is invisible until Bluesky login 502s in
- * production with `Unable to create JWT`.
+ * build of jose works fine everywhere we run tests, so a regression here is
+ * invisible until Bluesky login 502s in production with `Unable to create JWT`.
  */
 
-/** Minimal stand-in for the webpack config object Next.js hands the hook. */
-function fakeWebpackConfig() {
-    return { plugins: [] as unknown[], resolve: { alias: { existing: '/keep/me' } } };
+/**
+ * The config reads `NEXT_BUILD_TARGET` when it is evaluated, so each case
+ * re-imports it after stubbing the environment.
+ */
+async function loadConfig(target?: 'cloudflare') {
+    if (target) vi.stubEnv('NEXT_BUILD_TARGET', target);
+    vi.resetModules();
+    return (await import('./next.config.mjs')).default;
 }
 
-/** Minimal stand-in for the `webpack` module Next.js passes in. */
-const fakeWebpack = { IgnorePlugin: class IgnorePlugin {} } as unknown as Parameters<
-    NonNullable<typeof nextConfig.webpack>
->[1]['webpack'];
-
-function runHook(opts: { isServer: boolean; dev?: boolean }) {
-    const config = fakeWebpackConfig();
-    // The config's own type is `NextConfig`; the hook is always defined here.
-    return nextConfig.webpack!(config, {
-        isServer: opts.isServer,
-        dev: opts.dev ?? false,
-        webpack: fakeWebpack,
-    } as never) as ReturnType<typeof fakeWebpackConfig>;
+/** The alias target for `jose`, as an absolute path, or undefined. */
+async function joseAlias(target?: 'cloudflare'): Promise<string | undefined> {
+    const config = await loadConfig(target);
+    const alias = config.turbopack?.resolveAlias?.jose;
+    if (alias === undefined) return undefined;
+    expect(typeof alias, 'the jose alias must be a plain path, not a conditional map').toBe('string');
+    return path.resolve(configDir, String(alias));
 }
 
-describe('next.config webpack hook — jose WebCrypto pin', () => {
-    it('pins jose to its WebCrypto build for the Cloudflare server build', () => {
-        vi.stubEnv('NEXT_BUILD_TARGET', 'cloudflare');
-        const config = runHook({ isServer: true });
-
-        const alias = config.resolve.alias as Record<string, string>;
-        // `jose$` — exact match only. A prefix alias would also capture
-        // subpath imports, which is not what we want.
-        expect(alias.jose$).toBeDefined();
+describe('next.config Turbopack alias — jose WebCrypto pin', () => {
+    it('pins jose to its WebCrypto build for the Cloudflare build', async () => {
+        const target = await joseAlias('cloudflare');
+        expect(target).toBeDefined();
         // `dist/webapi` on jose >= 6, which ships nothing else; `dist/browser`
         // on the 4.x/5.x dual layout. Asserting the union rather than the
         // version we happen to be on keeps this honest through the next bump —
         // what must never be aliased is `dist/node`, the KeyObject build that
         // workerd cannot sign with.
-        expect(alias.jose$).not.toContain(path.join('dist', 'node'));
+        expect(target).not.toContain(path.join('dist', 'node'));
         expect(
-            alias.jose$.includes(path.join('dist', 'webapi')) ||
-                alias.jose$.includes(path.join('dist', 'browser')),
+            target!.includes(path.join('dist', 'webapi')) || target!.includes(path.join('dist', 'browser')),
         ).toBe(true);
-        // The aliased file must actually exist, or webpack resolves to nothing
-        // and the failure resurfaces at runtime rather than at build time.
-        expect(fs.existsSync(alias.jose$)).toBe(true);
-        // Aliasing must not clobber whatever Next.js already put there.
-        expect(alias.existing).toBe('/keep/me');
+        // The aliased file must actually exist, or the bundler resolves to
+        // nothing and the failure resurfaces at runtime rather than build time.
+        expect(fs.existsSync(target!)).toBe(true);
     });
 
-    it('aliases to the same jose install the app actually resolves', () => {
-        vi.stubEnv('NEXT_BUILD_TARGET', 'cloudflare');
-        const config = runHook({ isServer: true });
-
-        const alias = config.resolve.alias as Record<string, string>;
+    it('aliases to the same jose install the app actually resolves', async () => {
+        const target = await joseAlias('cloudflare');
         const joseRoot = path.dirname(require.resolve('jose/package.json'));
-        expect(alias.jose$.startsWith(joseRoot)).toBe(true);
+        expect(target!.startsWith(joseRoot)).toBe(true);
     });
 
     it('still covers @atproto/jwk-jose, whose nested jose keeps the dual layout', () => {
@@ -95,23 +83,19 @@ describe('next.config webpack hook — jose WebCrypto pin', () => {
         expect(atprotoJose).toContain(path.join('dist', 'node'));
     });
 
-    it('leaves jose alone for the App Hosting build', () => {
+    it('leaves jose alone for the Node build', async () => {
         // No NEXT_BUILD_TARGET — this is what `npm run build -w @vox-pop/web`
         // does. Real Node handles the Node build correctly, so pinning there
-        // would be a gratuitous behaviour change on the deploy that works.
-        const config = runHook({ isServer: true });
-        expect((config.resolve.alias as Record<string, string>).jose$).toBeUndefined();
+        // would be a gratuitous behaviour change.
+        expect(await joseAlias()).toBeUndefined();
     });
 
-    it('leaves jose alone for the client bundle', () => {
-        vi.stubEnv('NEXT_BUILD_TARGET', 'cloudflare');
-        const config = runHook({ isServer: false });
-        expect((config.resolve.alias as Record<string, string>).jose$).toBeUndefined();
-    });
-
-    it('adds no plugins — the firebase-admin IgnorePlugin is gone, not disabled', () => {
-        const config = runHook({ isServer: true, dev: false });
-        expect(config.plugins).toHaveLength(0);
+    it('has no webpack() hook, which Turbopack would silently ignore', async () => {
+        // The pin lived in a webpack hook until 2026-10-24. Every build but
+        // `analyze` now runs Turbopack, which never calls the hook, so anything
+        // re-added there would look configured and do nothing. That includes
+        // the firebase-admin IgnorePlugin, which is gone, not disabled.
+        expect((await loadConfig('cloudflare')).webpack).toBeUndefined();
     });
 });
 

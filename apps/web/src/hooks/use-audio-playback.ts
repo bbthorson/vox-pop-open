@@ -36,7 +36,9 @@ export function useAudioPlayback({ onError }: UseAudioPlaybackOptions = {}) {
     // Keep `onError` off `toggle`'s dep list so callers don't have to memoize it
     // to keep the handler stable.
     const onErrorRef = useRef(onError);
-    onErrorRef.current = onError;
+    useEffect(() => {
+        onErrorRef.current = onError;
+    }, [onError]);
 
     // Teardown. Handlers come off FIRST: clearing `src` fires `error`, which
     // would otherwise report a playback failure on the way out. Pausing alone

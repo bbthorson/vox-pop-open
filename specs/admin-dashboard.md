@@ -571,7 +571,7 @@ apps/web/src/app/(admin)/
   audit/page.tsx
 ```
 
-`middleware.ts` enforces the binding both ways: the `(admin)` routes are served
+`proxy.ts` enforces the binding both ways: the `(admin)` routes are served
 **only** when `Host` is `admin.voxpop.audio`, and `/admin*` on
 `inbox.voxpop.audio` 404s. One hostname check, no duplicated app.
 
@@ -620,9 +620,9 @@ Four small, bounded items:
 | :--- | :--- |
 | Custom domain | One more on the `apps/web` Worker. The zone is already on Cloudflare. |
 | CORS | Add `admin.voxpop.audio` to the BFF's `ALLOWED_ORIGINS`. |
-| Hostname routing | The `middleware.ts` check above, plus its two tests. |
+| Hostname routing | The `proxy.ts` check above, plus its two tests. |
 | **OAuth client identity** ✅ *(done 2026-08-22)* | `buildAtprotoClientMetadata` derives client id *and* redirect URIs from one base URL, and in AT Protocol OAuth **the client id _is_ the metadata URL**. Served from the admin host, the console is a **distinct OAuth client** with its own redirect URIs. That is a feature, not a workaround — the PDS consent screen names it `Vox Pop Admin` specifically. Every leg of the flow now resolves its origin from the request's `Host` via `resolveAtprotoBaseUrl` (`apps/web/src/lib/atproto/client.ts`), and the client is memoized per origin rather than once per process. apps/mobile stays pinned to the dashboard origin: its deep-link redirect URI is registered there and nowhere else. |
-| **A door on the console's origin** ✅ *(done 2026-08-22)* | Session cookies are host-only, so a login completed on inbox mints a cookie the console cannot read — the ceremony has to run on the admin origin. But the layout answers `notFound()` rather than bouncing anyone to a sign-in page (§ 3.5), so nothing routes the operator there. `middleware.ts` therefore serves `/login` un-rewritten on the admin host; without it the rewrite resolves to a `(admin)/admin/login` that does not exist and the console has no way in. |
+| **A door on the console's origin** ✅ *(done 2026-08-22)* | Session cookies are host-only, so a login completed on inbox mints a cookie the console cannot read — the ceremony has to run on the admin origin. But the layout answers `notFound()` rather than bouncing anyone to a sign-in page (§ 3.5), so nothing routes the operator there. `proxy.ts` therefore serves `/login` un-rewritten on the admin host; without it the rewrite resolves to a `(admin)/admin/login` that does not exist and the console has no way in. |
 
 ### Sequencing
 

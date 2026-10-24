@@ -19,7 +19,7 @@ import { installRedirectErrorShim } from '@/lib/atproto/redirect-error-shim';
  * resolver itself is called per-request — `headers()` is request-scoped, so it
  * must not be invoked here at startup.
  *
- * `x-pathname` is injected by src/middleware.ts on every `NextResponse.next()`
+ * `x-pathname` is injected by src/proxy.ts on every `NextResponse.next()`
  * branch; contexts that bypass middleware fall through to 'unknown' upstream.
  */
 export function register(): void {

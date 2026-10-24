@@ -23,11 +23,11 @@ const JOSE_WEBCRYPTO_ENTRIES = [
 
 /**
  * Absolute path to `jose`'s WebCrypto build — the one the Cloudflare server
- * bundle must use. See the webpack hook below for why.
+ * bundle must use. See `turbopack.resolveAlias` below for why.
  *
  * Resolved through `jose/package.json` (the only subpath besides `.` that
  * jose's exports map exposes) and then joined by hand, because the dist entry
- * is NOT an exported subpath — a deep import would be refused, while a webpack
+ * is NOT an exported subpath — a deep import would be refused, while a bundler
  * alias to a resolved absolute path is not subject to exports at all.
  *
  * Throws rather than falling back: a jose upgrade that moves this file would
@@ -106,65 +106,63 @@ const nextConfig = {
   // ESLint rule with no exemptions keeps it that way. There is nothing left for
   // the tracer to find, so a build-time suppression would only hide a
   // regression that the lint rule should be shouting about.
-  webpack: (config, { isServer }) => {
-    // ── Cloudflare only: pin `jose` to its WebCrypto build ──────────────────
-    //
-    // jose 4.x and 5.x ship two implementations, and their exports map has a
-    // `workerd` condition pointing at the WebCrypto one. That condition never
-    // fires for us: WEBPACK resolves `jose` during `next build`, under the
-    // `require` condition, so the Node build is baked into the server bundle
-    // long before `opennextjs-cloudflare` runs. OpenNext bundles an
-    // already-resolved graph.
-    //
-    // The Node build signs with `node:crypto` KeyObjects, and workerd's
-    // `nodejs_compat` only half-supports them: it GENERATES an EC keypair
-    // happily, then rejects the result at the signing call with
-    //   TypeError: The "options.key" property must be of type string or an
-    //   instance of ArrayBuffer, Buffer, TypedArray, DataView, or Object.
-    //   Received an instance of PrivateKeyObject
-    // which `@atproto/jwk` catches and rethrows as the far less helpful
-    // `JwtCreateError: Unable to create JWT`.
-    //
-    // That took out Bluesky login on the Worker (every DPoP proof is signed
-    // this way, so `authorize-login` 502'd on every handle) and it sits on the
-    // session path too — `packages/bff-client/session-verifier.ts` verifies the
-    // BFF-signed session JWT through the same library.
-    //
-    // Note this is invisible to a local `next build`, to `npm test`, and to the
-    // App Hosting deploy: all three run on real Node, where the Node build is
-    // correct and faster. Only workerd cares.
-    //
-    // ## Why this survives the jose v6 bump
-    //
-    // v6 collapsed the two implementations into one — our own jose now has no
-    // Node build to resolve to, so for first-party imports this alias is a
-    // no-op. It stays because `@atproto/jwk-jose` pins `jose@^5.2.0` and gets
-    // its own nested v5 install, which still has the dual layout. A webpack
-    // `resolve.alias` is keyed on the REQUEST, not the issuer, so this one
-    // catches that import too — which is how it fixed Bluesky login in the
-    // first place, and why deleting it as "obsolete under v6" would reopen the
-    // bug. `next.config.test.mts` pins that premise so it fails loudly if
-    // atproto ever dedupes onto a single WebCrypto build.
-    //
-    // The side effect is that atproto's DPoP signing runs against OUR jose
-    // rather than its own — v4 before the bump, v6 after. It uses only
-    // `importJWK`/`exportJWK`/`SignJWT`/`jwtVerify`/`generateKeyPair`, all
-    // source-compatible across both, and it was already resolving to a
-    // WebCrypto build (v4's `dist/browser`), so `CryptoKey`-vs-`KeyObject` —
-    // the one sharp edge in v6 — was already the status quo on this path.
-    //
-    // `jose$` (exact match, not prefix) because the only consumers import the
-    // package root. Scoped to `isServer`: the client bundle already resolves
-    // through the `browser` condition, and middleware through `edge-light`.
-    if (isServer && process.env.NEXT_BUILD_TARGET === 'cloudflare') {
-      config.resolve.alias = {
-        ...config.resolve.alias,
-        jose$: joseWebcryptoEntry(),
-      };
-    }
-
-    return config;
-  },
+  // ── Cloudflare only: pin `jose` to its WebCrypto build ────────────────────
+  //
+  // jose 4.x and 5.x ship two implementations, and their exports map has a
+  // `workerd` condition pointing at the WebCrypto one. That condition never
+  // fires for us: the BUNDLER resolves `jose` during `next build`, under Node
+  // conditions, so the Node build is baked into the server bundle long before
+  // `opennextjs-cloudflare` runs. OpenNext bundles an already-resolved graph.
+  //
+  // The Node build signs with `node:crypto` KeyObjects, and workerd's
+  // `nodejs_compat` only half-supports them: it GENERATES an EC keypair
+  // happily, then rejects the result at the signing call with
+  //   TypeError: The "options.key" property must be of type string or an
+  //   instance of ArrayBuffer, Buffer, TypedArray, DataView, or Object.
+  //   Received an instance of PrivateKeyObject
+  // which `@atproto/jwk` catches and rethrows as the far less helpful
+  // `JwtCreateError: Unable to create JWT`.
+  //
+  // That took out Bluesky login on the Worker (every DPoP proof is signed
+  // this way, so `authorize-login` 502'd on every handle) and it sits on the
+  // session path too — `packages/bff-client/session-verifier.ts` verifies the
+  // BFF-signed session JWT through the same library.
+  //
+  // Note this is invisible to a local `next build` and to `npm test`: both run
+  // on real Node, where the Node build is correct and faster. Only workerd
+  // cares.
+  //
+  // ## Why this survives the jose v6 bump
+  //
+  // v6 collapsed the two implementations into one — our own jose now has no
+  // Node build to resolve to, so for first-party imports this alias is a
+  // no-op. It stays because `@atproto/jwk-jose` pins `jose@^5.2.0` and gets
+  // its own nested v5 install, which still has the dual layout. The alias is
+  // keyed on the REQUEST, not the issuer, so it catches that import too —
+  // which is how it fixed Bluesky login in the first place, and why deleting
+  // it as "obsolete under v6" would reopen the bug. `next.config.test.mts`
+  // pins that premise so it fails loudly if atproto ever dedupes onto a single
+  // WebCrypto build.
+  //
+  // The side effect is that atproto's DPoP signing runs against OUR jose
+  // rather than its own. It uses only `importJWK`/`exportJWK`/`SignJWT`/
+  // `jwtVerify`/`generateKeyPair`, all source-compatible across v5 and v6.
+  //
+  // ## Turbopack, not webpack
+  //
+  // This was a webpack `resolve.alias` (`jose$`) until Next 16 made Turbopack
+  // the default bundler; a `webpack()` hook kept every build on `--webpack`.
+  // Checked on 2026-10-24 by building for Cloudflare and listing the jose
+  // sources in `.next/server`: with this alias there are none from atproto's
+  // nested copy; without it, 78 files from its `dist/node`.
+  //
+  // One difference from the webpack form: it is not scoped to the server.
+  // Turbopack's alias conditions offer only `browser`, and the client bundle
+  // already resolved `jose` to this same WebCrypto build, so applying it there
+  // changes nothing. The target is written relative to this file.
+  turbopack: process.env.NEXT_BUILD_TARGET === 'cloudflare'
+    ? { resolveAlias: { jose: path.relative(__dirname, joseWebcryptoEntry()) } }
+    : {},
 
   // The in-app Scalar API viewer was retired in favor of the canonical
   // open-core docs site (apps/web is an example app on the open core, not

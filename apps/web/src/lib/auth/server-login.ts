@@ -48,15 +48,14 @@ import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
  * on document navigation, so `POST /api/v1/auth/session/refresh` exists for the
  * tab that never navigates.
  *
- * ## This module must stay Edge-compatible
+ * ## Why this module avoids Node-only imports
  *
- * `middleware.ts` imports it to refresh the session, and Next.js middleware
- * runs on the Edge runtime. That rules out `@vox-pop/bff-client/logger` (pino
- * needs Node), `next/headers`, and anything reaching for `node:*` — hence the
- * bare `console` calls below, which are otherwise against house style. Node
- * middleware is stable as of Next 15.5 and would lift the restriction, but
- * paying a Node cold start on every navigation to get structured logs on a
- * once-per-15-minutes code path is a bad trade.
+ * `proxy.ts` imports it to refresh the session. Until Next 16 that file was
+ * edge middleware, which ruled out `@vox-pop/bff-client/logger` (pino needs
+ * Node), `next/headers`, and anything reaching for `node:*` — hence the bare
+ * `console` calls below, which are otherwise against house style. A Next 16
+ * proxy runs on Node, so the restriction is gone, but nothing here needs to
+ * lift it: the module is small, and keeping it runtime-neutral costs nothing.
  */
 
 const SYSTEM_CALL_TIMEOUT_MS = 5_000;

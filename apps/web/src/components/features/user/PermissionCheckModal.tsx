@@ -87,15 +87,14 @@ export function PermissionCheckModal() {
 
     useEffect(() => {
         if (!shouldPrompt) return;
-        if (readDismissed()) {
-            setHasAnswered(true);
-            return;
-        }
         // A short delay so the modal follows the dashboard rather than racing
-        // it — the list should be on screen and readable first.
+        // it — the list should be on screen and readable first. The dismissal
+        // check runs inside the timer too, so the effect body never sets state
+        // synchronously; either way `hasAnswered` ends up true.
         const timer = setTimeout(() => {
-            setIsOpen(true);
             setHasAnswered(true);
+            if (readDismissed()) return;
+            setIsOpen(true);
         }, TIMING.TOAST_RESET);
         return () => clearTimeout(timer);
     }, [shouldPrompt]);

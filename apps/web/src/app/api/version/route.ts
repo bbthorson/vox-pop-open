@@ -24,7 +24,7 @@ import { NextResponse } from 'next/server';
  *
  * ## Deliberately unauthenticated, unrated, and dependency-free
  *
- * `middleware.ts` already exempts `/api/` from the session rewrite, so this is
+ * `proxy.ts` already exempts `/api/` from the session rewrite, so this is
  * reachable signed-out — which it must be, because a deploy verification has no
  * session.
  *

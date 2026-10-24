@@ -76,7 +76,9 @@ export function useSpeechRecognition(options?: UseSpeechRecognitionOptions): Use
   // Keep onFinal in a ref so the engine's `onend` always invokes the latest
   // callback without us having to recreate the recognition instance.
   const onFinalRef = useRef(onFinal);
-  onFinalRef.current = onFinal;
+  useEffect(() => {
+    onFinalRef.current = onFinal;
+  }, [onFinal]);
 
   // Lazily build the recognition instance the first time start() is called.
   const ensureRecognition = useCallback((): SpeechRecognitionLike | null => {

@@ -8,7 +8,7 @@ import { PermissionCheckModal } from '@/components/features/user/PermissionCheck
  * Dashboard layout — server-side auth gate for the (dashboard) route group.
  *
  * Protection chain (runs in order):
- *   1. Middleware (middleware.ts) — fast short-circuit: redirects to /login
+ *   1. Middleware (proxy.ts) — fast short-circuit: redirects to /login
  *      if the __session cookie is missing entirely.
  *   2. This layout — `requireProfile` verifies the cookie signature and that
  *      the user profile exists in the database (clearing a stale cookie and

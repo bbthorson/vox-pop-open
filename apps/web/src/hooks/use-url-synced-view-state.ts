@@ -54,8 +54,12 @@ export function useUrlSyncedViewState<T extends Record<string, string>>(options:
     // build inline and therefore re-create every render. Holding them in a ref
     // keeps `update` referentially stable, so a panel taking it as a prop does
     // not re-render on every parent paint.
+    // Refreshed after each commit rather than during render, which the React
+    // Compiler forbids; the ref is only read from event handlers and `popstate`.
     const configRef = useRef({ params, defaults, parse });
-    configRef.current = { params, defaults, parse };
+    useEffect(() => {
+        configRef.current = { params, defaults, parse };
+    });
 
     const update = useCallback((next: Partial<T>) => {
         setState((prev) => {

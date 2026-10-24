@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
 import { Input, type InputProps } from '@vox-pop/ui/components/ui/input';
 import { cn } from '@vox-pop/ui/lib/utils';
@@ -24,35 +24,32 @@ import {
  */
 export function useHandleAvailability(handle: string, currentHandle?: string | null): HandleAvailability {
     const authenticatedApi = useAuthenticatedApi();
-    const [status, setStatus] = useState<HandleAvailability>('idle');
-    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // Only the server's answer is state, keyed by the candidate it answers for.
+    // `idle` and `checking` are derived below, so the effect never sets state
+    // synchronously, and a slow response for an earlier candidate can't be
+    // shown against the one now in the field.
+    const [answer, setAnswer] = useState<{ handle: string; status: HandleAvailability } | null>(null);
+    const shouldCheck = shouldCheckHandle(handle, currentHandle);
 
     useEffect(() => {
-        if (timerRef.current) clearTimeout(timerRef.current);
+        if (!shouldCheck) return;
 
-        if (!shouldCheckHandle(handle, currentHandle)) {
-            setStatus('idle');
-            return;
-        }
-
-        setStatus('checking');
-        timerRef.current = setTimeout(async () => {
+        const timer = setTimeout(async () => {
             try {
                 const data = await authenticatedApi.getData<{ available: boolean }>(
                     `/users/me/handle/available?candidate=${encodeURIComponent(handle)}`,
                 );
-                setStatus(data.available ? 'available' : 'taken');
+                setAnswer({ handle, status: data.available ? 'available' : 'taken' });
             } catch {
-                setStatus('idle');
+                setAnswer({ handle, status: 'idle' });
             }
         }, HANDLE_CHECK_DEBOUNCE_MS);
 
-        return () => {
-            if (timerRef.current) clearTimeout(timerRef.current);
-        };
-    }, [handle, currentHandle, authenticatedApi]);
+        return () => clearTimeout(timer);
+    }, [handle, shouldCheck, authenticatedApi]);
 
-    return status;
+    if (!shouldCheck) return 'idle';
+    return answer?.handle === handle ? answer.status : 'checking';
 }
 
 interface HandleInputProps {

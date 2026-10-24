@@ -14,8 +14,8 @@ import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
  * ## Why a separate helper rather than `server-login.ts`
  *
  * `server-login.ts` has a `systemPost` that does exactly this, and it stays
- * private there on purpose: that module is imported by `middleware.ts` and must
- * stay Edge-compatible, which constrains what it may ever reach for. This is
+ * private there on purpose: that module is imported by `proxy.ts` and is kept
+ * runtime-neutral, which constrains what it may ever reach for. This is
  * Node-only route code with no such constraint, and giving the dev path its own
  * caller keeps the two lifetimes independent — this file is deletable the day
  * the dev shortcut is, and that one is not.

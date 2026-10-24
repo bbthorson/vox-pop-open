@@ -420,7 +420,7 @@ Run instance serves them.
   session says who is finishing it. apps/mobile is bound instead by its
   `verifier` — its authorize call and its callback are in different cookie
   jars.
-- **Renewed** in `middleware.ts`, which is the only place in a Next.js request
+- **Renewed** in `proxy.ts`, which is the only place in a Next.js request
   that can both read the incoming credential and set the outgoing one — Server
   Components cannot write cookies. It refreshes when the JWT is within 5 minutes
   of expiry, and **only on top-level document navigations**: Next fires several
@@ -527,7 +527,7 @@ disagreeing about *one* credential, which is a different bug in a different
 place; do not restore this.
 
 ### Protection chain
-1. **Middleware** (`middleware.ts`) — applies `decideSession`: refreshes a
+1. **Middleware** (`proxy.ts`) — applies `decideSession`: refreshes a
    renewable session in place, redirects to `/login` with every cookie cleared
    when it is not renewable, otherwise passes through. Refresh is restricted to
    document navigations, so a lapsed 15-minute JWT does not bounce a soft

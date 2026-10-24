@@ -115,7 +115,7 @@ export const SESSION_JWT_TTL_SECONDS = 15 * 60;
  * ## Why not 15 minutes
  *
  * The creator TTL is affordable because apps/web has somewhere to put a refresh:
- * `middleware.ts` runs on every navigation, holds the cookies, and can renew
+ * `proxy.ts` runs on every navigation, holds the cookies, and can renew
  * in place without any page knowing. apps/public has no such seam, so a
  * 15-minute token there would mean building a renewal path into a surface whose
  * entire value is that it is simple.

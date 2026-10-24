@@ -16,12 +16,19 @@ import {
     type SessionResponse,
 } from '@/lib/auth/server-login';
 
-// Routes that require authentication. Edge-level gate — a cheap 307 before any
+// Next 16 renamed middleware to "proxy": this file was `middleware.ts`
+// exporting `middleware()`. The rename also moves it from the edge runtime to
+// Node.js, the only runtime a proxy can run on. Nothing here depended on edge:
+// the one jose import, `jose/jwt/decode` in session-policy, is WebCrypto-only
+// in jose v6, and OpenNext bundles a Node proxy into the Worker like any other
+// server code. Next still names the protocol headers `x-middleware-*`.
+
+// Routes that require authentication. Proxy-level gate — a cheap 307 before any
 // RSC renders. Must stay in sync with the route groups whose layouts call
 // `requireSession()`: (dashboard) and (focus). `/prompts` covers /prompts/new.
 const PROTECTED_PREFIXES = ['/onboard', '/settings', '/prompts', '/replies', '/relationships', '/people', '/performance'];
 
-// Routes that should never be processed by middleware.
+// Routes that should never be processed by the proxy.
 //
 // `/login` is deliberately NOT here. It used to be, and that is half of why the
 // redirect loop below could not self-heal: /login is where every failed gate
@@ -217,7 +224,7 @@ function handleLoginRoute(
   return response;
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Clone request headers and inject x-pathname so downstream RSCs can

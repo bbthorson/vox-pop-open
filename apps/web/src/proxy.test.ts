@@ -57,7 +57,7 @@ vi.mock('@/lib/auth/server-login', () => ({
     },
 }));
 
-const { middleware } = await import('./middleware');
+const { proxy } = await import('./proxy');
 
 const { privateKey } = await generateKeyPair('EdDSA', { extractable: true });
 
@@ -101,7 +101,7 @@ beforeEach(() => {
 
 describe('protected routes', () => {
     it('redirects to /login when no credential is present', async () => {
-        const res = await middleware(request('/settings'));
+        const res = await proxy(request('/settings'));
 
         expect(res.status).toBe(307);
         expect(res.headers.get('location')).toContain('/login?redirect=%2Fsettings');
@@ -109,7 +109,7 @@ describe('protected routes', () => {
     });
 
     it('lets a fresh session through untouched', async () => {
-        const res = await middleware(request('/settings', { __session: await sessionJwt(900) }));
+        const res = await proxy(request('/settings', { __session: await sessionJwt(900) }));
 
         expect(res.status).toBe(200);
         // 15 minutes of life left: refreshing here would be pure latency.
@@ -121,7 +121,7 @@ describe('protected routes', () => {
         // The refresh cookie counts as a credential. Redirecting soft
         // navigations to /login purely because the 15-minute token expired
         // would break the app for a user whose session is perfectly alive.
-        const res = await middleware(
+        const res = await proxy(
             request('/settings', { vp_refresh: 'vpr_live' }, { rsc: '1' }),
         );
 
@@ -131,7 +131,7 @@ describe('protected routes', () => {
 
 describe('refresh', () => {
     it('refreshes when the JWT is inside the 5-minute threshold', async () => {
-        const res = await middleware(
+        const res = await proxy(
             request('/', { __session: await sessionJwt(120), vp_refresh: 'vpr_old' }),
         );
 
@@ -141,7 +141,7 @@ describe('refresh', () => {
     });
 
     it('refreshes when the JWT has already expired but the refresh token remains', async () => {
-        const res = await middleware(
+        const res = await proxy(
             request('/', { __session: await sessionJwt(-60), vp_refresh: 'vpr_old' }),
         );
 
@@ -150,14 +150,14 @@ describe('refresh', () => {
     });
 
     it('refreshes when the session cookie is gone entirely', async () => {
-        const res = await middleware(request('/', { vp_refresh: 'vpr_old' }));
+        const res = await proxy(request('/', { vp_refresh: 'vpr_old' }));
 
         expect(refreshServerSession).toHaveBeenCalledOnce();
         expect(res.cookies.get('__session')?.value).toBe('new-session-jwt');
     });
 
     it('refreshes a corrupt session cookie rather than trusting it', async () => {
-        await middleware(request('/', { __session: 'not-a-jwt', vp_refresh: 'vpr_old' }));
+        await proxy(request('/', { __session: 'not-a-jwt', vp_refresh: 'vpr_old' }));
 
         expect(refreshServerSession).toHaveBeenCalledOnce();
     });
@@ -168,7 +168,7 @@ describe('refresh', () => {
         // called a long-dead JWT a credential, passed the request to a render
         // that always failed verification, and redirected to /login — where the
         // still-live `vp_browser_token` sent the user straight back here.
-        const res = await middleware(request('/', { __session: await sessionJwt(-60) }));
+        const res = await proxy(request('/', { __session: await sessionJwt(-60) }));
 
         expect(refreshServerSession).not.toHaveBeenCalled();
         expect(res.status).toBe(307);
@@ -180,7 +180,7 @@ describe('refresh', () => {
         // loop the user on a credential that can never work again.
         refreshServerSession.mockResolvedValueOnce(null);
 
-        const res = await middleware(
+        const res = await proxy(
             request('/', { __session: await sessionJwt(-60), vp_refresh: 'vpr_dead' }),
         );
 
@@ -206,7 +206,7 @@ describe('refresh', () => {
         // itself. This pins the remaining half of the rule.
 
         it('rewrites the session cookie with the refreshed access token', async () => {
-            const res = await middleware(
+            const res = await proxy(
                 request('/', { __session: await sessionJwt(-60), vp_refresh: 'vpr_old' }),
             );
 
@@ -225,7 +225,7 @@ describe('refresh', () => {
         const forwarded: string[] = [];
         const req = request('/', { __session: await sessionJwt(-60), vp_refresh: 'vpr_old' });
 
-        await middleware(req);
+        await proxy(req);
         forwarded.push(req.headers.get('cookie') ?? '');
 
         expect(forwarded[0]).toContain('__session=new-session-jwt');
@@ -242,7 +242,7 @@ describe('refresh', () => {
             // Next fires several requests per navigation. Refreshing on all of
             // them spends several refresh tokens concurrently, which the BFF's
             // reuse detection is built to treat as theft.
-            await middleware(
+            await proxy(
                 request('/', { __session: await sessionJwt(-60), vp_refresh: 'vpr_old' }, headers),
             );
 
@@ -250,7 +250,7 @@ describe('refresh', () => {
         });
 
         it('refreshes exactly once for a document request', async () => {
-            await middleware(
+            await proxy(
                 request('/', { __session: await sessionJwt(60), vp_refresh: 'vpr_old' }),
             );
 
@@ -275,7 +275,7 @@ describe('the /login ⇄ / redirect loop', () => {
     const deadState = { __session: 'not-a-jwt' };
 
     it('clears the dead credential when bouncing off a protected route', async () => {
-        const res = await middleware(request('/', deadState));
+        const res = await proxy(request('/', deadState));
 
         expect(res.status).toBe(307);
         // Cleared on the redirect itself. Bouncing to /login while leaving a
@@ -285,7 +285,7 @@ describe('the /login ⇄ / redirect loop', () => {
     });
 
     it('clears a leftover credential on /login itself', async () => {
-        const res = await middleware(request('/login', deadState));
+        const res = await proxy(request('/login', deadState));
 
         expect(res.status).toBe(200);
         expect(res.cookies.get('__session')?.value).toBe('');
@@ -294,7 +294,7 @@ describe('the /login ⇄ / redirect loop', () => {
     it('leaves a renewable session alone on /login', async () => {
         // An expired JWT with a live refresh token is a signed-in user, not a
         // loop. The widget bounces them to `/`, which refreshes in place.
-        const res = await middleware(
+        const res = await proxy(
             request('/login', { __session: await sessionJwt(-60), vp_refresh: 'vpr_live' }),
         );
 
@@ -303,7 +303,7 @@ describe('the /login ⇄ / redirect loop', () => {
     });
 
     it('sets no cookies for a genuinely signed-out visitor', async () => {
-        const res = await middleware(request('/login'));
+        const res = await proxy(request('/login'));
 
         expect(res.cookies.get('__session')).toBeUndefined();
         expect(res.cookies.get('vp_refresh')).toBeUndefined();
@@ -314,20 +314,20 @@ describe('unprotected routes', () => {
     it.each(['/login', '/api/v1/auth/session', '/_next/static/chunk.js'])(
         'never refreshes on %s',
         async (path) => {
-            await middleware(request(path, { vp_refresh: 'vpr_old' }));
+            await proxy(request(path, { vp_refresh: 'vpr_old' }));
 
             expect(refreshServerSession).not.toHaveBeenCalled();
         },
     );
 
     it('still denies framing on public routes', async () => {
-        const res = await middleware(request('/login'));
+        const res = await proxy(request('/login'));
 
         expect(res.headers.get('X-Frame-Options')).toBe('DENY');
     });
 
     it('denies framing on a refreshed response too', async () => {
-        const res = await middleware(request('/', { vp_refresh: 'vpr_old' }));
+        const res = await proxy(request('/', { vp_refresh: 'vpr_old' }));
 
         expect(res.headers.get('X-Frame-Options')).toBe('DENY');
     });
@@ -345,7 +345,7 @@ describe('the admin console hostname binding', () => {
             // The interim the spec sanctions: the console lives at /admin until
             // it gets its own hostname. Moving it is a DNS record plus this env
             // var, not a rewrite of the route group.
-            const res = await middleware(request('/admin'));
+            const res = await proxy(request('/admin'));
             expect(res.status).toBe(200);
         });
 
@@ -354,7 +354,7 @@ describe('the admin console hostname binding', () => {
             // /login would confirm that /admin is a real, gated route — exactly
             // what requireAdmin()'s 404 posture exists to conceal. The layout's
             // own gate renders a 404 page instead.
-            const res = await middleware(request('/admin'));
+            const res = await proxy(request('/admin'));
             expect(res.status).toBe(200);
             expect(res.headers.get('location')).toBeNull();
         });
@@ -369,29 +369,29 @@ describe('the admin console hostname binding', () => {
             // The path prefix must stop working the moment the hostname exists,
             // or the cookie isolation the move buys is one bookmark away from
             // being bypassed.
-            const res = await middleware(request('/admin', {}, undefined, 'inbox.example.test'));
+            const res = await proxy(request('/admin', {}, undefined, 'inbox.example.test'));
             expect(res.status).toBe(404);
         });
 
         it('404s a nested /admin path on the inbox host', async () => {
-            const res = await middleware(
+            const res = await proxy(
                 request('/admin/users', {}, undefined, 'inbox.example.test'),
             );
             expect(res.status).toBe(404);
         });
 
         it('leaves non-admin paths on the inbox host alone', async () => {
-            const res = await middleware(request('/', {}, undefined, 'inbox.example.test'));
+            const res = await proxy(request('/', {}, undefined, 'inbox.example.test'));
             expect(res.status).not.toBe(404);
         });
 
         it('rewrites the admin host root onto the (admin) group', async () => {
-            const res = await middleware(request('/', {}, undefined, ADMIN_HOST));
+            const res = await proxy(request('/', {}, undefined, ADMIN_HOST));
             expect(res.headers.get('x-middleware-rewrite')).toContain('/admin');
         });
 
         it('rewrites a nested admin-host path', async () => {
-            const res = await middleware(request('/users', {}, undefined, ADMIN_HOST));
+            const res = await proxy(request('/users', {}, undefined, ADMIN_HOST));
             expect(res.headers.get('x-middleware-rewrite')).toContain('/admin/users');
         });
 
@@ -400,13 +400,13 @@ describe('the admin console hostname binding', () => {
             // under /admin would break every asset and same-origin route on the
             // console.
             for (const path of ['/_next/static/chunk.js', '/api/v1/auth/session']) {
-                const res = await middleware(request(path, {}, undefined, ADMIN_HOST));
+                const res = await proxy(request(path, {}, undefined, ADMIN_HOST));
                 expect(res.headers.get('x-middleware-rewrite'), path).toBeNull();
             }
         });
 
         it('is case-insensitive about the Host header', async () => {
-            const res = await middleware(request('/', {}, undefined, ADMIN_HOST.toUpperCase()));
+            const res = await proxy(request('/', {}, undefined, ADMIN_HOST.toUpperCase()));
             expect(res.headers.get('x-middleware-rewrite')).toContain('/admin');
         });
 
@@ -417,12 +417,12 @@ describe('the admin console hostname binding', () => {
             // run on THIS origin, because session cookies are host-only.
             // Rewritten, it would resolve to a (admin)/admin/login that does
             // not exist.
-            const res = await middleware(request('/login', {}, undefined, ADMIN_HOST));
+            const res = await proxy(request('/login', {}, undefined, ADMIN_HOST));
             expect(res.headers.get('x-middleware-rewrite')).toBeNull();
         });
 
         it('still denies framing on the console', async () => {
-            const res = await middleware(request('/', {}, undefined, ADMIN_HOST));
+            const res = await proxy(request('/', {}, undefined, ADMIN_HOST));
             expect(res.headers.get('X-Frame-Options')).toBe('DENY');
         });
     });

@@ -190,7 +190,6 @@ if you're looking for one that used to be here.
 | — | **Telephony greeting** plays the owner's recording via Antiphony — never heard on a real call | What is left of Drift #9 ([archived](archive/tech-debt-resolved-2026H2.md#9-appsaudio-rendition-rejects-every-request-it-receives---closed-2026-08-20-the-service-is-deleted--issue)); flag deployed, unobserved | One real inbound call. See § Telephony greeting from Antiphony's rendition |
 | — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; design decided 2026-10-11 (org DIDs, per-prompt reply spaces); **prompts stay public** (stated invariant) | Phases 1–2 of `specs/organizations.md`: write the app-tier org→post index, then read it. Orgs scope the *relationship data*, not the posts. See § Org-scoped prompts |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
-| — | **Next 16 follow-ups** — Turbopack, `middleware.ts` → `proxy.ts`, 14 React Compiler lint findings at warn | Upgrade done 2026-10-04 ([archived](archive/tech-debt-resolved-2026H2.md#next-15--16---done-2026-10-04)) | Three independent changes. See § Next 16 follow-ups |
 | — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
 | — | **Reply-root backfill** for the prompt `analytics` rollup | Rollup built 2026-10-04 ([archived](archive/tech-debt-resolved-2026H2.md#the-analytics-rollup-is-declared-on-every-prompt-and-written-by-nothing---closed-2026-10-04)); backfill not run | Run `backfill-reply-roots.ts` (or `backfill-reply-followups.ts`) against production, or older replies stay out of the numbers. See § Production backfill of reply roots |
 | — | **Prompt reach phases 2–4** (listens, the Analytics Engine trend, unfurls) | Phase 1 shipped 2026-09-06 | Parked by design, not blocked. See § Prompt reach phases 2–4 |
@@ -221,8 +220,8 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
      calls.
    - **Small, closable in an afternoon each:** § Telephony greeting from
      Antiphony's rendition (one real call), § Production backfill of reply roots
-     (one script run against production), and the three § Next 16 follow-ups.
-     Astro 7, Next 16 and Drift #8 closed and are
+     (one script run against production). Astro 7, Next 16, the three Next 16
+     follow-ups and Drift #8 closed and are
      [archived](archive/tech-debt-resolved-2026H2.md).
 
    > **The pattern in this pass, worth carrying forward.** Of the rows audited on
@@ -272,20 +271,6 @@ real call that plays the recording.
 ---
 
 ## Deferred Migrations
-
-### Next 16 follow-ups (Turbopack, `proxy.ts`, React Compiler lint) — `[issue]`
-
-What is left of § Next 15 → 16 (done 2026-10-04,
-[in the archive](archive/tech-debt-resolved-2026H2.md#next-15--16---done-2026-10-04)). Each is its own change:
-
-- **Turbopack builds.** `dev`, `build` and `build:cf` still pass `--webpack`,
-  because `next.config.mjs`'s `webpack()` hook pins `jose` to its WebCrypto
-  build. Needs a `turbopack.resolveAlias` for that pin, plus a check of
-  OpenNext's Turbopack output.
-- **`apps/web/src/middleware.ts` → `proxy.ts`**, which `next build` now warns
-  about.
-- **14 React Compiler lint findings**, held at `warn` in
-  `apps/web/eslint.config.mjs`. Fix them, then raise the rules back to `error`.
 
 ### People enrichment split — `[doc-only]`
 

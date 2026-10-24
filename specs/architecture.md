@@ -110,7 +110,7 @@ The shared types follow a **Record/View** pattern:
 
 ## Security Headers
 
-**apps/web** — configured in `apps/web/next.config.mjs` (headers) and `apps/web/src/middleware.ts` (X-Frame-Options). Applies to the UI dashboard pages.
+**apps/web** — configured in `apps/web/next.config.mjs` (headers) and `apps/web/src/proxy.ts` (X-Frame-Options). Applies to the UI dashboard pages.
 
 | Header | Value | Notes |
 | :--- | :--- | :--- |

@@ -1,7 +1,7 @@
 ---
 status: archive
 archived: 2026-10-09
-last_appended: 2026-10-09
+last_appended: 2026-10-24
 ---
 
 # Tech Debt — Resolved Items (2026-08 to 2026-10)
@@ -27,7 +27,8 @@ The live registry is still the single source of truth for what's left.
 | **Drift #7** | Firestore access in the BFF's inbound REST layer (pointer; full write-up in H1) | 2026-08-06 | — |
 | — | Phone-OTP user provisioning implemented twice (pointer) | 2026-08-06 | — |
 | — | Auth-SDK ownership (pointer) | 2026-08-06 | — |
-| — | Next 15 → 16 | 2026-10-04 | Next 16 follow-ups (Turbopack, `proxy.ts`, React Compiler lint) |
+| — | Next 15 → 16 | 2026-10-04 | — (follow-ups closed 2026-10-24, next row) |
+| — | Next 16 follow-ups: Turbopack, `proxy.ts`, React Compiler lint | 2026-10-24 | — |
 | — | Astro 5 → 7 (`apps/public`), plus the historical estimate | 2026-08-31 | — |
 | — | Gemini → Cloudflare's model selector | 2026-10-07 (#1043) | — |
 | — | Social share video | 2026-09-24 (rebuilt client-side) | — |
@@ -658,6 +659,44 @@ of `/_next/image` against a real remote avatar.
 `@opennextjs/cloudflare` supports the target major. The old "sooner if a libvips
 CVE in this set gets a public exploit" clause is **retired** — libvips no longer
 runs in the deployed artifact, so a public exploit against it would not reach us.
+
+### ~~Next 16 follow-ups (Turbopack, `proxy.ts`, React Compiler lint)~~ — ✅ **DONE 2026-10-24**
+
+The three changes the upgrade above left behind, landed together with the
+Next 16.4 security bump (16.4.1 fixed two critical unauthenticated RCEs and a
+Server Actions DoS; the lockfile resolves 16.4.3).
+
+- **Turbopack.** The jose WebCrypto pin moved from the `webpack()` hook to a
+  Cloudflare-only `turbopack.resolveAlias`, and the hook is gone. Only
+  `analyze` still passes `--webpack`, because `@next/bundle-analyzer` is a
+  webpack plugin. Checked by listing the jose sources in `.next/server` after a
+  Cloudflare build: with the alias, every jose import resolves to our
+  `dist/webapi`; without it, 78 files from `@atproto/jwk-jose`'s nested jose@5
+  `dist/node`. Lightning CSS also refused `globals.css`, whose `@import`s
+  followed the `@tailwind` directives. css-loader had been hoisting them
+  silently, and they now come first.
+- **`middleware.ts` → `proxy.ts`.** The codemod's rename, file and function.
+  A Next 16 proxy runs only on Node.js, and OpenNext logs that its Node
+  middleware support is "experimental in cloudflare, and not officially
+  maintained by OpenNext maintainers". It works under `wrangler dev`. **If the
+  auth gate misbehaves on the Worker, check this first;** reverting the rename
+  commit puts it back on the edge runtime.
+- **React Compiler lint.** 17 findings, not the 14 counted at the upgrade,
+  because three more arrived while the rules sat at `warn`. All fixed, and the
+  five rules are back at `error`. Three keep an inline disable with a reason
+  (state read from `window` after hydration, and an object URL made and
+  revoked in an effect).
+
+**The lesson worth keeping is OpenNext's, not Next's.** Next 16.4.3 under
+`@opennextjs/cloudflare` 1.20.8 passed `build:cf` and every CI job, then
+answered 500 on every rendered route in workerd (`Unexpected
+loadManifest(/.next/server/preview-props.json) call!`). 1.20.13 fixed it. The
+peer range did not warn: 1.20.8 declared `next: >=16.3.8`, which 16.4.3
+satisfies, because OpenNext's peer range is a floor, not a compatibility
+window (and `legacy-peer-deps=true` means npm never reads it anyway). CI builds
+the Worker but never runs it, so **a Next bump is not verified until its
+`build:cf` output has served a page under `wrangler dev`.** Raise
+`@opennextjs/cloudflare` to its latest in the same change.
 
 ### ~~Astro 5 → 7 (`apps/public`)~~ — ✅ **DONE 2026-08-31**
 

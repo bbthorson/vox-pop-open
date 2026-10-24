@@ -101,7 +101,7 @@ no repo changes, and are safe pre-launch. They do **not** trip the gate.
   **New auth-free chrome** (`SiteHeader`/`SiteFooter`) replaces apps/web's
   auth-aware `AppLayout`/`AppHeader`: the header CTA links straight into the app
   (`Get started` → `/dashboard`, `Sign in` → `/login`), and the app's edge
-  `middleware.ts` fires auth from there (307 to `/login?redirect=` for signed-out
+  `proxy.ts` fires auth from there (307 to `/login?redirect=` for signed-out
   visitors) — so marketing ships zero firebase/auth deps. A marketing-purity
   ESLint guard (bans `firebase`/`firebase-admin`) is baked into
   `apps/marketing/eslint.config.mjs` too. **Deploy wiring:** `firebase.json`
@@ -139,7 +139,7 @@ no repo changes, and are safe pre-launch. They do **not** trip the gate.
   file was `(public)/layout.tsx`, a no-op pass-through (`<>{children}</>`); auth
   pages get chrome from their own `AuthPageLayout`. **Step 1 executed** as a
   clean, **URL-preserving** move (route-group parens are stripped, so
-  `(auth)/login` still serves `/login` — `middleware.ts`'s hardcoded `/login`
+  `(auth)/login` still serves `/login` — `proxy.ts`'s hardcoded `/login`
   redirect and all links keep working): created an `(auth)` group with a no-op
   pass-through `layout.tsx`, `git mv`'d the three auth page-dirs in, left the
   viewer as `(public)`. `login/` + `dev-login/` keep their own
@@ -150,7 +150,7 @@ no repo changes, and are safe pre-launch. They do **not** trip the gate.
   viewer as auth-free SSR. Verified: lint green (0 errors), typecheck clean,
   both new rules proven to fire then reverted. **Step 2 (deployable, gated):**
   the eventual `auth.voxpop…` origin also pulls `app/api/auth/*`,
-  `app/api/v1/atproto/*`, and the `middleware.ts` session logic — bundled when a
+  `app/api/v1/atproto/*`, and the `proxy.ts` session logic — bundled when a
   trigger fires.
 - **Note:** IVR's in-monorepo decomposition is effectively already done —
   `apps/telephony` is a clean standalone connector. Its only remaining step is the

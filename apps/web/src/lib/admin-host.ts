@@ -3,7 +3,7 @@
  *
  * `specs/admin-dashboard.md` § 4 puts the console on `admin.voxpop.audio`, on
  * its own origin, served by the *same* `vox-pop-inbox` Worker as the creator
- * dashboard — one app, two hostnames, `middleware.ts` branching on `Host`. The
+ * dashboard — one app, two hostnames, `proxy.ts` branching on `Host`. The
  * argument is cookie isolation: `attachSessionCookies` sets host-only cookies
  * (no `domain` attribute), so a distinct hostname gets a genuinely separate
  * cookie jar with no change to how cookies are issued, and one XSS in the
@@ -14,10 +14,9 @@
  * it lasts. Everything downstream is written to be a no-op when it is unset, so
  * setting the variable (plus attaching the Custom Domain) performs the move.
  *
- * Lives in its own module because two runtimes need it: `middleware.ts` (edge)
- * routes on it, and the AT Proto OAuth client (node) derives its client
- * identity from it. Nothing here does more than read an environment variable,
- * which is safe in both.
+ * Lives in its own module because two callers need it: `proxy.ts` routes on
+ * it, and the AT Proto OAuth client derives its client identity from it.
+ * Nothing here does more than read an environment variable.
  */
 
 /** The bare hostname, or null when the console has not been split out yet. */

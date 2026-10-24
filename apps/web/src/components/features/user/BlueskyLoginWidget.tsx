@@ -64,6 +64,26 @@ interface BlueskyLoginWidgetProps {
   className?: string;
 }
 
+/** Messages for the `?error=` codes the AT Proto callback bounces back with. */
+const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
+  atproto_token_missing: 'Sign-in timed out. Please try again.',
+  atproto_signin_failed: 'Sign-in failed. Please try again.',
+  atproto_invalid_state: 'Sign-in could not be verified. Please try again.',
+  // Bluesky authenticated you fine; issuing the session afterwards did not.
+  // Named separately because the recovery is different — retrying the same
+  // second will fail the same way, and the cause is server-side (typically
+  // apps/web and the BFF briefly disagreeing about the session contract
+  // mid-deploy), not anything the user did.
+  atproto_session_mint_failed:
+    'Signed in, but we could not start your session. Please try again in a moment.',
+  atproto_misconfig:
+    'Signed in, but this app is misconfigured and cannot start a session.',
+  atproto_account_disabled:
+    'This account has been disabled. Contact support if you think this is a mistake.',
+  atproto_account_deactivated:
+    `This account was deactivated. Email ${APP_CONFIG.SUPPORT_EMAIL} if you want it restored.`,
+};
+
 /**
  * Inbox (creator dashboard) sign-in widget — AT Protocol only.
  *
@@ -115,29 +135,17 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
   const user = authState.status === 'signed-in' ? authState.user : null;
   const authenticatedApi = useAuthenticatedApi();
 
-  // Surface errors bounced back from the AT Proto callback.
-  useEffect(() => {
-    if (!paramError) return;
-    const messages: Record<string, string> = {
-      atproto_token_missing: 'Sign-in timed out. Please try again.',
-      atproto_signin_failed: 'Sign-in failed. Please try again.',
-      atproto_invalid_state: 'Sign-in could not be verified. Please try again.',
-      // Bluesky authenticated you fine; issuing the session afterwards did not.
-      // Named separately because the recovery is different — retrying the same
-      // second will fail the same way, and the cause is server-side (typically
-      // apps/web and the BFF briefly disagreeing about the session contract
-      // mid-deploy), not anything the user did.
-      atproto_session_mint_failed:
-        'Signed in, but we could not start your session. Please try again in a moment.',
-      atproto_misconfig:
-        'Signed in, but this app is misconfigured and cannot start a session.',
-      atproto_account_disabled:
-        'This account has been disabled. Contact support if you think this is a mistake.',
-      atproto_account_deactivated:
-        `This account was deactivated. Email ${APP_CONFIG.SUPPORT_EMAIL} if you want it restored.`,
-    };
-    setGlobalError(messages[paramError] ?? 'Sign-in error. Please try again.');
-  }, [paramError]);
+  // Surface errors bounced back from the AT Proto callback. Set during render
+  // when `?error=` changes, React's pattern for adjusting state to a prop, so
+  // the message paints with the page rather than one render late. Later
+  // `setGlobalError` calls (a new attempt) still replace it.
+  const [shownParamError, setShownParamError] = useState<string | null>(null);
+  if (paramError !== shownParamError) {
+    setShownParamError(paramError);
+    if (paramError) {
+      setGlobalError(CALLBACK_ERROR_MESSAGES[paramError] ?? 'Sign-in error. Please try again.');
+    }
+  }
 
   // Send a signed-in creator onward.
   //

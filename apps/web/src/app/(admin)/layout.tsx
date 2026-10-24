@@ -42,7 +42,7 @@ import { AdminProviders } from '@/components/features/admin/AdminProviders';
  * no change to how cookies are issued — and the creator dashboard's XSS surface
  * stops being an admin compromise.
  *
- * P4's code is in as of 2026-08-22: `middleware.ts` routes on the hostname and
+ * P4's code is in as of 2026-08-22: `proxy.ts` routes on the hostname and
  * passes `/login` through on it, and the AT Proto OAuth client derives its
  * identity per origin (`resolveAtprotoBaseUrl`). All of it is inert until
  * `ADMIN_HOST` is set, so what is left is operational — attach the Custom

@@ -46,8 +46,16 @@ export function DisplayNameField({
         onSaveRef.current = onSave;
     }, [onSave]);
 
-    useEffect(() => {
+    // A new `initialValue` (another contact selected) resets the field. The
+    // state half happens during render, React's pattern for adjusting state to
+    // a prop, so the old text never paints against the new contact; the refs
+    // can't be written during render, so they follow in an effect.
+    const [syncedInitial, setSyncedInitial] = useState(initialValue);
+    if (initialValue !== syncedInitial) {
+        setSyncedInitial(initialValue);
         setValue(initialValue);
+    }
+    useEffect(() => {
         savedRef.current = initialValue;
         pendingRef.current = null;
     }, [initialValue]);

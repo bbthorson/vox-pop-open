@@ -97,6 +97,13 @@ export function RepliesTab({
     // Scroll container for the reply list — reset to top when the tab is tapped.
     const listScrollRef = useRef<HTMLDivElement>(null);
 
+    // Search query is owned here so it can be threaded into both the panel's
+    // Input and the `useReplySearch` hook below — and into ReplyListItem for
+    // result-text highlighting. Seeded from `?q=` (server-passed, same as the
+    // filters) so a search view survives a refresh and can be shared (R7).
+    // Declared above the reset-on-tab-tap effect, which clears it.
+    const [searchQuery, setSearchQueryState] = useState(initialSearchQuery ?? '');
+
     // Reset-to-list on bottom-nav tab tap. `resetNonce` bumps on every tap
     // (including a re-tap of the active tab). The mount-skip guard is critical:
     // without it, a direct deep-link to `/dashboard?replyId=xyz` would clear the
@@ -140,12 +147,6 @@ export function RepliesTab({
         }
         return `/?${sp.toString()}`;
     }, []);
-
-    // Search query is owned here so it can be threaded into both the panel's
-    // Input and the `useReplySearch` hook below — and into ReplyListItem for
-    // result-text highlighting. Seeded from `?q=` (server-passed, same as the
-    // filters) so a search view survives a refresh and can be shared (R7).
-    const [searchQuery, setSearchQueryState] = useState(initialSearchQuery ?? '');
 
     // Mirror the query to `?q=` with **replaceState**, deliberately unlike the
     // filters below. Search is typed a character at a time; pushing an entry

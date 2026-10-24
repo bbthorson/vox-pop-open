@@ -37,7 +37,7 @@ export default function DevLoginPage() {
             // Hard navigation, not router.push: the adapter reads the session
             // cookie once at construction, so the app has to boot fresh for the
             // new session to be picked up.
-            window.location.href = "/";
+            window.location.assign("/");
         } catch (err) {
             if (err instanceof ApiError && err.status === 404) {
                 setError("Dev login endpoint not found. Is dev-login enabled? (NEXT_PUBLIC_DEV_LOGIN=true)");

@@ -18,21 +18,6 @@ const config = [
         ignores: ["dist/", ".next/", ".open-next/", "node_modules/", "coverage/", "next-env.d.ts", "e2e/", "scripts/", "playwright-report/", "test-results/", "public/sw.js"],
     },
     ...nextCoreWebVitals,
-    {
-        // eslint-config-next 16 brings eslint-plugin-react-hooks 7, whose
-        // React Compiler rules flag 14 existing patterns (a ref written during
-        // render, setState in an effect, …). None of them is new code, and the
-        // Next upgrade is meant to change nothing else, so they report as
-        // warnings rather than failing lint. Fixing them and raising these back
-        // to errors is its own change: docs/tech-debt.md § Next 15 → 16.
-        rules: {
-            "react-hooks/refs": "warn",
-            "react-hooks/set-state-in-effect": "warn",
-            "react-hooks/immutability": "warn",
-            "react-hooks/preserve-manual-memoization": "warn",
-            "react-hooks/incompatible-library": "warn",
-        },
-    },
     ...baseConfig,
     {
         // `src/sw-template.js` is the SOURCE of the generated `public/sw.js`

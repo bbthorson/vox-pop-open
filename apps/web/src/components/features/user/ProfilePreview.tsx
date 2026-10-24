@@ -40,17 +40,22 @@ export function ProfilePreview({
     bluesky,
     showBlueskyPublicly,
 }: ProfilePreviewProps) {
-    const [filePreviewUrl, setFilePreviewUrl] = React.useState<string | null>(null);
+    // The object URL is an external resource with a lifetime, so it is made and
+    // revoked in an effect: a `useMemo` would leak under StrictMode's double
+    // render and hand back a revoked URL after its simulated unmount. Keyed by
+    // the file it previews, so a cleared or replaced file never shows a stale
+    // (already revoked) URL, and the "no file" case needs no state at all.
+    const [filePreview, setFilePreview] = React.useState<{ file: File; url: string } | null>(null);
 
     React.useEffect(() => {
-        if (!avatarFile) {
-            setFilePreviewUrl(null);
-            return;
-        }
+        if (!avatarFile) return;
         const url = URL.createObjectURL(avatarFile);
-        setFilePreviewUrl(url);
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- publishing an external resource made in this effect
+        setFilePreview({ file: avatarFile, url });
         return () => URL.revokeObjectURL(url);
     }, [avatarFile]);
+
+    const filePreviewUrl = filePreview && filePreview.file === avatarFile ? filePreview.url : null;
 
     const effectiveAvatar = filePreviewUrl || avatarUrl || undefined;
     const effectiveDisplayName = displayName || (handle ? `@${handle}` : 'Your name');

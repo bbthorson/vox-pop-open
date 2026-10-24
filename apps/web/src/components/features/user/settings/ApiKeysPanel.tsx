@@ -46,19 +46,39 @@ export default function ApiKeysPanel({ item }: { item: SettingsItemDescriptor })
   const [revealed, setRevealed] = useState<{ name: string; key: string } | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
 
+  const fetchKeys = useCallback(
+    async () => (await authenticatedApi.getData<{ items: ApiKeyView[] }>(API_KEYS_PATH)).items,
+    [authenticatedApi],
+  );
+
+  // Re-read after a create or revoke.
   const load = useCallback(async () => {
     try {
-      const { items } = await authenticatedApi.getData<{ items: ApiKeyView[] }>(API_KEYS_PATH);
-      setKeys(items);
+      setKeys(await fetchKeys());
       setLoadError(false);
     } catch {
       setLoadError(true);
     }
-  }, [authenticatedApi]);
+  }, [fetchKeys]);
 
+  // The first read. State is set only from the promise's callbacks, never in
+  // the effect body, and not at all once the panel has gone.
   useEffect(() => {
-    void load();
-  }, [load]);
+    let live = true;
+    fetchKeys().then(
+      (items) => {
+        if (!live) return;
+        setKeys(items);
+        setLoadError(false);
+      },
+      () => {
+        if (live) setLoadError(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [fetchKeys]);
 
   const create = async () => {
     const trimmed = name.trim();

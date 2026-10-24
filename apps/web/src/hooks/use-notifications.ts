@@ -53,6 +53,9 @@ export function useNotifications() {
     // Check support and current permission on mount
     useEffect(() => {
         const supported = isWebPushSupported();
+        // Browser capabilities, which the server render cannot see, so they
+        // are read after hydration rather than as initial state.
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing from browser APIs after hydration
         setPushSupported(supported);
         if (supported) {
             setPermission(readNotificationPermission());
@@ -62,38 +65,42 @@ export function useNotifications() {
         setIsLoading(false);
     }, []);
 
-    // Is this browser's subscription already registered for this user?
-    const checkTokenStatus = useCallback(async () => {
-        if (!user || !pushSupported || readNotificationPermission() !== 'granted') {
-            setIsTokenStored(false);
-            return;
-        }
+    // Is this browser's subscription already registered for this user? Asked
+    // only when it could be; the other cases are derived into `tokenStored`
+    // below. Returns the answer rather than storing it, so the effect sets state
+    // from a promise callback, never synchronously in its body.
+    const fetchTokenStatus = useCallback(async (): Promise<boolean | null> => {
+        if (!user || !pushSupported || readNotificationPermission() !== 'granted') return null;
 
         try {
             const subscription = await getCurrentSubscription();
-            if (!subscription) {
-                setIsTokenStored(false);
-                return;
-            }
+            if (!subscription) return false;
             // Whether it is registered is the BFF's to answer (it owns the
             // stored devices).
             const { registered } = await authenticatedApi.postData<{ registered: boolean }>(
                 '/notifications/device-status',
                 { kind: 'web', token: subscription.endpoint },
             );
-            setIsTokenStored(registered);
+            return registered;
         } catch (error: unknown) {
             console.error('Error checking push registration:', error);
-            setIsTokenStored(false);
+            return false;
         }
     }, [user, pushSupported, authenticatedApi]);
 
-    // Re-check whenever the auth identity changes. Called unconditionally (not
-    // gated on `user`) so a sign-out transition resets `isTokenStored` to false —
-    // `checkTokenStatus` already short-circuits on `!user` via its own guard.
+    // Re-check whenever the auth identity changes. A sign-out needs no reset
+    // here: `tokenStored` is false whenever there is no user.
     useEffect(() => {
-        checkTokenStatus();
-    }, [checkTokenStatus]);
+        let live = true;
+        void fetchTokenStatus().then((registered) => {
+            if (live && registered !== null) setIsTokenStored(registered);
+        });
+        return () => {
+            live = false;
+        };
+    }, [fetchTokenStatus]);
+
+    const tokenStored = isTokenStored && !!user && pushSupported && permission === 'granted';
 
     const requestPermission = async () => {
         if (!pushSupported) {
@@ -182,7 +189,7 @@ export function useNotifications() {
     return {
         permission,
         pushSupported,
-        isTokenStored,
+        isTokenStored: tokenStored,
         isLoading,
         requestPermission,
         disableNotifications,

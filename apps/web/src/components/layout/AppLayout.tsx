@@ -93,6 +93,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         if (!isDashboard) return;
         const t = getSearchParam('tab');
         const resolved = resolveTab(t);
+        // The tab lives in the browser URL, which the server render cannot see,
+        // so it is read after hydration rather than as initial state (which
+        // would mismatch); `switchTab` writes the same state afterwards.
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing from window.location after hydration
         setActiveTab(resolved);
         // Always reflect the active tab in the URL — including the default
         // (inbox) and the bare `/` landing — so every tab is a consistent,
