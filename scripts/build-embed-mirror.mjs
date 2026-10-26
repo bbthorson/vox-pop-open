@@ -83,6 +83,10 @@ const EXCLUDE = [
     // Checks the tokens against the private `specs/design-system.md`, so it
     // cannot run in the mirror. Its `test:spec` script is dropped below.
     /^packages\/design-tokens\/spec-header\.test\.mjs$/,
+    // Checks the embed's schemas against `apps/vox-pop-api/openapi.json`, the
+    // BFF's full (private) API document, which the mirror does not carry. The
+    // monorepo's own `npm run test` keeps running it.
+    /^apps\/embed\/src\/lib\/api\.contract\.test\.ts$/,
 ];
 
 const TEMPLATE_DIR = path.join(repoRoot, 'scripts/embed-mirror/template');
