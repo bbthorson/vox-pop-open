@@ -175,7 +175,7 @@ Vox Pop has two DIDs today and they are not interchangeable:
 
 | DID | What it is | Can you authenticate as it? |
 | :--- | :--- | :--- |
-| `did:web:did.voxpop.audio` | The **app** DID — authority segment of every post URI, per Antiphony's app-as-repo-owner model. Hosted on the `voxpop-did` Cloudflare Pages project (`infra/did-web/`). | **No.** Its DID document (`infra/did-web/public/.well-known/did.json`) contains a service endpoint and nothing else — `alsoKnownAs: []`, no `verificationMethod`, no keys. It is a pointer, not an identity you can hold. |
+| `did:web:did.voxpop.audio` | The **app** DID — authority segment of every post URI, per Antiphony's app-as-repo-owner model. Hosted on the `vox-pop-did` Cloudflare Pages project (`infra/did-web/`). | **No.** Its DID document (`infra/did-web/public/.well-known/did.json`) contains a service endpoint and nothing else — `alsoKnownAs: []`, no `verificationMethod`, no keys. It is a pointer, not an identity you can hold. |
 | `did:plc:zp6xkzxo5uzgstgiy77iiz5j` | The **account** — `vox-pop-audio.bsky.social`, handle `voxpop.audio`. A real AT Protocol account on a real PDS, with real credentials. | **Yes**, via AT Protocol OAuth. This is the "master account" the console gates on. |
 | *(individual staff DIDs)* | Each operator's own AT Protocol account. | Yes, same ceremony. |
 

@@ -35,7 +35,7 @@ Machine-facing identity lives here; the human-facing name stays on the apex.
 
 ## One-time Cloudflare setup
 
-1. Create a Pages project named `voxpop-did`.
+1. Create a Pages project named `vox-pop-did` (its `pages.dev` subdomain is `voxpop-did`; the project name is what `wrangler pages deploy` takes).
 2. Add `did.voxpop.audio` as a custom domain on it (Cloudflare adds the CNAME).
 3. Pushes to `master` touching `infra/did-web/**` deploy via
    `.github/workflows/deploy-did-cloudflare.yml` (reuses the existing
