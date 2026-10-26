@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
-import { parseRows } from '../../../lib/sql-rows.js';
+import { parseRows, sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
 import { logger } from '../../../lib/logger.js';
 import type { PersonRollup } from '../../../lib/ports/people-projection.js';
 
@@ -21,9 +21,9 @@ import type { PersonRollup } from '../../../lib/ports/people-projection.js';
  */
 const PeopleRowSchema = z.object({
     person_uid: z.string(),
-    total_replies: z.number(),
-    first_reply_at: z.date(),
-    last_reply_at: z.date(),
+    total_replies: sqlNumber,
+    first_reply_at: sqlDate,
+    last_reply_at: sqlDate,
 });
 
 /**

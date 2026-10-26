@@ -3,8 +3,9 @@ import {
     disablePushDevice,
     incrementUnreadReplyCount,
     listPushDevices,
+    recordPushTickets,
 } from '../../../lib/ports/bindings.js';
-import { sendExpoPush, type PushSendResult } from './expo-push.js';
+import { EXPO_DEVICE_GONE, sendExpoPush, type PushSendResult } from './expo-push.js';
 import { sendWebPush, WEB_PUSH_GONE } from './web-push.js';
 
 /**
@@ -46,7 +47,7 @@ interface NotifyNewReplyOptions {
  */
 function isGone(kind: 'expo' | 'web', result: PushSendResult): boolean {
     if (result.success) return false;
-    return kind === 'expo' ? result.errorCode === 'DeviceNotRegistered' : WEB_PUSH_GONE.has(result.errorCode ?? '');
+    return kind === 'expo' ? result.errorCode === EXPO_DEVICE_GONE : WEB_PUSH_GONE.has(result.errorCode ?? '');
 }
 
 export async function notifyNewReply(recipientUid: string, opts: NotifyNewReplyOptions): Promise<void> {
@@ -89,6 +90,18 @@ export async function notifyNewReply(recipientUid: string, opts: NotifyNewReplyO
     };
     record('expo', expo, expoResults);
     record('web', web.map((w) => w.endpoint), webResults);
+
+    // Keep the accepted Expo tickets: a device APNs or FCM rejects after Expo
+    // took the message only shows up in the receipt, which the hourly sweep
+    // (`lib/push-receipt-sweep.ts`) fetches and prunes on.
+    const tickets = expoResults.flatMap((result, idx) =>
+        result.success && result.ticketId ? [{ ticketId: result.ticketId, token: expo[idx]! }] : [],
+    );
+    try {
+        await recordPushTickets(recipientUid, tickets);
+    } catch (err) {
+        logger.warn({ recipientUid, err }, '[reply-notifications] could not record push tickets');
+    }
 
     // Sequential rather than parallel: this is best-effort cleanup on a path the
     // caller already treats as fire-and-forget, and a burst of deletes is not

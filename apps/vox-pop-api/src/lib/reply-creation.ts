@@ -25,7 +25,7 @@ interface CreateReplyInput {
      *  caller-supplied resolved uid for `/system/replies` (telephony resolves
      *  phone → uid via `call-forwarding-lookup.ts` before calling in). */
     authorUid: string;
-    /** The post id being replied to — a prompt OR another reply. */
+    /** The post id being replied to. Must be a prompt; a reply is refused (403). */
     parentPostId: string;
     text: string;
     embed?: AudioEmbed;
@@ -60,6 +60,9 @@ function postIdFromUri(uri: string): string {
     return uri.slice(uri.lastIndexOf('/') + 1);
 }
 
+/** `error.code` when the parent is a reply rather than a prompt. */
+export const REPLY_TO_REPLY_NOT_SUPPORTED = 'reply_to_reply_not_supported';
+
 function replyDisabledMessage(reason: AntiphonyPostView['viewer']['replyDisabledReason']): string {
     if (reason === 'not_a_participant') return 'Only the thread participants can reply here';
     if (reason === 'unauthenticated') return 'You must be signed in to reply';
@@ -90,6 +93,24 @@ export async function createReplyOrchestrated(
             ok: false,
             status: 404,
             errorBody: { success: false, error: { message: 'Post not found' }, requestId },
+        };
+    }
+
+    // Only a prompt can be replied to, through every channel (the dashboard,
+    // the capture page, voicemail). Antiphony would let a thread's two
+    // participants continue a branch, but a reply's author need not be tied to
+    // an atproto account, so who a reply-to-a-reply is FROM and who may hear it
+    // are undecided (`specs/drafts/relationship-prompt-depth.md` § 8.2). No
+    // client sends one today; this keeps it that way until that is designed.
+    if (parentView.kind === 'reply') {
+        return {
+            ok: false,
+            status: 403,
+            errorBody: {
+                success: false,
+                error: { message: 'Replies can only be made to prompts', code: REPLY_TO_REPLY_NOT_SUPPORTED },
+                requestId,
+            },
         };
     }
 

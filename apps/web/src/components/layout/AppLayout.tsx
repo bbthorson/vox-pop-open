@@ -150,6 +150,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         // Inbox a filter pinned to a brand-new prompt, so tapping Inbox showed
         // an empty feed and every real reply looked lost.
         params.delete('promptId');
+        // The Relationships drill-in into a person's own prompts
+        // (`usePersonDrillIn`). Tab-scoped like `person`, and left behind they
+        // would reopen that drill-in the next time any person is selected.
+        // `theirPromptId` is named apart from `promptId` precisely so the Inbox
+        // filter above never picks it up.
+        params.delete('view');
+        params.delete('theirPromptId');
         // The post-publish share signal is one-shot and belongs to the prompt
         // that was just created — a deliberate tab tap has moved on from it.
         params.delete('share');

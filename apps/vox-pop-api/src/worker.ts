@@ -87,6 +87,7 @@
 import { app as createApp } from './app.js';
 import { runEnrichmentSweep } from './lib/enrichment-sweep.js';
 import { runTtlSweep } from './lib/ttl-sweep.js';
+import { runPushReceiptSweep } from './lib/push-receipt-sweep.js';
 import { logger } from './lib/logger.js';
 import { bindWorkersAi } from './lib/workers-ai.js';
 
@@ -157,6 +158,15 @@ export default {
                 logger.info({ ...result }, '[cron] TTL sweep complete');
             } catch (err) {
                 logger.error({ err }, '[cron] TTL sweep failed');
+            }
+            // Same hourly slot, separate pass: Expo receipts are ready ~15
+            // minutes after a send and kept 24 hours, so hourly is plenty
+            // (`lib/push-receipt-sweep.ts`).
+            try {
+                const result = await runPushReceiptSweep();
+                logger.info({ ...result }, '[cron] push receipt sweep complete');
+            } catch (err) {
+                logger.error({ err }, '[cron] push receipt sweep failed');
             }
             return;
         }

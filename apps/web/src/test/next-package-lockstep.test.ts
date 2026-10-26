@@ -9,13 +9,13 @@ import { describe, it, expect } from 'vitest';
  * Teeth for the `//@next-packages` note in `apps/web/package.json`.
  *
  * That note says every `@next/*` dependency is part of `next` and must carry
- * the same range, and explains what breaks when they drift: `@next/env` is here
- * rather than dotenv precisely so `src/scripts/generate-sw.js` can call
- * `loadEnvConfig()` and build the service worker from THE SAME env values
- * `next build` will use. The moment the two disagree about .env precedence they
- * stop being the same values, `generate-sw.js` warns and writes an empty string
- * rather than failing, and the symptom is push notifications quietly not
- * working in production.
+ * the same range: they ship from the Next monorepo on `next`'s own version, so
+ * a skew is a plugin built for one Next wrapping another. The original reason
+ * was sharper — `@next/env` was a dependency so `src/scripts/generate-sw.js`
+ * could build the service worker from the same env values `next build` used,
+ * and a skew emptied push config silently. Web Push made that script a plain
+ * copy and `@next/env` was dropped; the remaining members still drift the same
+ * way and nothing else notices.
  *
  * Until this file existed that note was a convention, and conventions rot. It
  * had already been violated twice by the time this was written — #965 moved
@@ -223,31 +223,6 @@ describe('next and @next/* move in lockstep', () => {
                 'number and must carry `next`\'s range — that includes `eslint-config-next`, ' +
                 'which has no `@next/` prefix. Bump them together, in one commit, as part of ' +
                 'a Next upgrade — see the `//@next-packages` note in apps/web/package.json.',
-        ).toEqual([]);
-    });
-
-    /**
-     * The invariant `generate-sw.js` actually depends on. Ranges agreeing is
-     * the means; these two resolving to the same bytes is the end, and it is
-     * what breaks push notifications when it stops being true.
-     */
-    it('next and @next/env resolve to the same version in every workspace that has both', () => {
-        const mismatches: string[] = [];
-        for (const [key] of WORKSPACES) {
-            const workspace = key || '<root>';
-            const nextVersion = resolvedVersion(workspace, 'next');
-            const envVersion = resolvedVersion(workspace, '@next/env');
-            if (!nextVersion || !envVersion) continue;
-            if (nextVersion !== envVersion) {
-                mismatches.push(`${workspace}: next ${nextVersion} vs @next/env ${envVersion}`);
-            }
-        }
-
-        expect(
-            mismatches,
-            '`@next/env` exists here so generate-sw.js reads the same .env precedence ' +
-                '`next build` does. Different versions mean different values, and the failure ' +
-                'is silent — an empty string in the generated worker, not a build error.',
         ).toEqual([]);
     });
 

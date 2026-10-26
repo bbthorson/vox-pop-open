@@ -21,17 +21,12 @@ import { logger } from '../../../lib/logger.js';
  * store. See `specs/archive/plan-b-connector-boundaries.md`.
  */
 
-/** The stored row, before it is turned back into a record. */
-type ConfigRow = {
-    connector_type: string;
-    owner_id: string;
-    settings: Record<string, unknown>;
-    secret_ref: string | null;
-    enabled: boolean;
-    status: Record<string, unknown>;
-    created_at: Date;
-    updated_at: Date;
-};
+/**
+ * The stored row, before it is turned back into a record. Deliberately
+ * untyped column by column: `ConnectorConfigRecordSchema` validates the mapped
+ * record right after, so a second row schema would only restate it.
+ */
+type ConfigRow = Record<string, unknown>;
 
 /** `pg` and PGlite both surface SQLSTATE on `.code`. */
 const UNIQUE_VIOLATION = '23505';
@@ -61,11 +56,11 @@ export const postgresConnectorConfigDependencies: ConnectorConfigDependencies = 
     async getConfig(ownerId: string, connectorType: ConnectorType): Promise<ConnectorConfigRecord | null> {
         if (!ownerId || !ownerId.trim()) return null;
 
-        const rows = (await getSql()`
+        const rows: ConfigRow[] = (await getSql()`
             SELECT connector_type, owner_id, settings, secret_ref, enabled, status, created_at, updated_at
             FROM connector_configs
             WHERE owner_id = ${ownerId} AND connector_type = ${connectorType}
-        `) as ConfigRow[];
+        `);
         const row = rows[0];
         if (!row) return null;
 

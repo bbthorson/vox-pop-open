@@ -16,6 +16,7 @@ import type { RateLimitStore } from './rate-limit.js';
 // storage-agnostic services they feed. See the Wave 1 section below.
 import { logger } from '../logger.js';
 import * as postgresPushTokens from '../../adapters/outbound/postgres/push-token-store.js';
+import * as postgresPushReceipts from '../../adapters/outbound/postgres/push-receipt-store.js';
 import * as postgresBadges from '../../adapters/outbound/postgres/user-badge-counters.js';
 import * as postgresSip from '../../adapters/outbound/postgres/user-sip-enrichment.js';
 import * as postgresPromptState from '../../adapters/outbound/postgres/prompt-app-state.js';
@@ -264,6 +265,24 @@ export const listPushDevices = (uid: string): Promise<PushDevice[]> =>
 
 export const deleteAllPushDevices = (uid: string): Promise<void> =>
     postgresPushTokens.deleteAllPushDevices(uid);
+
+// --- push_receipts ---------------------------------------------------------
+
+/** Expo tickets the sender keeps so the receipt sweep can prune late rejections. */
+export const recordPushTickets = (uid: string, tickets: Array<{ ticketId: string; token: string }>): Promise<void> =>
+    postgresPushReceipts.recordPushTickets(uid, tickets);
+
+export const listDuePushTickets = (
+    readyBefore: Date,
+    expiredBefore: Date,
+    limit: number,
+): Promise<postgresPushReceipts.PendingPushTicket[]> =>
+    postgresPushReceipts.listDuePushTickets(readyBefore, expiredBefore, limit);
+
+export const deletePushTickets = (ticketIds: string[]): Promise<void> => postgresPushReceipts.deletePushTickets(ticketIds);
+
+export const deleteExpiredPushTickets = (expiredBefore: Date): Promise<number> =>
+    postgresPushReceipts.deleteExpiredPushTickets(expiredBefore);
 
 // --- users badge counters --------------------------------------------------
 

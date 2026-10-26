@@ -43,8 +43,11 @@ Both register at `POST /api/v1/notifications/register-device`
 - **Pruning is narrower.** A device is deleted only on Expo `DeviceNotRegistered`
   or Web Push 404/410. Transport errors, rate limits and an unconfigured sender
   never prune.
-- **Expo tickets, not receipts.** Delivery problems that only appear in Expo's
-  receipts (a late APNs rejection) are not read yet.
+- **Receipts are read hourly.** A device APNs or FCM rejects after Expo took
+  the message only shows up in Expo's receipt. The sender stores each accepted
+  ticket (`push_receipts`) and the hourly cron
+  (`apps/vox-pop-api/src/lib/push-receipt-sweep.ts`) fetches receipts 15 minutes
+  to 24 hours after the send, pruning on `DeviceNotRegistered`.
 - **Existing registrations are dropped.** Native FCM tokens cannot be sent to by
   either transport; each device re-registers on its next app start / settings
   visit.

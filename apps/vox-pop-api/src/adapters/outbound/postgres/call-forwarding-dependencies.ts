@@ -1,5 +1,7 @@
 import type { CallForwardingDependencies } from '@vox-pop/hosted/ports/call-forwarding-dependencies';
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows } from '../../../lib/sql-rows.js';
 
 /**
  * Postgres `CallForwardingDependencies` binding — the Postgres half of
@@ -38,8 +40,7 @@ import { getSql } from '../../../lib/neon.js';
  * `FROM connector_configs` is scoped by construction. The uid also stops being
  * recovered by splitting a document path on '/' and taking the second segment.
  */
-
-type UidRow = { owner_id: string };
+const OwnerRowSchema = z.object({ owner_id: z.string() });
 
 /*
  * Both lookups skip an owner whose account is deactivated, so a call to that
@@ -63,7 +64,7 @@ export const postgresCallForwardingDependencies: CallForwardingDependencies = {
     async findUidByPhoneNumber(phoneNumber: string): Promise<string | null> {
         if (!phoneNumber || !phoneNumber.trim()) return null;
 
-        const rows = (await getSql()`
+        const rows = parseRows(OwnerRowSchema, await getSql()`
             SELECT owner_id
             FROM connector_configs
             WHERE connector_type = 'telephony'
@@ -75,7 +76,7 @@ export const postgresCallForwardingDependencies: CallForwardingDependencies = {
                   WHERE u.uid = connector_configs.owner_id AND u.status = 'deactivated'
               )
             LIMIT 1
-        `) as UidRow[];
+        `);
 
         return rows[0]?.owner_id ?? null;
     },
@@ -96,7 +97,7 @@ export const postgresCallForwardingDependencies: CallForwardingDependencies = {
     async findUidByDedicatedNumber(voxpopNumber: string): Promise<string | null> {
         if (!voxpopNumber || !voxpopNumber.trim()) return null;
 
-        const rows = (await getSql()`
+        const rows = parseRows(OwnerRowSchema, await getSql()`
             SELECT owner_id
             FROM connector_configs
             WHERE connector_type = 'telephony'
@@ -108,7 +109,7 @@ export const postgresCallForwardingDependencies: CallForwardingDependencies = {
                   WHERE u.uid = connector_configs.owner_id AND u.status = 'deactivated'
               )
             LIMIT 1
-        `) as UidRow[];
+        `);
 
         return rows[0]?.owner_id ?? null;
     },

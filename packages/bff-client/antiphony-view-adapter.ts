@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { AudioPostViewSchema } from 'shared/types/audio';
 import { TimestampSchema } from 'shared/types/records';
 import { promptAnalyticsFromWire } from 'shared/types/prompt-performance';
-import { ProfileViewSchema, ReplierForOwnerSchema } from 'shared/types/views';
-import type { PromptView, ReplyView, ProfileView } from 'shared/types/views';
+import { ProfileViewBasicSchema, ReplierForOwnerSchema } from 'shared/types/views';
+import type { PromptView, ReplyView, ProfileViewBasic } from 'shared/types/views';
 
 /**
  * Stream 4 F5 (dashboard read-repoint) adapter: maps the BFF's Antiphony-backed
@@ -59,7 +59,7 @@ export const PromptSummaryWireSchema = AudioPostViewSchema.extend({
      * this adapter used to synthesize, so an old server degrades to exactly the
      * old behaviour instead of failing the whole read.
      */
-    author: ProfileViewSchema.optional(),
+    author: ProfileViewBasicSchema.optional(),
     replyCount: z.number().int().min(0).default(0),
     lastReplyAt: TimestampSchema.optional(),
     /**
@@ -117,7 +117,10 @@ export const ComposedReplyViewWireSchema = AudioPostViewSchema.extend({
     engagementScore: z.number().optional(),
     aiSummary: z.string().optional(),
     aiLabels: z.array(z.string()).optional(),
-    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short']).optional(),
+    // `gated` (owner not on Creator Pro) was missing, so every gated reply failed
+    // this parse and dropped out of the web inbox. The wire contract test now
+    // holds this list to the BFF's.
+    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short', 'gated']).optional(),
 });
 type ComposedReplyViewWire = z.infer<typeof ComposedReplyViewWireSchema>;
 
@@ -143,8 +146,8 @@ function normalizeWaveform(peaks: number[] | undefined): number[] | undefined {
 }
 
 /**
- * Synthesize a `ProfileView` from the flat wire identity. Only `id` is
- * populated; every other `ProfileView` field is optional, so `{ id }` is a
+ * Synthesize a `ProfileViewBasic` from the flat wire identity. Only `id` is
+ * populated; every other `ProfileViewBasic` field is optional, so `{ id }` is a
  * valid (if minimal) profile.
  *
  * **This is now a fallback, not the normal path.** It used to be how every
@@ -157,8 +160,8 @@ function normalizeWaveform(peaks: number[] | undefined): number[] | undefined {
  * The BFF hydrates the author on every composed prompt read now; this remains
  * only for a response that arrives without one.
  */
-function authorFromId(authorId: string): ProfileView {
-    return { id: authorId } as ProfileView;
+function authorFromId(authorId: string): ProfileViewBasic {
+    return { id: authorId };
 }
 
 /**

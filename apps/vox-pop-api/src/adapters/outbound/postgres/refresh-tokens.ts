@@ -6,7 +6,9 @@ import {
     type SessionAudience,
     type SessionClient,
 } from '@vox-pop/shared';
+import { z } from 'zod';
 import { getPool, getSql } from '../../../lib/neon.js';
+import { parseRows, sqlDate } from '../../../lib/sql-rows.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -106,15 +108,19 @@ export type RotateResult =
      */
     | { ok: false; reason: 'unknown' | 'expired' | 'reused' };
 
-/** The row shape every read here selects. */
-interface TokenRow {
-    uid: string;
-    family_id: string;
-    audience: string;
-    ttl_seconds: number;
-    expires_at: Date;
-    consumed_at: Date | null;
-}
+/**
+ * The row shape every read here selects. `audience` and `ttl_seconds` stay
+ * `unknown` on purpose: `readAudience` / `readTtlSeconds` turn a nonsensical
+ * stored value into "unknown token" rather than a thrown parse error.
+ */
+const TokenRowSchema = z.object({
+    uid: z.string(),
+    family_id: z.string(),
+    audience: z.unknown(),
+    ttl_seconds: z.unknown(),
+    expires_at: sqlDate,
+    consumed_at: sqlDate.nullable(),
+});
 
 /** Start a new refresh family — a login. */
 export async function createRefreshToken(
@@ -186,7 +192,7 @@ async function runRotation(
              FOR UPDATE`,
             [tokenHash],
         );
-        const row = rows[0] as TokenRow | undefined;
+        const [row] = parseRows(TokenRowSchema, rows);
 
         if (!row) {
             await client.query('COMMIT');
@@ -307,8 +313,8 @@ export async function revokeRefreshTokenFamily(token: string): Promise<void> {
  * Called by `lib/ttl-sweep.ts`.
  */
 export async function deleteExpiredRefreshTokens(): Promise<number> {
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         DELETE FROM refresh_tokens WHERE expires_at < now() RETURNING 1
-    `) as unknown[];
+    `;
     return rows.length;
 }

@@ -4,7 +4,9 @@ import type {
     PersonEnrichmentsDependencies,
     PersonEnrichmentUpdate,
 } from '@vox-pop/hosted/ports/person-enrichments-dependencies';
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { sqlDate } from '../../../lib/sql-rows.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -34,15 +36,16 @@ import { logger } from '../../../lib/logger.js';
  */
 
 /** The stored row. Every read selects exactly these columns. */
-type EnrichmentRow = {
-    viewer_uid: string;
-    target_uid: string;
-    display_name: string | null;
-    notes: string | null;
-    tags: string[] | null;
-    aliases: string[] | null;
-    last_updated: Date | null;
-};
+const EnrichmentRowSchema = z.object({
+    viewer_uid: z.string(),
+    target_uid: z.string(),
+    display_name: z.string().nullable(),
+    notes: z.string().nullable(),
+    tags: z.array(z.string()).nullable(),
+    aliases: z.array(z.string()).nullable(),
+    last_updated: sqlDate.nullable(),
+});
+type EnrichmentRow = z.infer<typeof EnrichmentRowSchema>;
 
 /**
  * Row → record. NULLs become `undefined`, which is the record's vocabulary for
@@ -61,7 +64,13 @@ function rowToRecord(row: EnrichmentRow): unknown {
 }
 
 /** Validate a row into a record. Null on drift, logged — never thrown. */
-function parseRow(row: EnrichmentRow): PersonEnrichmentRecord | null {
+function parseRow(raw: unknown): PersonEnrichmentRecord | null {
+    const rowParse = EnrichmentRowSchema.safeParse(raw);
+    if (!rowParse.success) {
+        logger.error({ issues: rowParse.error.format() }, '[person-enrichments] row failed validation');
+        return null;
+    }
+    const row = rowParse.data;
     const parsed = PersonEnrichmentRecordSchema.safeParse(rowToRecord(row));
     if (!parsed.success) {
         logger.error(
@@ -75,11 +84,11 @@ function parseRow(row: EnrichmentRow): PersonEnrichmentRecord | null {
 
 export const postgresPersonEnrichmentsDependencies: PersonEnrichmentsDependencies = {
     async getEnrichment(viewerUid: string, targetUid: string): Promise<PersonEnrichmentRecord | null> {
-        const rows = (await getSql()`
+        const rows: unknown[] = await getSql()`
             SELECT viewer_uid, target_uid, display_name, notes, tags, aliases, last_updated
             FROM person_enrichments
             WHERE viewer_uid = ${viewerUid} AND target_uid = ${targetUid}
-        `) as EnrichmentRow[];
+        `;
         const row = rows[0];
         return row ? parseRow(row) : null;
     },
@@ -155,11 +164,11 @@ export const postgresPersonEnrichmentsDependencies: PersonEnrichmentsDependencie
      * so it is an index scan and it cannot reach another viewer's rows.
      */
     async listViewerEnrichments(viewerUid: string): Promise<PersonEnrichmentRecord[]> {
-        const rows = (await getSql()`
+        const rows: unknown[] = await getSql()`
             SELECT viewer_uid, target_uid, display_name, notes, tags, aliases, last_updated
             FROM person_enrichments
             WHERE viewer_uid = ${viewerUid}
-        `) as EnrichmentRow[];
+        `;
 
         return rows.map(parseRow).filter((r): r is PersonEnrichmentRecord => r !== null);
     },

@@ -641,7 +641,7 @@
             "type": "object",
             "properties": {
               "author": {
-                "$ref": "#/components/schemas/ProfileView"
+                "$ref": "#/components/schemas/ProfileViewBasic"
               },
               "replyCount": {
                 "type": "integer",
@@ -706,7 +706,7 @@
           }
         }
       },
-      "ProfileView": {
+      "ProfileViewBasic": {
         "type": "object",
         "properties": {
           "id": {
@@ -812,52 +812,6 @@
                 "format": "date-time"
               }
             ]
-          },
-          "usageIntent": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "phoneNumber": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "email": {
-            "type": "string"
-          },
-          "lastSeenAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "string",
-                "format": "date-time"
-              }
-            ]
-          },
-          "unreadReplyCount": {
-            "type": "number",
-            "default": 0
-          },
-          "newReplierCount": {
-            "type": "number",
-            "default": 0
-          },
-          "tier": {
-            "type": "string",
-            "enum": [
-              "free",
-              "creator_pro"
-            ],
-            "default": "free"
-          },
-          "showBlueskyPublicly": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -1347,8 +1301,11 @@
           "revokedAt"
         ]
       },
-      "ProfileViewBasic": {
-        "type": "object",
+      "ProfileView": {
+        "type": [
+          "object",
+          "null"
+        ],
         "properties": {
           "id": {
             "type": "string"
@@ -1453,6 +1410,52 @@
                 "format": "date-time"
               }
             ]
+          },
+          "usageIntent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phoneNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "string",
+                "format": "date-time"
+              }
+            ]
+          },
+          "unreadReplyCount": {
+            "type": "number",
+            "default": 0
+          },
+          "newReplierCount": {
+            "type": "number",
+            "default": 0
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "free",
+              "creator_pro"
+            ],
+            "default": "free"
+          },
+          "showBlueskyPublicly": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -11774,17 +11777,7 @@
                       ]
                     },
                     "data": {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ProfileView"
-                        },
-                        {
-                          "type": [
-                            "object",
-                            "null"
-                          ]
-                        }
-                      ]
+                      "$ref": "#/components/schemas/ProfileView"
                     }
                   },
                   "required": [
@@ -19978,8 +19971,8 @@
           "Replies"
         ],
         "operationId": "createReply",
-        "summary": "Reply to a prompt or another reply",
-        "description": "Creates a `dev.antiphony.audio.post` with a `reply` reference to `parentPostId`, authored by the viewer. Only the thread participants may reply past the first turn (403 otherwise). Supports `Idempotency-Key`.",
+        "summary": "Reply to a prompt",
+        "description": "Creates a `dev.antiphony.audio.post` with a `reply` reference to `parentPostId`, authored by the viewer. `parentPostId` must be a prompt: replying to a reply is refused with 403 and `error.code: reply_to_reply_not_supported`. Supports `Idempotency-Key`.",
         "security": [
           {
             "bearerAuth": []
@@ -20228,7 +20221,7 @@
             }
           },
           "403": {
-            "description": "Not a permitted participant on this thread",
+            "description": "The parent is a reply, not a prompt (`reply_to_reply_not_supported`), or replies are closed to the viewer",
             "content": {
               "application/json": {
                 "schema": {

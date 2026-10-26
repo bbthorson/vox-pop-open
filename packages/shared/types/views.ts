@@ -173,8 +173,12 @@ export const PromptViewSchema = z.object({
     cid: z.string().optional(),
     /** The raw prompt data */
     record: PromptRecordSchema,
-    /** The hydrated author profile */
-    author: ProfileViewSchema,
+    /**
+     * The hydrated author: the public, PII-free projection. A prompt is a
+     * public artifact, and the BFF only ever composes this shape onto it
+     * (`apps/vox-pop-api/src/lib/prompt-author.ts`).
+     */
+    author: ProfileViewBasicSchema,
     /** Total number of replies */
     replyCount: z.number().default(0),
     likeCount: z.number().default(0),
@@ -326,7 +330,7 @@ export const ReplyViewSchema = z.object({
     record: ReplyRecordSchema,
     /** The replier as the prompt owner sees them (public profile + handle-less contact details). */
     author: ReplierForOwnerSchema,
-    recipient: ProfileViewSchema,
+    recipient: ProfileViewBasicSchema,
     /** GCS Storage Path for audio file */
     storagePath: z.string().optional(),
     duration: z.number().optional(),

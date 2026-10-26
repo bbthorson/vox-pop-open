@@ -21,6 +21,7 @@ const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
 const read = await import('./user-profile-read.js');
+const { sealPii } = await import('../../../lib/pii-crypto.js');
 
 beforeEach(async () => {
     await harness.reset();
@@ -32,6 +33,19 @@ async function setColumns(uid: string, patch: Record<string, unknown>): Promise<
     const keys = Object.keys(patch);
     const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(', ');
     await harness.db.query(`UPDATE users SET ${sets} WHERE uid = $1`, [uid, ...Object.values(patch)]);
+}
+
+async function sealedContact(uid: string, contact: { email?: string; phone?: string }) {
+    const [email, phone] = await Promise.all([
+        sealPii('users.email', uid, contact.email),
+        sealPii('users.phone', uid, contact.phone),
+    ]);
+    return {
+        email_hash: email.hash,
+        email_ciphertext: email.ciphertext,
+        phone_hash: phone.hash,
+        phone_ciphertext: phone.ciphertext,
+    };
 }
 
 describe('loadUserProfile', () => {
@@ -49,8 +63,7 @@ describe('loadUserProfile', () => {
             avatar_url: 'https://cdn.test/a.png',
             website: 'https://x.test',
             usage_intent: 'podcaster',
-            email: 'brad@x.test',
-            phone_number: '+15551234567',
+            ...(await sealedContact('u-1', { email: 'brad@x.test', phone: '+15551234567' })),
             is_verified: true,
             tier: 'creator_pro',
             unread_reply_count: 3,
@@ -212,5 +225,14 @@ describe('listAllHandles', () => {
             `INSERT INTO handles (handle, uid) VALUES ('brad', 'u-1'), ('acme', 'system')`,
         );
         expect(await read.listAllHandles()).toEqual(['acme', 'brad']);
+    });
+});
+
+describe('contact PII at rest', () => {
+    it('refuses a ciphertext moved onto another user, rather than reading it as theirs', async () => {
+        // The ciphertext is bound to its uid (AES-GCM associated data), so a row
+        // swap or a copied value fails closed instead of leaking u-1's number as u-2's.
+        await setColumns('u-2', await sealedContact('u-1', { phone: '+15551234567' }));
+        await expect(read.loadUserProfile('u-2')).rejects.toThrow();
     });
 });

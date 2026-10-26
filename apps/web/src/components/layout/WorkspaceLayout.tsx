@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence, useMotionValue, useReducedMotion } from 'framer-motion';
 import { cn } from '@vox-pop/ui/lib/utils';
 import { useMediaQuery } from '@vox-pop/ui/hooks/use-media-query';
 import { TIMING } from '@/config/timing';
@@ -36,6 +36,16 @@ export function WorkspaceLayout({
 }: WorkspaceLayoutProps) {
     const isMd = useMediaQuery('(min-width: 768px)');
     const reduceMotion = useReducedMotion();
+    // The detail pane's horizontal offset, owned here rather than left for
+    // framer to create. With drag enabled, swapping the pane's whole content
+    // on a tap (the Relationships drill-in's levels) snapped `x` to the
+    // `initial` value, `'100%'`: the pane went off-screen while still "open",
+    // leaving the list showing. Framer's drag controls read `x` through
+    // `getValue(axis, initial[axis])`, which falls back to `initial` when the
+    // value is missing; an explicit motion value is never missing. Reduced
+    // motion (no drag) never showed it. Guarded by
+    // `e2e/relationships-drill-in.spec.ts` at phone width.
+    const detailX = useMotionValue<number | string>(0);
 
     // Escape closes the detail pane (or clears selection on desktop where both
     // panes are visible). Guard against the user pressing Escape while focused
@@ -90,6 +100,7 @@ export function WorkspaceLayout({
                     <motion.div
                         key="detail"
                         className="absolute inset-0 z-30 flex flex-col bg-background"
+                        style={reduceMotion ? undefined : { x: detailX }}
                         // Drag-to-dismiss: rightward only, elastic rubber-band.
                         // Disabled under reduced motion.
                         drag={reduceMotion ? false : 'x'}

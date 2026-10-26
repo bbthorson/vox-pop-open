@@ -176,6 +176,14 @@ describe('antiphonyReplyToReplyView', () => {
         expect(author).not.toHaveProperty('newReplierCount');
     });
 
+    it('keeps a reply whose enrichment was gated (owner not on Creator Pro)', () => {
+        // This parse used to reject `gated`, and every list read drops a reply
+        // that fails to parse, so these vanished from the web inbox.
+        const view = antiphonyReplyToReplyView(replyWireFixture({ aiStatus: 'gated' }), 'viewer-uid');
+        expect(() => ReplyViewSchema.parse(view)).not.toThrow();
+        expect(view.record.id).toBe('reply9');
+    });
+
     it('maps a reply post onto a valid ReplyView with the thread root as promptId', () => {
         const view = antiphonyReplyToReplyView(replyWireFixture(), 'viewer-uid');
         expect(() => ReplyViewSchema.parse(view)).not.toThrow();

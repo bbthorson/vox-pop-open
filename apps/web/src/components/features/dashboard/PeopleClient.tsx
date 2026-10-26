@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useUrlSyncedViewState } from '@/hooks/use-url-synced-view-state';
+import { usePersonDrillIn, type PersonDrillIn } from '@/hooks/use-person-drill-in';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { PeopleListPanel } from './panels/PeopleListPanel';
 import {
@@ -17,6 +18,14 @@ import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 
 const PersonDetailPanel = dynamic(
     () => import('./panels/PersonDetailPanel').then(m => m.PersonDetailPanel),
+    { loading: () => <PanelSkeleton /> }
+);
+const PersonPromptsPanel = dynamic(
+    () => import('./panels/PersonPrompts').then(m => m.PersonPromptsPanel),
+    { loading: () => <PanelSkeleton /> }
+);
+const PersonPromptDetailPanel = dynamic(
+    () => import('./panels/PersonPrompts').then(m => m.PersonPromptDetailPanel),
     { loading: () => <PanelSkeleton /> }
 );
 
@@ -47,6 +56,12 @@ interface PeopleClientProps {
      */
     initialSort?: PeopleSortKey;
     initialQuery?: string;
+    /**
+     * The drill-in into the selected person's own prompts (`?view=prompts`,
+     * `?theirPromptId=`), parsed server-side so the first render matches the
+     * URL. See `usePersonDrillIn`.
+     */
+    initialDrillIn?: PersonDrillIn;
 }
 
 export function PeopleClient({
@@ -54,8 +69,11 @@ export function PeopleClient({
     initialPersonId,
     initialSort,
     initialQuery,
+    initialDrillIn,
 }: PeopleClientProps) {
     const [selectedPersonId, setSelectedPersonId, resetPersonSelection] = useUrlSyncedSelection('person', initialPersonId ?? null);
+    const drillIn = usePersonDrillIn(initialDrillIn);
+    const resetDrillIn = drillIn.resetSilently;
 
     // Sort + search, mirrored to the URL. Both act client-side over the
     // already-hydrated `['people-list', orgId]` entry, so neither is part of a
@@ -81,11 +99,16 @@ export function PeopleClient({
         if (resetNonce === seenNonceRef.current) return;
         seenNonceRef.current = resetNonce;
         resetPersonSelection();
+        resetDrillIn();
         listScrollRef.current?.scrollTo({ top: 0 });
-    }, [resetNonce, resetPersonSelection]);
+    }, [resetNonce, resetPersonSelection, resetDrillIn]);
 
     const handleSelectPerson = (replier: EnrichedReplier) => {
         setSelectedPersonId(replier.profile.handle || replier.profile.id);
+        // A different person starts at their profile. The new selection has
+        // just pushed its own entry, so this clears that entry only and Back
+        // still returns to wherever the previous person was drilled to.
+        if (drillIn.view) drillIn.clearInPlace();
     };
     const handleClearPerson = () => setSelectedPersonId(null);
 
@@ -93,10 +116,39 @@ export function PeopleClient({
         enrichedRepliers.find(r => (r.profile.handle || r.profile.id) === selectedPersonId) || null,
         [enrichedRepliers, selectedPersonId]);
 
+    // The drill-in only exists for someone with a public account. A hand-edited
+    // `?view=prompts` on a handle-less contact falls back to their profile.
+    const level = !selectedPerson || !selectedPerson.profile.handle || !drillIn.view
+        ? 'person'
+        : drillIn.theirPromptId ? 'prompt' : 'prompts';
+
+    // Escape and the mobile swipe-back go up one level, like the Back buttons.
+    const handleEscape = !selectedPerson ? undefined : level === 'person' ? handleClearPerson : drillIn.back;
+
+    let detailPane: React.ReactNode;
+    if (selectedPerson && level === 'prompt' && drillIn.theirPromptId) {
+        detailPane = (
+            <PersonPromptDetailPanel person={selectedPerson} promptId={drillIn.theirPromptId} onBack={drillIn.back} />
+        );
+    } else if (selectedPerson && level === 'prompts') {
+        detailPane = (
+            <PersonPromptsPanel person={selectedPerson} onOpenPrompt={drillIn.openPrompt} onBack={drillIn.back} />
+        );
+    } else {
+        detailPane = (
+            <PersonDetailPanel
+                person={selectedPerson}
+                onBack={handleClearPerson}
+                onSeeAllPrompts={drillIn.openList}
+                onOpenPrompt={drillIn.openPrompt}
+            />
+        );
+    }
+
     return (
         <WorkspaceLayout
             activeMobilePane={selectedPerson ? 'detail' : 'list'}
-            onEscape={selectedPerson ? handleClearPerson : undefined}
+            onEscape={handleEscape}
             listPane={
                 <PeopleListPanel
                     scrollRef={listScrollRef}
@@ -109,12 +161,7 @@ export function PeopleClient({
                     onQueryChange={(query) => setView({ query })}
                 />
             }
-            detailPane={
-                <PersonDetailPanel
-                    person={selectedPerson}
-                    onBack={handleClearPerson}
-                />
-            }
+            detailPane={detailPane}
         />
     );
 }

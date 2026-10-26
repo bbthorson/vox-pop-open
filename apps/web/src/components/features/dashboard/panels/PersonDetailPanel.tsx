@@ -27,6 +27,8 @@ import { adaptPromptPage, adaptReplyPage } from '@vox-pop/bff-client/bff-reads';
 import type { EnrichedReplier, ReplyView } from 'shared/types/views';
 import { maskPhoneNumber } from 'shared/utils/phone-mask';
 import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
+import { PersonPromptsSection, PublicPageLink } from './PersonPrompts';
+import { profilePublicUrl } from '@/lib/prompt-share';
 
 interface ReplyFeedPage {
     items: ReplyView[];
@@ -51,7 +53,13 @@ const ACTIVITY_PAGE_SIZE = 50;
 interface PersonDetailPanelProps {
     person: EnrichedReplier | null;
     onBack?: () => void;
+    /** Open the drill-in's list of this person's own prompts. */
+    onSeeAllPrompts?: () => void;
+    /** Open one of this person's own prompts in the drill-in. */
+    onOpenPrompt?: (promptId: string) => void;
 }
+
+const noop = () => {};
 
 /**
  * Per-person detail pane for the People tab — folds today's PersonSignalsPanel
@@ -59,7 +67,7 @@ interface PersonDetailPanelProps {
  * into a single scrollable detail surface. Matches the 2-pane shell the
  * Replies and Prompts tabs already use.
  */
-export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
+export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOpenPrompt = noop }: PersonDetailPanelProps) {
     const authenticatedApi = useAuthenticatedApi();
     const queryClient = useQueryClient();
     const [newTag, setNewTag] = useState('');
@@ -288,6 +296,15 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                     {profile.handle && label !== profile.handle && (
                         <p className="text-sm text-muted-foreground mt-0.5">{profile.handle}</p>
                     )}
+                    {profile.handle && (
+                        <div className="mt-1">
+                            <PublicPageLink
+                                href={profilePublicUrl(profile.handle)}
+                                label="View public profile"
+                                testId="person-public-profile-link"
+                            />
+                        </div>
+                    )}
                     {!profile.handle && person.phoneNumber && (
                         <p className="text-sm text-muted-foreground mt-0.5 flex items-center justify-center gap-1.5">
                             <Phone className="h-3.5 w-3.5" />
@@ -315,6 +332,10 @@ export function PersonDetailPanel({ person, onBack }: PersonDetailPanelProps) {
                         )}
                     </div>
                 </PaneSection>
+
+                {/* Their own public prompts — the way into the drill-in.
+                    Renders nothing unless they have a handle and live prompts. */}
+                <PersonPromptsSection person={person} onSeeAll={onSeeAllPrompts} onOpenPrompt={onOpenPrompt} />
 
                 {/* Name — the viewer's own label for this person. Private to
                     them: it never touches the target's profile. */}

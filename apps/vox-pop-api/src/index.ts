@@ -11,6 +11,7 @@ import { Hono } from 'hono';
 import { app as createApp } from './app.js';
 import { assertProductionKeyConfigured } from './lib/auth/session-jwt.js';
 import { isNeonConfigured } from './lib/neon.js';
+import { assertPiiKeysConfigured } from './lib/pii-crypto.js';
 
 /**
  * Refuse to boot in production without a session signing key.
@@ -22,6 +23,9 @@ import { isNeonConfigured } from './lib/neon.js';
  * logout that is miserable to diagnose. A failed deploy is far cheaper.
  */
 assertProductionKeyConfigured();
+
+/** Same reasoning for the phone/email keys (`lib/pii-crypto.ts`). */
+await assertPiiKeysConfigured();
 
 /**
  * Refuse to boot without a datastore.

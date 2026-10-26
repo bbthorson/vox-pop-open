@@ -1,5 +1,7 @@
 import { MAX_EXTENSIONS } from '@vox-pop/shared/types/voicemail';
+import { z } from 'zod';
 import { getPool, getSql } from '../../../lib/neon.js';
+import { parseRows } from '../../../lib/sql-rows.js';
 import {
     ExtensionTakenError,
     TooManyExtensionsError,
@@ -54,8 +56,13 @@ export {
  * "no extensions" an empty map instead of a null the caller has to remember to
  * check — the caller is the IVR, on a live phone call.
  */
+const RoutingRowSchema = z.object({
+    default_prompt_id: z.string().nullable(),
+    extensions: z.record(z.string(), z.string()),
+});
+
 export async function getVoicemailRouting(uid: string): Promise<VoicemailRouting> {
-    const rows = (await getSql()`
+    const rows = parseRows(RoutingRowSchema, await getSql()`
         SELECT
             (SELECT default_prompt_id FROM user_app_state WHERE uid = ${uid}) AS default_prompt_id,
             COALESCE(
@@ -63,7 +70,7 @@ export async function getVoicemailRouting(uid: string): Promise<VoicemailRouting
                  FROM voicemail_extensions WHERE uid = ${uid}),
                 '{}'::jsonb
             ) AS extensions
-    `) as { default_prompt_id: string | null; extensions: Record<string, string> }[];
+    `);
 
     const row = rows[0];
     return {

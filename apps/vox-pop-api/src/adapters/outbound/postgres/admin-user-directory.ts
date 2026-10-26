@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
-import { parseRows } from '../../../lib/sql-rows.js';
+import { parseRows, sqlDate } from '../../../lib/sql-rows.js';
+import { blindIndex, openPii } from '../../../lib/pii-crypto.js';
 
 /**
  * The operator console's user lookups (`specs/admin-dashboard.md` § 6.2).
@@ -17,30 +18,51 @@ import { parseRows } from '../../../lib/sql-rows.js';
  * would create an identity as a side effect of a search.
  */
 
-export const AdminUserRowSchema = z.object({
+/** What the query returns: contact PII as ciphertext (`lib/pii-crypto.ts`). */
+const SealedAdminUserRowSchema = z.object({
     uid: z.string(),
     handle: z.string().nullable(),
     display_name: z.string().nullable(),
-    email: z.string().nullable(),
-    phone_number: z.string().nullable(),
+    email_ciphertext: z.string().nullable(),
+    phone_ciphertext: z.string().nullable(),
     bluesky_handle: z.string().nullable(),
     bluesky_did: z.string().nullable(),
     tier: z.string(),
     tier_source: z.string().nullable(),
-    tier_granted_at: z.date().nullable(),
+    tier_granted_at: sqlDate.nullable(),
     tier_granted_by: z.string().nullable(),
     status: z.string(),
-    last_seen_at: z.date().nullable(),
-    created_at: z.date(),
+    last_seen_at: sqlDate.nullable(),
+    created_at: sqlDate,
 });
-export type AdminUserRow = z.infer<typeof AdminUserRowSchema>;
+
+/**
+ * What callers get: the same row with phone and email decrypted. The console
+ * masks the phone before showing it (`lib/admin-user-detail.ts`); decrypting
+ * here keeps that one rule in one place rather than spreading ciphertext into it.
+ */
+export type AdminUserRow = Omit<z.infer<typeof SealedAdminUserRowSchema>, 'email_ciphertext' | 'phone_ciphertext'> & {
+    email: string | null;
+    phone_number: string | null;
+};
+
+async function openRows(raw: unknown): Promise<AdminUserRow[]> {
+    const rows = parseRows(SealedAdminUserRowSchema, raw);
+    return Promise.all(
+        rows.map(async ({ email_ciphertext, phone_ciphertext, ...row }) => ({
+            ...row,
+            email: await openPii('users.email', row.uid, email_ciphertext),
+            phone_number: await openPii('users.phone', row.uid, phone_ciphertext),
+        })),
+    );
+}
 
 export const AdminOrgMembershipRowSchema = z.object({
     org_id: z.string(),
     name: z.string(),
     slug: z.string(),
     role: z.string(),
-    joined_at: z.date(),
+    joined_at: sqlDate,
 });
 export type AdminOrgMembershipRow = z.infer<typeof AdminOrgMembershipRowSchema>;
 
@@ -61,7 +83,7 @@ export function classifyUserQuery(raw: string): { mode: AdminUserSearchMode; val
     return { mode: 'handle', value: q.replace(/^@/, '') };
 }
 
-const COLUMNS = `uid, handle, display_name, email, phone_number, bluesky_handle, bluesky_did,
+const COLUMNS = `uid, handle, display_name, email_ciphertext, phone_ciphertext, bluesky_handle, bluesky_did,
     tier, tier_source, tier_granted_at, tier_granted_by, status, last_seen_at, created_at`;
 
 /** Escape `%`, `_` and `\` so a handle fragment is matched literally by LIKE. */
@@ -75,24 +97,26 @@ export async function searchAdminUsers(raw: string, limit: number): Promise<Admi
 
     switch (mode) {
         case 'recent':
-            return parseRows(AdminUserRowSchema, await sql.query(
+            return openRows(await sql.query(
                 `SELECT ${COLUMNS} FROM users ORDER BY created_at DESC LIMIT $1`,
                 [limit],
             ));
         case 'phone':
-            return parseRows(AdminUserRowSchema, await sql.query(
-                `SELECT ${COLUMNS} FROM users WHERE phone_number = $1 ORDER BY created_at DESC LIMIT $2`,
-                [value, limit],
+            // Exact match only, through the blind index: the number is not
+            // stored, so prefix or partial search over it is gone by design.
+            return openRows(await sql.query(
+                `SELECT ${COLUMNS} FROM users WHERE phone_hash = $1 ORDER BY created_at DESC LIMIT $2`,
+                [await blindIndex('users.phone', value), limit],
             ));
         case 'did':
-            return parseRows(AdminUserRowSchema, await sql.query(
+            return openRows(await sql.query(
                 `SELECT ${COLUMNS} FROM users WHERE bluesky_did = $1 ORDER BY created_at DESC LIMIT $2`,
                 [value, limit],
             ));
         case 'handle':
             // An exact uid sorts first, so pasting one from a log line lands on
             // the account rather than on whatever handles share its prefix.
-            return parseRows(AdminUserRowSchema, await sql.query(
+            return openRows(await sql.query(
                 `SELECT ${COLUMNS} FROM users
                  WHERE uid = $1 OR lower(handle) LIKE $2
                  ORDER BY (uid = $1) DESC, handle ASC NULLS LAST
@@ -104,10 +128,7 @@ export async function searchAdminUsers(raw: string, limit: number): Promise<Admi
 
 /** One account by uid, deactivated or not. */
 export async function getAdminUser(uid: string): Promise<AdminUserRow | null> {
-    const rows = parseRows(
-        AdminUserRowSchema,
-        await getSql().query(`SELECT ${COLUMNS} FROM users WHERE uid = $1`, [uid]),
-    );
+    const rows = await openRows(await getSql().query(`SELECT ${COLUMNS} FROM users WHERE uid = $1`, [uid]));
     return rows[0] ?? null;
 }
 

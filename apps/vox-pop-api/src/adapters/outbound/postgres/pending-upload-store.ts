@@ -1,4 +1,6 @@
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows, sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
 import { logger } from '../../../lib/logger.js';
 import type { PendingUploadRecord, PendingUploadStore } from '../../../lib/ports/pending-uploads.js';
 
@@ -28,60 +30,46 @@ import type { PendingUploadRecord, PendingUploadStore } from '../../../lib/ports
  * `scripts/backfill-phase4.ts`'s absence, and the note in `0006`.
  */
 
-interface PendingUploadRow {
-    id: string;
-    storage_path: string;
-    mime_type: string;
-    /** `bigint` arrives as a string from both drivers. See `toRecord`. */
-    size_bytes: string | number;
-    parent_post_id: string;
-    ip_hash: string;
-    expires_at: Date;
-}
-
-function isNonEmptyString(value: unknown): value is string {
-    return typeof value === 'string' && value.length > 0;
-}
-
 /**
- * Map a row to the port's record, or `null` if it isn't one.
- *
- * `size_bytes` is the one column needing care: it is `bigint`, and both `pg`
- * and the Neon driver hand those back as **strings** rather than numbers, to
- * avoid silently truncating past 2^53. An audio upload is nowhere near that, so
- * `Number()` is safe — but `typeof sizeBytes !== 'number'` (the Firestore
- * binding's check, copied straight across) would have rejected every single row.
+ * `size_bytes` is the one column needing care: it is `bigint`, which the Neon
+ * driver hands back as a **string** (to avoid truncating past 2^53) while PGlite,
+ * which the tests run on, returns a number. `sqlNumber` takes both. An audio
+ * upload is nowhere near 2^53, so the conversion is safe — but a bare
+ * `typeof sizeBytes !== 'number'` (the Firestore binding's check, copied
+ * straight across) rejected every production row while every test passed.
  */
-function toRecord(row: PendingUploadRow): PendingUploadRecord | null {
-    const expiresAt = row.expires_at;
-    if (!(expiresAt instanceof Date) || Number.isNaN(expiresAt.getTime())) return null;
+const PendingUploadRowSchema = z.object({
+    id: z.string(),
+    storage_path: z.string().min(1),
+    mime_type: z.string().min(1),
+    size_bytes: sqlNumber,
+    parent_post_id: z.string().min(1),
+    ip_hash: z.string().min(1),
+    expires_at: sqlDate,
+});
 
-    const sizeBytes = Number(row.size_bytes);
-    if (
-        !isNonEmptyString(row.storage_path) ||
-        !isNonEmptyString(row.mime_type) ||
-        !isNonEmptyString(row.parent_post_id) ||
-        !isNonEmptyString(row.ip_hash) ||
-        !Number.isFinite(sizeBytes)
-    ) {
+/** Map a row to the port's record, or `null` if it isn't one. */
+function toRecord(raw: unknown): PendingUploadRecord | null {
+    const parsed = PendingUploadRowSchema.safeParse(raw);
+    if (!parsed.success) {
         // Logged rather than swallowed: a present-but-unmappable row 404s
         // identically to a missing one, which is hard to tell apart when
         // debugging a "my recording vanished" report.
         logger.warn(
-            { pendingId: row.id },
+            { issues: parsed.error.format() },
             '[pg/pending-upload-store] row is not a bindable BFF row — treating as absent',
         );
         return null;
     }
-
+    const row = parsed.data;
     return {
         id: row.id,
         storagePath: row.storage_path,
         mimeType: row.mime_type,
-        sizeBytes,
+        sizeBytes: row.size_bytes,
         parentPostId: row.parent_post_id,
         ipHash: row.ip_hash,
-        expiresAt,
+        expiresAt: row.expires_at,
     };
 }
 
@@ -110,10 +98,10 @@ export const postgresPendingUploadStore: PendingUploadStore = {
         // enforces expiry — `resolvePendingUpload` compares the clock and gives
         // a friendly 404 — and a store that hid lapsed rows would make the two
         // failure modes indistinguishable to it.
-        const rows = (await getSql()`
+        const rows: unknown[] = await getSql()`
             SELECT id, storage_path, mime_type, size_bytes, parent_post_id, ip_hash, expires_at
             FROM pending_uploads WHERE id = ${id}
-        `) as PendingUploadRow[];
+        `;
         return rows[0] ? toRecord(rows[0]) : null;
     },
 
@@ -139,8 +127,11 @@ export const postgresPendingUploadStore: PendingUploadStore = {
  * anything staged whose row never existed, and everything already orphaned.
  */
 export async function deleteExpiredPendingUploads(): Promise<string[]> {
-    const rows = (await getSql()`
-        DELETE FROM pending_uploads WHERE expires_at < now() RETURNING storage_path
-    `) as { storage_path: string }[];
-    return rows.map((r) => r.storage_path).filter((p): p is string => typeof p === 'string');
+    const rows = parseRows(
+        z.object({ storage_path: z.string() }),
+        await getSql()`
+            DELETE FROM pending_uploads WHERE expires_at < now() RETURNING storage_path
+        `,
+    );
+    return rows.map((r) => r.storage_path);
 }

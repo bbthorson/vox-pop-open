@@ -16,6 +16,7 @@ vi.mock('../../../lib/neon.js', () => harness.neonModule());
 const { classifyUserQuery, searchAdminUsers, getAdminUser, listAdminUserOrgs } = await import(
     './admin-user-directory.js'
 );
+const { sealPii } = await import('../../../lib/pii-crypto.js');
 
 beforeEach(async () => {
     await harness.reset();
@@ -26,10 +27,11 @@ beforeEach(async () => {
         ['u-pct', 'b%x', null, null, 'active', '2026-09-04T00:00:00Z'],
     ];
     for (const [uid, handle, phone, did, status, createdAt] of users) {
+        const sealed = await sealPii('users.phone', uid, phone);
         await harness.db.query(
-            `INSERT INTO users (uid, handle, phone_number, bluesky_did, status, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [uid, handle, phone, did, status, createdAt],
+            `INSERT INTO users (uid, handle, phone_hash, phone_ciphertext, bluesky_did, status, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [uid, handle, sealed.hash, sealed.ciphertext, did, status, createdAt],
         );
     }
 });
@@ -63,15 +65,19 @@ describe('searchAdminUsers', () => {
         expect(uids(await searchAdminUsers('u-gone', 10))).toEqual(['u-gone']);
     });
 
-    it('finds by exact phone and DID', async () => {
+    it('finds by exact phone (through the blind index) and DID', async () => {
         expect(uids(await searchAdminUsers('+1 555 555 0199', 10))).toEqual(['u-gone']);
+        // A prefix of a stored number finds nothing: there is no plaintext to match.
+        expect(uids(await searchAdminUsers('+1555555', 10))).toEqual([]);
         expect(uids(await searchAdminUsers('did:plc:brad', 10))).toEqual(['u-brad']);
     });
 });
 
 describe('getAdminUser / listAdminUserOrgs', () => {
-    it('reads a deactivated account', async () => {
-        expect((await getAdminUser('u-gone'))?.status).toBe('deactivated');
+    it('reads a deactivated account, with its number decrypted', async () => {
+        const gone = await getAdminUser('u-gone');
+        expect(gone?.status).toBe('deactivated');
+        expect(gone?.phone_number).toBe('+15555550199');
         expect(await getAdminUser('u-nobody')).toBeNull();
     });
 

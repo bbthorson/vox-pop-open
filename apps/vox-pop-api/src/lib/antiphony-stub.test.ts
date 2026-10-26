@@ -69,11 +69,12 @@ describe('stubUpstream — reads', () => {
         expect(mine.items).toHaveLength(3);
         expect(mine.items.every((p) => p.kind === 'prompt')).toBe(true);
 
-        // Jane authored no prompts in the fixture.
+        // Jane's two (the Relationships drill-in fixture), and none of DEV_USER's.
         const janes = okBody<Page>(
             stubUpstream(fakeCtx(), 'GET', '/api/v1/posts?kind=prompt&limit=20', { actingActor: JANE }),
         );
-        expect(janes.items).toHaveLength(0);
+        expect(janes.items).toHaveLength(2);
+        expect(janes.items.every((p) => p.authorId === JANE)).toBe(true);
     });
 
     it('respects the limit', () => {

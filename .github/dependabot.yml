@@ -200,32 +200,16 @@ updates:
       labels:
           - dependencies
       ignore:
-          # ⚠️ `@next/env` MOVES WITH `next`, SO IT MUST NOT MOVE ALONE.
+          # `@next/*` MOVES WITH `next`, SO IT MUST NOT MOVE ALONE. Every
+          # package in the scope ships from the Next monorepo on `next`'s own
+          # version number, and a skew passes CI: @next/env 16.3.4 against next
+          # 15.5.24 (#949) did, and `@next/bundle-analyzer` sat on ^16.2.1
+          # against next 15 when this rule landed. (@next/env itself is gone
+          # since Web Push removed generate-sw.js's env substitution.)
           #
-          # The two are published in lockstep from the Next monorepo with
-          # identical version numbers, and `apps/web/src/scripts/generate-sw.js`
-          # depends on that: it calls `loadEnvConfig()` specifically so the
-          # service worker is built from THE SAME env values `next build` will
-          # use. The moment the packages disagree about .env precedence they
-          # stop being the same values.
-          #
-          # CI CANNOT CATCH THE SKEW, which is why this needs an ignore rather
-          # than a review. Dependabot proposed @next/env 16.3.4 against next
-          # 15.5.24 (#949) and EVERY CHECK PASSED — @next/env 16 is still
-          # CommonJS, so the `require` resolves and the build succeeds. What
-          # changes is which values land in the generated worker, and
-          # generate-sw.js warns about a missing value and writes an empty
-          # string rather than failing. The symptom is push notifications
-          # quietly not working in production, discovered by a user.
-          #
-          # Only the MAJOR is ignored: within one Next major the two ranges
-          # overlap and resolve to the same version anyway. Bump this with
+          # Only the MAJOR is ignored: within one Next major the ranges
+          # overlap and resolve to the same version anyway. Bump these with
           # `next` itself, in the same commit, as part of a Next upgrade.
-          # Widened from `@next/env` to the whole scope: `@next/bundle-analyzer`
-          # was already sitting on ^16.2.1 against next 15 when the first rule
-          # landed, so a rule naming one package would have left the sibling it
-          # was written about. Every `@next/*` package ships from the Next
-          # monorepo with `next`'s own version number.
           - dependency-name: '@next/*'
             update-types:
                 - version-update:semver-major

@@ -5,7 +5,9 @@ import type {
     ReplyAppEnrichmentUpdate,
     ReplyEnrichmentPipelineCounts,
 } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows, sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -23,31 +25,32 @@ import { logger } from '../../../lib/logger.js';
  */
 
 /** The stored row. Every read selects exactly these columns. */
-type EnrichmentRow = {
-    post_id: string;
-    notes: string | null;
-    ai_status: string | null;
-    ai_error: string | null;
-    ai_attempted_at: Date | null;
-    ai_summary: string | null;
-    ai_labels: string[] | null;
-    transcription: string | null;
-    sentiment: string | null;
-    energy_level: string | null;
-    engagement_score: number | null;
-    status: string | null;
-    read_at: Date | null;
-};
+const EnrichmentRowSchema = z.object({
+    post_id: z.string(),
+    notes: z.string().nullable(),
+    ai_status: z.string().nullable(),
+    ai_error: z.string().nullable(),
+    ai_attempted_at: sqlDate.nullable(),
+    ai_summary: z.string().nullable(),
+    ai_labels: z.array(z.string()).nullable(),
+    transcription: z.string().nullable(),
+    sentiment: z.string().nullable(),
+    energy_level: z.string().nullable(),
+    engagement_score: sqlNumber.nullable(),
+    status: z.string().nullable(),
+    read_at: sqlDate.nullable(),
+});
+type EnrichmentRow = z.infer<typeof EnrichmentRowSchema>;
 
-/** The single row `countPipeline` selects. Every column is a non-null `::int`. */
-type PipelineCountRow = {
-    pending: number;
-    stuck: number;
-    retrying: number;
-    scored_recently: number;
-    errors: number;
-    gated: number;
-};
+/** The single row `countPipeline` selects. Every column is a non-null count. */
+const PipelineCountRowSchema = z.object({
+    pending: sqlNumber,
+    stuck: sqlNumber,
+    retrying: sqlNumber,
+    scored_recently: sqlNumber,
+    errors: sqlNumber,
+    gated: sqlNumber,
+});
 
 /**
  * Row → record, dropping NULLs rather than passing them through.
@@ -77,7 +80,16 @@ function rowToRecord(row: EnrichmentRow): unknown {
 }
 
 /** Validate a row into a record. Null on drift, logged — never thrown. */
-function parseRow(row: EnrichmentRow): ReplyAppEnrichmentRecord | null {
+function parseRow(raw: unknown): ReplyAppEnrichmentRecord | null {
+    const rowParse = EnrichmentRowSchema.safeParse(raw);
+    if (!rowParse.success) {
+        logger.error(
+            { err: rowParse.error },
+            '[bff/reply-app-enrichment] row failed column validation (drift) — treating as absent',
+        );
+        return null;
+    }
+    const row = rowParse.data;
     const parsed = ReplyAppEnrichmentRecordSchema.safeParse(rowToRecord(row));
     if (!parsed.success) {
         logger.error(
@@ -104,17 +116,18 @@ async function fetchEnrichments(postIds: string[]): Promise<Map<string, ReplyApp
     const uniqueIds = Array.from(new Set(postIds.filter((id) => id && id.trim())));
     if (uniqueIds.length === 0) return result;
 
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         SELECT post_id, notes, ai_status, ai_error, ai_attempted_at, ai_summary,
                ai_labels, transcription, sentiment, energy_level, engagement_score,
                status, read_at
         FROM reply_enrichments
         WHERE post_id = ANY(${uniqueIds}::text[])
-    `) as EnrichmentRow[];
+    `;
 
-    for (const row of rows) {
-        const record = parseRow(row);
-        if (record) result.set(row.post_id, record);
+    for (const raw of rows) {
+        const record = parseRow(raw);
+        // The record's `id` is the row's `post_id`.
+        if (record) result.set(record.id, record);
     }
     return result;
 }
@@ -254,7 +267,7 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
     ): Promise<ReplyAppEnrichmentRecord[]> {
         if (limit <= 0) return [];
 
-        const rows = (await getSql()`
+        const rows: unknown[] = await getSql()`
             SELECT post_id, notes, ai_status, ai_error, ai_attempted_at, ai_summary,
                    ai_labels, transcription, sentiment, energy_level, engagement_score,
                    status, read_at
@@ -262,7 +275,7 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
             WHERE ai_status = ${aiStatus}
             ORDER BY ai_attempted_at ASC NULLS FIRST
             LIMIT ${limit}
-        `) as EnrichmentRow[];
+        `;
 
         return rows.map(parseRow).filter((r): r is ReplyAppEnrichmentRecord => r !== null);
     },
@@ -275,7 +288,7 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
         // `::int` because Postgres `count()` is bigint, which the driver hands
         // back as a string — silently turning every tile into `"0"` and
         // rendering as such rather than failing.
-        const [row] = (await getSql()`
+        const [row] = parseRows(PipelineCountRowSchema, await getSql()`
             SELECT
                 count(*) FILTER (WHERE ai_status = 'pending')::int AS pending,
                 count(*) FILTER (
@@ -290,7 +303,7 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
                 count(*) FILTER (WHERE ai_status = 'error')::int AS errors,
                 count(*) FILTER (WHERE ai_status = 'gated')::int AS gated
             FROM reply_enrichments
-        `) as PipelineCountRow[];
+        `);
 
         // An aggregate with no GROUP BY always returns exactly one row, even
         // over an empty table. The guard is for the impossible case rather than
@@ -347,16 +360,16 @@ export interface PromptEnrichmentRollup {
     gated: number;
 }
 
-type RollupRow = {
-    root_post_id: string;
-    avg_engagement: number | null;
-    positive: number;
-    neutral: number;
-    negative: number;
-    scored: number;
-    pending: number;
-    gated: number;
-};
+const RollupRowSchema = z.object({
+    root_post_id: z.string(),
+    avg_engagement: sqlNumber.nullable(),
+    positive: sqlNumber,
+    neutral: sqlNumber,
+    negative: sqlNumber,
+    scored: sqlNumber,
+    pending: sqlNumber,
+    gated: sqlNumber,
+});
 
 /**
  * The rollup for a page of prompts — one grouped query, never one per prompt.
@@ -377,7 +390,7 @@ export async function getPromptEnrichmentRollups(
     const uniqueIds = Array.from(new Set(rootPostIds.filter((id) => id && id.trim())));
     if (uniqueIds.length === 0) return result;
 
-    const rows = (await getSql()`
+    const rows = parseRows(RollupRowSchema, await getSql()`
         SELECT
             root_post_id,
             (avg(engagement_score) FILTER (
@@ -392,7 +405,7 @@ export async function getPromptEnrichmentRollups(
         FROM reply_enrichments
         WHERE root_post_id = ANY(${uniqueIds}::text[])
         GROUP BY root_post_id
-    `) as RollupRow[];
+    `);
 
     for (const row of rows) {
         result.set(row.root_post_id, {
@@ -412,12 +425,12 @@ export async function getPromptEnrichmentRollups(
  */
 export async function listReplyIdsMissingRoot(limit: number, after?: string): Promise<string[]> {
     if (limit <= 0) return [];
-    const rows = (await getSql()`
+    const rows = parseRows(z.object({ post_id: z.string() }), await getSql()`
         SELECT post_id FROM reply_enrichments
         WHERE root_post_id IS NULL
           AND post_id > ${after ?? ''}
         ORDER BY post_id
         LIMIT ${limit}
-    `) as { post_id: string }[];
+    `);
     return rows.map((r) => r.post_id);
 }

@@ -2,7 +2,7 @@ import { z } from 'zod';
 // The registered (named) variants, not the raw shared schemas — see
 // `openapi-components.ts`. They parse identically; the only difference is that
 // each renders as a `$ref` instead of being inlined at every use site.
-import { PostRecordPublic, AudioEmbedView, ViewerState, ProfileView as ProfileViewComponent } from './openapi-components.js';
+import { PostRecordPublic, AudioEmbedView, ViewerState, ProfileViewBasic } from './openapi-components.js';
 import { AudioPostViewSchema } from 'shared/types/audio';
 import { TimestampSchema } from 'shared/types/records';
 
@@ -86,8 +86,13 @@ export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
      * published `/@<uid>/<postId>` links that resolve to nothing. An author with
      * no `users` row composes as the id-only profile rather than being absent,
      * so the field is always there to read.
+     *
+     * Declared as `ProfileViewBasic`, which is what is sent. It used to declare
+     * the full self-tier `ProfileView` (phone, email, badge counters) and rely
+     * on the handler narrowing it, so the contract on a public route promised
+     * fields that must never be on it.
      */
-    author: ProfileViewComponent,
+    author: ProfileViewBasic,
     replyCount: z.number().int().min(0).default(0),
     lastReplyAt: TimestampSchema.optional(),
     status: z.enum(['live', 'archived']).default('live'),

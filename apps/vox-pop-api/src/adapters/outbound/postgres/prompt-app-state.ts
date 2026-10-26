@@ -1,4 +1,6 @@
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows, sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
 import type { PromptAppState, PromptStatus, ReachKind } from '../../../lib/ports/prompt-app-state.js';
 
 /**
@@ -13,15 +15,16 @@ import type { PromptAppState, PromptStatus, ReachKind } from '../../../lib/ports
  */
 
 /** The columns every read selects, in one place so the row mapper cannot fall behind. */
-type StateRow = {
-    post_id: string;
-    reply_count: number;
-    last_reply_at: Date | null;
-    status: string;
-    view_count: number | null;
-    listen_count: number | null;
-    moderation_hidden_at: Date | null;
-};
+const StateRowSchema = z.object({
+    post_id: z.string(),
+    reply_count: sqlNumber,
+    last_reply_at: sqlDate.nullable(),
+    status: z.string(),
+    view_count: sqlNumber.nullable(),
+    listen_count: sqlNumber.nullable(),
+    moderation_hidden_at: sqlDate.nullable(),
+});
+type StateRow = z.infer<typeof StateRowSchema>;
 
 function rowToState(row: StateRow): PromptAppState {
     return {
@@ -67,12 +70,12 @@ export async function getPromptAppStates(postIds: string[]): Promise<Map<string,
     // the type out from `post_id` on its own, but the cast is the difference
     // between "correct" and "correct as long as every driver serializes an
     // array parameter the way the test harness does".
-    const rows = (await getSql()`
+    const rows = parseRows(StateRowSchema, await getSql()`
         SELECT post_id, reply_count, last_reply_at, status, view_count, listen_count,
                moderation_hidden_at
         FROM prompt_app_state
         WHERE post_id = ANY(${uniqueIds}::text[])
-    `) as StateRow[];
+    `);
 
     for (const row of rows) {
         result.set(row.post_id, rowToState(row));
@@ -184,15 +187,16 @@ export interface PromptStateListRow {
  * touched is not here at all. The console says so; it is a lookup aid, and the
  * per-user prompt list (read from Antiphony) is the complete one.
  */
-type ListRow = {
-    post_id: string;
-    reply_count: number;
-    last_reply_at: Date | null;
-    status: string;
-    moderation_hidden_at: Date | null;
-    moderation_reason: string | null;
-    moderation_by: string | null;
-};
+const ListRowSchema = z.object({
+    post_id: z.string(),
+    reply_count: sqlNumber,
+    last_reply_at: sqlDate.nullable(),
+    status: z.string(),
+    moderation_hidden_at: sqlDate.nullable(),
+    moderation_reason: z.string().nullable(),
+    moderation_by: z.string().nullable(),
+});
+type ListRow = z.infer<typeof ListRowSchema>;
 
 function toListRow(r: ListRow): PromptStateListRow {
     return {
@@ -208,12 +212,12 @@ function toListRow(r: ListRow): PromptStateListRow {
 
 /** One prompt's row for the console, or null when nothing has happened to it yet. */
 export async function getPromptStateRow(postId: string): Promise<PromptStateListRow | null> {
-    const rows = (await getSql()`
+    const rows = parseRows(ListRowSchema, await getSql()`
         SELECT post_id, reply_count, last_reply_at, status,
                moderation_hidden_at, moderation_reason, moderation_by
         FROM prompt_app_state
         WHERE post_id = ${postId}
-    `) as ListRow[];
+    `);
     return rows[0] ? toListRow(rows[0]) : null;
 }
 
@@ -222,7 +226,8 @@ export async function listPromptStates(
     limit: number,
 ): Promise<PromptStateListRow[]> {
     const sql = getSql();
-    const rows = (
+    const rows = parseRows(
+        ListRowSchema,
         filter === 'hidden'
             ? await sql`
                 SELECT post_id, reply_count, last_reply_at, status,
@@ -238,8 +243,8 @@ export async function listPromptStates(
                 FROM prompt_app_state
                 ORDER BY COALESCE(last_reply_at, updated_at) DESC
                 LIMIT ${limit}
-            `
-    ) as ListRow[];
+            `,
+    );
     return rows.map(toListRow);
 }
 

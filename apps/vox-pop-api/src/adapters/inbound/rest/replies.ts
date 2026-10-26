@@ -50,11 +50,11 @@ const createRouteDef = createAppRoute({
     path: '/',
     tags: ['Replies'],
     operationId: 'createReply',
-    summary: 'Reply to a prompt or another reply',
+    summary: 'Reply to a prompt',
     description:
         'Creates a `dev.antiphony.audio.post` with a `reply` reference to `parentPostId`, authored by ' +
-        'the viewer. Only the thread participants may reply past the first turn (403 otherwise). ' +
-        'Supports `Idempotency-Key`.',
+        'the viewer. `parentPostId` must be a prompt: replying to a reply is refused with 403 and ' +
+        '`error.code: reply_to_reply_not_supported`. Supports `Idempotency-Key`.',
     // Responders reach this. Answering a prompt is the entire reason the
     // responder tier exists, so this is the one write it must keep.
     middleware: [
@@ -75,7 +75,7 @@ const createRouteDef = createAppRoute({
         200: jsonResponse(CreateResponseSchema, 'Reply created'),
         400: errorResponse('Validation failed'),
         401: errorResponse('Not authenticated'),
-        403: errorResponse('Not a permitted participant on this thread'),
+        403: errorResponse('The parent is a reply, not a prompt (`reply_to_reply_not_supported`), or replies are closed to the viewer'),
         404: errorResponse('Parent post not found'),
         409: errorResponse('Idempotency conflict — prior request still in flight'),
         // Two sources, hence the explicit entry overriding what createAppRoute

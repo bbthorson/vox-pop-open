@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { sendExpoPush } from './expo-push.js';
+import { fetchExpoReceipts, sendExpoPush } from './expo-push.js';
 
 const message = { title: 'T', body: 'B', data: { url: 'https://x', postId: 'p' }, badge: 2 };
 const tok = (n: number) => `ExponentPushToken[${n}]`;
@@ -26,9 +26,9 @@ describe('sendExpoPush', () => {
         const results = await sendExpoPush([tok(0), tok(1), tok(2)], message, undefined);
 
         expect(results).toEqual([
-            { success: true },
+            { success: true, ticketId: '0' },
             { success: false, errorCode: 'DeviceNotRegistered', message: 'gone' },
-            { success: true },
+            { success: true, ticketId: '2' },
         ]);
         const [url, init] = fetchMock.mock.calls[0]!;
         expect(url).toBe('https://exp.host/--/api/v2/push/send');
@@ -74,5 +74,43 @@ describe('sendExpoPush', () => {
         });
         const results = await sendExpoPush([tok(0)], message, undefined);
         expect(results).toEqual([{ success: false, errorCode: null, message: 'connection reset' }]);
+    });
+});
+
+describe('fetchExpoReceipts', () => {
+    it('maps the receipts Expo has, and leaves out ids it has none for yet', async () => {
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            json({
+                data: {
+                    a: { status: 'ok' },
+                    b: { status: 'error', message: 'not registered', details: { error: 'DeviceNotRegistered' } },
+                },
+            }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const receipts = await fetchExpoReceipts(['a', 'b', 'c'], undefined);
+
+        expect(Object.fromEntries(receipts)).toEqual({
+            a: { ok: true },
+            b: { ok: false, errorCode: 'DeviceNotRegistered', message: 'not registered' },
+        });
+        const [url, init] = fetchMock.mock.calls[0]!;
+        expect(url).toBe('https://exp.host/--/api/v2/push/getReceipts');
+        expect(JSON.parse(String(init?.body))).toEqual({ ids: ['a', 'b', 'c'] });
+    });
+
+    it('asks for at most 1000 ids per request', async () => {
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => json({ data: {} }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await fetchExpoReceipts(Array.from({ length: 1500 }, (_, i) => `t${i}`), undefined);
+
+        expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).ids.length)).toEqual([1000, 500]);
+    });
+
+    it('throws when it could not ask, so the sweep keeps the tickets', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => json({}, 503)));
+        await expect(fetchExpoReceipts(['a'], undefined)).rejects.toThrow('503');
     });
 });

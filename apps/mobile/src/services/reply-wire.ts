@@ -11,8 +11,9 @@ import type { InboxRow } from '@/db';
  * in the BFF's Postgres-backed service bindings — unreachable from the app, and banned by the import
  * firewall (see `eslint.config.mjs`). apps/web faces the identical problem and
  * solves it the same way in `packages/bff-client/antiphony-view-adapter.ts`. This
- * is the third such mirror; the BFF's own comment flags that drift between them
- * is the risk, so keep this file honest against that schema when it moves.
+ * is the third such mirror; drift between them is the risk, and
+ * `wire.contract.test.ts` checks every mirror here against the BFF's committed
+ * `openapi.json`, so a field renamed or retyped upstream fails CI.
  *
  * **Deliberately partial.** Only the fields mobile actually renders are
  * modelled. Zod strips unknown keys, so the owner-tier clusters we don't show

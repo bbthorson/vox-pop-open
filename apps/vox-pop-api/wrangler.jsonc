@@ -107,7 +107,8 @@
     // scored, and it fails silently because nobody is waiting on it.
     //
     // ── The second cron ───────────────────────────────────────────────────────
-    // The TTL sweep (`lib/ttl-sweep.ts`), hourly at :07.
+    // The TTL sweep (`lib/ttl-sweep.ts`) and the Expo receipt sweep
+    // (`lib/push-receipt-sweep.ts`), hourly at :07.
     //
     // It had none. Cloud Scheduler used to POST `/api/v1/system/ttl/sweep`; no
     // scheduler survived the move to Workers and no cron line replaced it, so
@@ -148,6 +149,12 @@
 
         // The Antiphony platform — canonical posts, replies and audio blobs.
         "ANTIPHONY_API_BASE_URL": "https://api.antiphony.dev",
+
+        // Web Push (VAPID). Public by definition; the private half is the
+        // VAPID_PRIVATE_KEY secret. The public key must match
+        // NEXT_PUBLIC_VAPID_PUBLIC_KEY in apps/web/.env.production.
+        "VAPID_PUBLIC_KEY": "BF1xEGH5i7qY2oSd2LMY_esD0cbnAkYDC89vLzoCrl-pA5PXj4m4hjvsUi6-DEIA85ncggYBmmBNEbcAiyQRB8w",
+        "VAPID_SUBJECT": "https://voxpop.audio",
 
         // CORS allowlist for browser-direct callers. Mirrors the Cloud Run
         // service's value; keep the two in step until that service is retired.
@@ -273,6 +280,11 @@
     //   npx wrangler secret put R2_SECRET_ACCESS_KEY     --name vox-pop-api
     //   npx wrangler secret put APP_DID_SIGNING_KEY      --name vox-pop-api
     //   npx wrangler secret put ADMIN_DIDS               --name vox-pop-api
+    //   npx wrangler secret put PII_ENCRYPTION_KEYS      --name vox-pop-api
+    //   npx wrangler secret put PII_BLIND_INDEX_KEY      --name vox-pop-api
+    //     (generate with scripts/generate-pii-keys.mjs; keep a copy outside
+    //     Cloudflare — losing them loses every stored phone number and email.
+    //     /health reports `piiKeys.ok`.)
     //
     // Copy each out of Secret Manager without printing it:
     //   gcloud secrets versions access latest --secret=SESSION_JWT_PRIVATE_KEY \

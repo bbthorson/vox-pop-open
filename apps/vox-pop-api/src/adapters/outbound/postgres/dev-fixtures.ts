@@ -1,4 +1,6 @@
 import { getSql } from '../../../lib/neon.js';
+import { parseRows, UidRowSchema } from '../../../lib/sql-rows.js';
+import { sealPii } from '../../../lib/pii-crypto.js';
 /**
  * A dev fixture identity.
  *
@@ -77,13 +79,14 @@ export async function ensureDevUser(fixture: DevUserFixture): Promise<{ created:
     // keys on — and never to NULL: the value has to be present for
     // `!profile.handle` to mean "not onboarded yet" rather than "written by
     // something that forgot the field".
-    const created = (await getSql()`
-        INSERT INTO users (uid, handle, display_name, phone_number, bluesky_did)
-        VALUES (${uid}, ${handle ?? ''}, ${displayName ?? null}, ${phoneNumber ?? null},
+    const phone = await sealPii('users.phone', uid, phoneNumber);
+    const created = parseRows(UidRowSchema, await getSql()`
+        INSERT INTO users (uid, handle, display_name, phone_hash, phone_ciphertext, bluesky_did)
+        VALUES (${uid}, ${handle ?? ''}, ${displayName ?? null}, ${phone.hash}, ${phone.ciphertext},
                 ${blueskyDid ?? null})
         ON CONFLICT (uid) DO NOTHING
         RETURNING uid
-    `) as { uid: string }[];
+    `);
 
     // The one thing that is backfilled onto an existing row, and the exception
     // is narrow on purpose.

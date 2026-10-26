@@ -1,6 +1,7 @@
-import type { z } from 'zod';
+import { z } from 'zod';
 import { BadgeResetRequestSchema } from 'shared/api-codecs';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows, sqlNumber } from '../../../lib/sql-rows.js';
 
 /** Inferred rather than hand-written so the enum can only be widened in one place. */
 type BadgeType = z.infer<typeof BadgeResetRequestSchema>['type'];
@@ -91,13 +92,13 @@ export class UnknownUserError extends Error {
  * would mark the notification as seen at the moment it was created.
  */
 export async function incrementUnreadReplyCount(uid: string): Promise<number> {
-    const rows = (await getSql()`
+    const rows = parseRows(z.object({ unread_reply_count: sqlNumber }), await getSql()`
         UPDATE users
             SET unread_reply_count = unread_reply_count + 1,
                 updated_at         = now()
         WHERE uid = ${uid}
         RETURNING unread_reply_count
-    `) as { unread_reply_count: number }[];
+    `);
     if (rows.length === 0) throw new UnknownUserError(uid);
     return rows[0]!.unread_reply_count;
 }

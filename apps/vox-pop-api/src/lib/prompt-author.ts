@@ -1,4 +1,4 @@
-import { toProfileViewBasic, type ProfileView } from 'shared/types/views';
+import { toProfileViewBasic, type ProfileViewBasic } from 'shared/types/views';
 import { loadUserProfiles } from './ports/bindings.js';
 
 /**
@@ -37,13 +37,10 @@ import { loadUserProfiles } from './ports/bindings.js';
  */
 export async function resolvePromptAuthors(
     authorIds: string[],
-): Promise<Map<string, ProfileView>> {
+): Promise<Map<string, ProfileViewBasic>> {
     const full = await loadUserProfiles(authorIds);
-    const basic = new Map<string, ProfileView>();
-    // `ProfileViewBasic` is a strict subset of `ProfileView` (every field past
-    // `id` is optional on both), so the narrowed shape still satisfies the
-    // response schema the routes declare.
-    for (const [uid, profile] of full) basic.set(uid, toProfileViewBasic(profile) as ProfileView);
+    const basic = new Map<string, ProfileViewBasic>();
+    for (const [uid, profile] of full) basic.set(uid, toProfileViewBasic(profile));
     return basic;
 }
 
@@ -59,8 +56,8 @@ export async function resolvePromptAuthors(
  * whose author no longer exists, which is a different problem from the one
  * above and not one a handle can fix.
  */
-export function unknownPromptAuthor(authorId: string): ProfileView {
-    return toProfileViewBasic({ id: authorId }) as ProfileView;
+export function unknownPromptAuthor(authorId: string): ProfileViewBasic {
+    return toProfileViewBasic({ id: authorId });
 }
 
 /**
@@ -85,7 +82,7 @@ export function unknownPromptAuthor(authorId: string): ProfileView {
  */
 export function visibleAuthorDid(
     authorDid: string | undefined,
-    author: ProfileView,
+    author: ProfileViewBasic,
     viewerIsAuthor: boolean,
 ): string | undefined {
     if (!authorDid) return undefined;

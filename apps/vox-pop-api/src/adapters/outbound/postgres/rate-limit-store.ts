@@ -1,4 +1,6 @@
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows, sqlNumber } from '../../../lib/sql-rows.js';
 import { RateLimitContentionError, type RateLimitStore } from '../../../lib/ports/rate-limit.js';
 
 /**
@@ -66,7 +68,7 @@ export const postgresRateLimitStore: RateLimitStore = {
         const expiresAt = new Date(resetAt.getTime() + 60 * 60 * 1000);
 
         try {
-            const rows = (await getSql()`
+            const rows = parseRows(z.object({ count: sqlNumber }), await getSql()`
                 INSERT INTO rate_limits (key, count, reset_at, expires_at)
                 VALUES (${key}, 1, ${resetAt}, ${expiresAt})
                 ON CONFLICT (key) DO UPDATE SET
@@ -80,7 +82,7 @@ export const postgresRateLimitStore: RateLimitStore = {
                     expires_at = CASE WHEN rate_limits.reset_at <= ${now}
                                       THEN ${expiresAt} ELSE rate_limits.expires_at END
                 RETURNING count
-            `) as { count: number }[];
+            `);
 
             // `count` is this request's own position in the window, because the
             // increment and the read are one statement. Exactly `limit` callers
@@ -102,8 +104,8 @@ export const postgresRateLimitStore: RateLimitStore = {
  * write. `expires_at` is an hour later precisely to keep those apart.
  */
 export async function deleteExpiredRateLimits(): Promise<number> {
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         DELETE FROM rate_limits WHERE expires_at < now() RETURNING 1
-    `) as unknown[];
+    `;
     return rows.length;
 }

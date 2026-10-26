@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { ProfileViewSchema } from 'shared/types/views';
 import type { ProfileView } from 'shared/types/views';
 import { getSql } from '../../../lib/neon.js';
+import { sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
+import { openPii } from '../../../lib/pii-crypto.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -57,20 +59,20 @@ const UserRowSchema = z.object({
     website: z.string().nullable(),
     usage_intent: z.string().nullable(),
     links: z.array(z.object({ label: z.string(), url: z.string() })).nullable(),
-    email: z.string().nullable(),
-    phone_number: z.string().nullable(),
+    email_ciphertext: z.string().nullable(),
+    phone_ciphertext: z.string().nullable(),
     bluesky_handle: z.string().nullable(),
     bluesky_did: z.string().nullable(),
     show_bluesky_publicly: z.boolean().nullable(),
     is_verified: z.boolean().nullable(),
-    stats_followers: z.number(),
-    stats_following: z.number(),
-    stats_prompts: z.number(),
+    stats_followers: sqlNumber,
+    stats_following: sqlNumber,
+    stats_prompts: sqlNumber,
     tier: z.string(),
-    new_replier_count: z.number(),
-    unread_reply_count: z.number(),
-    last_seen_at: z.date().nullable(),
-    created_at: z.date(),
+    new_replier_count: sqlNumber,
+    unread_reply_count: sqlNumber,
+    last_seen_at: sqlDate.nullable(),
+    created_at: sqlDate,
 });
 type UserRow = z.infer<typeof UserRowSchema>;
 
@@ -92,7 +94,14 @@ function nullToUndefined<T>(value: T | null): T | undefined {
  * counts) and coerces `createdAt` through `TimestampSchema`, so the parsed value
  * is what callers should get rather than the literal below.
  */
-function rowToProfile(row: UserRow): ProfileView {
+async function rowToProfile(row: UserRow): Promise<ProfileView> {
+    // Decrypted here, once per row, because `ProfileView` carries both to the
+    // tiers allowed to see them (self, and the owner's view of a handle-less
+    // replier via `toReplierForOwner`). The ciphertext is bound to this uid.
+    const [email, phoneNumber] = await Promise.all([
+        openPii('users.email', row.uid, row.email_ciphertext),
+        openPii('users.phone', row.uid, row.phone_ciphertext),
+    ]);
     const candidate = {
         id: row.uid,
         handle: row.handle,
@@ -102,8 +111,8 @@ function rowToProfile(row: UserRow): ProfileView {
         website: row.website,
         usageIntent: row.usage_intent,
         links: nullToUndefined(row.links),
-        email: nullToUndefined(row.email),
-        phoneNumber: row.phone_number,
+        email: nullToUndefined(email),
+        phoneNumber,
         // Both halves or neither. `removeBlueskyIdentity` nulls the pair, so a
         // disconnected account looks like one that never connected, rather than
         // leaving a `{did: null}` shape every read path has to defend against.
@@ -144,7 +153,7 @@ export async function loadUserProfile(uid: string): Promise<ProfileView | null> 
     if (!uid || !uid.trim()) return null;
     const rows = parseUserRows(await getSql()`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               email, phone_number, bluesky_handle, bluesky_did, show_bluesky_publicly,
+               email_ciphertext, phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users
@@ -169,13 +178,14 @@ export async function loadUserProfiles(uids: string[]): Promise<Map<string, Prof
 
     const rows = parseUserRows(await getSql()`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               email, phone_number, bluesky_handle, bluesky_did, show_bluesky_publicly,
+               email_ciphertext, phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users
         WHERE uid = ANY(${uniqueIds}::text[]) AND status <> 'deactivated'
     `);
-    for (const row of rows) result.set(row.uid, rowToProfile(row));
+    const profiles = await Promise.all(rows.map(rowToProfile));
+    for (const profile of profiles) result.set(profile.id, profile);
     return result;
 }
 
@@ -211,7 +221,7 @@ export async function getUserProfileByHandle(handle: string): Promise<ProfileVie
 
     const byHandle = parseUserRows(await sql`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               email, phone_number, bluesky_handle, bluesky_did, show_bluesky_publicly,
+               email_ciphertext, phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users

@@ -191,6 +191,26 @@ const FIXTURE: StubPost[] = [
         audioUrl: SEED_AUDIO_URL,
         durationMs: 18000,
     },
+    // Jane's own prompts. She is the seeded contact with a handle, so these are
+    // what the Relationships drill-in (`PersonPrompts.tsx`) shows locally.
+    {
+        postId: 'seed-jane-prompt-1',
+        kind: 'prompt',
+        authorId: JANE,
+        text: '',
+        title: "What's a small kindness from a stranger you still think about?",
+        createdAt: '2026-07-14T10:00:00.000Z',
+        audioUrl: SEED_AUDIO_URL,
+        durationMs: 14000,
+    },
+    {
+        postId: 'seed-jane-prompt-2',
+        kind: 'prompt',
+        authorId: JANE,
+        text: '',
+        title: 'Which advice did you ignore, and were you right to?',
+        createdAt: '2026-07-15T10:00:00.000Z',
+    },
     // Replies on seed-prompt-replies (thread root authored by DEV_USER, so they
     // surface in DEV_USER's inbox feed via rootAuthor=DEV_USER).
     {

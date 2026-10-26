@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { ScreeningRuleRecordSchema, type ScreeningRuleRecord } from 'shared/types/records';
 import type { ScreeningRuleDependencies } from '@vox-pop/hosted/ports/screening-dependencies';
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { sqlDate } from '../../../lib/sql-rows.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -24,16 +26,16 @@ import { logger } from '../../../lib/logger.js';
  */
 
 /** The stored row, before it is turned back into a record. */
-type RuleRow = {
-    id: string;
-    owner_id: string;
-    e164: string;
-    label: string | null;
-    action: string;
-    source: string;
-    expires_at: Date | null;
-    created_at: Date;
-};
+const RuleRowSchema = z.object({
+    id: z.string(),
+    owner_id: z.string(),
+    e164: z.string(),
+    label: z.string().nullable(),
+    action: z.string(),
+    source: z.string(),
+    expires_at: sqlDate.nullable(),
+    created_at: sqlDate,
+});
 
 /**
  * Validate a row into a record, or `null` with a log line.
@@ -42,7 +44,13 @@ type RuleRow = {
  * absent rather than throwing, so one corrupt rule cannot take out the whole
  * list. The logging is what keeps that from being silent.
  */
-function parseRuleRow(row: RuleRow): ScreeningRuleRecord | null {
+function parseRuleRow(raw: unknown): ScreeningRuleRecord | null {
+    const rowParse = RuleRowSchema.safeParse(raw);
+    if (!rowParse.success) {
+        logger.error({ issues: rowParse.error.format() }, '[screening-deps] screening rule row failed validation');
+        return null;
+    }
+    const row = rowParse.data;
     const parsed = ScreeningRuleRecordSchema.safeParse({
         id: row.id,
         ownerId: row.owner_id,
@@ -67,22 +75,22 @@ export const postgresScreeningDependencies: ScreeningRuleDependencies = {
     async listRules(uid: string): Promise<ScreeningRuleRecord[]> {
         if (!uid || !uid.trim()) return [];
 
-        const rows = (await getSql()`
+        const rows: unknown[] = await getSql()`
             SELECT id, owner_id, e164, label, action, source, expires_at, created_at
             FROM screening_rules
             WHERE owner_id = ${uid}
             ORDER BY created_at DESC
-        `) as RuleRow[];
+        `;
 
         return rows.map(parseRuleRow).filter((r): r is ScreeningRuleRecord => r !== null);
     },
 
     async getRule(uid: string, ruleId: string): Promise<ScreeningRuleRecord | null> {
-        const rows = (await getSql()`
+        const rows: unknown[] = await getSql()`
             SELECT id, owner_id, e164, label, action, source, expires_at, created_at
             FROM screening_rules
             WHERE owner_id = ${uid} AND id = ${ruleId}
-        `) as RuleRow[];
+        `;
         const row = rows[0];
         return row ? parseRuleRow(row) : null;
     },

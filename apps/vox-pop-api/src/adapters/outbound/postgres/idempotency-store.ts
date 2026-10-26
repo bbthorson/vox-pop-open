@@ -1,4 +1,6 @@
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows, UidRowSchema } from '../../../lib/sql-rows.js';
 import type {
     IdempotencyClaim,
     IdempotencyKey,
@@ -58,10 +60,11 @@ import type {
  * inter-instance clock skew is not a quantity that matters.
  */
 
-interface ClaimRow {
-    status: string;
-    response: unknown;
-}
+const ClaimRowSchema = z.object({
+    status: z.string(),
+    // jsonb: whatever `complete` stored, replayed verbatim.
+    response: z.unknown(),
+});
 
 export const postgresIdempotencyStore: IdempotencyStore = {
     async claim(key: IdempotencyKey, policy: IdempotencyPolicy): Promise<IdempotencyClaim> {
@@ -70,7 +73,7 @@ export const postgresIdempotencyStore: IdempotencyStore = {
         const staleCutoff = new Date(now.getTime() - policy.processingTimeoutMs);
         const expiresAt = new Date(now.getTime() + policy.ttlMs);
 
-        const taken = (await getSql()`
+        const taken = parseRows(UidRowSchema, await getSql()`
             INSERT INTO idempotency_keys (uid, key_hash, status, response, claimed_at, expires_at)
             VALUES (${key.uid}, ${key.keyHash}, 'processing', NULL, ${now}, ${expiresAt})
             ON CONFLICT (uid, key_hash) DO UPDATE
@@ -90,14 +93,14 @@ export const postgresIdempotencyStore: IdempotencyStore = {
                         AND idempotency_keys.claimed_at <= ${staleCutoff}
                     )
             RETURNING uid
-        `) as { uid: string }[];
+        `);
 
         if (taken.length > 0) return { outcome: 'claimed' };
 
-        const rows = (await getSql()`
+        const rows = parseRows(ClaimRowSchema, await getSql()`
             SELECT status, response FROM idempotency_keys
             WHERE uid = ${key.uid} AND key_hash = ${key.keyHash}
-        `) as ClaimRow[];
+        `);
         const row = rows[0];
 
         // Released or swept between the two statements — nobody holds it.
@@ -148,8 +151,8 @@ export const postgresIdempotencyStore: IdempotencyStore = {
 
 /** Garbage collection for `lib/ttl-sweep.ts`. Expiry is enforced in `claim`. */
 export async function deleteExpiredIdempotencyKeys(): Promise<number> {
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         DELETE FROM idempotency_keys WHERE expires_at < now() RETURNING 1
-    `) as unknown[];
+    `;
     return rows.length;
 }

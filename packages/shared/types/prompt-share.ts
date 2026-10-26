@@ -110,6 +110,14 @@ export function promptPublicUrl(target: PromptShareTarget, publicBaseUrl: Public
 }
 
 /**
+ * Canonical public profile URL for a handle, on the same public origin as
+ * {@link promptPublicUrl}.
+ */
+export function publicProfileUrl(handle: string, publicBaseUrl: PublicBaseUrl): string {
+    return `${trimTrailingSlashes(publicBaseUrl)}/@${normalizeShareHandle(handle)}`;
+}
+
+/**
  * Copy-pasteable embed snippet for a prompt.
  *
  * ## This takes the EMBED base, not the public base

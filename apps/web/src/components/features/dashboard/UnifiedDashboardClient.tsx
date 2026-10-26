@@ -9,6 +9,7 @@ import type { PeopleSortKey } from 'shared/types/people';
 import type { PromptSortKey, PromptStatusFilter } from 'shared/types/prompts';
 import type { PromptView } from 'shared/types/views';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
+import type { PersonDrillIn } from '@/lib/person-drill-in';
 
 import { OrgContextSwitcher } from './OrgContextSwitcher';
 
@@ -62,6 +63,8 @@ interface UnifiedDashboardClientProps {
     initialPromptQuery?: string;
     initialPeopleSort?: PeopleSortKey;
     initialPeopleQuery?: string;
+    /** The Relationships drill-in from the URL (`?view=`, `?theirPromptId=`), parsed in `page.tsx`. */
+    initialPeopleDrillIn?: PersonDrillIn;
     currentOrgId?: string | null;
     orgOptions?: OrgOption[];
 }
@@ -81,6 +84,7 @@ export function UnifiedDashboardClient({
     initialPromptQuery,
     initialPeopleSort,
     initialPeopleQuery,
+    initialPeopleDrillIn,
     currentOrgId = null,
     orgOptions = [],
 }: UnifiedDashboardClientProps) {
@@ -133,6 +137,7 @@ export function UnifiedDashboardClient({
                     currentOrgId={currentOrgId}
                     initialSort={initialPeopleSort}
                     initialQuery={initialPeopleQuery}
+                    initialDrillIn={initialPeopleDrillIn}
                 />
             </div>
         </div>

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-10-23
 ---
 
 # Authentication Architecture
@@ -198,8 +198,12 @@ the remount race is *fully closed*, not merely mitigated.
 > gone. Anyone reading that would conclude this PII is not in our database, and
 > plan access controls accordingly.
 
-Phone numbers live in **Neon Postgres**, as a `phone_number` column on the user
-identity table (`apps/vox-pop-api/migrations/0004_wave4_identity_orgs.sql`).
+Phone numbers live in **Neon Postgres** on the user identity table, and since
+2026-10-23 never in plaintext: `phone_hash` (a keyed HMAC blind index, which
+carries the one-number-one-identity unique index) and `phone_ciphertext`
+(AES-256-GCM bound to the uid), keys in Worker secrets
+(`apps/vox-pop-api/migrations/0015_users_contact_pii_encrypted.sql`,
+`apps/vox-pop-api/src/lib/pii-crypto.ts`). Email is stored the same way.
 
 Two consequences worth stating plainly, because the old text implied the
 opposite:
@@ -217,7 +221,9 @@ opposite:
   tested in `antiphony-client.test.ts`) fails the call closed if a phone number or
   email ever reaches that header. See `specs/data-separation.md` § 7.
 
-### Open: stop storing the number in the clear (noted 2026-08-22, not scoped)
+### Done 2026-10-23: stop storing the number in the clear (noted 2026-08-22)
+
+Built as described below, for `users`; see the paragraph above. Kept for the reasoning.
 
 Worth designing before the user table gets large. Three things to get right, and
 the obvious version of this does not work:

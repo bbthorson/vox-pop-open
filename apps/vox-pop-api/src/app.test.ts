@@ -32,6 +32,12 @@ describe('@vox-pop/api scaffold', () => {
         expect(JSON.stringify(body)).not.toContain('"d"');
     });
 
+    it('reports whether the PII keys load on /health, without key material', async () => {
+        const body = await (await app().request('/health')).json();
+        // Tests run on the committed dev keys.
+        expect(body.piiKeys).toEqual({ ok: true, currentKeyId: 'dev' });
+    });
+
     it('propagates an inbound X-Request-ID', async () => {
         const res = await app().request('/', { headers: { 'X-Request-ID': 'abc-123' } });
         expect(res.headers.get('X-Request-ID')).toBe('abc-123');

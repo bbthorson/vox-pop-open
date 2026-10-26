@@ -3,6 +3,7 @@ import {
     promptEmbedCode as buildEmbedCode,
     promptPublicUrl as buildPublicUrl,
     promptShareMessage,
+    publicProfileUrl as buildProfileUrl,
     type PromptShareTarget,
     type ShareOutcome,
 } from 'shared/types/prompt-share';
@@ -61,6 +62,20 @@ function shareTarget(prompt: PromptView): PromptShareTarget {
  */
 export function canSharePrompt(prompt: PromptView): boolean {
     return Boolean(prompt.author?.handle);
+}
+
+/** Someone's public profile page (apps/public). */
+export function profilePublicUrl(handle: string): string {
+    return buildProfileUrl(handle, APP_CONFIG.PUBLIC_BASE_URL);
+}
+
+/**
+ * Someone else's prompt on apps/public, linked from the Relationships drill-in.
+ * Built from the handle the caller already holds rather than `prompt.author`,
+ * since the drill-in has already checked the prompt is that person's.
+ */
+export function theirPromptPublicUrl(handle: string, promptId: string): string {
+    return buildPublicUrl({ handle, promptId, title: '' }, APP_CONFIG.PUBLIC_BASE_URL);
 }
 
 /** Canonical public capture URL for a prompt (apps/public, not this origin). */

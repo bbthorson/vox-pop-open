@@ -6,6 +6,7 @@ import { HydrationBoundary, dehydrate, QueryClient } from '@tanstack/react-query
 import { UnifiedDashboardClient } from '@/components/features/dashboard/UnifiedDashboardClient';
 import { replyFeedFilterKey } from '@/hooks/reply-feed-key';
 import { peopleSortFromParam } from 'shared/types/people';
+import { parsePersonDrillIn } from '@/lib/person-drill-in';
 import { promptSortFromParam, promptStatusFromParam } from 'shared/types/prompts';
 
 interface PageProps {
@@ -60,6 +61,11 @@ export default async function DashboardPage(props: PageProps) {
   const promptQuery = str(searchParams?.promptQ);
   const peopleSort = peopleSortFromParam(str(searchParams?.peopleSort));
   const peopleQuery = str(searchParams?.peopleQ);
+  // The Relationships drill-in (`?view=prompts&theirPromptId=`). Read here so
+  // the first render is already at the level the URL names.
+  const peopleDrillIn = parsePersonDrillIn({
+    get: (name: string) => str(searchParams?.[name]) ?? null,
+  });
 
   // The (dashboard)/layout.tsx auth gate ran before this page and already
   // verified the cookie — `requireSession` re-checks so a missing/invalid
@@ -216,6 +222,7 @@ export default async function DashboardPage(props: PageProps) {
         initialPromptQuery={promptQuery}
         initialPeopleSort={peopleSort}
         initialPeopleQuery={peopleQuery}
+        initialPeopleDrillIn={peopleDrillIn}
         currentOrgId={currentOrg}
         orgOptions={orgOptions}
       />

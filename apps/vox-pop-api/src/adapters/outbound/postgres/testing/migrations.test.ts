@@ -87,6 +87,7 @@ describe('the DDL', () => {
             // 4 (0006): idempotency_keys, pending_uploads, rate_limits. The
             // admin console (0009): admin_audit. Personal API keys (0012):
             // api_keys. Push devices (0013): push_tokens, replacing fcm_tokens.
+            // Expo tickets awaiting a receipt (0014): push_receipts.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
                 'api_keys',
@@ -103,6 +104,7 @@ describe('the DDL', () => {
                 'people',
                 'person_enrichments',
                 'prompt_app_state',
+                'push_receipts',
                 'push_tokens',
                 'rate_limits',
                 'refresh_tokens',
@@ -143,7 +145,7 @@ describe('the DDL', () => {
                  WHERE c.contype = 'f' AND ref.relname = 'users'
                  ORDER BY c.conname`,
             );
-            // `api_keys` (0012) and `push_tokens` (0013) declare their constraint inline, being newer
+            // `api_keys` (0012), `push_tokens` (0013) and `push_receipts` (0014) declare their constraint inline, being newer
             // than the backfill that made the others deferred.
             expect(rows.map((r) => r.conname)).toEqual([
                 'api_keys_uid_fkey',
@@ -152,6 +154,7 @@ describe('the DDL', () => {
                 'organization_members_uid_fkey',
                 'people_owner_uid_fkey',
                 'person_enrichments_viewer_uid_fkey',
+                'push_receipts_uid_fkey',
                 'push_tokens_uid_fkey',
                 'refresh_tokens_uid_fkey',
                 'screening_rules_owner_id_fkey',

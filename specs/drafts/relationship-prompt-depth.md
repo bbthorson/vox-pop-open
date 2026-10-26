@@ -4,7 +4,9 @@ status: draft
 
 # Spec: Relationship depth — a responder's prompts, one level down
 
-> **Status: draft, 2026-10-15.** Nothing here is built. Revised after review: the drill-in lives **on the Relationships tab**, a handle is the
+> **Status: draft, 2026-10-15. Phase 1 (§ 4) built 2026-10-24** in
+> `apps/web/src/components/features/dashboard/panels/PersonPrompts.tsx`.
+> Replying to a contact's prompt (§ 8.2) built 2026-10-24. Revised after review: the drill-in lives **on the Relationships tab**, a handle is the
 > qualifying test, the phone/handle pairing has its own section (§6) and a decision: a number is never shown beside a handle, and
 > reply-from-dashboard is deliberately undecided (§8).
 
@@ -41,9 +43,11 @@ prompts, inside the Relationships tab, and open one to listen.
    their meaning. (Supersedes the Inbox-lens design in the first draft.)
 2. **Qualifying test is `profile.handle`.** No new field. A user with a handle
    and zero prompts shows nothing (no empty section, no error).
-3. **The drill-in is read-only; replying happens in the Inbox** (decided
-   2026-10-15, §8). The Relationships tab may later grow into a voice-messaging
-   client (§8.3); nothing here should preclude that, and nothing here builds it.
+3. **Replying to a contact's prompt happens in the drill-in** (revised
+   2026-10-24, §8.2; the first draft said read-only, replies in the Inbox, but
+   the Inbox only holds the creator's own prompts). The Relationships tab may
+   later grow into a voice-messaging client (§8.3); nothing here should
+   preclude that, and nothing here builds it.
 
 ## 4. Design
 
@@ -235,21 +239,30 @@ So the BFF write path largely exists. **The gap is the dashboard:** a recorder i
 above. Confirm against Antiphony's thread rules before building; that repo is
 authoritative.
 
-### 8.2 Open inside this decision
+### 8.2 Decided 2026-10-24, built (phase 1 of replying)
 
-1. **What is being replied to:** a reply in the creator's inbox (a conversation
-   with a responder), a prompt from the §4 drill-in (the creator answering
-   someone else's prompt), or both? The first matches "replies via the inbox".
-2. **How a phone-only responder receives a reply.** An account holder gets it in
-   the app. A phone-only responder has no inbox; the options (callback, SMS
-   link, nothing) all need the stored number, so they depend on §11 and must
-   decrypt only at send time. This is the privacy-sensitive path.
-3. **Tier.** Reply-from-dashboard spends (storage, transcription, a possible
-   outbound call or SMS); if it is gated, follow the 6-step checklist in
-   `docs/feature-gates.md` and enforce it on `POST /replies`, not in the UI.
-4. **The responder's consent to be contacted.** Hiding contact PII (§6) is about
-   what the creator *sees*; replying to a phone-only responder is the creator
-   *using* it. Decide whether the responder can decline follow-ups.
+1. **What is replied to: prompts only.** A creator replies to someone else's
+   prompt, from the § 4 drill-in's prompt level (Relationships → contact → their
+   prompt), not from the Inbox: the Inbox holds replies to the creator's *own*
+   prompts, where recording makes no sense. The reply is made with the
+   dashboard session, so it is attributed to the creator's account (and DID),
+   and lands in the prompt's private reply space, heard only by its author.
+   `apps/web/src/components/features/dashboard/panels/ReplyToTheirPrompt.tsx`.
+   The drill-in also links out to the contact's public profile and prompt pages.
+   Replying from the public page instead signs in by phone, so a creator without
+   a linked number would reply as a separate phone-only identity; whether public
+   prompts should accept atproto sign-in is a later discussion.
+2. **No replies to replies, for now.** A reply's author need not be tied to an
+   atproto account, so who a reply-to-a-reply is from and who may hear it are
+   undecided. `createReplyOrchestrated` refuses a reply parent on every channel
+   (403, `error.code: reply_to_reply_not_supported`). Antiphony would allow a
+   thread's two participants to continue; this is Vox Pop's narrower rule.
+   Phase 2 designs replying to replies. That also settles how a phone-only
+   responder would receive a reply (it needs the stored number, decrypted only
+   at send time, § 11).
+3. **Tier: ungated** for now. Revisit pricing once prompt replies are in use;
+   if gated, follow `docs/feature-gates.md` and enforce on `POST /replies`.
+4. **Consent to follow-ups:** to be expressed through spaces, decided later.
 
 ### 8.3 Direction, not scope: the Relationships tab as a voice client
 
@@ -289,6 +302,15 @@ the two views are projections of one conversation rather than two stores.
 5. Resolved: the pairing is never displayed (handle present → no number).
 
 ## 11. Phone numbers and email at rest (decided 2026-10-15; separate workstream)
+
+> **Built for `users`, 2026-10-23.** `apps/vox-pop-api/src/lib/pii-crypto.ts`
+> and `apps/vox-pop-api/migrations/0015_users_contact_pii_encrypted.sql`. With one
+> user, § 11.4's five deploys collapsed into one migration that drops the
+> plaintext columns instead of backfilling them; the owner re-entered their own
+> number and email. Keys are Worker secrets (§ 11.6 option 2); no last-four
+> column, the masked label decrypts. Still open: org billing and invite emails,
+> the user's own forwarding number (§ 11.3), the crypto review (§ 11.6 item 4)
+> and the backup purge (§ 11.7).
 
 Decision: stored phone numbers **and email addresses** are protected at rest, by
 the same mechanism. This does not block the

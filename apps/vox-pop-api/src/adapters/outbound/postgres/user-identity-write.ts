@@ -1,5 +1,7 @@
 import { ConflictError, NotFoundError } from 'shared/errors';
 import { getPool, getSql } from '../../../lib/neon.js';
+import { parseRows, UidRowSchema } from '../../../lib/sql-rows.js';
+import { sealPii } from '../../../lib/pii-crypto.js';
 import { logger } from '../../../lib/logger.js';
 import {
     bindPhoneToAuthUser,
@@ -98,9 +100,9 @@ function isUniqueViolation(err: unknown): boolean {
 
 /** Find a user's uid by their linked AT Proto DID, or null if none. */
 export async function findUserByDid(did: string): Promise<string | null> {
-    const rows = (await getSql()`
+    const rows = parseRows(UidRowSchema, await getSql()`
         SELECT uid FROM users WHERE bluesky_did = ${did}
-    `) as { uid: string }[];
+    `);
     return rows[0]?.uid ?? null;
 }
 
@@ -116,11 +118,11 @@ export async function findUserByDid(did: string): Promise<string | null> {
  * TOCTOU race between two first sightings of the same user.
  */
 export async function ensureUserStub(uid: string): Promise<boolean> {
-    const rows = (await getSql()`
+    const rows = parseRows(UidRowSchema, await getSql()`
         INSERT INTO users (uid, handle) VALUES (${uid}, '')
         ON CONFLICT (uid) DO NOTHING
         RETURNING uid
-    `) as { uid: string }[];
+    `);
     return rows.length > 0;
 }
 
@@ -190,9 +192,9 @@ export async function purgeOrphanedUser(uid: string): Promise<void> {
  * not by you", the correct answer. See `handles` in `0004`.
  */
 export async function resolveHandleOwner(handle: string): Promise<string | null> {
-    const rows = (await getSql()`
+    const rows = parseRows(UidRowSchema, await getSql()`
         SELECT uid FROM handles WHERE handle = ${handle}
-    `) as { uid: string }[];
+    `);
     return rows[0]?.uid ?? null;
 }
 
@@ -299,7 +301,7 @@ export async function claimHandle(uid: string, handle: string): Promise<void> {
  * marker `ensureUserStub` writes, so this introduces no new state.
  */
 export async function deactivateUser(uid: string): Promise<void> {
-    const deactivated = (await getSql()`
+    const deactivated = parseRows(UidRowSchema, await getSql()`
         WITH released AS (
             DELETE FROM handles WHERE uid = ${uid} RETURNING handle
         )
@@ -310,7 +312,7 @@ export async function deactivateUser(uid: string): Promise<void> {
                 updated_at     = now()
         WHERE uid = ${uid}
         RETURNING uid
-    `) as { uid: string }[];
+    `);
 
     if (deactivated.length === 0) {
         logger.warn({ uid }, '[pg/user-identity-write] deactivate: no users row; revoking anyway');
@@ -351,13 +353,13 @@ export async function deactivateUser(uid: string): Promise<void> {
 export async function setUserDisabled(uid: string, disabled: boolean): Promise<boolean> {
     const next = disabled ? 'disabled' : 'active';
     const current = disabled ? 'active' : 'disabled';
-    const rows = (await getSql()`
+    const rows = parseRows(UidRowSchema, await getSql()`
         UPDATE users
             SET status     = ${next},
                 updated_at = now()
         WHERE uid = ${uid} AND status = ${current}
         RETURNING uid
-    `) as { uid: string }[];
+    `);
 
     // Revoke even when the row was already disabled: a repeat disable is how an
     // operator asks for "and sign them out again", and deleting nothing costs
@@ -394,7 +396,7 @@ export async function setUserTier(
     source: 'manual_grant' | 'stripe',
     grantedBy?: string,
 ): Promise<void> {
-    const rows = (await getSql()`
+    const rows = parseRows(UidRowSchema, await getSql()`
         UPDATE users
             SET tier            = ${tier},
                 tier_source     = ${source},
@@ -403,7 +405,7 @@ export async function setUserTier(
                 updated_at      = now()
         WHERE uid = ${uid}
         RETURNING uid
-    `) as { uid: string }[];
+    `);
     if (rows.length === 0) throw new Error(`No users row for uid ${uid}`);
 }
 
@@ -445,14 +447,14 @@ export async function setBlueskyIdentity(
 ): Promise<void> {
     let rows: { uid: string }[];
     try {
-        rows = (await getSql()`
+        rows = parseRows(UidRowSchema, await getSql()`
             UPDATE users
                 SET bluesky_handle = ${identity.handle},
                     bluesky_did    = ${identity.did},
                     updated_at     = now()
             WHERE uid = ${uid}
             RETURNING uid
-        `) as { uid: string }[];
+        `);
     } catch (err) {
         if (isUniqueViolation(err)) {
             throw new ConflictError(
@@ -473,7 +475,9 @@ export async function setBlueskyIdentity(
  * is simply not written) rather than being written by accident.
  *
  * `handle` is absent on purpose — it is not a column assignment, it is a
- * reservation, and it is handled by the transaction below.
+ * reservation, and it is handled by the transaction below. `email` is absent
+ * too: it is stored as a blind index plus ciphertext (`lib/pii-crypto.ts`), so
+ * it is sealed and written as two columns below. An empty string clears it.
  */
 const SETTERS: Record<string, string> = {
     displayName: 'display_name',
@@ -482,7 +486,6 @@ const SETTERS: Record<string, string> = {
     website: 'website',
     usageIntent: 'usage_intent',
     showBlueskyPublicly: 'show_bluesky_publicly',
-    email: 'email',
 };
 
 /**
@@ -542,6 +545,11 @@ export async function updateUserProfile(uid: string, updates: ProfileWriteDto): 
             if (value === undefined) continue;
             values.push(value);
             assignments.push(`${column} = $${values.length}`);
+        }
+        if (updates.email !== undefined) {
+            const email = await sealPii('users.email', uid, updates.email);
+            values.push(email.hash, email.ciphertext);
+            assignments.push(`email_hash = $${values.length - 1}`, `email_ciphertext = $${values.length}`);
         }
         if (updates.links !== undefined) {
             values.push(JSON.stringify(updates.links));

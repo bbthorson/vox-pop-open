@@ -22,10 +22,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('./lib/enrichment-sweep.js', () => ({ runEnrichmentSweep: vi.fn() }));
 vi.mock('./lib/ttl-sweep.js', () => ({ runTtlSweep: vi.fn() }));
+vi.mock('./lib/push-receipt-sweep.js', () => ({ runPushReceiptSweep: vi.fn() }));
 vi.mock('./app.js', () => ({ app: () => ({ fetch: vi.fn() }) }));
 
 const { runEnrichmentSweep } = await import('./lib/enrichment-sweep.js');
 const { runTtlSweep } = await import('./lib/ttl-sweep.js');
+const { runPushReceiptSweep } = await import('./lib/push-receipt-sweep.js');
 const worker = (await import('./worker.js')).default;
 
 const ENRICHMENT_CRON = '*/10 * * * *';
@@ -57,14 +59,24 @@ const ttlResult: Awaited<ReturnType<typeof runTtlSweep>> = {
 beforeEach(() => {
     vi.mocked(runEnrichmentSweep).mockReset().mockResolvedValue(enrichmentResult);
     vi.mocked(runTtlSweep).mockReset().mockResolvedValue(ttlResult);
+    vi.mocked(runPushReceiptSweep).mockReset().mockResolvedValue({ checked: 0, pruned: 0, expired: 0 });
 });
 
 describe('scheduled', () => {
-    it('runs the TTL sweep on its own cron, and nothing else', async () => {
+    it('runs the TTL and push receipt sweeps on their cron, and nothing else', async () => {
         await worker.scheduled({ cron: TTL_CRON });
 
         expect(runTtlSweep).toHaveBeenCalledTimes(1);
+        expect(runPushReceiptSweep).toHaveBeenCalledTimes(1);
         expect(runEnrichmentSweep).not.toHaveBeenCalled();
+    });
+
+    it('still checks push receipts when the TTL sweep fails', async () => {
+        vi.mocked(runTtlSweep).mockRejectedValue(new Error('neon down'));
+
+        await worker.scheduled({ cron: TTL_CRON });
+
+        expect(runPushReceiptSweep).toHaveBeenCalledTimes(1);
     });
 
     it('runs the enrichment sweep on its own cron, and nothing else', async () => {
@@ -72,6 +84,7 @@ describe('scheduled', () => {
 
         expect(runEnrichmentSweep).toHaveBeenCalledTimes(1);
         expect(runTtlSweep).not.toHaveBeenCalled();
+        expect(runPushReceiptSweep).not.toHaveBeenCalled();
     });
 
     it('falls back to the enrichment sweep on an unrecognised cron', async () => {

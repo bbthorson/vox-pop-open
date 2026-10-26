@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { EnrichedReplier, ProfileView } from 'shared/types/views';
 import { PersonDetailPanel } from './PersonDetailPanel';
+import { personWithHandle, personWithoutHandle, wirePage, wirePrompt } from '@/test/person-prompt-fixtures';
 
 const mockGet = vi.fn();
 const mockPost = vi.fn();
@@ -236,6 +237,8 @@ describe('PersonDetailPanel', () => {
 
         mockGet.mockImplementation(async (path: string) => {
             if (path.includes('/feed')) return { items: [replyWire], nextCursor: null };
+            // Alice's own prompts (the Prompts section) are not under test here.
+            if (path.includes('/by-author/')) return { items: [], nextCursor: null };
             if (path.includes('/prompts')) return { items: [promptWire], nextCursor: null };
             if (path.includes('/notes')) return { notes: '', tags: [] };
             return {};
@@ -255,3 +258,98 @@ describe('PersonDetailPanel', () => {
         expect(link?.getAttribute('href')).toContain('replyId=r-1');
     });
 });
+
+/**
+ * The "Prompts" section (`specs/drafts/relationship-prompt-depth.md` § 4.1):
+ * shown for someone with a handle and live prompts, and otherwise absent —
+ * never an error, never an empty section.
+ */
+describe('PersonDetailPanel — Prompts section', () => {
+    const byAuthorCalls = () => mockGet.mock.calls.map(([p]) => String(p)).filter((p) => p.includes('/by-author/'));
+
+    function mockReads(byAuthor: () => Promise<unknown>) {
+        mockGet.mockImplementation(async (path: string) => {
+            if (path.includes('/by-author/')) return byAuthor();
+            if (path.includes('/feed')) return { items: [], nextCursor: null };
+            if (path.includes('/prompts')) return { items: [], nextCursor: null };
+            if (path.includes('/notes')) return { notes: '', tags: [] };
+            return {};
+        });
+    }
+
+    beforeEach(() => {
+        mockGet.mockReset();
+        mockPost.mockReset();
+    });
+
+    it('lists the three newest with title, age and reply count, plus See all, below Contact info', async () => {
+        mockReads(async () =>
+            wirePage([
+                wirePrompt('p1', 'alice-uid', 'First prompt', 1),
+                wirePrompt('p2', 'alice-uid', 'Second prompt', 5),
+                wirePrompt('p3', 'alice-uid', 'Third prompt', 0),
+            ]),
+        );
+        const onSeeAll = vi.fn();
+        const onOpen = vi.fn();
+        render(<PersonDetailPanel person={personWithHandle()} onSeeAllPrompts={onSeeAll} onOpenPrompt={onOpen} />, {
+            wrapper: Wrapper,
+        });
+
+        const section = await screen.findByTestId('person-prompts-section');
+        expect(screen.getByTestId('person-public-profile-link').getAttribute('href')).toMatch(/\/@alice$/);
+        expect(section).toHaveTextContent('First prompt');
+        expect(section).toHaveTextContent('1 reply');
+        expect(section).toHaveTextContent('5 replies');
+        expect(section).toHaveTextContent(/ago/);
+        expect(byAuthorCalls()).toEqual(['/prompts/by-author/alice-uid?limit=3']);
+
+        // Below Contact info, as the spec places it.
+        const contact = screen.getByText('Contact info');
+        expect(contact.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        fireEvent.click(screen.getByText('Second prompt'));
+        expect(onOpen).toHaveBeenCalledWith('p2');
+        fireEvent.click(screen.getByTestId('person-prompts-see-all'));
+        expect(onSeeAll).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['no handle', personWithoutHandle(undefined)],
+        ['an empty-string handle (caller-ID contact)', personWithoutHandle('')],
+    ])('renders nothing and fetches nothing for %s', async (_name, person) => {
+        mockReads(async () => wirePage([wirePrompt('p1', 'caller-uid', 'Should not show')]));
+        render(<PersonDetailPanel person={person} />, { wrapper: Wrapper });
+
+        await screen.findByText('Contact info');
+        await waitFor(() => expect(mockGet.mock.calls.some(([p]) => String(p).includes('/notes'))).toBe(true));
+        expect(byAuthorCalls()).toEqual([]);
+        expect(screen.queryByTestId('person-prompts-section')).toBeNull();
+        // No public account, so no public page to link to.
+        expect(screen.queryByTestId('person-public-profile-link')).toBeNull();
+    });
+
+    it('renders nothing when they have no live prompts', async () => {
+        mockReads(async () => wirePage([]));
+        render(<PersonDetailPanel person={personWithHandle()} />, { wrapper: Wrapper });
+
+        await waitFor(() => expect(byAuthorCalls()).toHaveLength(1));
+        expect(screen.queryByTestId('person-prompts-section')).toBeNull();
+        expect(screen.queryByText('Prompts')).toBeNull();
+    });
+
+    it('renders nothing, and no error, when the read fails', async () => {
+        mockReads(async () => {
+            throw new Error('BFF down');
+        });
+        render(<PersonDetailPanel person={personWithHandle()} />, { wrapper: Wrapper });
+
+        // One retry, then the query settles in error.
+        await waitFor(() => expect(byAuthorCalls().length).toBeGreaterThanOrEqual(2), { timeout: 4000 });
+        expect(screen.queryByTestId('person-prompts-section')).toBeNull();
+        // The rest of the panel is untouched.
+        expect(screen.getByText('Contact info')).toBeDefined();
+        expect(screen.queryByText(/couldn't load/i)).toBeNull();
+    });
+});
+

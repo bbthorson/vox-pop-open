@@ -1,4 +1,6 @@
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows, sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
 import type { OwnerBackfillPlan } from '../../../lib/reply-followups-backfill.js';
 
 /**
@@ -42,10 +44,13 @@ export async function diffOwnerBackfill(plan: OwnerBackfillPlan): Promise<OwnerB
         unmarked: [],
     };
 
-    const peopleRows = (await sql`
-        SELECT person_uid, total_replies, first_reply_at, last_reply_at
-        FROM people WHERE owner_uid = ${plan.ownerUid}
-    `) as { person_uid: string; total_replies: number; first_reply_at: Date; last_reply_at: Date }[];
+    const peopleRows = parseRows(
+        z.object({ person_uid: z.string(), total_replies: sqlNumber, first_reply_at: sqlDate, last_reply_at: sqlDate }),
+        await sql`
+            SELECT person_uid, total_replies, first_reply_at, last_reply_at
+            FROM people WHERE owner_uid = ${plan.ownerUid}
+        `,
+    );
     const stored = new Map(peopleRows.map((r) => [r.person_uid, r]));
     for (const p of plan.people) {
         const row = stored.get(p.personUid);
@@ -60,9 +65,12 @@ export async function diffOwnerBackfill(plan: OwnerBackfillPlan): Promise<OwnerB
     }
 
     const promptIds = plan.prompts.map((p) => p.rootPostId);
-    const promptRows = (await sql`
-        SELECT post_id, reply_count FROM prompt_app_state WHERE post_id = ANY(${promptIds}::text[])
-    `) as { post_id: string; reply_count: number }[];
+    const promptRows = parseRows(
+        z.object({ post_id: z.string(), reply_count: sqlNumber }),
+        await sql`
+            SELECT post_id, reply_count FROM prompt_app_state WHERE post_id = ANY(${promptIds}::text[])
+        `,
+    );
     const storedCounts = new Map(promptRows.map((r) => [r.post_id, r.reply_count]));
     for (const p of plan.prompts) {
         const count = storedCounts.get(p.rootPostId) ?? 0;
@@ -70,9 +78,12 @@ export async function diffOwnerBackfill(plan: OwnerBackfillPlan): Promise<OwnerB
     }
 
     const replyIds = plan.replies.map((r) => r.postId);
-    const replyRows = (await sql`
-        SELECT post_id, root_post_id, ai_status FROM reply_enrichments WHERE post_id = ANY(${replyIds}::text[])
-    `) as { post_id: string; root_post_id: string | null; ai_status: string | null }[];
+    const replyRows = parseRows(
+        z.object({ post_id: z.string(), root_post_id: z.string().nullable(), ai_status: z.string().nullable() }),
+        await sql`
+            SELECT post_id, root_post_id, ai_status FROM reply_enrichments WHERE post_id = ANY(${replyIds}::text[])
+        `,
+    );
     const storedReplies = new Map(replyRows.map((r) => [r.post_id, r]));
     for (const r of plan.replies) {
         const row = storedReplies.get(r.postId);

@@ -13,7 +13,7 @@ import type { OrganizationDependencies } from '@vox-pop/hosted';
 import { ConflictError } from 'shared/errors';
 import { z } from 'zod';
 import { getPool, getSql } from '../../../lib/neon.js';
-import { parseRows } from '../../../lib/sql-rows.js';
+import { parseRows, sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
 import { loadUserProfile } from './user-profile-read.js';
 
 /**
@@ -93,7 +93,7 @@ const OrgRowSchema = z.object({
     tier: z.string(),
     stripe_customer_id: z.string().nullable(),
     subscription_status: z.string().nullable(),
-    created_at: z.date(),
+    created_at: sqlDate,
 });
 type OrgRow = z.infer<typeof OrgRowSchema>;
 
@@ -132,7 +132,7 @@ const MemberRowSchema = z.object({
     org_id: z.string(),
     uid: z.string(),
     role: z.string(),
-    joined_at: z.date(),
+    joined_at: sqlDate,
     invited_by: z.string().nullable(),
 });
 type MemberRow = z.infer<typeof MemberRowSchema>;
@@ -157,8 +157,8 @@ const InviteRowSchema = z.object({
     role: z.string(),
     invited_by: z.string(),
     status: z.string(),
-    created_at: z.date(),
-    expires_at: z.date(),
+    created_at: sqlDate,
+    expires_at: sqlDate,
 });
 type InviteRow = z.infer<typeof InviteRowSchema>;
 
@@ -495,7 +495,7 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
     // --- View hydration reads (folded into OrganizationService in Phase A3) ---
 
     async countOrgMembers(orgId: string) {
-        const rows = parseRows(z.object({ n: z.number() }), await getSql()`
+        const rows = parseRows(z.object({ n: sqlNumber }), await getSql()`
             SELECT count(*)::int AS n FROM organization_members WHERE org_id = ${orgId}
         `);
         return rows[0]?.n ?? 0;

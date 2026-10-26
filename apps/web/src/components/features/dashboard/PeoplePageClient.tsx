@@ -10,6 +10,7 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 import { useAuthedQuery } from '@/hooks/use-authed-query';
 import { RELATIONSHIPS_TAB_LABEL, type PeopleSortKey } from 'shared/types/people';
 import type { EnrichedReplier } from 'shared/types/views';
+import type { PersonDrillIn } from '@/lib/person-drill-in';
 
 interface PeopleListData {
   enrichedRepliers: EnrichedReplier[];
@@ -31,6 +32,8 @@ interface PeoplePageClientProps {
   /** List arrangement from the URL — passed straight through to PeopleClient. */
   initialSort?: PeopleSortKey;
   initialQuery?: string;
+  /** The drill-in from the URL — passed straight through to PeopleClient. */
+  initialDrillIn?: PersonDrillIn;
 }
 
 export function PeoplePageClient({
@@ -38,6 +41,7 @@ export function PeoplePageClient({
   currentOrgId = null,
   initialSort,
   initialQuery,
+  initialDrillIn,
 }: PeoplePageClientProps) {
   const authenticatedApi = useAuthenticatedApi();
 
@@ -99,6 +103,7 @@ export function PeoplePageClient({
       initialPersonId={initialPersonId}
       initialSort={initialSort}
       initialQuery={initialQuery}
+      initialDrillIn={initialDrillIn}
     />
   );
 }

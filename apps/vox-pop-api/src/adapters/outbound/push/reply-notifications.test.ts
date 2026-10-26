@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const incrementUnreadReplyCount = vi.fn();
 const listPushDevices = vi.fn();
 const disablePushDevice = vi.fn();
+const recordPushTickets = vi.fn();
 const sendExpoPush = vi.fn();
 const sendWebPush = vi.fn();
 
@@ -22,9 +23,13 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     incrementUnreadReplyCount,
     listPushDevices,
     disablePushDevice,
+    recordPushTickets,
 }));
 
-vi.mock('./expo-push.js', () => ({ sendExpoPush }));
+vi.mock('./expo-push.js', async (orig) => ({
+    ...(await orig<typeof import('./expo-push.js')>()),
+    sendExpoPush,
+}));
 vi.mock('./web-push.js', async (orig) => ({
     ...(await orig<typeof import('./web-push.js')>()),
     sendWebPush,
@@ -38,6 +43,7 @@ beforeEach(() => {
     listPushDevices.mockResolvedValue([]);
     sendExpoPush.mockResolvedValue([]);
     sendWebPush.mockResolvedValue([]);
+    recordPushTickets.mockResolvedValue(undefined);
 });
 
 const opts = { authorLabel: 'Alice', clickUrl: 'https://x/y', postId: 'p1' };
@@ -151,5 +157,31 @@ describe('notifyNewReply', () => {
         await notifyNewReply('u-1', opts);
 
         expect(disablePushDevice).not.toHaveBeenCalled();
+    });
+
+    it('records the accepted Expo tickets against their tokens, for the receipt sweep', async () => {
+        listPushDevices.mockResolvedValue([expoDevice('a'), expoDevice('b'), expoDevice('c')]);
+        sendExpoPush.mockResolvedValue([
+            { success: true, ticketId: 't-a' },
+            fail('MessageRateExceeded'),
+            { success: true, ticketId: 't-c' },
+        ]);
+
+        await notifyNewReply('u-1', opts);
+
+        expect(recordPushTickets).toHaveBeenCalledWith('u-1', [
+            { ticketId: 't-a', token: 'ExponentPushToken[a]' },
+            { ticketId: 't-c', token: 'ExponentPushToken[c]' },
+        ]);
+    });
+
+    it('still prunes when recording the tickets fails', async () => {
+        listPushDevices.mockResolvedValue([expoDevice('stale'), expoDevice('good')]);
+        sendExpoPush.mockResolvedValue([fail('DeviceNotRegistered'), { success: true, ticketId: 't' }]);
+        recordPushTickets.mockRejectedValue(new Error('neon down'));
+
+        await notifyNewReply('u-1', opts);
+
+        expect(disablePushDevice).toHaveBeenCalledWith('u-1', 'expo', 'ExponentPushToken[stale]');
     });
 });

@@ -1,5 +1,7 @@
 import { AdminAuditEntrySchema, type AdminAuditEntry } from 'shared/api-codecs';
+import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
+import { parseRows, sqlDate } from '../../../lib/sql-rows.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -23,22 +25,24 @@ export interface AdminAuditStart {
     params?: Record<string, unknown>;
 }
 
-type AuditRow = {
-    id: string;
-    actor_did: string;
-    action: string;
-    target_type: string;
-    target_id: string;
-    reason: string;
-    request_id: string;
-    params: Record<string, unknown> | null;
-    result: Record<string, unknown> | null;
-    created_at: Date | string;
-};
+const JsonObjectSchema = z.record(z.string(), z.unknown());
+
+const AuditRowSchema = z.object({
+    id: z.string(),
+    actor_did: z.string(),
+    action: z.string(),
+    target_type: z.string(),
+    target_id: z.string(),
+    reason: z.string(),
+    request_id: z.string(),
+    params: JsonObjectSchema.nullable(),
+    result: JsonObjectSchema.nullable(),
+    created_at: sqlDate,
+});
 
 /** Insert the row for an action about to run. Throws on failure — callers must not act then. */
 export async function beginAdminAudit(entry: AdminAuditStart): Promise<string> {
-    const [row] = (await getSql()`
+    const [row] = parseRows(z.object({ id: z.string() }), await getSql()`
         INSERT INTO admin_audit
             (actor_did, action, target_type, target_id, reason, request_id, params)
         VALUES (
@@ -47,7 +51,7 @@ export async function beginAdminAudit(entry: AdminAuditStart): Promise<string> {
             ${entry.params ? JSON.stringify(entry.params) : null}::jsonb
         )
         RETURNING id::text AS id
-    `) as { id: string }[];
+    `);
     if (!row) throw new Error('admin_audit insert returned no row');
     return row.id;
 }
@@ -78,7 +82,8 @@ export async function listAdminAudit(opts: {
     const sql = getSql();
     // One extra row tells us whether there is a next page without a count.
     const take = opts.limit + 1;
-    const rows = (opts.cursor
+    // Not `parseRows`: a drifted row is skipped below, not allowed to fail the page.
+    const rows: unknown[] = opts.cursor
         ? await sql`
             SELECT id::text AS id, actor_did, action, target_type, target_id, reason,
                    request_id, params, result, created_at
@@ -93,11 +98,17 @@ export async function listAdminAudit(opts: {
             FROM admin_audit
             ORDER BY id DESC
             LIMIT ${take}
-        `) as AuditRow[];
+        `;
 
     const page = rows.slice(0, opts.limit);
     const items: AdminAuditEntry[] = [];
-    for (const row of page) {
+    for (const raw of page) {
+        const rowParse = AuditRowSchema.safeParse(raw);
+        if (!rowParse.success) {
+            logger.error({ err: rowParse.error }, '[admin-audit] row failed validation');
+            continue;
+        }
+        const row = rowParse.data;
         const parsed = AdminAuditEntrySchema.safeParse({
             id: row.id,
             actorDid: row.actor_did,
@@ -108,7 +119,7 @@ export async function listAdminAudit(opts: {
             requestId: row.request_id,
             params: row.params,
             result: row.result,
-            createdAt: new Date(row.created_at).toISOString(),
+            createdAt: row.created_at.toISOString(),
         });
         if (parsed.success) {
             items.push(parsed.data);
@@ -119,6 +130,9 @@ export async function listAdminAudit(opts: {
         }
     }
 
+    // The cursor comes from the last row read, valid or not, so a skipped row
+    // never stalls paging. `id` is the primary key; it is always there.
     const last = page[page.length - 1];
-    return { items, nextCursor: rows.length > opts.limit && last ? last.id : null };
+    const lastId = last === undefined ? null : z.object({ id: z.string() }).parse(last).id;
+    return { items, nextCursor: rows.length > opts.limit ? lastId : null };
 }

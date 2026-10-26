@@ -4,6 +4,7 @@ import {
     promptEmbedCode,
     promptPublicUrl,
     promptShareMessage,
+    publicProfileUrl,
     PROMPT_SHARE_FALLBACK_TITLE,
     PROMPT_SHARE_TEXT,
     WIDGET_SCRIPT,
@@ -33,6 +34,13 @@ describe('normalizeShareHandle', () => {
 
     it('leaves an interior @ alone — a domain handle is legitimate', () => {
         expect(normalizeShareHandle('@me.bsky.social')).toBe('me.bsky.social');
+    });
+});
+
+describe('publicProfileUrl', () => {
+    it('builds the /@handle link on the public base, without a doubled @ or slash', () => {
+        expect(publicProfileUrl('devtester', BASE)).toBe('https://voxpop.audio/@devtester');
+        expect(publicProfileUrl('@devtester', 'https://voxpop.audio/')).toBe('https://voxpop.audio/@devtester');
     });
 });
 

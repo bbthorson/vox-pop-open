@@ -1,5 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
 import { getPool, getSql } from '../../../lib/neon.js';
+import { parseRows, sqlDate } from '../../../lib/sql-rows.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -66,16 +68,23 @@ async function evictState(key: string, context: string): Promise<void> {
     }
 }
 
+/**
+ * `state` is the OAuth library's opaque value. An unreadable `created_at`
+ * becomes null rather than a throw, so the row is evicted as `invalid` below
+ * instead of failing every sign-in that hits it.
+ */
+const StateRowSchema = z.object({ state: z.unknown(), created_at: sqlDate.nullable().catch(null) });
+
 /** Fetch a state value, evicting and reporting it if expired or unusable. */
 export async function readOAuthState(key: string): Promise<OAuthStateLookup> {
-    const rows = (await getSql()`
+    const rows = parseRows(StateRowSchema, await getSql()`
         SELECT state, created_at FROM atproto_oauth_states WHERE key = ${key}
-    `) as { state: unknown; created_at: Date | null }[];
+    `);
 
     const row = rows[0];
     if (!row) return { status: 'missing' };
 
-    const createdAt = row.created_at instanceof Date ? row.created_at.getTime() : null;
+    const createdAt = row.created_at?.getTime() ?? null;
     if (createdAt === null || Date.now() - createdAt > STATE_TTL_MS) {
         await evictState(key, 'atproto-state TTL');
         return { status: createdAt === null ? 'invalid' : 'expired' };
@@ -110,11 +119,11 @@ export async function deleteOAuthState(key: string): Promise<void> {
 
 /** Housekeeping only. Called by `lib/ttl-sweep.ts`; see the module header. */
 export async function deleteExpiredOAuthStates(): Promise<number> {
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         DELETE FROM atproto_oauth_states
         WHERE created_at < now() - make_interval(secs => ${STATE_TTL_MS / 1000})
         RETURNING 1
-    `) as unknown[];
+    `;
     return rows.length;
 }
 
@@ -134,9 +143,9 @@ export async function deleteExpiredOAuthStates(): Promise<number> {
 
 /** Fetch a session ciphertext, or null if absent. */
 export async function readOAuthSession(key: string): Promise<string | null> {
-    const rows = (await getSql()`
+    const rows = parseRows(z.object({ ciphertext: z.string() }), await getSql()`
         SELECT ciphertext FROM atproto_oauth_sessions WHERE key = ${key}
-    `) as { ciphertext: string }[];
+    `);
 
     // The Firestore version also evicted a row that existed but carried no
     // usable ciphertext, because the client reads null as "not found" and would
@@ -245,6 +254,17 @@ export async function writeHandoffCode(
  * keeps single-use true under concurrent redemptions, which is the property the
  * Firestore transaction existed for.
  */
+const HandoffRowSchema = z.object({
+    uid: z.string(),
+    verifier: z.string(),
+    access_token: z.string(),
+    access_expires_at: z.string(),
+    refresh_token: z.string(),
+    refresh_expires_at: z.string(),
+    // Unreadable reads as expired below, the same as a missing stamp.
+    created_at: sqlDate.nullable().catch(null),
+});
+
 export async function consumeHandoffCode(
     code: string,
     verifier: string,
@@ -262,24 +282,14 @@ export async function consumeHandoffCode(
              FOR UPDATE`,
             [code],
         );
-        const row = rows[0] as
-            | {
-                  uid: string;
-                  verifier: string;
-                  access_token: string;
-                  access_expires_at: string;
-                  refresh_token: string;
-                  refresh_expires_at: string;
-                  created_at: Date | null;
-              }
-            | undefined;
+        const [row] = parseRows(HandoffRowSchema, rows);
 
         if (!row) {
             await client.query('COMMIT');
             return null;
         }
 
-        const createdAt = row.created_at instanceof Date ? row.created_at.getTime() : null;
+        const createdAt = row.created_at?.getTime() ?? null;
         if (createdAt === null || Date.now() - createdAt > HANDOFF_TTL_MS) {
             await client.query('DELETE FROM atproto_handoff_codes WHERE code = $1', [code]);
             await client.query('COMMIT');
@@ -326,10 +336,10 @@ export async function consumeHandoffCode(
 
 /** Housekeeping only. Called by `lib/ttl-sweep.ts`. */
 export async function deleteExpiredHandoffCodes(): Promise<number> {
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         DELETE FROM atproto_handoff_codes
         WHERE created_at < now() - make_interval(secs => ${HANDOFF_TTL_MS / 1000})
         RETURNING 1
-    `) as unknown[];
+    `;
     return rows.length;
 }

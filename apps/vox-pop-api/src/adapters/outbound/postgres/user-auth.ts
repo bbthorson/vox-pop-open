@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { getSql } from '../../../lib/neon.js';
 import { z } from 'zod';
 import { parseRows, UidRowSchema } from '../../../lib/sql-rows.js';
+import { blindIndex, sealPii } from '../../../lib/pii-crypto.js';
 
 /**
  * The user **directory**: create, look up, bind and revoke the identity behind
@@ -9,6 +10,10 @@ import { parseRows, UidRowSchema } from '../../../lib/sql-rows.js';
  * Twilio, dev-login — and sessions are Ed25519 JWTs this service signs itself,
  * so what is left to store is a directory whose only interesting field is a
  * phone number.
+ *
+ * The number is never stored or matched in plaintext: lookups go through its
+ * keyed blind index (`phone_hash`) and the value itself is AES-GCM ciphertext
+ * bound to the uid (`phone_ciphertext`). See `lib/pii-crypto.ts`.
  *
  * ## One row, two modules
  *
@@ -106,9 +111,10 @@ export async function ensureAuthUser(
     uid: string,
     profile: { phoneNumber?: string; displayName?: string } = {},
 ): Promise<boolean> {
+    const phone = await sealPii('users.phone', uid, profile.phoneNumber);
     const rows = parseRows(UidRowSchema, await getSql()`
-        INSERT INTO users (uid, phone_number, display_name)
-        VALUES (${uid}, ${profile.phoneNumber ?? null}, ${profile.displayName ?? null})
+        INSERT INTO users (uid, phone_hash, phone_ciphertext, display_name)
+        VALUES (${uid}, ${phone.hash}, ${phone.ciphertext}, ${profile.displayName ?? null})
         ON CONFLICT (uid) DO NOTHING
         RETURNING uid
     `);
@@ -127,8 +133,8 @@ export async function ensureAuthUser(
  * both come through here; if you are about to add a third provisioning path for
  * phone numbers, add it here instead.
  *
- * The one-number-one-identity property is `users_phone_number_key`, the
- * partial unique index in `0004`. The loser of a create race gets a unique
+ * The one-number-one-identity property is `users_phone_hash_key`, the
+ * partial unique index on the blind index (`0015`). The loser of a create race gets a unique
  * violation and re-reads, because it wants the winner's uid, which is by
  * definition the right answer.
  *
@@ -141,20 +147,25 @@ export async function findOrCreateAuthUserByPhone(
     phoneNumber: string,
 ): Promise<{ uid: string; created: boolean }> {
     const sql = getSql();
+    const phoneHash = await blindIndex('users.phone', phoneNumber);
 
     const existing = parseRows(UidRowSchema, await sql`
-        SELECT uid FROM users WHERE phone_number = ${phoneNumber}
+        SELECT uid FROM users WHERE phone_hash = ${phoneHash}
     `);
     if (existing[0]) return { uid: existing[0].uid, created: false };
 
     const uid = newUid();
+    const phone = await sealPii('users.phone', uid, phoneNumber);
     try {
-        await sql`INSERT INTO users (uid, phone_number) VALUES (${uid}, ${phoneNumber})`;
+        await sql`
+            INSERT INTO users (uid, phone_hash, phone_ciphertext)
+            VALUES (${uid}, ${phone.hash}, ${phone.ciphertext})
+        `;
         return { uid, created: true };
     } catch (err) {
-        if (!isUniqueViolation(err, 'users_phone_number_key')) throw err;
+        if (!isUniqueViolation(err, 'users_phone_hash_key')) throw err;
         const winner = parseRows(UidRowSchema, await sql`
-            SELECT uid FROM users WHERE phone_number = ${phoneNumber}
+            SELECT uid FROM users WHERE phone_hash = ${phoneHash}
         `);
         if (!winner[0]) throw err;
         // Lost the race, so somebody else created it — `created: false` is
@@ -190,9 +201,10 @@ export async function bindPhoneToAuthUser(
     phoneNumber: string,
 ): Promise<{ ok: true } | { ok: false; reason: 'in-use' }> {
     const sql = getSql();
+    const phone = await sealPii('users.phone', uid, phoneNumber);
 
     const existing = parseRows(UidRowSchema, await sql`
-        SELECT uid FROM users WHERE phone_number = ${phoneNumber}
+        SELECT uid FROM users WHERE phone_hash = ${phone.hash}
     `);
     if (existing[0]) {
         return existing[0].uid === uid ? { ok: true } : { ok: false, reason: 'in-use' };
@@ -200,7 +212,8 @@ export async function bindPhoneToAuthUser(
 
     try {
         const updated = parseRows(UidRowSchema, await sql`
-            UPDATE users SET phone_number = ${phoneNumber}, updated_at = now()
+            UPDATE users
+                SET phone_hash = ${phone.hash}, phone_ciphertext = ${phone.ciphertext}, updated_at = now()
             WHERE uid = ${uid}
             RETURNING uid
         `);
@@ -209,7 +222,7 @@ export async function bindPhoneToAuthUser(
         if (updated.length === 0) throw new Error(`No users row for uid ${uid}`);
         return { ok: true };
     } catch (err) {
-        if (isUniqueViolation(err, 'users_phone_number_key')) return { ok: false, reason: 'in-use' };
+        if (isUniqueViolation(err, 'users_phone_hash_key')) return { ok: false, reason: 'in-use' };
         throw err;
     }
 }
@@ -225,13 +238,13 @@ export async function bindPhoneToAuthUser(
  *
  * Returns whether a number was actually cleared, so the route can answer a
  * second click idempotently rather than reporting a change it did not make.
- * `WHERE phone_number IS NOT NULL` is what makes that distinction real —
+ * `WHERE phone_hash IS NOT NULL` is what makes that distinction real —
  * without it the UPDATE matches the row either way and always claims success.
  */
 export async function unbindPhoneFromAuthUser(uid: string): Promise<{ cleared: boolean }> {
     const cleared = parseRows(UidRowSchema, await getSql()`
-        UPDATE users SET phone_number = NULL, updated_at = now()
-        WHERE uid = ${uid} AND phone_number IS NOT NULL
+        UPDATE users SET phone_hash = NULL, phone_ciphertext = NULL, updated_at = now()
+        WHERE uid = ${uid} AND phone_hash IS NOT NULL
         RETURNING uid
     `);
     return { cleared: cleared.length > 0 };
@@ -246,9 +259,9 @@ export async function unbindPhoneFromAuthUser(uid: string): Promise<{ cleared: b
  * 409 with a reason instead of silently doing nothing.
  */
 export async function authUserHasBlueskyIdentity(uid: string): Promise<boolean> {
-    const rows = parseRows(AccountBlockRowSchema, await getSql()`
+    const rows: unknown[] = await getSql()`
         SELECT 1 FROM users WHERE uid = ${uid} AND bluesky_did IS NOT NULL
-    `) as unknown[];
+    `;
     return rows.length > 0;
 }
 
@@ -261,13 +274,12 @@ export async function authUserHasBlueskyIdentity(uid: string): Promise<boolean> 
  * the callers that care about existence check it themselves.
  */
 export async function isUserDisabled(uid: string): Promise<boolean> {
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         SELECT 1 FROM users WHERE uid = ${uid} AND status = 'disabled'
-    `) as unknown[];
+    `;
     return rows.length > 0;
 }
 
-const AccountBlockRowSchema = z.object({ status: z.enum(['disabled', 'deactivated']) });
 
 /**
  * Why this account may not sign in, if it may not: an operator disabled it, or
@@ -281,8 +293,10 @@ const AccountBlockRowSchema = z.object({ status: z.enum(['disabled', 'deactivate
  * session. Kept separate from {@link isUserDisabled}, which the responder
  * middleware and the API-key exchange still read on their own.
  */
+const AccountBlockRowSchema = z.object({ status: z.enum(['disabled', 'deactivated']) });
+
 export async function getAccountBlock(uid: string): Promise<'disabled' | 'deactivated' | null> {
-    const rows = (await getSql()`
+    const rows = parseRows(AccountBlockRowSchema, await getSql()`
         SELECT status FROM users
         WHERE uid = ${uid} AND status IN ('disabled', 'deactivated')
     `);

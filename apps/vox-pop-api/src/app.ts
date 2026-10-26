@@ -5,6 +5,7 @@ import { errorHandler } from './middleware/error-handler.js';
 import { envelopeValidationHook } from './lib/openapi-envelopes.js';
 import { DOCS_HTML } from './lib/docs-page.js';
 import { appDidKeyHealth } from './lib/antiphony-service-auth.js';
+import { piiKeysHealth } from './lib/pii-crypto.js';
 import { connectorsRoute } from './adapters/inbound/rest/connectors.js';
 import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
@@ -223,7 +224,7 @@ export function app(): OpenAPIHono {
             requestId: c.get('requestId'),
         }),
     );
-    a.get('/health', (c) =>
+    a.get('/health', async (c) =>
         c.json({
             ok: true,
             sha: process.env.COMMIT_SHA ?? 'dev',
@@ -233,6 +234,9 @@ export function app(): OpenAPIHono {
             // See `appDidKeyHealth` for why this is the only way to catch a
             // secret that holds the wrong half of a pair.
             appDidKey: appDidKeyHealth(),
+            // Whether the phone/email encryption keys load. A deploy without the
+            // secrets reports `ok: false` here instead of failing sign-ins.
+            piiKeys: await piiKeysHealth(),
         }),
     );
 

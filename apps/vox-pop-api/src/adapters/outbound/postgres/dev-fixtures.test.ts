@@ -22,6 +22,7 @@ const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
 const { ensureDevUser } = await import('./dev-fixtures.js');
+const { openPii } = await import('../../../lib/pii-crypto.js');
 
 beforeEach(() => harness.reset());
 afterAll(() => harness.close());
@@ -30,10 +31,13 @@ async function row(uid: string) {
     const { rows } = await harness.db.query<{
         handle: string | null;
         display_name: string | null;
-        phone_number: string | null;
+        phone_ciphertext: string | null;
         tier: string;
-    }>('SELECT handle, display_name, phone_number, tier FROM users WHERE uid = $1', [uid]);
-    return rows[0];
+    }>('SELECT handle, display_name, phone_ciphertext, tier FROM users WHERE uid = $1', [uid]);
+    const found = rows[0];
+    if (!found) return undefined;
+    const { phone_ciphertext, ...rest } = found;
+    return { ...rest, phone_number: await openPii('users.phone', uid, phone_ciphertext) };
 }
 
 describe('ensureDevUser', () => {

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { API_KEY_PREFIX } from '@vox-pop/shared';
 import { getSql } from '../../../lib/neon.js';
+import { sqlNumber } from '../../../lib/sql-rows.js';
 
 /**
  * Personal API keys — Postgres `api_keys` (see `migrations/0012_api_keys.sql`).
@@ -69,32 +70,32 @@ export type CreateApiKeyResult =
  * 32 random bytes (256 bits), so neither the key nor its digest is enumerable.
  */
 export async function createApiKey(uid: string, name: string): Promise<CreateApiKeyResult> {
-    const active = (await getSql()`
+    const active: unknown[] = await getSql()`
         SELECT count(*)::int AS n FROM api_keys WHERE uid = ${uid} AND revoked_at IS NULL
-    `) as unknown[];
-    const { n } = z.object({ n: z.number() }).parse(active[0]);
+    `;
+    const { n } = z.object({ n: sqlNumber }).parse(active[0]);
     // Not atomic with the insert: two concurrent creates can land at 11. The cap
     // is a guard rail against a runaway client, not a security boundary.
     if (n >= MAX_ACTIVE_API_KEYS) return { ok: false, reason: 'limit_reached' };
 
     const key = `${API_KEY_PREFIX}${randomBytes(32).toString('base64url')}`;
     const id = randomBytes(12).toString('hex');
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         INSERT INTO api_keys (id, uid, name, key_hash, key_hint)
         VALUES (${id}, ${uid}, ${name}, ${hashKey(key)}, ${key.slice(-4)})
         RETURNING id, uid, name, key_hint, created_at, last_used_at, revoked_at
-    `) as unknown[];
+    `;
     return { ok: true, key, summary: toSummary(ApiKeyRowSchema.parse(rows[0])) };
 }
 
 /** Every key `uid` has made, revoked ones included, newest first. */
 export async function listApiKeys(uid: string): Promise<ApiKeySummary[]> {
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         SELECT id, uid, name, key_hint, created_at, last_used_at, revoked_at
         FROM api_keys
         WHERE uid = ${uid}
         ORDER BY created_at DESC, id
-    `) as unknown[];
+    `;
     return rows.map((r) => toSummary(ApiKeyRowSchema.parse(r)));
 }
 
@@ -103,11 +104,11 @@ export async function listApiKeys(uid: string): Promise<ApiKeySummary[]> {
  * someone else's id reads exactly like a missing one.
  */
 export async function revokeApiKey(uid: string, id: string): Promise<boolean> {
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         UPDATE api_keys SET revoked_at = now()
         WHERE id = ${id} AND uid = ${uid} AND revoked_at IS NULL
         RETURNING id
-    `) as unknown[];
+    `;
     return rows.length > 0;
 }
 
@@ -118,11 +119,11 @@ export async function revokeApiKey(uid: string, id: string): Promise<boolean> {
  */
 export async function redeemApiKey(key: string): Promise<{ uid: string; keyId: string } | null> {
     if (!isApiKey(key)) return null;
-    const rows = (await getSql()`
+    const rows: unknown[] = await getSql()`
         UPDATE api_keys SET last_used_at = now()
         WHERE key_hash = ${hashKey(key)} AND revoked_at IS NULL
         RETURNING id, uid
-    `) as unknown[];
+    `;
     if (rows.length === 0) return null;
     const row = z.object({ id: z.string(), uid: z.string() }).parse(rows[0]);
     return { uid: row.uid, keyId: row.id };

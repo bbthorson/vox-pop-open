@@ -153,19 +153,44 @@ describe('createReplyOrchestrated', () => {
         expect(createOpts.body.space).toEqual(REPLY_SPACE);
     });
 
-    it('keys a reply-to-a-reply on the THREAD ROOT, so it lands in the same space as its parent', async () => {
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: replyView() })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-nested' } });
+    // ---- Only prompts can be replied to (relationship-prompt-depth.md § 8.2).
 
-        await createReplyOrchestrated(fakeContext(), {
+    it('refuses a reply to a reply with reply_to_reply_not_supported, before touching anything', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: replyView() });
+
+        const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'u-2',
             parentPostId: 'r1',
             text: 'jumping in',
+            embed: AUDIO_EMBED,
         });
 
-        expect(ensureReplySpace).toHaveBeenCalledWith(expect.anything(), 'p1');
-        expect(ensureReplySpace).not.toHaveBeenCalledWith(expect.anything(), 'r1');
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(403);
+        expect(result.errorBody?.error.code).toBe('reply_to_reply_not_supported');
+        // Only the parent read: no space, no write, no follow-ups.
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+        expect(ensureReplySpace).not.toHaveBeenCalled();
+        expect(notifyNewReply).not.toHaveBeenCalled();
+        expect(incrementPromptReplyCount).not.toHaveBeenCalled();
+        expect(recordPersonReply).not.toHaveBeenCalled();
+    });
+
+    it('refuses it even from a thread participant Antiphony would allow', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            data: replyView({ viewer: { isAuthor: false, canReply: true } }),
+        });
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'prompt-author',
+            parentPostId: 'r1',
+            text: 'answering back',
+        });
+
+        expect(result.status).toBe(403);
+        expect(result.errorBody?.error.code).toBe('reply_to_reply_not_supported');
     });
 
     it('writes the reply flat when the space cannot be had, rather than dropping it', async () => {
@@ -262,18 +287,17 @@ describe('createReplyOrchestrated', () => {
     });
 
     it('refuses a reply to a prompt an operator hid, before writing anything', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: replyView() });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
         vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 1, status: 'live', moderationHidden: true });
 
         const result = await createReplyOrchestrated(fakeContext(), {
-            authorUid: 'prompt-author',
-            parentPostId: 'r1',
-            text: 'a reply deeper in the thread',
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'here is my answer',
         });
 
         expect(result.ok).toBe(false);
         expect(result.status).toBe(404);
-        // Checked against the thread ROOT, so depth does not get around it.
         expect(getPromptAppState).toHaveBeenCalledWith('p1');
         expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
     });
@@ -423,38 +447,6 @@ describe('createReplyOrchestrated', () => {
         );
     });
 
-    it('increments the THREAD ROOT app-state, not the immediate parent, for a reply-to-a-reply', async () => {
-        const parent = replyView(); // parent is itself a reply; root points at the original prompt "p1"
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-nested' } });
-
-        await createReplyOrchestrated(fakeContext(), {
-            authorUid: 'u-2',
-            parentPostId: 'r1',
-            text: 'jumping in on the reply, not the prompt',
-        });
-
-        // parent.uri's last segment is "r1" — must NOT be what's incremented.
-        await vi.waitFor(() => expect(incrementPromptReplyCount).toHaveBeenCalledWith('p1'));
-        expect(incrementPromptReplyCount).not.toHaveBeenCalledWith('r1');
-    });
-
-    it('ties the new reply to the THREAD ROOT for the analytics rollup', async () => {
-        const parent = replyView(); // parent is itself a reply; root is the prompt "p1"
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-nested' } });
-
-        await createReplyOrchestrated(fakeContext(), {
-            authorUid: 'u-2',
-            parentPostId: 'r1',
-            text: 'jumping in on the reply, not the prompt',
-        });
-
-        await vi.waitFor(() => expect(setReplyRootPostId).toHaveBeenCalledWith('r-nested', 'p1'));
-    });
-
     // ---- People projection (F5). Maintained here because this orchestrator is
     // the one place every reply — user-auth and telephony system-auth alike —
     // passes through exactly once. Replaces the `trackNewReplier` Cloud Function,
@@ -479,32 +471,6 @@ describe('createReplyOrchestrated', () => {
                     personUid: 'responder-uid',
                 }),
             ),
-        );
-    });
-
-    it('attributes a reply-to-a-reply to the THREAD ROOT author, not the parent author', async () => {
-        // parent is itself a reply (authored by someone else); the audience this
-        // belongs to is the ROOT prompt author's, so the root must be resolved.
-        const parent = replyView();
-        const root = promptView();
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-nested' } })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: root }); // root fetch
-
-        await createReplyOrchestrated(fakeContext(), {
-            authorUid: 'u-2',
-            parentPostId: 'r1',
-            text: 'jumping in',
-        });
-
-        await vi.waitFor(() =>
-            expect(recordPersonReply).toHaveBeenCalledWith(
-                expect.objectContaining({ ownerUid: root.authorId, personUid: 'u-2' }),
-            ),
-        );
-        expect(recordPersonReply).not.toHaveBeenCalledWith(
-            expect.objectContaining({ ownerUid: parent.authorId }),
         );
     });
 
@@ -593,18 +559,18 @@ describe('createReplyOrchestrated', () => {
     });
 
     it('403s early using viewer.canReply without attempting the write', async () => {
-        const parent = replyView({ viewer: { isAuthor: false, canReply: false, replyDisabledReason: 'not_a_participant' } });
+        const parent = promptView({ viewer: { isAuthor: false, canReply: false, replyDisabledReason: 'unauthenticated' } });
         vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
 
         const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'outsider',
-            parentPostId: 'r1',
-            text: 'can I jump in?',
+            parentPostId: 'p1',
+            text: 'can I answer?',
         });
 
         expect(result.ok).toBe(false);
         expect(result.status).toBe(403);
-        expect(result.errorBody?.error.message).toMatch(/thread participants/);
+        expect(result.errorBody?.error.message).toMatch(/signed in/);
         expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
     });
 

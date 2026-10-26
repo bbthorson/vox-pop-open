@@ -15,14 +15,15 @@ const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
 const auth = await import('./user-auth.js');
+const { blindIndex } = await import('../../../lib/pii-crypto.js');
 
 beforeEach(() => harness.reset());
 afterAll(() => harness.close());
 
 async function uidByPhone(phone: string): Promise<string | undefined> {
     const { rows } = await harness.db.query<{ uid: string }>(
-        'SELECT uid FROM users WHERE phone_number = $1',
-        [phone],
+        'SELECT uid FROM users WHERE phone_hash = $1',
+        [await blindIndex('users.phone', phone)],
     );
     return rows[0]?.uid;
 }
@@ -68,8 +69,8 @@ describe('findOrCreateAuthUserByPhone', () => {
         expect(second.created).toBe(false);
 
         const { rows } = await harness.db.query<{ n: number }>(
-            'SELECT count(*)::int AS n FROM users WHERE phone_number = $1',
-            ['+15551234567'],
+            'SELECT count(*)::int AS n FROM users WHERE phone_hash = $1',
+            [await blindIndex('users.phone', '+15551234567')],
         );
         expect(rows[0]!.n).toBe(1);
     });
@@ -181,5 +182,52 @@ describe('deleteAuthUser', () => {
             'SELECT count(*)::int AS n FROM handles',
         );
         expect(rows[0]!.n).toBe(1);
+    });
+});
+
+/**
+ * Existence checks: the row is `SELECT 1`, so only its presence is read. A row
+ * schema here once required a `status` column the query never selects, which
+ * threw for every user who had a DID and 500'd the phone-unbind route.
+ */
+describe('authUserHasBlueskyIdentity / isUserDisabled / getAccountBlock', () => {
+    it('answers from a real row, and false for a missing one', async () => {
+        await harness.db.query(
+            `INSERT INTO users (uid, handle, bluesky_did, status) VALUES
+                ('with-did', 'a', 'did:plc:a', 'active'),
+                ('no-did', 'b', NULL, 'disabled')`,
+        );
+        expect(await auth.authUserHasBlueskyIdentity('with-did')).toBe(true);
+        expect(await auth.authUserHasBlueskyIdentity('no-did')).toBe(false);
+        expect(await auth.authUserHasBlueskyIdentity('nobody')).toBe(false);
+        expect(await auth.isUserDisabled('no-did')).toBe(true);
+        expect(await auth.isUserDisabled('with-did')).toBe(false);
+        expect(await auth.getAccountBlock('no-did')).toBe('disabled');
+        expect(await auth.getAccountBlock('with-did')).toBeNull();
+    });
+});
+
+/**
+ * The number is never stored in plaintext: the row carries a keyed hash and a
+ * ciphertext, neither of which contains the digits.
+ */
+describe('phone at rest', () => {
+    it('stores no plaintext number anywhere on the row', async () => {
+        const { uid } = await auth.findOrCreateAuthUserByPhone('+15557654321');
+        const { rows } = await harness.db.query<Record<string, unknown>>('SELECT * FROM users WHERE uid = $1', [uid]);
+        expect(JSON.stringify(rows[0])).not.toContain('5557654321');
+        expect(rows[0]).not.toHaveProperty('phone_number');
+    });
+
+    it('unbinding clears both columns, so the number is free for someone else', async () => {
+        const a = await auth.findOrCreateAuthUserByPhone('+15550001111');
+        expect(await auth.unbindPhoneFromAuthUser(a.uid)).toEqual({ cleared: true });
+        const { rows } = await harness.db.query<{ phone_hash: string | null; phone_ciphertext: string | null }>(
+            'SELECT phone_hash, phone_ciphertext FROM users WHERE uid = $1',
+            [a.uid],
+        );
+        expect(rows[0]).toEqual({ phone_hash: null, phone_ciphertext: null });
+        const b = await auth.findOrCreateAuthUserByPhone('+15550001111');
+        expect(b.uid).not.toBe(a.uid);
     });
 });

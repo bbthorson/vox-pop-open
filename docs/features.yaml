@@ -394,6 +394,28 @@
   paid: false
   ties_into: [inbox.replies]
 
+- id: crm.relationship-prompts
+  name: A contact's own prompts
+  description: >-
+    From a contact with a public account, open the prompts they have published,
+    listen to one and record a reply to it, without leaving the Relationships tab.
+  layer: client
+  surfaces:
+    - apps/web/src/components/features/dashboard/panels/PersonPrompts.tsx
+    - apps/web/src/hooks/use-person-drill-in.ts
+    - apps/web/src/components/features/dashboard/panels/ReplyToTheirPrompt.tsx
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+    - apps/vox-pop-api/src/lib/reply-creation.ts
+  status: shipped
+  paid: false
+  ties_into: [crm.people, prompts.authoring]
+  note: >-
+    Public data only: handle, name, avatar and their live prompts, never phone,
+    notes, tags or reply activity. A reply is sent as the signed-in creator into
+    the prompt's private reply space; only prompts can be replied to (no replies
+    to replies yet). Ungated for now. See specs/drafts/relationship-prompt-depth.md
+    section 8.2.
+
 - id: inbox.screening
   name: Call screening rules
   description: Allow/screen rules deciding which callers ring through and which go to voicemail.

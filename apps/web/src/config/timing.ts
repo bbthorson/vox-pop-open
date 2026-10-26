@@ -18,6 +18,8 @@ export const TIMING = {
         PEOPLE_LIST: 300_000,
         /** Per-person reply data (loaded on selection) */
         PERSON_REPLIES: 120_000,
+        /** A person's own public prompts (Relationships drill-in) */
+        PERSON_PROMPTS: 120_000,
         /** CRM notes per contact */
         CRM_NOTES: 60_000,
         /** Replies prefetch */
