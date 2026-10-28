@@ -256,7 +256,7 @@ function cueBreaks(words: readonly string[], fits: (text: string) => boolean): n
     // reach[i]: the furthest end a cue starting at word i can take. A shorter
     // run of the same words never wraps to more lines, so every end in
     // (i, reach[i]] fits, and reach never moves backwards as i advances.
-    const reach = new Array<number>(n);
+    const reach = Array.from({ length: n }, () => 0);
     let j = 1;
     for (let i = 0; i < n; i++) {
         j = Math.max(j, i + 1);
@@ -269,8 +269,8 @@ function cueBreaks(words: readonly string[], fits: (text: string) => boolean): n
     for (let i = 0; i < n; i = reach[i]) fewest++;
     const share = join(0, n).length / fewest;
 
-    const best = new Array<number>(n + 1).fill(Infinity);
-    const from = new Array<number>(n + 1).fill(0);
+    const best = Array.from({ length: n + 1 }, () => Infinity);
+    const from = Array.from({ length: n + 1 }, () => 0);
     best[0] = 0;
     for (let i = 0; i < n; i++) {
         if (best[i] === Infinity) continue;
