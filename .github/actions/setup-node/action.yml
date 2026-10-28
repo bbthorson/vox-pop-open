@@ -34,20 +34,21 @@ description: >-
 #
 # ── Why the npm step exists, and why it is conditional ────────────────────────
 # `actions/setup-node` does NOT honour `packageManager` — corepack-aware tools
-# do, and it is not one. So the root package.json's `npm@10.9.8` pin would be
+# do, and it is not one. So the root package.json's `npm@12.2.1` pin would be
 # decoration on its own: every job would keep building on whatever npm the
 # pinned Node happens to bundle, which is the very thing the pin exists to stop.
 # npm MAJORS install different trees from one lockfile, and the divergence is
 # invisible until something breaks in a place you were not looking. The sibling
 # antiphony repo has the long version of this in its own composite action.
 #
-# The step is a NO-OP in the common case, and says so. Right now the pin (10.9.8)
-# is exactly what Node 22 bundles, so there is nothing to install and paying ~10s
-# of registry round-trip per job to reinstall an identical npm across four jobs
-# every run would be waste. It compares first and installs only on a mismatch —
-# which is what makes this a guarantee rather than a coincidence: the day
-# `.nvmrc` moves to a Node whose bundled npm differs, or the pin is raised, the
-# step starts doing something without anyone having to remember it should.
+# It compares first and installs only on a mismatch. Until 2026-10-28 that made
+# it a no-op: the pin was 10.9.8, exactly what Node 22 bundles. Since the pin
+# moved to npm 12.2.1 it does real work in every job, about 10s of registry
+# round-trip, because Node 22 still bundles npm 10. That cost is the point:
+# without this step CI would install the lockfile with npm 10 while Workers
+# Builds (which DOES honour `packageManager`) installs it with 12. The compare
+# keeps this a guarantee rather than a coincidence: the day `.nvmrc` moves to a
+# Node that bundles the pinned npm, the step goes quiet again on its own.
 #
 # ⚠️ Requires `actions/checkout` to have run first: composite actions are read
 # from the checked-out tree, and so are the `.nvmrc` and `package.json` below.
