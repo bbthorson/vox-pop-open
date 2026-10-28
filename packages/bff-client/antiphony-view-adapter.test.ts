@@ -27,6 +27,7 @@ function promptWireFixture() {
                 segments: [{ startMs: 0, endMs: 1800, text: 'spoken prompt transcript' }],
                 text: 'spoken prompt transcript',
             },
+            processing: { transcribe: 'ready' },
         },
         viewer: { isAuthor: true, canReply: true },
         replyCount: 3,
@@ -93,6 +94,7 @@ describe('promptSummaryToPromptView', () => {
         expect(view.transcriptSegments).toEqual([
             { startMs: 0, endMs: 1800, text: 'spoken prompt transcript' },
         ]);
+        expect(view.transcriptStatus).toBe('ready');
         expect(view.viewerIsAuthor).toBe(true);
     });
 
@@ -163,6 +165,7 @@ describe('promptSummaryToPromptView', () => {
         expect(view.durationMs).toBeUndefined();
         expect(view.record.waveformPeaks).toBeUndefined();
         expect(view.transcriptSegments).toBeUndefined();
+        expect(view.transcriptStatus).toBeUndefined();
     });
 });
 

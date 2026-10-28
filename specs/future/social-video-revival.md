@@ -1,6 +1,6 @@
 ---
 status: design
-last_validated: 2026-09-25
+last_validated: 2026-10-28
 ---
 
 # Social video — posting a prompt to Bluesky as something that plays
@@ -181,6 +181,21 @@ the primary channel** — most viewers read the audiogram before they ever hear
 it. Burned-in text is legible in every client, in the feed preview, and in a
 screenshot of the post. Attaching WebVTT *as well* is nearly free and should
 also happen, for screen readers.
+
+A segment is a stretch of speech, often longer than the two caption lines the
+frame holds, so the render cuts each long segment into cues that fit whole
+(`chunkCaptions` in `apps/web/src/lib/share-video/timeline.ts`). The cut points
+balance the cues' lengths, so no single word is left to flash by on its own,
+and prefer the end of a sentence or clause. Each cue gets a share of the
+segment's time in proportion to its length. Upstream's segment timing is never
+changed, only divided.
+
+Because captions carry the muted video, the dialog waits while Antiphony's
+transcribe stage is `pending` (`embed.processing.transcribe`, carried as
+`PromptView.transcriptStatus`): the action is disabled with a reason, and the
+dialog re-reads the prompt every few seconds until the stage settles. A
+`failed` or `skipped` transcript still allows a video without captions, and the
+dialog says so.
 
 Alt text comes from the same place: title plus the transcript's flat `text`.
 

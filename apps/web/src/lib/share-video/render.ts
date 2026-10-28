@@ -1,7 +1,7 @@
 import { FONT_ARVO_VAR, FONT_RUBIK_VAR } from '@vox-pop/design-tokens/fonts';
 import { ApiError } from '@vox-pop/bff-client/client';
 import type { TranscriptSegment } from 'shared/types/audio';
-import { drawShareVideoFrame, type ShareVideoFonts, type ShareVideoFrameMeta } from './draw';
+import { drawShareVideoFrame, layoutCaptions, type ShareVideoFonts, type ShareVideoFrameMeta } from './draw';
 import { audioEncoderConfig, videoEncoderConfig } from './support';
 import {
     SHARE_VIDEO,
@@ -265,7 +265,7 @@ export async function renderShareVideo(
         title: input.title,
         avatar,
         avatarSize: avatar ? { width: avatar.naturalWidth, height: avatar.naturalHeight } : null,
-        segments: input.segments ?? [],
+        segments: layoutCaptions(ctx, input.segments ?? [], fonts),
         link: input.link,
         fonts,
     };

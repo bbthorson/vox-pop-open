@@ -3,6 +3,7 @@ import type { TranscriptSegment } from 'shared/types/audio';
 import {
     SHARE_VIDEO,
     captionAt,
+    chunkCaptions,
     clampLines,
     formatClock,
     heartbeat,
@@ -53,7 +54,10 @@ export interface ShareVideoFrameMeta {
     /** Square-cropped at draw time. `null` draws initials instead. */
     avatar: CanvasImageSource | null;
     avatarSize: { width: number; height: number } | null;
-    /** Antiphony's `embed.transcript.segments`; empty draws no captions. */
+    /**
+     * Antiphony's `embed.transcript.segments` run through `layoutCaptions`, so
+     * each cue fits the caption box. Empty draws no captions.
+     */
     segments: readonly TranscriptSegment[];
     /** End-card link line, e.g. `voxpop.audio/@handle`. */
     link: string;
@@ -65,6 +69,26 @@ export type FrameContext = CanvasRenderingContext2D | OffscreenCanvasRenderingCo
 const RIPPLE_COUNT = 6;
 const RIPPLE_LIFE_MS = 1900;
 const DOT = { cx: 270, cy: 280, r: 84, avatarR: 74, reach: 140 } as const;
+
+/** Burned-in caption box, in design units. `size` is the font size in px. */
+export const CAPTION = { size: 25, maxWidth: 460, maxLines: 2 } as const;
+
+/**
+ * Cut the transcript into cues that each fit the caption box whole
+ * (`chunkCaptions`), measured in the caption font. Needs the fonts loaded; the
+ * context's own font is restored afterwards.
+ */
+export function layoutCaptions(
+    ctx: FrameContext,
+    segments: readonly TranscriptSegment[],
+    fonts: ShareVideoFonts,
+): TranscriptSegment[] {
+    ctx.save();
+    ctx.font = `${CAPTION.size}px ${fonts.body}`;
+    const cues = chunkCaptions(segments, CAPTION.maxWidth, CAPTION.maxLines, (s) => ctx.measureText(s).width);
+    ctx.restore();
+    return cues;
+}
 
 /**
  * @param t        seconds since the start of the video
@@ -167,8 +191,12 @@ export function drawShareVideoFrame(
         if (caption) {
             ctx.fillStyle = C.ink;
             ctx.textAlign = 'center';
-            ctx.font = `25px ${body}`;
-            const lines = clampLines(caption, 460, 2, (s) => ctx.measureText(s).width);
+            ctx.font = `${CAPTION.size}px ${body}`;
+            // Cues arrive pre-chunked to fit (`layoutCaptions`); the clamp only
+            // guards a caller that skipped that.
+            const lines = clampLines(caption, CAPTION.maxWidth, CAPTION.maxLines, (s) =>
+                ctx.measureText(s).width,
+            );
             lines.forEach((line, j) => ctx.fillText(line, 270, 486 - (lines.length - 1 - j) * 32));
             ctx.textAlign = 'left';
         }

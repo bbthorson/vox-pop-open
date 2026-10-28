@@ -9,6 +9,7 @@ import {
     amplitudeFromWaveform,
     audioFrameCount,
     captionAt,
+    chunkCaptions,
     clampLines,
     classifyLength,
     endCardLink,
@@ -104,6 +105,67 @@ describe('captionAt', () => {
         expect(captionAt([{ startMs: 500, endMs: 900, text: 'late' }], 100)).toBeNull();
         expect(captionAt(segments, 60_000)).toBeNull();
         expect(captionAt([], 0)).toBeNull();
+    });
+});
+
+describe('chunkCaptions', () => {
+    // 100 units wide, 2 lines: at most ~20 characters per cue.
+    const chunk = (segments: { startMs: number; endMs: number; text: string }[]) =>
+        chunkCaptions(segments, 100, 2, mono);
+
+    it('passes a segment that already fits through untouched', () => {
+        const seg = { startMs: 0, endMs: 1000, text: 'one two three four' };
+        expect(chunk([seg])).toEqual([seg]);
+    });
+
+    it('splits a long segment into cues that each fit, keeping every word', () => {
+        const text = 'one two three four five six seven eight nine ten';
+        const cues = chunk([{ startMs: 1000, endMs: 4000, text }]);
+        expect(cues.length).toBeGreaterThan(1);
+        for (const cue of cues) expect(wrapLines(cue.text, 100, mono).length).toBeLessThanOrEqual(2);
+        expect(cues.map((c) => c.text).join(' ')).toBe(text);
+    });
+
+    it('tiles the segment exactly, with time in proportion to length', () => {
+        const cues = chunk([{ startMs: 1000, endMs: 4000, text: 'aaaa bbbb cccc dddd eeee ffff gggg hhhh' }]);
+        expect(cues[0].startMs).toBe(1000);
+        expect(cues.at(-1)?.endMs).toBe(4000);
+        for (let i = 1; i < cues.length; i++) expect(cues[i].startMs).toBe(cues[i - 1].endMs);
+        // Two equal-length cues split the span evenly.
+        expect(cues.map((c) => [c.startMs, c.endMs])).toEqual([
+            [1000, 2500],
+            [2500, 4000],
+        ]);
+    });
+
+    it('balances cues instead of leaving an orphan word on its own', () => {
+        // Greedy filling would give 4 + 4 + 1 words; the last would flash by.
+        const text = 'aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii';
+        const cues = chunk([{ startMs: 0, endMs: 9000, text }]);
+        expect(cues.map((c) => c.text.split(' ').length)).toEqual([3, 3, 3]);
+    });
+
+    it('ends a cue at a sentence or a clause when one is near', () => {
+        expect(chunk([{ startMs: 0, endMs: 3000, text: 'aaaa bbbb. cccc dddd eeee ffff' }]).map((c) => c.text)).toEqual([
+            'aaaa bbbb.',
+            'cccc dddd eeee ffff',
+        ]);
+        // A comma counts too, even behind a closing quote.
+        expect(chunk([{ startMs: 0, endMs: 3000, text: 'aaaa bbbb,” cccc dddd eeee ffff' }]).map((c) => c.text)).toEqual([
+            'aaaa bbbb,”',
+            'cccc dddd eeee ffff',
+        ]);
+    });
+
+    it('does not split off a tiny sentence just because it ends in a full stop', () => {
+        const cues = chunk([{ startMs: 0, endMs: 3000, text: 'Hi. aaaa bbbb cccc dddd eeee' }]);
+        expect(cues.map((c) => c.text)).toEqual(['Hi. aaaa bbbb', 'cccc dddd eeee']);
+    });
+
+    it('lets captionAt walk through the cues as the audio plays', () => {
+        const cues = chunk([{ startMs: 0, endMs: 2000, text: 'aaaa bbbb cccc dddd eeee ffff gggg hhhh' }]);
+        expect(captionAt(cues, 500)).toBe('aaaa bbbb cccc dddd');
+        expect(captionAt(cues, 1500)).toBe('eeee ffff gggg hhhh');
     });
 });
 

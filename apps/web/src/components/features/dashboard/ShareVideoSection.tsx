@@ -7,6 +7,7 @@ import { Button } from '@vox-pop/ui/components/ui/button';
 import { Progress } from '@vox-pop/ui/components/ui/progress';
 import type { AuthenticatedApi } from '@vox-pop/bff-client/authenticated-client';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { adaptPrompt } from '@vox-pop/bff-client/bff-reads';
 import {
     detectShareVideoSupport,
     unsupportedMessage,
@@ -81,6 +82,49 @@ export function shareVideoInput(
     };
 }
 
+/** How often the dialog re-reads a prompt whose transcript is still being made. */
+export const TRANSCRIPT_POLL_MS = 5_000;
+
+/**
+ * The prompt as the share video should see it. While Antiphony's transcribe
+ * stage is `pending`, a video made now would have no captions — and muted
+ * autoplay makes captions most of what a viewer gets — so the action waits.
+ * Rather than make the creator close and reopen the dialog, this re-reads
+ * `GET /prompts/{id}` every few seconds until the stage settles, then hands
+ * back the fresher prompt (with its segments). A failed read just waits for
+ * the next tick.
+ */
+export function usePromptAwaitingTranscript(
+    prompt: PromptView,
+    authenticatedApi: { getData: (path: string) => Promise<unknown> },
+): PromptView {
+    const [fresh, setFresh] = useState<PromptView | null>(null);
+    const current = fresh?.record.id === prompt.record.id ? fresh : prompt;
+    const pending = current.transcriptStatus === 'pending';
+    const promptId = prompt.record.id;
+
+    useEffect(() => {
+        if (!pending) return;
+        let live = true;
+        const timer = setInterval(async () => {
+            try {
+                const next = adaptPrompt(
+                    await authenticatedApi.getData(`/prompts/${encodeURIComponent(promptId)}`),
+                );
+                if (live && next) setFresh(next);
+            } catch {
+                // Try again on the next tick.
+            }
+        }, TRANSCRIPT_POLL_MS);
+        return () => {
+            live = false;
+            clearInterval(timer);
+        };
+    }, [pending, promptId, authenticatedApi]);
+
+    return current;
+}
+
 /**
  * "Download share video" — Phase 2 of `specs/future/social-video-revival.md`.
  *
@@ -95,8 +139,9 @@ export function shareVideoInput(
  * `render.ts` (and the muxer it dynamically imports) stays out of the dialog's
  * bundle until then.
  */
-export function ShareVideoSection({ prompt }: ShareVideoSectionProps) {
+export function ShareVideoSection({ prompt: openedWith }: ShareVideoSectionProps) {
     const authenticatedApi = useAuthenticatedApi();
+    const prompt = usePromptAwaitingTranscript(openedWith, authenticatedApi);
     const [support, setSupport] = useState<ShareVideoSupport | null>(null);
     const [state, setState] = useState<RenderState>({ kind: 'idle' });
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -126,6 +171,7 @@ export function ShareVideoSection({ prompt }: ShareVideoSectionProps) {
     const length = classifyLength(prompt.durationMs);
     const hasAudio = Boolean(prompt.record.audioUrl);
     const hasCaptions = (prompt.transcriptSegments?.length ?? 0) > 0;
+    const transcribing = prompt.transcriptStatus === 'pending';
 
     const start = useCallback(async () => {
         const canvas = canvasRef.current;
@@ -181,7 +227,9 @@ export function ShareVideoSection({ prompt }: ShareVideoSectionProps) {
           ? 'This prompt is too long for a social video. Prompts recorded today are capped at 90 seconds.'
           : support && !support.ok
             ? unsupportedMessage(support.reason)
-            : null;
+            : transcribing
+              ? 'The captions are still being made from the transcript. This unlocks by itself, usually within a minute.'
+              : null;
 
     const rendering = state.kind === 'rendering';
     const percent = rendering ? Math.round(state.fraction * 100) : 0;
@@ -201,8 +249,10 @@ export function ShareVideoSection({ prompt }: ShareVideoSectionProps) {
                 </p>
             )}
             {!hasCaptions && !blockedReason && (
-                <p className="text-sm text-muted-foreground">
-                    No transcript yet, so the video will have no captions.
+                <p className="text-sm text-muted-foreground" data-testid="share-video-no-captions">
+                    {prompt.transcriptStatus === 'failed'
+                        ? "This prompt's transcript couldn't be made, so the video will have no captions."
+                        : 'This prompt has no transcript, so the video will have no captions.'}
                 </p>
             )}
 

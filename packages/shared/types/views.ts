@@ -261,6 +261,14 @@ export const PromptViewSchema = z.object({
      */
     transcriptSegments: z.array(TranscriptSegmentSchema).optional(),
     /**
+     * Where Antiphony's transcribe stage stands (`embed.processing.transcribe`):
+     * `pending` while it runs, then `ready`, `failed` or `skipped`. Absent when
+     * transcription was never requested, or for a post written before
+     * processing state existed. The share video waits on `pending` rather than
+     * rendering without captions. Owner-tier, like `transcriptSegments`.
+     */
+    transcriptStatus: z.enum(['pending', 'ready', 'failed', 'skipped']).optional(),
+    /**
      * Antiphony's `viewer.isAuthor` for the actor the BFF read this prompt as.
      * Undefined when the read carried no viewer state; callers that gate on
      * authorship fall back to comparing `record.authorId` with the session uid.
@@ -289,6 +297,7 @@ export const PromptViewPublicSchema = PromptViewSchema.omit({
     aiError: true,
     transcription: true,
     transcriptSegments: true,
+    transcriptStatus: true,
     viewerIsAuthor: true,
 }).extend({
     author: ProfileViewBasicSchema,
@@ -308,7 +317,7 @@ export type PromptViewPublic = z.infer<typeof PromptViewPublicSchema>;
  */
 export function toPromptViewPublic(prompt: PromptView): PromptViewPublic {
     /* eslint-disable @typescript-eslint/no-unused-vars */
-    const { analytics, moderation, aiLabels, aiSummary, aiStatus, aiError, transcription, transcriptSegments, viewerIsAuthor, ...rest } = prompt;
+    const { analytics, moderation, aiLabels, aiSummary, aiStatus, aiError, transcription, transcriptSegments, transcriptStatus, viewerIsAuthor, ...rest } = prompt;
     /* eslint-enable @typescript-eslint/no-unused-vars */
     // Delegate author projection to `toProfileViewBasic` — it owns the
     // public-vs-private gates (notably `showBlueskyPublicly`). Manual

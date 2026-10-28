@@ -190,6 +190,8 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
         // Time-coded captions for the share video. Same transcript as
         // `transcription`, with its timing kept.
         transcriptSegments: v.embed?.transcript?.segments,
+        // Whether those captions are still coming — the share video waits on it.
+        transcriptStatus: v.embed?.processing?.transcribe,
         viewerIsAuthor: v.viewer?.isAuthor,
         record: {
             id: postId,
