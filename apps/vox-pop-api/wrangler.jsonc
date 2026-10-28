@@ -224,7 +224,7 @@
         //
         // `users.avatar_url` stores the absolute URL an avatar is served from,
         // so this value is not runtime config — it is baked into data. Changing
-        // it later is a migration (scripts/migrate-avatars-to-r2.ts), not a
+        // it later is a data migration (as the August 2026 move to R2 was), not a
         // redeploy, and § 8.3's first trap applies: a row pointing at a dead
         // host still validates, so nothing errors and the images simply stop.
         //

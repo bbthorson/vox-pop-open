@@ -70,16 +70,6 @@ const nextConfig = {
         pathname: '/**',
       },
       {
-        // Avatars written before the R2 move (§ 8.3). Kept alongside the R2
-        // pattern below rather than replaced: the rewrite filters on our bucket
-        // host, and `users.avatar_url` may legitimately hold URLs this app did
-        // not author, so the old host has to keep rendering.
-        protocol: 'https',
-        hostname: 'firebasestorage.googleapis.com',
-        port: '',
-        pathname: '/v0/b/**',
-      },
-      {
         // Where avatars are written now — the public R2 custom domain. Must
         // match `AVATAR_PUBLIC_BASE_URL` on the BFF, which is the value baked
         // into every row it writes.
@@ -201,18 +191,6 @@ const nextConfig = {
     // falls back to same-origin, which `'self'` already covers.
     const telephonyBaseUrl = process.env.NEXT_PUBLIC_TELEPHONY_BASE_URL;
 
-    // Scope the GCS `media-src` allowance to OUR bucket (least privilege)
-    // rather than all of `storage.googleapis.com`. Signed-URL paths are
-    // `/<bucket>/<object>`, so the bucket name is the first path segment.
-    // The TRAILING SLASH is required: a CSP source whose path ends in `/`
-    // matches by prefix (so `/<bucket>/prompts/x.webm` matches), whereas one
-    // without it matches the path EXACTLY — which would block every object.
-    // Falls back to the bare host if the (normally required) bucket env is
-    // unset, so playback never breaks in a misconfigured dev build.
-    const storageBucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
-    const mediaStorageSrc = storageBucket
-      ? `https://storage.googleapis.com/${storageBucket}/`
-      : 'https://storage.googleapis.com';
     // Antiphony's origin, and it belongs in `media-src` because since its
     // contract 0.5.0 `AudioEmbedView.url` IS its audio proxy
     // (`…/api/v1/audio?url=blobs/{app}/{cid}`) rather than a signed GCS URL.
@@ -235,10 +213,8 @@ const nextConfig = {
     // adding one back means changing that page in the same PR.
     const connectSrc = [
       "'self'",
-      // Legacy audio rows still read from the old Firebase Storage bucket.
-      // (Push needs no entry: Web Push subscription is the browser's own
-      // request, not a page `fetch`.)
-      'https://firebasestorage.googleapis.com',
+      // Push needs no entry: Web Push subscription is the browser's own
+      // request, not a page `fetch`.
       voxPopApiBaseUrl,
       telephonyBaseUrl,
     ].filter(Boolean).join(' ');
@@ -267,19 +243,18 @@ const nextConfig = {
           // `public/fonts/fallback-fonts.css`, which `'self'` covers here and
           // in font-src.
           "style-src 'self' 'unsafe-inline'",
-          // `avatars.voxpop.audio` is the public R2 bucket avatars moved to
-          // (§ 8.3); `firebasestorage.googleapis.com` stays for the rows
-          // written before that. Both are needed — see the matching
-          // `images.remotePatterns` entries and the note there on why the old
-          // host cannot simply be swapped out.
+          // `avatars.voxpop.audio` is the public R2 bucket avatars live in
+          // (§ 8.3). The old Firebase Storage host is gone: the bucket was
+          // deleted on 2026-10-28, and migration 0016 cleared the rows that
+          // still pointed at it.
           //
-          // This value is INLINED AT BUILD TIME, so adding the host here does
-          // nothing until apps/web is rebuilt and deployed. That ordering is
-          // load-bearing: rewriting `users.avatar_url` to the new origin before
-          // this ships would CSP-block every avatar, and — § 8.3's first trap —
-          // a row pointing at a blocked host still validates, so nothing would
-          // error and there would be no failing read to alert on.
-          "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://avatars.voxpop.audio https://picsum.photos",
+          // This value is INLINED AT BUILD TIME, so a host added here does
+          // nothing until apps/web is rebuilt and deployed. Changing where
+          // avatars are served means shipping the new host here BEFORE
+          // rewriting `users.avatar_url`: a row pointing at a blocked host
+          // still validates, so nothing errors and the images just stop
+          // (§ 8.3's first trap).
+          "img-src 'self' data: blob: https://avatars.voxpop.audio https://picsum.photos",
           "font-src 'self'",
           `connect-src ${connectSrc}`,
           // reCAPTCHA's iframe was the only third-party frame. It's gone.
@@ -292,11 +267,9 @@ const nextConfig = {
           // Slurper and Antiphony's GCS-era storage adapters were deleted
           // outright, so nothing can emit those origins any more.
           //
-          // `mediaStorageSrc` (our own bucket) and
-          // `firebasestorage.googleapis.com` stay, for the legacy Vox Pop
-          // replies still carrying tokenized Storage URLs and for the local
-          // Antiphony stub's seed audio. See `specs/signed-url-migration.md`.
-          `media-src 'self' blob: ${mediaStorageSrc} https://firebasestorage.googleapis.com ${antiphonyBaseUrl ?? ''}`.trim(),
+          // Vox Pop's own legacy Storage bucket, which older replies used to
+          // play from, was deleted on 2026-10-28, so it is gone from here too.
+          `media-src 'self' blob: ${antiphonyBaseUrl ?? ''}`.trim(),
           "worker-src 'self' blob:",
           "object-src 'none'",
           "base-uri 'self'",

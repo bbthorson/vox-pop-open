@@ -1423,8 +1423,9 @@ the object count is bounded by user count.
 > was executed, Postgres was the only reader, so the rewrite is a single
 > host-filtered `UPDATE`. The section over-estimated the work — which is the
 > right direction for a warning to be wrong in, and the three traps it names all
-> still hold. `scripts/migrate-avatars-to-r2.ts` implements it, and it
-> copies-verifies-rewrites **per row**: a row rewritten before its object is
+> still hold. `scripts/migrate-avatars-to-r2.ts` implemented it (deleted
+> 2026-10-28 with the bucket it read from; it is in git history), and it
+> copied-verified-rewrote **per row**: a row rewritten before its object is
 > readable is a broken avatar with no error attached, whereas a row left behind
 > after a successful copy is a no-op the next run picks up. Those costs are not
 > symmetric.
