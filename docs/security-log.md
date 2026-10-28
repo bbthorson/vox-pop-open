@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-10
+last_validated: 2026-10-27
 ---
 
 # Security Incident Log
@@ -145,3 +145,31 @@ Where it lives: **(a)** ships in a deployed Worker bundle, **(b)** build/dev too
 - *Still open:* org `billing_email` and invite `email`, and the user's own forwarding number in `connector_configs.settings`, are still plaintext; no applied-cryptography review yet; backups and branches taken before 0015 still hold plaintext and must be purged before real users are onboarded.
 **Prevention:** Omit `phoneNumber` and `email` server-side when a handle is present, at every owner-facing read (done); store both as a keyed blind index (HMAC) plus authenticated encryption, with the keys in Worker secrets rather than the database (not yet built). See `specs/drafts/relationship-prompt-depth.md` § 6 and § 11. Move this entry to "fixed" when the storage half ships.
 
+## 2026-10-27 - Dependabot Triage: 13 Open Alerts, 8 Resolved
+**Vulnerability:** 13 Dependabot alerts opened between 2026-10-21 and 2026-10-26 against `package-lock.json`, all transitive: 4 high and 9 medium across 5 packages (`undici` ×8, `zod`, `glob`, `@vitest/mocker` ×2, `postcss-selector-parser`). One of them ships in a deployed Worker: `zod` 3.25.76, the copy the `@atproto/*` OAuth client brings, sits in the `vox-pop-inbox` (OpenNext) server chunk alongside `@atproto-labs/fetch-node`. That was confirmed by grepping the `build:cf` output for zod 3's own error strings: it is absent from `.next/static`, and the BFF and telephony `wrangler deploy --dry-run` bundles carry only the root zod 4.6.7. No npm `undici` is in any Worker bundle: `@atproto-labs/fetch-node` reads the host runtime's `process.versions.undici`, and the `vox-pop-public` dist has no `unifont`. The Android Hermes bundle from `npx expo export` has no zod 3 and no undici.
+**Learning:** Two things the 2026-10-10 entry did not record. First, deleting a lockfile entry to force re-resolution is not enough, even with the hidden lockfile removed and `node_modules` wiped. npm builds the tree from the lockfile and does not recheck the edges of unchanged parents, so `postcss-selector-parser` and `unifont`'s nested `undici` simply vanished and left `tailwindcss` and `unifont` with unmet dependencies. Deleting the parents as well re-hoisted tailwind 3 to the root, against nativewind's peer. What worked: delete only the leaf entries that hoist identically (the vitest family), and rewrite `version`/`resolved`/`integrity` in place for nested ones, taking the values from `npm view <pkg>@<ver> dist`. Then check `npm ls <pkg>` for `invalid` before trusting the diff. Second, two of the undici alerts (#114, #117, the 6.x range) were already resolved on master when they were opened: `@dotenvx/dotenvx`'s copy has been 6.29.1, the first patched 6.x release, since #1103. Check the lockfile against the advisory's patched version before chasing an alert.
+**Prevention:** Fixed by lockfile only, with no manifest changes and no new `overrides`: `vitest` and `@vitest/*` 4.1.11 -> 4.1.12, `postcss-selector-parser` 6.1.4 -> 6.1.5 (the same change as Dependabot PR #1105), and `unifont`'s nested `undici` 8.10.2 -> 8.12.2. Verified with an idempotent `npm install`, `npm ci --dry-run`, typecheck, lint, the full test suite, a no-diff `npm run openapi -w @vox-pop/api`, the `npx expo export --platform android` bundle gate, and clean scoped `npm ci --workspace=apps/web` / `--workspace=apps/public` copies followed by each app's `build:cf`. The 5 alerts left open are listed below; one of them ships.
+
+Where it lives: **(a)** ships in a deployed Worker bundle, **(b)** build/dev tooling only, **(c)** `apps/mobile` runtime (ships to devices).
+
+| Package | Where | Alerts (severity) | Action |
+|---|---|---|---|
+| `@vitest/mocker` | (b) test runner | #100, #101 (2 medium) | Fixed: 4.1.12, with the rest of the vitest family |
+| `postcss-selector-parser` | (b) Tailwind 3 in `packages/design-tokens` | #120 (1 medium) | Fixed: 6.1.5. Supersedes #1105 |
+| `undici` 8.x | (b) `unifont` under astro: build-time font provider fetches; absent from the `vox-pop-public` dist | #113, #116, #119 (1 high, 2 medium) | Fixed: 8.10.2 -> 8.12.2 (in `^8.0.0`) |
+| `undici` 6.x | (b) `@dotenvx/dotenvx` under the `@opennextjs/cloudflare` CLI | #114, #117 (1 high, 1 medium) | Already fixed on master (6.29.1 since #1103); should auto-close on the next scan |
+| `undici` 7.x | (b) `miniflare`, pinned exactly to 7.29.1 (`wrangler dev`) | #112, #115, #118 (1 high, 2 medium) | **Open**: wrangler 4.153.0 is the first to carry 7.30.1, but the newest `@cloudflare/vite-plugin` (1.65.0) pins wrangler 4.152.0, and wrangler moves only as a set with the plugin |
+| `glob` 10.3.3 | (b) `@node-minify/core` 9.x (exact pin) under `@opennextjs/aws`, used at OpenNext build time; not in the `vox-pop-inbox` bundle | #106 (1 high) | **Open**: no 9.x of `@node-minify/core` takes a patched glob, and `@opennextjs/aws` 4.1.12 (latest) takes `^9.0.2` |
+| `zod` 3.25.76 | **(a)** `@atproto/*` OAuth/DID/lexicon packages in `vox-pop-inbox`, server-side; (b) Expo CLI | #105 (1 high) | **Open**: no 3.x release is patched. `@atproto/lexicon` and friends take `^3.23.8`, and `@expo/cli` takes `^3.25.76` |
+
+**Recommended GitHub dismissal reasons for the 5 still open** (not dismissed; that is the maintainer's call):
+
+| Alert | Reason | Justification |
+|---|---|---|
+| #105 `zod` | Tolerable risk | **The one that ships.** It is reachable: a login with a handle whose `did:web` host the attacker controls makes `@atproto-labs/did-resolver` fetch that host's DID document with no size cap and validate it with zod 3, so a huge array of invalid elements piles up issue objects. The impact is an out-of-memory error in that Worker isolate. There is no data exposure. The entry route is rate-limited (`RATE_LIMITS.auth`, 5/min), and the uncapped body is itself an amplifier, zod or not. Clears when the atproto packages move to zod 4. Revisit then, or sooner if the upstream resolver gains a size cap. |
+| #118 `undici` 7.x | Tolerable risk | The process crash needs a malicious server to answer miniflare's own `fetch()` (wrangler itself has no npm `undici` dependency). That only happens on a developer machine, under `wrangler dev`, and never in a deployed Worker, where workerd provides `fetch`. Clears with the first `@cloudflare/vite-plugin` that pins wrangler ≥ 4.153.0. |
+| #115 `undici` 7.x | Vulnerable code not actually used | It is the `EventSource` parser, and miniflare never constructs an `EventSource`. |
+| #112 `undici` 7.x | Vulnerable code not actually used | The SRI check runs only for a `fetch()` given uppercase `integrity` metadata. Nothing here pins responses with SRI, and the code is dev tooling only. |
+| #106 `glob` | Vulnerable code not actually used | The injection is in glob's CLI (`-c`/`--cmd`, run with `shell: true`). `@node-minify/core` calls the library API at build time, over paths OpenNext generates. |
+
+**Follow-ups (deliberately not done here):** move wrangler to ≥ 4.153.0 as a set (the five workspace pins, the root override, the Dependabot cap, `@astrojs/cloudflare`) once a `@cloudflare/vite-plugin` pins it. Check with `npm view '@cloudflare/vite-plugin@>=1.65.0' dependencies.wrangler`. Watch `@atproto/*` for zod 4, and `@opennextjs/aws` for `@node-minify/core` 11. Tailwind 3 -> 4 in `packages/design-tokens` is still the way out of the `postcss-selector-parser` 6.x line.
