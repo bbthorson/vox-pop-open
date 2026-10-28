@@ -1,7 +1,8 @@
 'use client';
 
 import React, { memo, useCallback, useState } from 'react';
-import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
+import { DashboardLink } from '@/components/layout/DashboardLink';
 import type { ReplyView } from 'shared/types/views';
 import { MessageSquare, ArrowLeft, ArrowRight, Archive, RotateCcw, Download } from 'lucide-react';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
@@ -20,6 +21,7 @@ import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
 import { RELATIONSHIPS_TAB_LABEL } from 'shared/types/people';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { phoneCallerLabel } from 'shared/utils/phone-mask';
+import { applyReplyNotesToCaches } from '@/hooks/reply-cache';
 
 interface ReplyDetailPanelProps {
     reply: ReplyView | null;
@@ -46,6 +48,7 @@ interface ReplyDownload {
 export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, onStatusChange, promptTitle }: ReplyDetailPanelProps) {
     const replyId = reply?.record.id;
     const authenticatedApi = useAuthenticatedApi();
+    const queryClient = useQueryClient();
     const [isPreparingDownload, setIsPreparingDownload] = useState(false);
     const [downloadError, setDownloadError] = useState<string | null>(null);
 
@@ -102,7 +105,8 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
             console.error('[ReplyDetailPanel] Error saving notes:', error);
             throw error;
         }
-    }, [replyId, authenticatedApi]);
+        applyReplyNotesToCaches(queryClient, replyId, notes);
+    }, [replyId, authenticatedApi, queryClient]);
 
     if (!reply) {
         return (
@@ -180,12 +184,12 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                     `PromptsTab`'s `useUrlSyncedSelection` reads. */}
                 <div className="px-5 py-2 border-b border-border/50 text-xs text-muted-foreground">
                     <span>Reply to </span>
-                    <Link
+                    <DashboardLink
                         href={`/?tab=prompts&promptId=${encodeURIComponent(reply.record.promptId)}`}
                         className="font-medium text-foreground hover:text-primary hover:underline"
                     >
                         {promptTitle || 'Untitled prompt'}
-                    </Link>
+                    </DashboardLink>
                 </div>
                 {/* Compact Profile Card */}
                 <div className="px-5 py-4 border-b border-border">
@@ -204,13 +208,13 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         </div>
                     </div>
                     {reply.author.handle && (
-                        <Link
+                        <DashboardLink
                             href={`/?tab=relationships&person=${encodeURIComponent(reply.author.handle)}`}
                             className="inline-flex items-center gap-1 mt-2 text-xs text-primary hover:underline"
                         >
                             View in {RELATIONSHIPS_TAB_LABEL}
                             <ArrowRight className="h-3 w-3" />
-                        </Link>
+                        </DashboardLink>
                     )}
                 </div>
 

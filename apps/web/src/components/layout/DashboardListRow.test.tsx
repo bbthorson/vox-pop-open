@@ -99,6 +99,28 @@ describe('DashboardListRow', () => {
         expect(onSelect).toHaveBeenCalledTimes(2);
     });
 
+    it('leaves Enter/Space on a control inside the row to that control', () => {
+        // Enter on the row's Share/Play/menu button used to bubble up, get
+        // default-prevented, and open the row instead.
+        const onSelect = vi.fn();
+        render(
+            <DashboardListRow
+                onSelect={onSelect}
+                title="Row"
+                rightSlot={<button type="button">Share</button>}
+            />,
+        );
+        const share = screen.getByRole('button', { name: 'Share' });
+
+        const enter = fireEvent.keyDown(share, { key: 'Enter' });
+        const space = fireEvent.keyDown(share, { key: ' ' });
+
+        expect(onSelect).not.toHaveBeenCalled();
+        // `fireEvent` returns false when the event was default-prevented.
+        expect(enter).toBe(true);
+        expect(space).toBe(true);
+    });
+
     it('does not set role="button" when onSelect is omitted', () => {
         render(<DashboardListRow title="Read-only" testId="row" />);
         const row = screen.getByTestId('row');

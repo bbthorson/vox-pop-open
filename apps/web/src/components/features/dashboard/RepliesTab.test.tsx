@@ -89,7 +89,7 @@ function renderTab(
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const ui = (nonce: number) => (
         <QueryClientProvider client={queryClient}>
-            <DashboardTabProvider value={{ activeTab: 'inbox', switchTab: vi.fn(), resetNonce: nonce }}>
+            <DashboardTabProvider value={{ activeTab: 'inbox', switchTab: vi.fn(), resetNonce: nonce, openInDashboard: vi.fn() }}>
                 <RepliesTab initialPrompts={makePrompts()} {...props} />
             </DashboardTabProvider>
         </QueryClientProvider>

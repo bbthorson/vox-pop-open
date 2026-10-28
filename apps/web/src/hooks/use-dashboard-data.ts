@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { adaptPrompt, adaptPromptPage, adaptReplyPage } from '@vox-pop/bff-client/bff-reads';
 import { useAuthedInfiniteQuery, useAuthedQuery } from '@/hooks/use-authed-query';
+import type { PromptView } from 'shared/types/views';
 
 /**
  * The Prompts tab's reads, all against the Vox Pop BFF (Stream 4 F7 H).
@@ -39,16 +40,28 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         isAuthHydrating,
     } = useAuthedInfiniteQuery({
         queryKey: ['prompts', searchQuery],
+        // One "page" holding EVERY prompt, walked from the first cursor here.
+        // The tab sorts, searches and filters this list client-side, so it has
+        // to be complete — and `page.tsx` seeds the cache the same way. Fetching
+        // 20 at a time meant a refetch (after archiving, say) re-ran page one
+        // only and cut the seeded list back to the newest 20.
         queryFn: async ({ pageParam }) => {
-            const params = new URLSearchParams({ limit: '20' });
-            if (pageParam) params.set('cursor', pageParam);
-            // NOTE: `q` is accepted by the client but IGNORED by the BFF — its
-            // prompt list has no text filter (Antiphony has no text query). The
-            // prompt search box filters the loaded list client-side.
-            if (searchQuery) params.set('q', searchQuery);
-            return adaptPromptPage(
-                await authenticatedApi.getData<WirePage>(`/prompts?${params.toString()}`),
-            );
+            const items: PromptView[] = [];
+            let cursor: string | undefined = pageParam;
+            do {
+                const params = new URLSearchParams({ limit: '100' });
+                if (cursor) params.set('cursor', cursor);
+                // NOTE: `q` is accepted by the client but IGNORED by the BFF — its
+                // prompt list has no text filter (Antiphony has no text query). The
+                // prompt search box filters the loaded list client-side.
+                if (searchQuery) params.set('q', searchQuery);
+                const page = adaptPromptPage(
+                    await authenticatedApi.getData<WirePage>(`/prompts?${params.toString()}`),
+                );
+                items.push(...page.items);
+                cursor = page.nextCursor ?? undefined;
+            } while (cursor);
+            return { items, nextCursor: null };
         },
         getNextPageParam: (lastPage) => lastPage.nextCursor,
         initialPageParam: undefined as string | undefined,

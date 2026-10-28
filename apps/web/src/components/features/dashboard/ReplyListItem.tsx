@@ -10,7 +10,7 @@ import { Chip } from '@vox-pop/ui/components/ui/chip';
 import { IconButton } from '@vox-pop/ui/components/ui/icon-button';
 import { ReplyListItemMenu } from './ReplyListItemMenu';
 import { TIMING } from '@/config/timing';
-import Link from 'next/link';
+import { DashboardLink } from '@/components/layout/DashboardLink';
 import { preferredAudioUrl } from '@/lib/reply-audio';
 import { phoneCallerLabel } from 'shared/utils/phone-mask';
 
@@ -241,13 +241,13 @@ export const ReplyListItem = memo(function ReplyListItem({
     // Replaces the old "title row of badges". Speaker is a Link into the
     // Relationships tab so identity is still navigable.
     const speakerNode = reply.author.handle ? (
-        <Link
+        <DashboardLink
             href={`/?tab=relationships&person=${encodeURIComponent(reply.author.handle)}`}
             className="hover:underline text-foreground/90"
             onClick={(e) => e.stopPropagation()}
         >
             {handle}
-        </Link>
+        </DashboardLink>
     ) : (
         <span>{handle}</span>
     );

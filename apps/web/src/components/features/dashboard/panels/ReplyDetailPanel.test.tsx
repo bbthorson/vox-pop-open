@@ -1,9 +1,16 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReplyView } from 'shared/types/views';
 import { ReplyDetailPanel } from './ReplyDetailPanel';
+
+// The panel writes saved notes back into the reply caches, so it needs a client.
+function render(ui: React.ReactElement) {
+    const queryClient = new QueryClient();
+    return rtlRender(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
 
 const getData = vi.fn();
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({

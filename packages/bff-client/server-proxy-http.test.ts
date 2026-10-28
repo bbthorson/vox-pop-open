@@ -478,6 +478,33 @@ describe('serverProxy httpImpl — BFF reads', () => {
         expect(result!.prompts).toEqual([]);
     });
 
+    it('getPromptsForUser walks every page instead of stopping at the first', async () => {
+        // Stopping at page one hid every prompt past the newest 20 from the
+        // Prompts tab, whose sort/search/filter assume the whole list.
+        sessionPresent('bff-session');
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                json: async () => ({ success: true, data: { items: [promptSummaryWire('p1')], nextCursor: 'c2' } }),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                json: async () => ({ success: true, data: { items: [promptSummaryWire('p2')], nextCursor: null } }),
+            });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const result = await httpImpl.prompts.getPromptsForUser('ignored-uid');
+
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+            'https://bff.example.com/api/v1/prompts?limit=100',
+            'https://bff.example.com/api/v1/prompts?limit=100&cursor=c2',
+        ]);
+        expect(result.map((p) => p.record.id)).toEqual(['p1', 'p2']);
+    });
+
     it('routes getPromptsForOrgContext to the BFF org-prompts route (F7 G3)', async () => {
         sessionPresent('member-session');
         const fetchMock = vi.fn().mockResolvedValue({

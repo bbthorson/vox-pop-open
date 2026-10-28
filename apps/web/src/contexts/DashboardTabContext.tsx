@@ -15,12 +15,21 @@ interface DashboardTabContextValue {
    * RepliesTab / PeopleClient.
    */
   resetNonce: number;
+  /**
+   * Open a dashboard URL (`/?tab=…&replyId=…`) in place: push it as a history
+   * entry and have the shell and every tab re-read it, exactly as they do on
+   * Back/Forward. For in-content links that cross tabs ("View in
+   * Relationships"); a plain `<Link>` there changed the URL but left the old
+   * tab on screen. Use `DashboardLink` rather than calling this directly.
+   */
+  openInDashboard: (href: string) => void;
 }
 
 const DashboardTabContext = createContext<DashboardTabContextValue>({
   activeTab: 'inbox',
   switchTab: () => {},
   resetNonce: 0,
+  openInDashboard: () => {},
 });
 
 export const DashboardTabProvider = DashboardTabContext.Provider;

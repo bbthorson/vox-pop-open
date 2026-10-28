@@ -182,9 +182,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }
     }, []);
 
+    // In-content links across tabs. Every piece of dashboard state that lives
+    // in the URL (this tab, each tab's selection, the Inbox filters, the
+    // Relationships drill-in) already re-reads it on `popstate`, so pushing
+    // the entry and replaying that event lands the whole dashboard on the
+    // linked view — without the Next router, which would re-run the page's
+    // server component for what is a client-side tab change (as `switchTab`).
+    const openInDashboard = useCallback((href: string) => {
+        window.history.pushState(null, '', href);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+    }, []);
+
     const tabContextValue = useMemo(
-        () => ({ activeTab, switchTab, resetNonce }),
-        [activeTab, switchTab, resetNonce]
+        () => ({ activeTab, switchTab, resetNonce, openInDashboard }),
+        [activeTab, switchTab, resetNonce, openInDashboard]
     );
 
     // The operator console renders bare. Its own layout supplies the shell, the

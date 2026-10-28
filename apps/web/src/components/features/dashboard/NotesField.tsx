@@ -34,17 +34,28 @@ export function NotesField({
         onSaveRef.current = onSave;
     }, [onSave]);
 
-    // A new `initialValue` (another contact selected) resets the field, during
-    // render rather than in an effect: React's pattern for adjusting state to a
-    // prop, and it keeps the old text from painting against the new contact.
+    // The text most recently handed to `onSave`. Both callers write the saved
+    // text back into the cache that feeds `initialValue`, so a new
+    // `initialValue` equal to this is our own save coming home, not news.
+    const [lastSent, setLastSent] = useState<string | null>(null);
+
+    // A new `initialValue` (the notes query resolving, or the server's copy
+    // changing) resets the field, during render rather than in an effect:
+    // React's pattern for adjusting state to a prop.
+    //
+    // Except the echo of our own save. The field is already at or past that
+    // text: resetting it would erase whatever was typed while the request was
+    // in flight — and with the field then equal to `initialValue`, the effect
+    // below would drop the pending save too, so the tail was never sent.
     const [syncedInitial, setSyncedInitial] = useState(initialValue);
     if (initialValue !== syncedInitial) {
         setSyncedInitial(initialValue);
-        setValue(initialValue);
+        if (initialValue !== lastSent) setValue(initialValue);
     }
 
     const save = useCallback(async (next: string) => {
         pendingRef.current = null;
+        setLastSent(next);
         setSaveState('saving');
         try {
             await onSaveRef.current(next);

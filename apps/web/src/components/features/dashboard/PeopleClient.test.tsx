@@ -93,7 +93,7 @@ function renderPeople(
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const ui = (nonce: number) => (
         <QueryClientProvider client={queryClient}>
-            <DashboardTabProvider value={{ activeTab: 'relationships', switchTab: vi.fn(), resetNonce: nonce }}>
+            <DashboardTabProvider value={{ activeTab: 'relationships', switchTab: vi.fn(), resetNonce: nonce, openInDashboard: vi.fn() }}>
                 <PeopleClient
                     enrichedRepliers={props.repliers ?? [personWithHandle(), personWithoutHandle('')]}
                     initialPersonId={props.initialPersonId}

@@ -71,6 +71,12 @@ export function DashboardListRow({
     const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
         if (!onSelect) return;
         if (e.key === 'Enter' || e.key === ' ') {
+            // Only when the row itself has focus. Enter/Space on a control
+            // inside it (Play, Share, the menu trigger, a link) bubbles up here
+            // — React events even bubble out of portals, so a dialog opened
+            // from the row lands here too — and handling it cancelled the
+            // control's own action and opened the row instead.
+            if (e.target !== e.currentTarget) return;
             e.preventDefault();
             onSelect();
             return;

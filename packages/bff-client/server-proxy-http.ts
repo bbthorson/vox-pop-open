@@ -417,6 +417,33 @@ function withQuery(path: string, params: Record<string, string | number | boolea
     return s ? `${path}?${s}` : path;
 }
 
+/**
+ * Every prompt behind a paginated BFF list route, `pageSize` at a time (the BFF
+ * caps a page at 100), adapted to `PromptView`. Same loop as
+ * `getRepliesForPrompt`'s.
+ */
+async function getAllPromptPages(
+    path: string,
+    pageSize: number,
+    startCursor: string | undefined,
+    where: string,
+): Promise<PromptView[]> {
+    const prompts: PromptView[] = [];
+    let cursor = startCursor;
+    do {
+        const page = await getJson(
+            withQuery(path, { limit: pageSize, cursor }),
+            z.object({ items: z.array(z.unknown()), nextCursor: z.string().nullable() }),
+        );
+        for (const raw of page.items) {
+            const view = adaptPrompt(raw, where);
+            if (view) prompts.push(view);
+        }
+        cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+    return prompts;
+}
+
 // `satisfies` (not `:`) preserves the literal shape so consumers can index
 // into `httpImpl.prompts.getPromptData` (etc.) without `!` non-null
 // assertions — the compiler knows exactly which methods exist while still
@@ -515,23 +542,19 @@ export const httpImpl = {
         // `userId`/`_publicOnly` are authoritative server-side and ignored here —
         // an RSC render can't talk the transport into listing someone else's
         // private prompts.
+        //
+        // EVERY prompt, not one page: `limit` is the page size and
+        // `lastPromptId` where to start. Both callers want the whole list — the
+        // Prompts tab sorts, searches and filters it client-side, and the
+        // voicemail picker offers all of them — and stopping at the first page
+        // silently hid every prompt past the newest 20.
         getPromptsForUser: async (
             _userId: string,
-            limit: number = 20,
+            limit: number = 100,
             lastPromptId?: string,
             _publicOnly: boolean = false,
-        ): Promise<PromptsForUserResult> => {
-            const page = await getJson(
-                withQuery('/api/v1/prompts', { limit, cursor: lastPromptId }),
-                z.object({ items: z.array(z.unknown()), nextCursor: z.string().nullable() }),
-            );
-            const prompts: PromptsForUserResult = [];
-            for (const raw of page.items) {
-                const view = adaptPrompt(raw, 'list');
-                if (view) prompts.push(view);
-            }
-            return prompts;
-        },
+        ): Promise<PromptsForUserResult> =>
+            getAllPromptPages('/api/v1/prompts', limit, lastPromptId, 'list'),
 
         // Twins: the cached one wraps in React `cache()` for per-render dedup;
         // the plain one exists for callers that explicitly want to skip it.
@@ -559,24 +582,16 @@ export const httpImpl = {
         // no `publicOnly` handling on the receiving end either.
         getPromptsForOrgContext: async (
             orgId: string,
-            limit: number = 20,
+            limit: number = 100,
             lastPromptId?: string,
             _publicOnly: boolean = false,
-        ): Promise<PromptsForOrgContextResult> => {
-            const page = await getJson(
-                withQuery(`/api/v1/organizations/${encodeURIComponent(orgId)}/prompts`, {
-                    limit,
-                    cursor: lastPromptId,
-                }),
-                z.object({ items: z.array(z.unknown()), nextCursor: z.string().nullable() }),
-            );
-            const prompts: PromptsForOrgContextResult = [];
-            for (const raw of page.items) {
-                const view = adaptPrompt(raw, 'org-list');
-                if (view) prompts.push(view);
-            }
-            return prompts;
-        },
+        ): Promise<PromptsForOrgContextResult> =>
+            getAllPromptPages(
+                `/api/v1/organizations/${encodeURIComponent(orgId)}/prompts`,
+                limit,
+                lastPromptId,
+                'org-list',
+            ),
     },
     feeds: {
         // Handle → user-or-org identity. The BFF owns this natively: it composes

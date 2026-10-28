@@ -262,6 +262,47 @@ export function applyReplyReadToCaches(
     }
 }
 
+/**
+ * Write a reply's saved notes into every cache, after the PATCH succeeds.
+ *
+ * Not optimistic: `NotesField` already shows what was typed, so the cache only
+ * has to agree once the server does. Without this the notes lived nowhere but
+ * the field — it is keyed by reply, so opening another reply and coming back
+ * re-seeded it from the stale cached `notes` and showed the note as gone (and
+ * typing again would have overwritten the saved copy).
+ */
+export function applyReplyNotesToCaches(
+    queryClient: QueryClient,
+    replyId: string,
+    notes: string,
+): void {
+    const setNotes = (r: ReplyView): ReplyView =>
+        r.record.id === replyId && r.notes !== notes ? { ...r, notes } : r;
+
+    for (const [key, data] of queryClient.getQueriesData<InfiniteFeedData>({
+        queryKey: ['replies-feed'],
+    })) {
+        if (!data?.pages) continue;
+        queryClient.setQueryData<InfiniteFeedData>(key, {
+            ...data,
+            pages: data.pages.map((page) => ({ ...page, items: page.items.map(setNotes) })),
+        });
+    }
+
+    for (const prefix of [['reply-search'], ['replies']]) {
+        for (const [key, data] of queryClient.getQueriesData<ReplyView[]>({ queryKey: prefix })) {
+            if (!Array.isArray(data)) continue;
+            queryClient.setQueryData<ReplyView[]>(key, data.map(setNotes));
+        }
+    }
+
+    // Functional updater for the same `NoInfer` reason as in
+    // `applyReplyReadToCaches`.
+    queryClient.setQueryData<ReplyView | null>(['reply', replyId], (prev) =>
+        prev ? setNotes(prev) : prev,
+    );
+}
+
 /** True when this reply is cached anywhere and still unread. */
 export function isReplyUnreadInCaches(queryClient: QueryClient, replyId: string): boolean {
     for (const [, data] of queryClient.getQueriesData<InfiniteFeedData>({

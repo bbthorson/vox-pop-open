@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
-import Link from 'next/link';
+import { DashboardLink } from '@/components/layout/DashboardLink';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     ArrowLeft, MessageSquare, Users, Calendar, Clock, ExternalLink,
@@ -493,7 +493,7 @@ function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; prompt
     const createdAt = new Date(reply.record.createdAt);
     const hasValidCreatedAt = !!reply.record.createdAt && !Number.isNaN(createdAt.getTime());
     return (
-        <Link
+        <DashboardLink
             href={`/?tab=inbox&promptId=${reply.record.promptId}&replyId=${reply.record.id}`}
             className="block px-5 py-3 border-b border-border/50 hover:bg-accent/10 transition-colors group"
         >
@@ -520,6 +520,6 @@ function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; prompt
             {!reply.isRead && (
                 <span className="inline-block mt-1 w-2 h-2 rounded-full bg-primary" title="Unread" />
             )}
-        </Link>
+        </DashboardLink>
     );
 }

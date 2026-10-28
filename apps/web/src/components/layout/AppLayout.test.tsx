@@ -4,6 +4,8 @@ import AppLayout from './AppLayout';
 import { usePathname, useSelectedLayoutSegments } from 'next/navigation';
 import React, { useEffect } from 'react';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
+import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
+import { DashboardLink } from './DashboardLink';
 
 // Mock next/navigation
 // Stable router mock so tests that want to assert on push/replace calls can
@@ -197,6 +199,34 @@ describe('AppLayout', () => {
       fireEvent.popState(window);
 
       expect(screen.getByTestId('active-tab').textContent).toBe('relationships');
+    });
+
+    it('switches tab and selection when an in-content DashboardLink is clicked', () => {
+      // "View in Relationships" was a plain <Link>: the URL changed but the
+      // pathname stayed `/`, so the Inbox stayed on screen under it.
+      function PersonProbe() {
+        const [person] = useUrlSyncedSelection('person', null);
+        return <span data-testid="person">{person ?? ''}</span>;
+      }
+      vi.mocked(usePathname).mockReturnValue('/');
+      vi.mocked(useSelectedLayoutSegments).mockReturnValue(['(dashboard)']);
+      window.history.replaceState(null, '', '/?tab=inbox&replyId=r1');
+      render(
+        <AppLayout>
+          <TabProbe />
+          <PersonProbe />
+          <DashboardLink href="/?tab=relationships&person=jane">View</DashboardLink>
+        </AppLayout>,
+      );
+      const before = window.history.length;
+
+      fireEvent.click(screen.getByText('View'));
+
+      expect(screen.getByTestId('active-tab').textContent).toBe('relationships');
+      expect(screen.getByTestId('person').textContent).toBe('jane');
+      expect(window.location.search).toBe('?tab=relationships&person=jane');
+      // A navigation the user can undo with Back.
+      expect(window.history.length).toBe(before + 1);
     });
   });
 

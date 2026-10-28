@@ -7,7 +7,7 @@ const switchTab = vi.fn();
 
 function Wrapper({ children }: { children: React.ReactNode }) {
   return (
-    <DashboardTabProvider value={{ activeTab: 'inbox', switchTab, resetNonce: 0 }}>
+    <DashboardTabProvider value={{ activeTab: 'inbox', switchTab, resetNonce: 0, openInDashboard: vi.fn() }}>
       {children}
     </DashboardTabProvider>
   );

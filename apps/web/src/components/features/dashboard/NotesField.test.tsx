@@ -42,6 +42,42 @@ describe('NotesField', () => {
         expect(await screen.findByText('Saved')).toBeDefined();
     });
 
+    it('keeps text typed while a save is in flight, then saves it too', async () => {
+        // The caller writes the saved text back into the cache feeding
+        // `initialValue`. That echo used to reset the field mid-sentence.
+        let resolveFirst: () => void = () => {};
+        const onSave = vi
+            .fn()
+            .mockResolvedValue(undefined)
+            .mockImplementationOnce(() => new Promise<void>((r) => { resolveFirst = r; }));
+        const { rerender } = render(<NotesField initialValue="" onSave={onSave} />);
+
+        typeAndSettle('hello');
+        expect(onSave).toHaveBeenCalledExactlyOnceWith('hello');
+
+        // Keep typing while the first request is still out.
+        fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'hello world' } });
+        await act(async () => {
+            resolveFirst();
+        });
+        rerender(<NotesField initialValue="hello" onSave={onSave} />);
+
+        expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('hello world');
+        act(() => {
+            vi.advanceTimersByTime(TIMING.NOTES_DEBOUNCE);
+        });
+        expect(onSave).toHaveBeenLastCalledWith('hello world');
+    });
+
+    it('still adopts a new initialValue that is not its own save', () => {
+        const { rerender } = render(<NotesField initialValue="" onSave={vi.fn()} />);
+
+        // The notes query resolving after first paint.
+        rerender(<NotesField initialValue="from the server" onSave={vi.fn()} />);
+
+        expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('from the server');
+    });
+
     describe('failed saves', () => {
         it('shows an error instead of leaving a stale "Saved" on screen', async () => {
             vi.spyOn(console, 'error').mockImplementation(() => {});

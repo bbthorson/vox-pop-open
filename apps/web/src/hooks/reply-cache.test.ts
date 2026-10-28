@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import type { ReplyView } from 'shared/types/views';
 import {
+    applyReplyNotesToCaches,
     applyReplyStatusToCaches,
     invalidateReplyCaches,
     restoreReplyCaches,
@@ -91,6 +92,27 @@ describe('reply-cache', () => {
             const items = qc.getQueryData<ReturnType<typeof feed>>(['replies-feed', ALL_VIEW])!
                 .pages[0].items;
             expect(items[1].record.status).toBe('live');
+        });
+    });
+
+    describe('applyReplyNotesToCaches', () => {
+        it('writes saved notes into every cache that holds the reply', () => {
+            // The notes field is keyed by reply and re-seeds from the cache, so
+            // a cache left behind made a saved note vanish on return.
+            qc.setQueryData(['replies-feed', LIVE_VIEW], feed('r-1', 'r-2'));
+            qc.setQueryData(['reply-search', 'hello', LIVE_VIEW], [makeReply('r-1')]);
+            qc.setQueryData(['replies', 'p-1', false], [makeReply('r-1')]);
+            qc.setQueryData(['reply', 'r-1'], makeReply('r-1'));
+
+            applyReplyNotesToCaches(qc, 'r-1', 'call back Tuesday');
+
+            const items = qc.getQueryData<ReturnType<typeof feed>>(['replies-feed', LIVE_VIEW])!.pages[0].items;
+            expect(items.map((r) => r.notes)).toEqual(['call back Tuesday', undefined]);
+            expect(qc.getQueryData<ReplyView[]>(['reply-search', 'hello', LIVE_VIEW])![0].notes)
+                .toBe('call back Tuesday');
+            expect(qc.getQueryData<ReplyView[]>(['replies', 'p-1', false])![0].notes)
+                .toBe('call back Tuesday');
+            expect(qc.getQueryData<ReplyView>(['reply', 'r-1'])!.notes).toBe('call back Tuesday');
         });
     });
 
