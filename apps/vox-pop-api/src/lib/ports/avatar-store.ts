@@ -47,4 +47,13 @@ export interface AvatarStore {
      * be stable for a given key across restarts and deploys.
      */
     publicUrl(key: string): string;
+
+    /**
+     * Delete every avatar stored under `prefix` and return how many went.
+     * Account erasure (`lib/account-erasure.ts`) passes `avatars/{uid}_`, the
+     * prefix every avatar a user has uploaded is stored under, so the old ones
+     * a later upload replaced go too. Idempotent: an empty prefix deletes
+     * nothing and returns 0.
+     */
+    deleteByPrefix(prefix: string): Promise<number>;
 }

@@ -486,6 +486,52 @@
     is refused with `account_deactivated`. An operator can restore it. Erasure
     is on request only (`specs/drafts/partner-readiness.md` § 0.4 and § 4).
 
+- id: identity.reply-deletion
+  name: Delete your own reply
+  description: >-
+    Listeners see the replies they've recorded and delete any of them, which
+    erases the recording for good.
+  layer: hosted
+  surfaces:
+    - apps/public/src/pages/account.astro
+    - apps/public/src/components/public/MyReplies.tsx
+    - apps/vox-pop-api/src/adapters/inbound/rest/replies.ts
+    - apps/vox-pop-api/src/lib/reply-deletion.ts
+  status: shipped
+  paid: false
+  ties_into: [capture.web-recording, capture.sms-verification]
+  note: >-
+    `GET /replies/mine` lists them and `DELETE /replies/{replyId}` deletes one,
+    both open to the responder session. Only the replier may delete: the prompt
+    owner archives instead. Antiphony hard-deletes the post, its audio,
+    renditions and transcript (`DELETE /posts/{id}?replies=delete`, contract
+    0.10.0), then the BFF removes the reply's enrichment and undoes its
+    counters. Specs/drafts/partner-readiness.md § 2.4.
+
+- id: identity.account-erasure
+  name: Account erasure on request
+  description: >-
+    On request, we erase an account and everything it posted within 30 days.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/scripts/erase-account.ts
+    - apps/vox-pop-api/src/lib/account-erasure.ts
+    - apps/vox-pop-api/src/adapters/outbound/postgres/erasure-store.ts
+    - apps/public/src/pages/privacy.astro
+  status: shipped
+  paid: false
+  ties_into: [identity.account-deactivation, identity.reply-deletion, identity.atproto]
+  note: >-
+    Operator-run, never automatic (decision 3): `npm run erase:account:prod -w
+    @vox-pop/api -- --uid … --operator …`. Loops Antiphony's
+    `POST /authors/{id}/erase` with `replies: keep-with-did`, so a listener's
+    reply survives when they linked an AT Protocol identity (decision 2), then
+    deletes empty reply spaces, R2 avatars and every Postgres row keyed to the
+    user, and writes an `admin_audit` row holding URIs and counts only. Not yet
+    reached: pre-August audio and avatars in the legacy Firebase bucket,
+    Twilio's copy of a phone recording, and uploads never posted (Antiphony's
+    orphan sweep).
+
 - id: identity.public-profile
   name: Public profile page
   description: Your public page listing live prompts and letting anyone reply.

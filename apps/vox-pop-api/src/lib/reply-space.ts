@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { SPACE_NSID } from 'shared/nsid';
 import type { PutSpaceRequest, SpaceKey } from 'shared/types/spaces';
+import { DeleteSpaceResultSchema } from 'shared/types/deletion';
 import { callAntiphonyJson } from './antiphony-client.js';
 import { postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
 import { logger } from './logger.js';
@@ -141,4 +142,38 @@ export function readParentPostIdField(formData: FormData): { ok: true; value: st
     if (raw === null) return { ok: true, value: undefined };
     if (typeof raw !== 'string' || !/^[^/\s]{1,128}$/.test(raw)) return { ok: false };
     return { ok: true, value: raw };
+}
+
+export type ReplySpaceDeletion =
+    | { ok: true; outcome: 'deleted' | 'absent' | 'not-empty' }
+    | { ok: false; status: number };
+
+/**
+ * Delete an erased prompt's reply space:
+ * `DELETE /api/v1/spaces/audio.voxpop.space.replies/{promptRkey}` (contract
+ * 0.10.0). Antiphony deletes only an empty space, so:
+ *
+ * - `deleted` / `absent` (`{ deleted: true | false }`): done either way;
+ * - `not-empty` (`409 SPACE_NOT_EMPTY`): a listener's kept reply is still in
+ *   it (decision 2), so the space stays, closed in practice because its root
+ *   is gone. Also done.
+ *
+ * Anything else is a failure the erasure job retries.
+ */
+export async function deleteReplySpace(c: Context | null, promptRkey: string): Promise<ReplySpaceDeletion> {
+    const space = replySpaceKey(promptRkey);
+    const result = await callAntiphonyJson<unknown>(
+        c,
+        'DELETE',
+        `/api/v1/spaces/${encodeURIComponent(space.type)}/${encodeURIComponent(space.skey)}`,
+    );
+    // This isolate must not keep vouching for a space that is gone.
+    ensured.delete(`${space.type}/${space.skey}`);
+
+    if (result.status === 409 && result.errorBody?.error.code === 'SPACE_NOT_EMPTY') {
+        return { ok: true, outcome: 'not-empty' };
+    }
+    const parsed = result.ok ? DeleteSpaceResultSchema.safeParse(result.data) : null;
+    if (!parsed?.success) return { ok: false, status: result.ok ? 502 : result.status };
+    return { ok: true, outcome: parsed.data.deleted ? 'deleted' : 'absent' };
 }

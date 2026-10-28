@@ -53,16 +53,23 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
         <section>
           <h2 class="text-2xl font-bold text-foreground font-heading">Your Rights</h2>
           <p class="text-muted-foreground leading-relaxed">
-            If you have a {APP_CONFIG.NAME} account, you can deactivate it at any time from Settings. Deactivating removes your profile and handle, archives your prompts so they're no longer public or taking replies, stops calls to your numbers reaching you, and stops you signing in. It doesn't delete your recordings, and replies you've sent to other creators stay with them.
+            If you have a {APP_CONFIG.NAME} account, you can deactivate it at any time from Settings. Deactivating removes your profile and handle, archives your prompts so they're no longer public or taking replies, stops calls to your numbers reaching you, and stops you signing in. It doesn't delete your recordings, and replies you've sent to other creators stay with them until you delete them.
           </p>
           <p class="text-muted-foreground leading-relaxed">
-            To have your recordings and the other data we hold about you erased, or to get a copy of it, email{' '}
+            You can delete any reply you've sent from{' '}
+            <a href="/account" class="text-primary underline">your replies</a>, after signing in with the phone number you replied from. Deleting a reply erases the recording, its transcript and the processed versions of its audio, and removes it from the creator's inbox. It can't be undone.
+          </p>
+          <p class="text-muted-foreground leading-relaxed">
+            To have your whole account erased, or to get a copy of your data, email{' '}
             <a href={`mailto:${APP_CONFIG.SUPPORT_EMAIL}`} class="text-primary underline">{APP_CONFIG.SUPPORT_EMAIL}</a>{' '}
-            from the email address or phone number you used with us. This is also how to remove a reply you sent: there's no way to delete one yourself yet. We'll confirm your request and complete it within 30 days.
+            from the email address or phone number you used with us. We'll confirm the request and complete it within 30 days. We don't erase accounts automatically, including deactivated ones.
           </p>
           <p class="text-muted-foreground leading-relaxed">
-            Creators can download the audio of any reply sent to them. Erasing a reply stops it being available through {APP_CONFIG.NAME}, but it can't recall a copy a creator has already downloaded or used under the licence in our{' '}
-            <a href="/terms" class="text-primary underline">Terms</a>.
+            Erasing an account deletes your prompts and replies, with their recordings, transcripts and processed audio; your profile, handle and avatar; your contacts and notes about them; and your notification settings, connected services, phone numbers and API keys. Replies other people sent to your prompts are deleted too, except a reply from someone who linked their own Bluesky account when they replied. That reply is theirs, so it stays with them, no longer connected to your prompt. We keep a record that the erasure happened, with no content or contact details in it.
+          </p>
+          <p class="text-muted-foreground leading-relaxed">
+            Some copies are out of our reach. Creators can download the audio of any reply sent to them, and erasing a reply can't recall a copy a creator has already downloaded or used under the licence in our{' '}
+            <a href="/terms" class="text-primary underline">Terms</a>. A browser or network cache may keep a public prompt recording for a while after it's deleted. Audio left by phone also passes through our phone provider, which keeps its own copy that we don't yet delete. Recordings and avatars from before August 2026 also have a copy in an older storage bucket that erasure doesn't reach yet, and recordings you started but never sent aren't covered yet.
           </p>
         </section>
 

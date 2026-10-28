@@ -1,4 +1,4 @@
-import { getR2Client, r2ObjectUrl } from '../../../lib/r2.js';
+import { getR2Client, r2BucketUrl, r2ObjectUrl } from '../../../lib/r2.js';
 import type { AvatarStore } from '../../../lib/ports/avatar-store.js';
 
 /**
@@ -24,6 +24,16 @@ import type { AvatarStore } from '../../../lib/ports/avatar-store.js';
  * the images (§ 8.3's first trap: `avatarUrl` is a nullable URL, so a row
  * pointing at a dead host still passes Zod and nothing errors).
  */
+
+/** The five predefined XML entities, which is all ListObjectsV2 escapes in a key. */
+function decodeXml(text: string): string {
+    return text
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&amp;/g, '&');
+}
 
 function bucket(): string {
     return process.env.R2_AVATARS_BUCKET || 'vox-pop-avatars';
@@ -77,6 +87,37 @@ export const r2AvatarStore: AvatarStore = {
                 `[r2] avatar write failed for ${key} — ${response.status} ${response.statusText}` +
                     (body ? `: ${body.slice(0, 512)}` : ''),
             );
+        }
+    },
+
+    async deleteByPrefix(prefix: string): Promise<number> {
+        // ListObjectsV2, then one DELETE per key. A user has a handful of
+        // avatars at most (one per upload), so the multi-object delete, which
+        // needs a Content-MD5 over an XML body, buys nothing here. Paged anyway
+        // so a pathological account still finishes.
+        const client = getR2Client();
+        let deleted = 0;
+        let token: string | undefined;
+        for (;;) {
+            const qs = new URLSearchParams({ 'list-type': '2', prefix });
+            if (token) qs.set('continuation-token', token);
+            const listed = await client.fetch(`${r2BucketUrl(bucket())}?${qs.toString()}`);
+            if (!listed.ok) {
+                throw new Error(`[r2] avatar list failed for ${prefix} — ${listed.status} ${listed.statusText}`);
+            }
+            const xml = await listed.text();
+            const keys = [...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map(([, key]) => decodeXml(key));
+            for (const key of keys) {
+                const res = await client.fetch(r2ObjectUrl(bucket(), key), { method: 'DELETE' });
+                // 404 is a key a concurrent run already removed.
+                if (!res.ok && res.status !== 404) {
+                    throw new Error(`[r2] avatar delete failed for ${key} — ${res.status} ${res.statusText}`);
+                }
+                deleted++;
+            }
+            const next = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1];
+            if (!next) return deleted;
+            token = decodeXml(next);
         }
     },
 

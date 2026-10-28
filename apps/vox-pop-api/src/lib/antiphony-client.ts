@@ -88,8 +88,20 @@ function antiphonyServiceToken(): string | undefined {
     return process.env.ANTIPHONY_SERVICE_TOKEN;
 }
 
-/** The HTTP methods the BFF calls Antiphony with. `PUT` is for spaces (`ensureReplySpace`). */
-export type AntiphonyMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
+/**
+ * The HTTP methods the BFF calls Antiphony with. `PUT` is for spaces
+ * (`ensureReplySpace`); `DELETE` is for erasure (`lib/reply-deletion.ts`,
+ * `lib/account-erasure.ts`).
+ */
+export type AntiphonyMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+/**
+ * The code Antiphony answers a read of a deleted post with, as a `410`
+ * (contract 0.10.0, its `specs/deletion.md` § 2.3). `callAntiphonyJson` turns
+ * that into a `404` carrying this code, so every caller that resolves a post
+ * treats a deleted one as missing without knowing about the `410`.
+ */
+export const POST_DELETED = 'POST_DELETED';
 
 export interface ProxyOptions {
     /**
@@ -143,6 +155,12 @@ export interface AntiphonyResult<T> {
     data?: T;
     /** The upstream error envelope (relayed verbatim), or a synthesized one on a transport/parse failure. */
     errorBody?: { success: false; error: { message: string; code?: string }; requestId: string };
+    /**
+     * True when Antiphony said the post was deleted (`410 POST_DELETED`). The
+     * status is already `404` by then; this is for the one caller that needs
+     * to tell "deleted" from "never existed", the reply delete route.
+     */
+    deleted?: boolean;
 }
 
 type UpstreamOutcome =
@@ -400,6 +418,20 @@ export async function callAntiphonyJson<T>(
         parsed !== null && typeof parsed === 'object' && 'error' in (parsed as Record<string, unknown>)
             ? (parsed as AntiphonyResult<T>['errorBody'])
             : { success: false as const, error: { message: 'Upstream request failed' }, requestId };
+
+    // A deleted post reads as a missing one everywhere in the BFF. Antiphony's
+    // `410` is only visible to the tenant that deleted it, so it tells us
+    // nothing a client should act on differently from a `404`, and every route
+    // here already documents and narrows `404`. Done once here rather than at
+    // each of the dozen call sites that resolve a post.
+    if (result.status === 410 && errorBody?.error.code === POST_DELETED) {
+        return {
+            ok: false,
+            status: 404,
+            deleted: true,
+            errorBody: { success: false, error: { message: 'Post not found', code: POST_DELETED }, requestId },
+        };
+    }
 
     return { ok: false, status: result.status, errorBody };
 }

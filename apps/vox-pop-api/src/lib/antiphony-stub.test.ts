@@ -287,3 +287,74 @@ describe('stubUpstream — reply spaces', () => {
         expect(new URL(view.embed.url).searchParams.has('sig')).toBe(false);
     });
 });
+
+describe('stubUpstream — deletion (contract 0.10.0)', () => {
+    const SPACE = { type: 'audio.voxpop.space.replies', skey: 'seed-prompt-replies' };
+    const SPACE_PATH = `/api/v1/spaces/${SPACE.type}/${SPACE.skey}`;
+
+    beforeEach(() => resetAntiphonyStub());
+
+    /** A reply to seed-prompt-replies by `actingActor`, with `did` asserted when given. */
+    const replyAs = (actingActor: string, did?: string) => {
+        const root = `at://${DEV_USER}/dev.antiphony.audio.post/seed-prompt-replies`;
+        return okBody<{ postId: string }>(
+            stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
+                actingActor,
+                ...(did ? { actingActorDid: did } : {}),
+                body: { text: '', reply: { root: { uri: root }, parent: { uri: root } } },
+            }),
+        ).postId;
+    };
+
+    it('deletes a post, then reads it as 410 and answers a repeat with already-deleted', () => {
+        const deleted = okBody<{ status: string; deleted: { postId: string }[] }>(
+            stubUpstream(fakeCtx(), 'DELETE', '/api/v1/posts/seed-reply-3?replies=delete', {}),
+        );
+        expect(deleted).toMatchObject({ status: 'deleted', deleted: [{ postId: 'seed-reply-3' }] });
+
+        const read = stubUpstream(fakeCtx(), 'GET', '/api/v1/posts/seed-reply-3', {});
+        expect(read.status).toBe(410);
+        expect(JSON.parse(read.bodyText)).toMatchObject({ error: { code: 'POST_DELETED' } });
+
+        const again = okBody<{ status: string }>(
+            stubUpstream(fakeCtx(), 'DELETE', '/api/v1/posts/seed-reply-3?replies=delete', {}),
+        );
+        expect(again.status).toBe('already-deleted');
+    });
+
+    it('erases an author with keep-with-did: replies with a DID stay, the rest go', () => {
+        const withDid = replyAs(JANE, 'did:plc:jane');
+        const withoutDid = replyAs('listener-no-did');
+
+        const result = okBody<{ complete: boolean; deleted: { postId: string }[]; kept: { postId: string }[] }>(
+            stubUpstream(fakeCtx(), 'POST', `/api/v1/authors/${DEV_USER}/erase`, { body: { replies: 'keep-with-did' } }),
+        );
+
+        expect(result.complete).toBe(true);
+        expect(result.kept.map((p) => p.postId)).toEqual([withDid]);
+        const deletedIds = result.deleted.map((p) => p.postId);
+        expect(deletedIds).toEqual(expect.arrayContaining(['seed-prompt-replies', 'seed-reply-1', withoutDid]));
+        expect(deletedIds).not.toContain(withDid);
+        // The author's own posts only: Jane's prompts survive.
+        expect(stubUpstream(fakeCtx(), 'GET', '/api/v1/posts/seed-jane-prompt-1', {}).status).toBe(200);
+    });
+
+    it('deletes only an empty space', () => {
+        stubUpstream(fakeCtx(), 'PUT', SPACE_PATH, { body: {} });
+        const root = `at://${DEV_USER}/dev.antiphony.audio.post/seed-prompt-replies`;
+        const { postId } = okBody<{ postId: string }>(
+            stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
+                actingActor: JANE,
+                body: { text: '', space: SPACE, reply: { root: { uri: root }, parent: { uri: root } } },
+            }),
+        );
+
+        const occupied = stubUpstream(fakeCtx(), 'DELETE', SPACE_PATH, {});
+        expect(occupied.status).toBe(409);
+        expect(JSON.parse(occupied.bodyText)).toMatchObject({ error: { code: 'SPACE_NOT_EMPTY' } });
+
+        okBody(stubUpstream(fakeCtx(), 'DELETE', `/api/v1/posts/${postId}`, {}));
+        expect(okBody<{ deleted: boolean }>(stubUpstream(fakeCtx(), 'DELETE', SPACE_PATH, {}))).toEqual({ deleted: true });
+        expect(okBody<{ deleted: boolean }>(stubUpstream(fakeCtx(), 'DELETE', SPACE_PATH, {}))).toEqual({ deleted: false });
+    });
+});

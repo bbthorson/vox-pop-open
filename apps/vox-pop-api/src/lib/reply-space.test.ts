@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Context } from 'hono';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
+import type { AntiphonyResult } from './antiphony-client.js';
 
 vi.mock('./antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
@@ -8,6 +9,7 @@ vi.mock('./antiphony-client.js', () => ({
 
 const { callAntiphonyJson } = await import('./antiphony-client.js');
 const {
+    deleteReplySpace,
     ensureReplySpace,
     readParentPostIdField,
     replySpaceForParent,
@@ -157,5 +159,39 @@ describe('readParentPostIdField', () => {
         const withFile = new FormData();
         withFile.append('parentPostId', new Blob(['x']), 'f');
         expect(readParentPostIdField(withFile).ok).toBe(false);
+    });
+});
+
+describe('deleteReplySpace', () => {
+    const ok = (data: unknown): AntiphonyResult<unknown> => ({ ok: true, status: 200, data });
+    const fail = (status: number, code?: string): AntiphonyResult<unknown> => ({
+        ok: false,
+        status,
+        errorBody: { success: false, error: { message: 'x', ...(code ? { code } : {}) }, requestId: 'r' },
+    });
+
+    it.each([
+        [ok({ deleted: true }), { ok: true, outcome: 'deleted' }],
+        [ok({ deleted: false }), { ok: true, outcome: 'absent' }],
+        [fail(409, 'SPACE_NOT_EMPTY'), { ok: true, outcome: 'not-empty' }],
+        [fail(503), { ok: false, status: 503 }],
+        [ok({ nope: 1 }), { ok: false, status: 502 }],
+    ])('maps %j to %j', async (upstream, expected) => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue(upstream);
+        await expect(deleteReplySpace(null, 'p1')).resolves.toEqual(expected);
+        expect(callAntiphonyJson).toHaveBeenCalledWith(null, 'DELETE', '/api/v1/spaces/audio.voxpop.space.replies/p1');
+    });
+
+    it('stops vouching for the space, so a later reply re-creates it', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue(ok({}));
+        await ensureReplySpace(ctx, 'p1');
+        vi.mocked(callAntiphonyJson).mockResolvedValue(ok({ deleted: true }));
+        await deleteReplySpace(null, 'p1');
+        vi.mocked(callAntiphonyJson).mockClear();
+        vi.mocked(callAntiphonyJson).mockResolvedValue(ok({}));
+
+        await ensureReplySpace(ctx, 'p1');
+
+        expect(callAntiphonyJson).toHaveBeenCalledWith(ctx, 'PUT', expect.any(String), expect.anything());
     });
 });

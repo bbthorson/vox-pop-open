@@ -7,6 +7,7 @@ export const GET: APIRoute = () => {
   const content = `User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /account
 
 Sitemap: ${APP_CONFIG.PUBLIC_BASE_URL}/sitemap.xml
 `;

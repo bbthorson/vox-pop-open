@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-10-20
+last_validated: 2026-10-28
 ---
 
 # Partner readiness
@@ -8,7 +8,9 @@ last_validated: 2026-10-20
 > **Status:** plan, written 2026-10-18; decisions recorded 2026-10-20 (§ 8).
 > Phase 0 is done: 0.1–0.3 on 2026-10-19, 0.4 on 2026-10-20 (#1092). 2.1, the
 > subprocessor page, is built and waiting on Brad's checks before it's linked
-> from anything a partner signs (see 2.1). Nothing else later is built.
+> from anything a partner signs (see 2.1). 2.3 shipped in Antiphony (contract
+> 0.10.0, bbthorson/antiphony#220) and 2.4 is built on it (2026-10-28).
+> Nothing else later is built.
 > **Owner:** Brad. Items marked **(lawyer)** need legal review before they ship.
 > **Partner** means a station, network or brand that airs or reuses listener
 > audio collected through Vox Pop, as opposed to a single podcaster using it
@@ -226,6 +228,23 @@ Pop job in 2.4 can retry it.
   behaviour.
 - **Catalog:** add `docs/features.yaml` entries for both.
 
+**As built (2026-10-28):**
+- **Reply deletion:** `DELETE /api/v1/replies/{replyId}` and
+  `GET /api/v1/replies/mine`, behind a new listener page,
+  `apps/public/src/pages/account.astro`. There was no account page before;
+  listeners sign in on it with the same phone OTP they replied with. Only the
+  replier may delete (`apps/vox-pop-api/src/lib/reply-deletion.ts`).
+- **Account erasure:** `apps/vox-pop-api/scripts/erase-account.ts` runs
+  `apps/vox-pop-api/src/lib/account-erasure.ts`. Antiphony keeps a kept reply
+  in its reply space (it can't move: its URI is sealed into the replies below
+  it), so the space stays and Vox Pop drops the erased creator's enrichment of
+  it. The audit row is an `admin_audit` entry with URIs and counts.
+- **Reads:** the Antiphony client maps `410 POST_DELETED` to a `404` for every
+  caller (`apps/vox-pop-api/src/lib/antiphony-client.ts`).
+- **Not reached yet**, and said so on the privacy page: pre-August audio and
+  avatars in the legacy Firebase bucket, Twilio's copy of a phone recording,
+  and uploads never posted, which wait for Antiphony's orphan sweep.
+
 ## 5. Phase 3: partner operations
 
 **3.1 Dedicated hotline numbers:**
@@ -297,8 +316,8 @@ up:
 | 4 | 1.2–1.4 release on web, embed and phone, and the per-reply record | Claude | step 3 |
 | 5 | 2.1 subprocessor page (built; Brad's checks in 2.1 open) | Claude, Brad checks | nothing (decision 5 made) |
 | 6 | 2.2 DPA | Brad + lawyer | step 5 |
-| 7 | 2.3 Antiphony delete operations | Claude, in `bbthorson/antiphony` | nothing; can run alongside 3–6 |
-| 8 | 2.4 reply and account erasure | Claude | step 7 |
+| 7 | ~~2.3 Antiphony delete operations~~ (done, bbthorson/antiphony#220) | Claude, in `bbthorson/antiphony` | — |
+| 8 | ~~2.4 reply and account erasure~~ (built 2026-10-28) | Claude | — |
 | 9 | 3.1 dedicated numbers | Claude, Brad runs the Twilio test | a signed partner |
 | 10 | Phase 4 branding | Claude | a partner who needs it |
 | 11 | Phase 5 organizations | Claude | after a first partner (decision 4) |

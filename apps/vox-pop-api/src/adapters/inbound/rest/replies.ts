@@ -1,7 +1,8 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { CreateReplyRequestSchema } from 'shared/api-codecs';
 import { httpsUrl } from 'shared/types/records';
-import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { AntiphonyPostViewSchema, postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { deleteOwnReply } from '../../../lib/reply-deletion.js';
 import {
     ReplyFilterQuerySchema,
     matchesReplyFilters,
@@ -320,6 +321,93 @@ app.openapi(searchRoute, async (c) => {
 });
 
 // ---------------------------------------------------------------------------
+// GET /mine — the replies the viewer recorded (the listener's account page)
+// ---------------------------------------------------------------------------
+
+/**
+ * One of the viewer's own replies, as their account page lists it: enough to
+ * recognise and replay it, and the id to delete it by. Deliberately not a
+ * `ComposedReplyView`: that is the prompt owner's view of a reply, with their
+ * notes and scores, none of which the listener may see.
+ */
+const MyReplySchema = z
+    .object({
+        postId: z.string(),
+        /** The prompt it answered. */
+        promptId: z.string(),
+        createdAt: z.string(),
+        durationMs: z.number().int().min(0).optional(),
+        /** Playback URL. Signed and short-lived for a reply in a reply space: replay it now, never store it. */
+        audioUrl: httpsUrl().optional(),
+    })
+    .openapi('MyReply');
+
+const MyRepliesResponseSchema = z.object({
+    items: z.array(MyReplySchema),
+    nextCursor: z.string().nullable(),
+});
+
+const mineRoute = createAppRoute({
+    method: 'get',
+    path: '/mine',
+    tags: ['Replies'],
+    operationId: 'listMyReplies',
+    summary: 'List the replies the viewer recorded',
+    description:
+        "The viewer's own replies, newest first, for the listener's account page, where each can be deleted " +
+        '(`DELETE /replies/{replyId}`). Fronts Antiphony `GET /api/v1/posts?kind=reply` with the viewer as acting actor.',
+    // Responders reach this: a listener has no other way to find, and so to
+    // delete, what they recorded (partner-readiness § 2.4).
+    middleware: [requireAuth({ audiences: ['creator', 'responder'] }), rateLimit(RATE_LIMITS.read)] as const,
+    request: {
+        query: z.object({
+            cursor: z.string().optional(),
+            limit: z.coerce.number().int().min(1).max(50).default(20),
+        }),
+    },
+    responses: {
+        200: jsonResponse(MyRepliesResponseSchema, "The viewer's replies"),
+        400: errorResponse('Validation failed'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(mineRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { cursor, limit } = c.req.valid('query');
+    const qs = new URLSearchParams({ kind: 'reply', limit: String(limit) });
+    if (cursor) qs.set('cursor', cursor);
+
+    const res = await callAntiphonyJson<unknown>(c, 'GET', `/api/v1/posts?${qs.toString()}`, { actingActor: uid });
+    const parsed = res.ok
+        ? z.object({ items: z.array(AntiphonyPostViewSchema), nextCursor: z.string().nullable() }).safeParse(res.data)
+        : null;
+    if (!parsed?.success) {
+        return c.json(
+            res.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+            narrowUpstreamStatus(res.ok ? 502 : res.status, [503] as const),
+        );
+    }
+
+    const items = parsed.data.items.flatMap((post) => {
+        const rootUri = post.record.reply?.root?.uri;
+        // Only what the viewer wrote, and only replies with a prompt to name.
+        if (post.kind !== 'reply' || post.viewer?.isAuthor !== true || !rootUri) return [];
+        return [
+            {
+                postId: postIdFromUri(post.uri),
+                promptId: postIdFromUri(rootUri),
+                createdAt: post.record.createdAt,
+                ...(post.embed?.durationMs !== undefined ? { durationMs: post.embed.durationMs } : {}),
+                ...(post.embed?.url ? { audioUrl: post.embed.url } : {}),
+            },
+        ];
+    });
+    return c.json({ success: true as const, data: { items, nextCursor: parsed.data.nextCursor } }, 200);
+});
+
+// ---------------------------------------------------------------------------
 // GET /{replyId} — single-reply lookup for deep-link recovery (Stream 4 F7 G3)
 // ---------------------------------------------------------------------------
 
@@ -413,6 +501,51 @@ app.openapi(getByIdRoute, async (c) => {
 
     const [composed] = await composeRepliesForView([target.data], { isRootAuthor });
     return c.json({ success: true as const, data: composed }, 200);
+});
+
+// ---------------------------------------------------------------------------
+// DELETE /{replyId} — the listener deletes their own reply
+// ---------------------------------------------------------------------------
+
+const DeleteReplyResponseSchema = z.object({
+    replyId: z.string(),
+    /** `already-deleted` on a repeat: the reply is gone either way. */
+    status: z.enum(['deleted', 'already-deleted']),
+});
+
+const deleteRoute = createAppRoute({
+    method: 'delete',
+    path: '/{replyId}',
+    tags: ['Replies'],
+    operationId: 'deleteReply',
+    summary: 'Delete a reply the viewer recorded',
+    description:
+        'Deletes the reply on Antiphony, with its audio, transcript and renditions, then the Vox Pop state about it ' +
+        "(the prompt owner's notes and scores, the counters). Only the reply's author may: anyone else gets 403, " +
+        'including the prompt owner, who archives instead. Idempotent: a repeat answers 200 with ' +
+        '`status: already-deleted`. Cannot be undone.',
+    // Responders reach this: deleting what you recorded is the listener's
+    // right, and the responder session is the only one a listener has.
+    middleware: [requireAuth({ audiences: ['creator', 'responder'] }), rateLimit(RATE_LIMITS.burst)] as const,
+    request: { params: ReplyByIdParamSchema },
+    responses: {
+        200: jsonResponse(DeleteReplyResponseSchema, 'Reply deleted'),
+        400: errorResponse('Validation failed'),
+        403: errorResponse('The viewer did not record this reply'),
+        404: errorResponse('Reply not found'),
+        502: errorResponse('Antiphony upstream error'),
+        503: errorResponse('Antiphony client not configured'),
+    },
+});
+
+app.openapi(deleteRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { replyId } = c.req.valid('param');
+    const result = await deleteOwnReply(c, replyId, uid);
+    if (!result.ok) {
+        return c.json(result.errorBody, narrowUpstreamStatus(result.status, [400, 403, 404, 503] as const));
+    }
+    return c.json({ success: true as const, data: { replyId, status: result.status } }, 200);
 });
 
 // ---------------------------------------------------------------------------

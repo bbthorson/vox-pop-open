@@ -50,10 +50,11 @@ export type DeactivationResult =
  * with the owner as acting actor: the same call as the owner's own prompt
  * list, which returns their prompts by construction. `viewer.isAuthor` is
  * checked anyway, so a change upstream cannot make this archive someone
- * else's prompt.
+ * else's prompt. Also used by account erasure (`account-erasure.ts`), which
+ * runs outside a request and passes a null context.
  */
-async function listOwnedPromptIds(
-    c: Context,
+export async function listOwnedPromptIds(
+    c: Context | null,
     uid: string,
 ): Promise<{ ok: true; ids: string[] } | { ok: false; status: number }> {
     const ids: string[] = [];

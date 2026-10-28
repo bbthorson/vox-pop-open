@@ -1,0 +1,27 @@
+---
+export const prerender = true;
+
+import PublicShellLayout from '@/layouts/PublicShellLayout.astro';
+import { MyReplies } from '@/components/public/MyReplies';
+import { EditorialDisplay, EditorialLede } from '@vox-pop/brand-ui/static';
+
+/**
+ * The listener's account page: the replies they've recorded, and a way to
+ * delete each (`specs/drafts/partner-readiness.md` § 2.4). Prerendered as an
+ * empty shell; everything personal is fetched client-side after a phone sign-in,
+ * so nothing about a listener is ever in the HTML. Kept out of search by
+ * `robots.txt.ts`.
+ */
+---
+
+<PublicShellLayout title="Your replies | Vox Pop" description="See and delete the voice replies you've sent.">
+  <div class="mx-auto flex w-full max-w-editorial flex-col gap-10 px-6 py-16">
+    <header class="flex flex-col gap-4">
+      <EditorialDisplay>Your replies</EditorialDisplay>
+      <EditorialLede>
+        Every reply you've recorded, newest first. Delete one and the recording is erased for good.
+      </EditorialLede>
+    </header>
+    <MyReplies client:load />
+  </div>
+</PublicShellLayout>

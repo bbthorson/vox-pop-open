@@ -370,6 +370,10 @@ describe('OpenAPI contract', () => {
             '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/replies',
             '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/status',
             '/api/v1/replies/feed ⟷ /api/v1/replies/{replyId}',
+            // The listener's account page. `replies.ts` registers `/mine`
+            // before `/{replyId}`, and `replies-deletion.test.ts` asserts a GET
+            // of `/replies/mine` reaches the list, not the single-reply read.
+            '/api/v1/replies/mine ⟷ /api/v1/replies/{replyId}',
             '/api/v1/replies/search ⟷ /api/v1/replies/{replyId}',
             '/api/v1/users/handles ⟷ /api/v1/users/{handle}',
             '/api/v1/users/me ⟷ /api/v1/users/{handle}',

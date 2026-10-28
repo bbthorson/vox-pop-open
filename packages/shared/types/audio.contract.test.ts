@@ -3,8 +3,10 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve, relative } from 'node:path';
 import * as antiphonyAudio from '@antiphony/shared/types/audio';
 import * as antiphonyBlob from '@antiphony/shared/types/blob';
+import * as antiphonyDeletion from '@antiphony/shared/types/deletion';
 import * as localAudio from './audio';
 import * as localBlob from './blob';
+import * as localDeletion from './deletion';
 
 /**
  * The guardrail that keeps the fork dead.
@@ -53,18 +55,19 @@ function declaredExports(source: string): string[] {
     return [...source.matchAll(/^export const (\w+)/gm)].map(([, name]) => name);
 }
 
-describe('types/audio.ts and types/blob.ts are re-exports, not copies', () => {
+describe('types/audio.ts, types/blob.ts and types/deletion.ts are re-exports, not copies', () => {
     it('declares only the documented url-narrowing overrides', () => {
         expect(declaredExports(read('packages/shared/types/audio.ts'))).toEqual(ALLOWED_LOCAL_SCHEMAS);
     });
 
-    it('declares nothing at all in types/blob.ts', () => {
-        expect(declaredExports(read('packages/shared/types/blob.ts'))).toEqual([]);
+    it.each(['types/blob.ts', 'types/deletion.ts'])('declares nothing at all in %s', (file) => {
+        expect(declaredExports(read('packages/shared', file))).toEqual([]);
     });
 
     it.each([
         ['types/audio.ts', '@antiphony/shared/types/audio'],
         ['types/blob.ts', '@antiphony/shared/types/blob'],
+        ['types/deletion.ts', '@antiphony/shared/types/deletion'],
     ])('sources %s from the published contract and nowhere else', (file, pkg) => {
         expect(read('packages/shared', file)).toContain(`from '${pkg}'`);
     });
@@ -83,6 +86,7 @@ describe('types/audio.ts and types/blob.ts are re-exports, not copies', () => {
     it.each([
         ['audio', antiphonyAudio, localAudio],
         ['blob', antiphonyBlob, localBlob],
+        ['deletion', antiphonyDeletion, localDeletion],
     ])('leaves nothing upstream publishes unreachable (%s)', (_name, upstream, local) => {
         const missing = Object.keys(upstream).filter((k) => !(k in local));
         expect(missing, `published by Antiphony but not reachable from shared: ${missing.join(', ')}`).toEqual([]);

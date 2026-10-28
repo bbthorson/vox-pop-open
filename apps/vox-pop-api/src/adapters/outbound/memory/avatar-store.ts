@@ -48,6 +48,15 @@ export function createMemoryAvatarStore(): AvatarStore {
             objects.set(key, { bytes: new Uint8Array(bytes), mimeType });
         },
 
+        async deleteByPrefix(prefix) {
+            let deleted = 0;
+            // Deleting the entry being visited is safe during Map iteration.
+            for (const key of objects.keys()) {
+                if (key.startsWith(prefix) && objects.delete(key)) deleted++;
+            }
+            return deleted;
+        },
+
         publicUrl(key) {
             // Absolute, because the value is persisted and later rendered from
             // a different origin (apps/web on :3000, the BFF on :8091). A

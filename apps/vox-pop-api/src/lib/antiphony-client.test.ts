@@ -192,6 +192,36 @@ describe('callAntiphonyJson', () => {
         vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
     });
 
+    it('reads a deleted post (410 POST_DELETED) as a 404, flagged deleted', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(
+                jsonUpstream({ success: false, error: { message: 'Post deleted', code: 'POST_DELETED' }, requestId: 'up' }, 410),
+            ),
+        );
+
+        const result = await (await mkJsonApp('GET', '/api/v1/posts/p1').request('/t')).json();
+
+        expect(result).toMatchObject({
+            ok: false,
+            status: 404,
+            deleted: true,
+            errorBody: { success: false, error: { code: 'POST_DELETED' } },
+        });
+    });
+
+    it('leaves any other 410 alone', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(jsonUpstream({ success: false, error: { message: 'Gone' }, requestId: 'up' }, 410)),
+        );
+
+        const result = await (await mkJsonApp('GET', '/api/v1/posts/p1').request('/t')).json();
+
+        expect(result).toMatchObject({ ok: false, status: 410 });
+        expect(result).not.toHaveProperty('deleted');
+    });
+
     it('unwraps a success envelope into { ok: true, data }', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { postId: 'p1' } })));
 

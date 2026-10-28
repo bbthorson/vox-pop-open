@@ -36,6 +36,7 @@ const entry = [
   'types/audio-limits.ts',
   'types/blob.ts',
   'types/channels.ts',
+  'types/deletion.ts',
   'types/envelope.ts',
   'types/features.ts',
   'types/people.ts',

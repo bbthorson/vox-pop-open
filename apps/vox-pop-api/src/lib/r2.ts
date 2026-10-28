@@ -147,6 +147,12 @@ export function getR2Client(): AwsClient {
  * so a mismatch here fails the signature rather than 404ing — a confusing way
  * to discover an encoding bug.
  */
+export function r2BucketUrl(bucket: string): string {
+    const { accountId } = readConfig();
+    return `https://${accountId}.r2.cloudflarestorage.com/${bucket}`;
+}
+
+/** The S3-API URL of one object. Segment-wise encoding, so `/` stays a separator. */
 export function r2ObjectUrl(bucket: string, key: string): string {
     const { accountId } = readConfig();
     const encoded = key.split('/').map(encodeURIComponent).join('/');

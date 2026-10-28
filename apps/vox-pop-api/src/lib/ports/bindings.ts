@@ -69,6 +69,10 @@ import * as postgresAdminAudit from '../../adapters/outbound/postgres/admin-audi
 import type { AdminAuditStart } from '../../adapters/outbound/postgres/admin-audit-store.js';
 import type { AdminAuditEntry, PushDevice, PushDeviceKind } from 'shared/api-codecs';
 import * as postgresAdminUsers from '../../adapters/outbound/postgres/admin-user-directory.js';
+
+// Erasure — reply deletion and account erasure. See the section at the bottom.
+import * as postgresErasure from '../../adapters/outbound/postgres/erasure-store.js';
+import type { UserRowCounts } from '../../adapters/outbound/postgres/erasure-store.js';
 import type {
     AdminOrgMembershipRow,
     AdminUserRow,
@@ -908,3 +912,28 @@ export const redeemApiKey = (key: string): ReturnType<typeof postgresApiKeys.red
     postgresApiKeys.redeemApiKey(key);
 
 export type { ApiKeySummary } from '../../adapters/outbound/postgres/api-keys.js';
+
+// ---------------------------------------------------------------------------
+// Erasure (`specs/drafts/partner-readiness.md` § 2.4)
+//
+// The Vox Pop rows behind a post Antiphony deleted, and the rows keyed to an
+// erased user. Used by `lib/reply-deletion.ts` and `lib/account-erasure.ts`;
+// every function is a set of idempotent deletes (see `erasure-store.ts`).
+// ---------------------------------------------------------------------------
+
+export type { UserRowCounts };
+
+export const deletePostAppState = (postIds: readonly string[]): Promise<void> =>
+    postgresErasure.deletePostAppState(postIds);
+
+export const detachKeptReplies = (replyIds: readonly string[]): Promise<void> =>
+    postgresErasure.detachKeptReplies(replyIds);
+
+export const forgetReplyCounters = (input: { rootPostId: string; ownerUid?: string; replierUid: string }): Promise<void> =>
+    postgresErasure.forgetReplyCounters(input);
+
+export const deleteUserRows = (uid: string, did: string | null): Promise<UserRowCounts> =>
+    postgresErasure.deleteUserRows(uid, did);
+
+export const readErasureSubject = (uid: string): Promise<{ did: string | null } | null> =>
+    postgresErasure.readErasureSubject(uid);

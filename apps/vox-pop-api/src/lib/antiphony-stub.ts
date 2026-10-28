@@ -138,6 +138,8 @@ interface StubPost {
      * from before the change looks like.
      */
     space?: StubSpaceKey;
+    /** The acting actor's DID at creation (`X-Antiphony-Acting-Actor-Did`), which `keep-with-did` reads. */
+    authorDid?: string;
 }
 
 interface StubSpaceKey {
@@ -264,6 +266,12 @@ const spaces = new Map<string, { readPolicy: string; writePolicy: string }>();
  */
 const blobSpaces = new Map<string, StubSpaceKey | null>();
 let uploadCount = 0;
+/**
+ * The deletion ledger: what Antiphony keeps of a deleted post (its URI and
+ * kind, nothing else), so a read answers `410` and a repeated delete
+ * `already-deleted`, as upstream (contract 0.10.0).
+ */
+const deletedPosts = new Map<string, { uri: string; kind: 'prompt' | 'reply' }>();
 
 const spaceId = (space: StubSpaceKey) => `${space.type}/${space.skey}`;
 const sameSpace = (a: StubSpaceKey | undefined, b: StubSpaceKey | undefined) =>
@@ -275,6 +283,7 @@ export function resetAntiphonyStub(): void {
     for (const p of FIXTURE) posts.set(p.postId, { ...p });
     spaces.clear();
     blobSpaces.clear();
+    deletedPosts.clear();
     createdCount = 0;
     uploadCount = 0;
 }
@@ -360,13 +369,63 @@ const okData = (data: unknown): StubResponse => ({
     bodyText: JSON.stringify({ success: true, data }),
 });
 
-const errData = (status: number, message: string): StubResponse => ({
+const errData = (status: number, message: string, code?: string): StubResponse => ({
     status,
-    bodyText: JSON.stringify({ success: false, error: { message }, requestId: 'stub' }),
+    bodyText: JSON.stringify({ success: false, error: { message, ...(code ? { code } : {}) }, requestId: 'stub' }),
 });
+
+type StubRepliesPolicy = 'delete' | 'keep' | 'keep-with-did';
+
+/**
+ * Delete `targets` and apply `policy` to every reply below them, the way
+ * Antiphony's `post-deletion.ts` does (its `specs/deletion.md` § 3.2), minus
+ * the paging: the fixture is small enough that one call always completes.
+ * `targets` are always deleted; the policy only governs the replies under them.
+ */
+function deletePostsWithPolicy(
+    targets: StubPost[],
+    policy: StubRepliesPolicy,
+): { deleted: { postId: string; uri: string; kind: 'prompt' | 'reply' }[]; kept: { postId: string; uri: string }[] } {
+    const doomed = new Set(targets.map((p) => p.postId));
+    const kept: { postId: string; uri: string }[] = [];
+    // Walk the subtrees breadth-first. Each reply is judged on its own, so a
+    // kept reply's own children are still walked.
+    const queue = [...targets];
+    const seen = new Set<string>();
+    while (queue.length > 0) {
+        const parent = queue.shift()!;
+        if (seen.has(parent.postId)) continue;
+        seen.add(parent.postId);
+        const parentUri = uriFor(parent);
+        for (const child of posts.values()) {
+            if (child.kind !== 'reply' || child.parentUri !== parentUri) continue;
+            queue.push(child);
+            if (doomed.has(child.postId)) continue;
+            const keep = policy === 'keep' || (policy === 'keep-with-did' && !!child.authorDid);
+            if (keep) kept.push({ postId: child.postId, uri: uriFor(child) });
+            else doomed.add(child.postId);
+        }
+    }
+    const deleted = [...doomed].map((id) => {
+        const p = posts.get(id)!;
+        const ref = { postId: id, uri: uriFor(p), kind: p.kind };
+        deletedPosts.set(id, { uri: ref.uri, kind: ref.kind });
+        posts.delete(id);
+        return ref;
+    });
+    return { deleted, kept };
+}
+
+const parsePolicy = (raw: unknown): StubRepliesPolicy | null =>
+    raw === undefined || raw === null
+        ? 'delete'
+        : raw === 'delete' || raw === 'keep' || raw === 'keep-with-did'
+          ? raw
+          : null;
 
 interface StubCallOptions {
     actingActor?: string;
+    actingActorDid?: string;
     forwardQuery?: boolean;
     body?: unknown;
     formData?: FormData;
@@ -376,7 +435,9 @@ interface StubCallOptions {
  * Serve one BFF→Antiphony call from the in-memory fixture. Mirrors the subset of
  * Antiphony's surface the BFF actually calls: `GET/POST /api/v1/posts`,
  * `GET /api/v1/posts/{id}`, `GET /api/v1/posts/{id}/replies`,
- * `POST /api/v1/audio/upload` and `PUT`/`GET /api/v1/spaces/{type}/{skey}`.
+ * `POST /api/v1/audio/upload`, `PUT`/`GET`/`DELETE /api/v1/spaces/{type}/{skey}`,
+ * and the deletion surface of contract 0.10.0: `DELETE /api/v1/posts/{id}`,
+ * `POST /api/v1/authors/{id}/erase`, and a `410` for a deleted post.
  *
  * Spaces are modelled as far as the BFF depends on them (Antiphony contract
  * 0.8.0–0.9.x): uploads into a space, the placement checks on create (the
@@ -387,7 +448,7 @@ interface StubCallOptions {
  */
 export function stubUpstream(
     c: Context | null,
-    method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     path: string,
     opts: StubCallOptions,
 ): StubResponse {
@@ -426,6 +487,25 @@ export function stubUpstream(
             const found = spaces.get(spaceId(space));
             return found ? okData(view(found)) : errData(404, 'Space not found');
         }
+        // DELETE → only an empty space; `deleted: false` when there was none.
+        if (method === 'DELETE') {
+            if (!spaces.has(spaceId(space))) return okData({ deleted: false });
+            const occupied = [...posts.values()].some((p) => p.space && sameSpace(p.space, space));
+            if (occupied) return errData(409, 'Space is not empty', 'SPACE_NOT_EMPTY');
+            spaces.delete(spaceId(space));
+            return okData({ deleted: true });
+        }
+    }
+
+    // POST /api/v1/authors/{authorId}/erase → delete everything the author
+    // wrote, applying `replies` to other people's replies below it.
+    const eraseMatch = pathname.match(/^\/api\/v1\/authors\/([^/]+)\/erase$/);
+    if (method === 'POST' && eraseMatch) {
+        const authorId = decodeURIComponent(eraseMatch[1]);
+        const policy = parsePolicy((opts.body as { replies?: unknown } | undefined)?.replies);
+        if (!policy) return errData(400, 'Invalid replies policy');
+        const own = [...posts.values()].filter((p) => p.authorId === authorId);
+        return okData({ complete: true, ...deletePostsWithPolicy(own, policy) });
     }
 
     // POST /api/v1/audio/upload → a synthetic blob ref, stored in a space when
@@ -503,6 +583,7 @@ export function stubUpstream(
             audioUrl: SEED_AUDIO_URL,
             durationMs: body.embed?.durationMs,
             ...(space ? { space } : {}),
+            ...(opts.actingActorDid ? { authorDid: opts.actingActorDid } : {}),
         });
         return okData({ postId });
     }
@@ -521,7 +602,9 @@ export function stubUpstream(
     // GET /api/v1/posts/{id} → a single post.
     const postMatch = pathname.match(/^\/api\/v1\/posts\/([^/]+)$/);
     if (method === 'GET' && postMatch) {
-        const p = posts.get(decodeURIComponent(postMatch[1]));
+        const id = decodeURIComponent(postMatch[1]);
+        if (deletedPosts.has(id)) return errData(410, 'Post deleted', 'POST_DELETED');
+        const p = posts.get(id);
         if (!p) return errData(404, 'Post not found');
         return okData(toPostView(p, actingActor));
     }
@@ -531,6 +614,17 @@ export function stubUpstream(
     // Only `transcribe` is modelled; the other stages (denoise/trim/waveform/
     // reprocess) parse fine and are accepted as no-ops, so a caller exercising
     // them locally sees a success rather than a confusing 404.
+    // DELETE /api/v1/posts/{id}?replies= → the post and its subtree.
+    if (method === 'DELETE' && postMatch) {
+        const id = decodeURIComponent(postMatch[1]);
+        const policy = parsePolicy(q.get('replies') ?? undefined);
+        if (!policy) return errData(400, 'Invalid replies policy');
+        if (deletedPosts.has(id)) return okData({ status: 'already-deleted', complete: true, deleted: [], kept: [] });
+        const p = posts.get(id);
+        if (!p) return errData(404, 'Post not found');
+        return okData({ status: 'deleted', complete: true, ...deletePostsWithPolicy([p], policy) });
+    }
+
     if (method === 'PATCH' && postMatch) {
         const p = posts.get(decodeURIComponent(postMatch[1]));
         if (!p) return errData(404, 'Post not found');
