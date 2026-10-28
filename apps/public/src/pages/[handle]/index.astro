@@ -7,16 +7,10 @@ import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { PublicProfile } from '@/components/public/PublicProfile';
 import { OrgPublicProfile } from '@/components/public/OrgPublicProfile';
 import { NotFoundNotice } from '@/components/public/NotFoundNotice';
+import { canonicalHandle, handleKey, isCanonicalSegment } from '@/lib/public-routes';
 
-let handle = Astro.params.handle || '';
-
-if (handle) {
-  try {
-    handle = decodeURIComponent(handle).toLowerCase().replace(/^@/, '');
-  } catch {
-    handle = handle.toLowerCase().replace(/^@/, '');
-  }
-}
+const rawHandle = Astro.params.handle || '';
+const handle = handleKey(rawHandle);
 
 /**
  * A missing profile renders the not-found body under a REAL 404 status.
@@ -36,6 +30,15 @@ let notFound = false;
 let ogImage: string | undefined;
 
 const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
+
+// `/handle` and `/@Handle` → `/@handle`. Each used to answer 200 and name
+// itself canonical; see `isCanonicalSegment`.
+if (resolution) {
+  const canonical = canonicalHandle(resolution, handle);
+  if (!isCanonicalSegment(rawHandle, canonical)) {
+    return Astro.redirect(`/@${canonical}${Astro.url.search}`, 308);
+  }
+}
 
 if (!resolution) {
   notFound = true;

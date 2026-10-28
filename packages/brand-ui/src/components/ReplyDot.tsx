@@ -647,7 +647,11 @@ export function ReplyDot({
                             />
                         )}
 
-                        <AnimatePresence mode="wait">
+                        {/* `initial={false}`: the idle mic is visible in
+                            server-rendered HTML rather than waiting on
+                            hydration at `phaseTransition`'s `opacity: 0`.
+                            Phase changes still animate. */}
+                        <AnimatePresence mode="wait" initial={false}>
                             {/* IDLE — Mic button.
                                 Bug 4 sized the primary actions so the central
                                 control doesn't jump as the phase changes; the

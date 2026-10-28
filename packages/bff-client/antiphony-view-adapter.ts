@@ -197,8 +197,13 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
             id: postId,
             authorId: v.authorId,
             orgId: null,
+            // An untitled prompt promotes its body to the headline, and then
+            // has no separate body: carrying `text` as the description too
+            // printed the same words twice, as the h1 and again as the lede
+            // under it. The embed (apps/embed `App.tsx`) already split it this
+            // way.
             title: v.record.title ?? v.record.text,
-            description: v.record.text,
+            description: v.record.title ? v.record.text : undefined,
             createdBy: v.authorId,
             audioUrl: v.embed?.url ?? '',
             // Antiphony post uri doubles as the atproto uri (it IS an at:// ref).

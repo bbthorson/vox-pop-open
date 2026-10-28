@@ -30,7 +30,9 @@ export function EditorialPromptCard({
     const isFeatured = variant === 'featured';
     return (
         <a
-            href={`/${handle}/${record.id}`}
+            // `@`-form: the bare `/handle/id` 308s to it, so linking there
+            // costs every click a redirect.
+            href={`/@${handle}/${record.id}`}
             className={cn(
                 'group block rounded-2xl border border-rule/60 bg-surface-raised transition-all duration-200 hover:border-primary/40 hover:shadow-editorial',
                 isFeatured ? 'p-6 md:p-8' : 'p-5',

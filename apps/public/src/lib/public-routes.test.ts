@@ -1,0 +1,70 @@
+import { describe, it, expect } from 'vitest';
+import type { HandleResolution, PromptView } from 'shared/types/views';
+import {
+    canonicalHandle,
+    decodeSegment,
+    handleKey,
+    isCanonicalSegment,
+    promptBelongsTo,
+} from './public-routes';
+
+function userResolution(id: string, handle?: string): HandleResolution {
+    return { type: 'user', profile: { id, handle } };
+}
+
+function orgResolution(slug: string): HandleResolution {
+    return {
+        type: 'org',
+        org: {
+            id: `at://org/${slug}`,
+            record: { id: 'org-1', name: 'An Org', slug },
+        },
+    } as unknown as HandleResolution;
+}
+
+function prompt(authorId: string): PromptView {
+    return { record: { id: 'p1', authorId } } as unknown as PromptView;
+}
+
+describe('promptBelongsTo', () => {
+    it('accepts the author', () => {
+        expect(promptBelongsTo(userResolution('u1'), prompt('u1'))).toBe(true);
+    });
+
+    it("refuses someone else's prompt under a handle", () => {
+        // The case oEmbed missed: the page 404'd, the unfurl credited the
+        // wrong person.
+        expect(promptBelongsTo(userResolution('u2'), prompt('u1'))).toBe(false);
+    });
+
+    it('refuses every org handle until posts carry an org facet', () => {
+        expect(promptBelongsTo(orgResolution('acme'), prompt('u1'))).toBe(false);
+    });
+});
+
+describe('canonical handles', () => {
+    it('uses the stored handle over the requested one', () => {
+        expect(canonicalHandle(userResolution('u1', 'alice'), 'ALICE')).toBe('alice');
+        expect(canonicalHandle(userResolution('u1'), 'alice')).toBe('alice');
+        expect(canonicalHandle(orgResolution('acme'), 'Acme')).toBe('acme');
+    });
+
+    it('normalizes a raw segment into a lookup key', () => {
+        expect(handleKey('@Alice')).toBe('alice');
+        expect(handleKey('%40Alice')).toBe('alice');
+        expect(handleKey('alice')).toBe('alice');
+    });
+
+    it('accepts only the exact `@handle` form as canonical', () => {
+        expect(isCanonicalSegment('@alice', 'alice')).toBe(true);
+        expect(isCanonicalSegment('%40alice', 'alice')).toBe(true);
+        // These each used to answer 200 and declare themselves canonical.
+        expect(isCanonicalSegment('alice', 'alice')).toBe(false);
+        expect(isCanonicalSegment('@Alice', 'alice')).toBe(false);
+    });
+
+    it('survives a malformed escape', () => {
+        expect(decodeSegment('%')).toBe('%');
+        expect(handleKey('@Al%')).toBe('al%');
+    });
+});

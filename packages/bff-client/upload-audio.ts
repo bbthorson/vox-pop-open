@@ -1,4 +1,5 @@
 import { BlobRefSchema, type BlobRef } from 'shared/types/blob';
+import { ApiError } from './client';
 
 /**
  * Audio upload for the browser — one path, through the **Vox Pop BFF**.
@@ -59,7 +60,9 @@ export async function uploadAudioViaBff(
         | null;
 
     if (!res.ok || !body?.data?.blob) {
-        throw new Error(body?.error?.message || `Audio upload failed (${res.status})`);
+        // ApiError, not Error: the status is what lets a caller tell "the
+        // prompt is gone" (404) from a failure worth retrying.
+        throw new ApiError(res.status, body?.error?.message || `Audio upload failed (${res.status})`);
     }
 
     // Parse rather than cast: this crosses a service boundary, and a malformed

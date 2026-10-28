@@ -169,6 +169,14 @@ export async function consumePendingUpload(pendingId: string, storagePath: strin
 }
 
 /**
+ * `error.code` on the 404 for a pending upload that has expired or never
+ * existed. The reply route answers 404 for a closed prompt too, and the two
+ * need different advice: an expired recording can be made again, a closed
+ * prompt can't take one. Without the code the prompt page could only guess.
+ */
+export const PENDING_UPLOAD_EXPIRED = 'pending_upload_expired';
+
+/**
  * Turn a `pendingUploadId` into the `AudioEmbed` a reply carries: resolve the
  * staged row, read the bytes back, and upload them to Antiphony **as the
  * now-authenticated actor** — the step that couldn't happen when the embed
@@ -183,7 +191,7 @@ export async function resolvePendingEmbed(
     input: { pendingUploadId: string; parentPostId: string; actingActor: string },
 ): Promise<
     | { ok: true; embed: AudioEmbed; storagePath: string }
-    | { ok: false; status: 404 | 502; message: string }
+    | { ok: false; status: 404 | 502; message: string; code?: typeof PENDING_UPLOAD_EXPIRED }
 > {
     const pending = await resolvePendingUpload(input.pendingUploadId, input.parentPostId);
     if (!pending) {
@@ -191,6 +199,7 @@ export async function resolvePendingEmbed(
             ok: false,
             status: 404,
             message: 'Pending upload not found, expired, or does not match this prompt',
+            code: PENDING_UPLOAD_EXPIRED,
         };
     }
 

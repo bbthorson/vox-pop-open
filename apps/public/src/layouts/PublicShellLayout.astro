@@ -16,6 +16,7 @@ const currentPath = Astro.url.pathname;
 ---
 
 <RootLayout title={title} ogTitle={ogTitle} description={description} ogImage={ogImage}>
+  <slot name="head" slot="head" />
   <ClientProviders client:load>
     <PublicShell pathname={currentPath} client:load>
       <slot />

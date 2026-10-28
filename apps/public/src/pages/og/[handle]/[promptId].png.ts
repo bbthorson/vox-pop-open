@@ -7,6 +7,7 @@ import { promptCard, fallbackCard } from '@/lib/og/cards';
 import { assetFetcherFor, renderOrFallback } from '@/lib/og/render-card';
 import { normalizeHandle } from '@/lib/og/handle';
 import { inlineAvatar } from '@/lib/og/avatar';
+import { promptBelongsTo } from '@/lib/public-routes';
 
 export const prerender = false;
 
@@ -52,11 +53,7 @@ async function buildCard(handle: string, promptId: string) {
     // `/@someone-else/{promptId}` must not render a card for a prompt that
     // handle doesn't own — otherwise the card becomes a way to attribute
     // anyone's prompt to anyone's profile.
-    if (resolution.type === 'user') {
-        if (prompt.record.authorId !== resolution.profile.id) return fallbackCard();
-    } else if (prompt.record.orgId !== resolution.org.record.id) {
-        return fallbackCard();
-    }
+    if (!promptBelongsTo(resolution, prompt)) return fallbackCard();
 
     const displayName =
         resolution.type === 'user'

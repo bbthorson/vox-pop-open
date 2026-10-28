@@ -62,7 +62,7 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                         alternateName: user.handle,
                         description: user.bio,
                         image: user.avatarUrl,
-                        url: `${APP_CONFIG.BASE_URL}/@${user.handle}`,
+                        url: `${APP_CONFIG.PUBLIC_BASE_URL}/@${user.handle}`,
                     }),
                 }}
             />

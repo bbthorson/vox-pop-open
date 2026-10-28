@@ -41,7 +41,10 @@ const {
   title = 'Vox Pop | Collect Voice Messages From Your Audience',
   description = 'Turn passive downloads into an active conversation. Collect voice messages from your listeners with no apps, logins, or stress.',
   ogImage,
-  canonicalUrl = Astro.url.href,
+  // Origin + path only. `Astro.url.href` carried the query string, so every
+  // `?utm_source=…` or `?pending=…` visit declared itself a canonical URL of
+  // its own.
+  canonicalUrl = new URL(Astro.url.pathname, Astro.url).href,
   register,
 } = Astro.props;
 const ogTitle = Astro.props.ogTitle ?? title;

@@ -55,7 +55,9 @@ const createRouteDef = createAppRoute({
     description:
         'Creates a `dev.antiphony.audio.post` with a `reply` reference to `parentPostId`, authored by ' +
         'the viewer. `parentPostId` must be a prompt: replying to a reply is refused with 403 and ' +
-        '`error.code: reply_to_reply_not_supported`. Supports `Idempotency-Key`.',
+        '`error.code: reply_to_reply_not_supported`. A `pendingUploadId` that has expired, or was ' +
+        'staged for another prompt, is refused with 404 and `error.code: pending_upload_expired`; any ' +
+        'other 404 means the parent is gone. Supports `Idempotency-Key`.',
     // Responders reach this. Answering a prompt is the entire reason the
     // responder tier exists, so this is the one write it must keep.
     middleware: [
@@ -134,7 +136,7 @@ app.openapi(createRouteDef, async (c) => {
         });
         if (!bound.ok) {
             await failIdempotency(c, uid);
-            return c.json(errorEnvelope(c, bound.message), bound.status);
+            return c.json(errorEnvelope(c, bound.message, { code: bound.code }), bound.status);
         }
         audioEmbed = bound.embed;
         pendingStoragePath = bound.storagePath;

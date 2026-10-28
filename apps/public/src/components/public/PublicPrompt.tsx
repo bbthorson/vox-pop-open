@@ -12,6 +12,7 @@ import { jsonLd } from '@vox-pop/ui/lib/utils/json-ld';
 import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { uploadAudioViaBff } from '@vox-pop/bff-client/upload-audio';
+import { ApiError } from '@vox-pop/bff-client/client';
 import { useReachBeacon } from '@/lib/reach';
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
@@ -29,10 +30,36 @@ import {
     EditorialDisplay,
     EditorialLede,
     MotionProviderMax,
+    PROMPT_CLOSED_MESSAGE,
     type AuthProvider,
     type AudioUploader,
     type DotsAuthGate,
 } from '@vox-pop/brand-ui';
+
+/**
+ * `error.code` the BFF puts on the 404 for a pending upload that expired or was
+ * staged for another prompt (`apps/vox-pop-api/src/lib/pending-uploads.ts`).
+ */
+const PENDING_UPLOAD_EXPIRED = 'pending_upload_expired';
+
+/**
+ * Did a reply write fail because the prompt is gone (archived, or hidden by an
+ * operator since the page loaded)? The BFF answers that with a 404, and the
+ * raw "Parent post not found" reads as a bug to someone who was looking at the
+ * prompt a moment ago. The embed already says what it means, with the same
+ * `PROMPT_CLOSED_MESSAGE`; this brings the page in line.
+ *
+ * An expired pending upload is the one 404 that is not this.
+ */
+function isPromptClosed(err: unknown): boolean {
+    return err instanceof ApiError && err.status === 404 && err.code !== PENDING_UPLOAD_EXPIRED;
+}
+
+/** Re-throw a closed-prompt failure as the message a visitor can act on. */
+function rethrowReplyError(err: unknown): never {
+    if (isPromptClosed(err)) throw new Error(PROMPT_CLOSED_MESSAGE);
+    throw err;
+}
 
 interface PublicPromptProps {
     user: ProfileViewBasic;
@@ -76,7 +103,7 @@ export function PublicPrompt({ user, prompt }: PublicPromptProps) {
                     author: {
                         '@type': 'Person',
                         name: user.displayName || user.handle,
-                        url: `${APP_CONFIG.BASE_URL}/@${user.handle}`,
+                        url: `${APP_CONFIG.PUBLIC_BASE_URL}/@${user.handle}`,
                     },
                 }),
             }}
@@ -186,11 +213,13 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                     $type: 'dev.antiphony.embed.audio',
                     audio: BlobRefSchema.parse(audioRef),
                 };
-                await authenticatedApi.postData('/replies', {
-                    parentPostId: promptId,
-                    text: '',
-                    embed,
-                });
+                await authenticatedApi
+                    .postData('/replies', {
+                        parentPostId: promptId,
+                        text: '',
+                        embed,
+                    })
+                    .catch(rethrowReplyError);
             },
         }),
         [authedUser, authPort, authenticatedApi],
@@ -208,7 +237,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                 // space, where `submitReply` will place the reply.
                 const audioRef = await uploadAudioViaBff(blob, authenticatedApi.raw, 'reply.webm', {
                     parentPostId: prompt.record.id,
-                });
+                }).catch(rethrowReplyError);
                 return { url: '', path: '', audioRef };
             },
             getReplyStoragePath: () => '',
@@ -230,7 +259,9 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
             setPendingUploadId(params.get('pending'));
         }
     }, []);
-    const [pendingError, setPendingError] = useState<string | null>(null);
+    // `canRetry` is false only for a closed prompt: "record again" is the
+    // right advice for an expired recording and the wrong one for that.
+    const [pendingError, setPendingError] = useState<{ message: string; canRetry: boolean } | null>(null);
     // In-frame recording / submit errors from ReplyDot. Rendered below the
     // dots (outside the clipped circle), distinct from `pendingError` which
     // covers the embed-redirect handoff failure.
@@ -267,8 +298,19 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                     isNewUser: !authedUser?.phoneNumber,
                 });
             } catch (err: unknown) {
-                const msg = (err as Error).message || 'Failed to send reply.';
-                setPendingError(msg);
+                if (isPromptClosed(err)) {
+                    setPendingError({ message: PROMPT_CLOSED_MESSAGE, canRetry: false });
+                } else if (err instanceof ApiError && err.code === PENDING_UPLOAD_EXPIRED) {
+                    // Server prose ("Pending upload not found, expired, or does
+                    // not match this prompt") is written for a log.
+                    setPendingError({
+                        message: 'Your recording expired before it could be sent.',
+                        canRetry: true,
+                    });
+                } else {
+                    const msg = err instanceof Error && err.message ? err.message : 'Failed to send reply.';
+                    setPendingError({ message: msg, canRetry: true });
+                }
                 clearPendingParam();
             }
         },
@@ -449,14 +491,19 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                     title="Couldn’t finish your reply."
                     className="mb-6 w-full max-w-prose"
                 >
-                    {pendingError} Please record again.
+                    {pendingError.message}
+                    {pendingError.canRetry && ' Please record again.'}
                 </Notice>
             )}
 
-            {/* Invisible reCAPTCHA preload target */}
-            <div id="recaptcha-preload" />
-
-            <AnimatePresence mode="popLayout">
+            {/* `initial={false}`: whatever is here on the first render starts
+                in its `animate` state, so the server HTML is visible. Without
+                it the idle block below was sent at `opacity:0` and the whole
+                hero (title, byline, both dots) stayed blank until this island
+                hydrated, which is the largest one on the page. The profile
+                page fixed the same thing in its own way; see the note there.
+                Later swaps (idle ↔ merged) still animate. */}
+            <AnimatePresence mode="popLayout" initial={false}>
                 {isMerged ? (
                     <motion.div
                         key="merged"

@@ -19976,7 +19976,7 @@
         ],
         "operationId": "createReply",
         "summary": "Reply to a prompt",
-        "description": "Creates a `dev.antiphony.audio.post` with a `reply` reference to `parentPostId`, authored by the viewer. `parentPostId` must be a prompt: replying to a reply is refused with 403 and `error.code: reply_to_reply_not_supported`. Supports `Idempotency-Key`.",
+        "description": "Creates a `dev.antiphony.audio.post` with a `reply` reference to `parentPostId`, authored by the viewer. `parentPostId` must be a prompt: replying to a reply is refused with 403 and `error.code: reply_to_reply_not_supported`. A `pendingUploadId` that has expired, or was staged for another prompt, is refused with 404 and `error.code: pending_upload_expired`; any other 404 means the parent is gone. Supports `Idempotency-Key`.",
         "security": [
           {
             "bearerAuth": []

@@ -160,6 +160,9 @@ describe('promptSummaryToPromptView', () => {
             embed: undefined,
         });
         expect(view.record.title).toBe('What did you think of the show?');
+        // The body became the headline, so it is not also the description —
+        // otherwise every surface prints it twice.
+        expect(view.record.description).toBeUndefined();
         expect(view.record.audioUrl).toBe('');
         expect(view.transcription).toBeUndefined();
         expect(view.durationMs).toBeUndefined();

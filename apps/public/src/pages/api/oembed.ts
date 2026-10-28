@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
+import { canonicalHandle, handleKey, promptBelongsTo } from '@/lib/public-routes';
 
 export const prerender = false;
 
@@ -46,15 +47,23 @@ export const GET: APIRoute = async ({ request }) => {
     serverProxy.prompts.getCachedPromptData(promptId),
   ]);
 
-  if (!resolution || !prompt) {
+  // Same ownership rule as the page and its OG card. Without it a URL whose
+  // page 404s still unfurled here, crediting the prompt to whichever handle
+  // was in it — and the iframe below then rendered "Prompt not found", because
+  // the embed checks ownership too. (`promptBelongsTo` is also what keeps org
+  // slugs out: the embed resolves user handles only.)
+  if (!resolution || !prompt || !promptBelongsTo(resolution, prompt)) {
     return new Response(JSON.stringify({ error: 'Prompt not found' }), {
       status: 404,
       headers: { 'Content-Type': 'application/json' },
     });
   }
 
+  // The stored handle, not the requested casing: one card, one embed URL per
+  // prompt, whichever spelling was pasted.
+  const canonical = canonicalHandle(resolution, handle);
   const authorName = resolution.type === 'user'
-    ? (resolution.profile.displayName || `@${resolution.profile.handle}`)
+    ? (resolution.profile.displayName || `@${canonical}`)
     : resolution.org.record.name;
 
   const width = Math.min(maxwidth, 480);
@@ -68,16 +77,16 @@ export const GET: APIRoute = async ({ request }) => {
   // answering `/@handle/id` with a 307 to `/%40handle/id` — harmless, since the
   // embed's `parseRoute` strips an optional leading `@` either way, but it put
   // a redirect hop inside every unfurled iframe. Measured with `wrangler dev`.
-  const embedUrl = `${APP_CONFIG.EMBED_BASE_URL}/${encodeURIComponent(handle)}/${encodeURIComponent(promptId)}`;
+  const embedUrl = `${APP_CONFIG.EMBED_BASE_URL}/${encodeURIComponent(canonical)}/${encodeURIComponent(promptId)}`;
 
   const response = {
     version: '1.0',
     type: 'rich',
     provider_name: APP_CONFIG.NAME,
-    provider_url: APP_CONFIG.BASE_URL,
+    provider_url: APP_CONFIG.PUBLIC_BASE_URL,
     title: prompt.record.title,
     author_name: authorName,
-    author_url: `${APP_CONFIG.BASE_URL}/@${handle}`,
+    author_url: `${APP_CONFIG.PUBLIC_BASE_URL}/@${canonical}`,
     width,
     height,
     html: `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="microphone" style="border-radius:8px;border:1px solid #e5e7eb;"></iframe>`,
@@ -88,7 +97,7 @@ export const GET: APIRoute = async ({ request }) => {
     // alongside the URL by the oEmbed spec — a thumbnail without dimensions is
     // an invalid response, not a lenient one — and must match CARD_SIZE in
     // lib/og/render-card.ts.
-    thumbnail_url: `${APP_CONFIG.PUBLIC_BASE_URL}/og/${encodeURIComponent(handle)}/${encodeURIComponent(promptId)}.png`,
+    thumbnail_url: `${APP_CONFIG.PUBLIC_BASE_URL}/og/${encodeURIComponent(canonical)}/${encodeURIComponent(promptId)}.png`,
     thumbnail_width: 1200,
     thumbnail_height: 630,
   };
@@ -109,8 +118,7 @@ function parsePromptUrl(url: string): { handle: string; promptId: string } | nul
 
     if (segments.length !== 2) return null;
 
-    let handle = decodeURIComponent(segments[0]).toLowerCase();
-    handle = handle.replace(/^@/, '');
+    const handle = handleKey(segments[0]);
     const promptId = segments[1];
 
     if (!handle || !promptId) return null;

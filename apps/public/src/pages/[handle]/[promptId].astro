@@ -5,17 +5,16 @@ import PublicShellLayout from '@/layouts/PublicShellLayout.astro';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { PublicPrompt } from '@/components/public/PublicPrompt';
 import { NotFoundNotice } from '@/components/public/NotFoundNotice';
+import {
+  canonicalHandle,
+  handleKey,
+  isCanonicalSegment,
+  promptBelongsTo,
+} from '@/lib/public-routes';
 
-let handle = Astro.params.handle || '';
+const rawHandle = Astro.params.handle || '';
+const handle = handleKey(rawHandle);
 const promptId = Astro.params.promptId || '';
-
-if (handle) {
-  try {
-    handle = decodeURIComponent(handle).toLowerCase().replace(/^@/, '');
-  } catch {
-    handle = handle.toLowerCase().replace(/^@/, '');
-  }
-}
 
 const [prompt, resolution] = await Promise.all([
   serverProxy.prompts.getCachedPromptData(promptId),
@@ -27,28 +26,19 @@ const [prompt, resolution] = await Promise.all([
  * /404, which answered 200 and made every dead prompt URL indexable. The
  * canonical-handle case below stays a redirect — that one IS a redirect.
  */
-let notFound = !resolution || !prompt;
-let targetUser: Parameters<typeof PublicPrompt>[0]['user'] | null = null;
+const notFound = !resolution || !prompt || !promptBelongsTo(resolution, prompt);
+const targetUser = resolution?.type === 'user' ? resolution.profile : null;
+const canonical = resolution ? canonicalHandle(resolution, handle) : handle;
 
-if (resolution && prompt) {
-  if (resolution.type === 'user') {
-    targetUser = resolution.profile;
-    if (prompt.record.authorId !== resolution.profile.id) {
-      notFound = true;
-    } else if (
-      resolution.profile.handle &&
-      handle !== resolution.profile.handle.toLowerCase()
-    ) {
-      // Handle differs only by case/prefix — send the crawler to the canonical
-      // URL. `@`-prefixed to match the sitemap, oEmbed author_url and every
-      // share link; a bare `/handle/id` would be a second URL for one page.
-      return Astro.redirect(`/@${resolution.profile.handle}/${promptId}`, 308);
-    }
-  } else if (prompt.record.orgId !== resolution.org.record.id) {
-    notFound = true;
-  } else {
-    targetUser = prompt.author;
-  }
+if (!notFound && !isCanonicalSegment(rawHandle, canonical)) {
+  // `/handle/id` and `/@Handle/id` → `/@handle/id`, the one form the sitemap,
+  // oEmbed `author_url` and every share link publish. The query string rides
+  // along: the embed hands off to this page with `?pending=<id>`, and dropping
+  // it would lose the visitor's recording.
+  //
+  // This used to compare the lowercased request against the lowercased stored
+  // handle, which can never differ, so the redirect never fired.
+  return Astro.redirect(`/@${canonical}/${promptId}${Astro.url.search}`, 308);
 }
 
 let title: string;
@@ -65,28 +55,41 @@ let description: string;
  * prompt, matching the 308 above.
  */
 let ogImage: string | undefined;
+/** oEmbed discovery — see the `<link>` below. Only for a page that resolves. */
+let oembedHref: string | undefined;
 
-if (notFound || !prompt || !resolution) {
+if (notFound || !prompt || !targetUser) {
   Astro.response.status = 404;
   title = 'Page Not Found | Vox Pop';
   description = 'This handle or page does not exist.';
 } else {
-  const displayName = resolution.type === 'user'
-    ? resolution.profile.displayName
-    : resolution.org.record.name;
-
-  const canonicalHandle = resolution.type === 'user'
-    ? (resolution.profile.handle || handle)
-    : resolution.org.record.slug;
+  const displayName = targetUser.displayName || `@${canonical}`;
+  const pageUrl = new URL(`/@${canonical}/${promptId}`, Astro.url).href;
 
   title = `${prompt.record.title} | Vox Pop`;
   ogTitle = prompt.record.title;
   description = prompt.record.description || `Record a voice reply to ${displayName}'s prompt.`;
-  ogImage = new URL(`/og/${canonicalHandle}/${promptId}.png`, Astro.url).href;
+  ogImage = new URL(`/og/${canonical}/${promptId}.png`, Astro.url).href;
+  oembedHref = new URL(
+    `/api/oembed?format=json&url=${encodeURIComponent(pageUrl)}`,
+    Astro.url,
+  ).href;
 }
 ---
 
 <PublicShellLayout title={title} ogTitle={ogTitle} description={description} ogImage={ogImage}>
+  {/* oEmbed discovery. Without it a pasted prompt link stays a bare link in
+      WordPress, Ghost, Notion and anything else that finds providers by
+      reading the page rather than from a registry. */}
+  {oembedHref && (
+    <link
+      slot="head"
+      rel="alternate"
+      type="application/json+oembed"
+      href={oembedHref}
+      title={ogTitle}
+    />
+  )}
   {notFound || !prompt || !targetUser ? (
     <NotFoundNotice client:load />
   ) : (
