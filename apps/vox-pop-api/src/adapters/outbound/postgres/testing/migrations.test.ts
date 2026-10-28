@@ -50,6 +50,40 @@ describe('loadMigrations', () => {
         }
     });
 
+    /**
+     * Two files sharing a number still both apply (the ledger keys on the full
+     * filename), but their relative order is then decided by whatever follows
+     * the number, which nobody chose. That is how two PRs merged the same day
+     * each added a `0016`, and nothing failed.
+     *
+     * The pair below is grandfathered: both are recorded as applied in
+     * production under these exact names, and renaming either would make the
+     * runner treat it as new. Never add to this list; take the next free
+     * number instead.
+     */
+    it('gives every migration its own number', () => {
+        const GRANDFATHERED = new Set(['0016_clear_legacy_bucket_avatars.sql', '0016_users_clear_email.sql']);
+        const byNumber = new Map<string, string[]>();
+        for (const { filename } of loadMigrations()) {
+            if (GRANDFATHERED.has(filename)) continue;
+            const number = filename.slice(0, 4);
+            byNumber.set(number, [...(byNumber.get(number) ?? []), filename]);
+        }
+        const duplicates = [...byNumber.values()].filter((files) => files.length > 1);
+        expect(duplicates, `migrations sharing a number: ${JSON.stringify(duplicates)}`).toEqual([]);
+    });
+
+    /**
+     * The grandfathered pair above must not become a loophole: a third file
+     * numbered 0016 is a new duplicate like any other.
+     */
+    it('allows no other migration numbered 0016', () => {
+        const sixteen = loadMigrations()
+            .map((m) => m.filename)
+            .filter((f) => f.startsWith('0016_'));
+        expect(sixteen).toEqual(['0016_clear_legacy_bucket_avatars.sql', '0016_users_clear_email.sql']);
+    });
+
     it('produces a stable checksum across reads', () => {
         const first = loadMigrations();
         const second = loadMigrations();
