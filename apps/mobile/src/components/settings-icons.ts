@@ -4,7 +4,7 @@ import {
     Globe,
     KeyRound,
     Link,
-    Mail,
+    Phone,
     PhoneForwarded,
     ShieldCheck,
     Trash2,
@@ -35,7 +35,7 @@ export const SETTINGS_ICONS: Record<SettingsIconKey, LucideIcon> = {
     building: Building2,
     globe: Globe,
     link: Link,
-    mail: Mail,
+    phone: Phone,
     trash: Trash2,
     key: KeyRound,
 };

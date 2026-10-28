@@ -3,35 +3,6 @@ import { attachLoginCookies, completeServerLogin } from '@/lib/auth/server-login
 import { ensureDevUser } from '@/lib/auth/dev-identity';
 
 /**
- * The two seeded dev identities, keyed by the `as` field in the request body.
- *
- * There are two because a gate needs two accounts to test. Every paid feature
- * has a free→upsell path and a pro→feature path, and with only one fixture the
- * second was unreachable without hand-editing the database. Mirrors the users
- * created by `apps/vox-pop-api/scripts/seed-dev.ts` — keep the uids in sync.
- *
- * The **tier is not set here.** dev-login creates a profile only when one is
- * missing, and it writes the minimum a login needs; the seed script owns the
- * tier and its provenance. Setting `tier` from a login route would make the
- * shortcut a grant path, and `setUserTier` in the BFF is deliberately the only
- * one of those.
- */
-const DEV_USERS = {
-    free: {
-        uid: 'dev-test-user-001',
-        handle: 'devtester',
-        displayName: 'Dev Test User',
-        phoneNumber: '+15555555555',
-    },
-    pro: {
-        uid: 'dev-pro-user-001',
-        handle: 'devpro',
-        displayName: 'Dev Pro User',
-        phoneNumber: '+15555550199',
-    },
-} as const;
-
-/**
  * The synthetic DID a dev session carries, so `/admin` works locally with no
  * manual step and no real OAuth ceremony (`specs/admin-dashboard.md` § 12).
  *
@@ -52,6 +23,42 @@ const DEV_USERS = {
  * their account, so the dev one should too.
  */
 const DEV_ADMIN_DID = 'did:plc:devadmin00000000000000000';
+
+/**
+ * The two seeded dev identities, keyed by the `as` field in the request body.
+ *
+ * There are two because a gate needs two accounts to test. Every paid feature
+ * has a free→upsell path and a pro→feature path, and with only one fixture the
+ * second was unreachable without hand-editing the database. Mirrors the users
+ * created by `apps/vox-pop-api/scripts/seed-dev.ts` — keep the uids in sync.
+ *
+ * The **tier is not set here.** dev-login creates a profile only when one is
+ * missing, and it writes the minimum a login needs; the seed script owns the
+ * tier and its provenance. Setting `tier` from a login route would make the
+ * shortcut a grant path, and `setUserTier` in the BFF is deliberately the only
+ * one of those.
+ */
+const DEV_USERS = {
+    free: {
+        uid: 'dev-test-user-001',
+        handle: 'devtester',
+        displayName: 'Dev Test User',
+        phoneNumber: '+15555555555',
+        // The admin one — see `DEV_ADMIN_DID`.
+        blueskyDid: DEV_ADMIN_DID,
+    },
+    pro: {
+        uid: 'dev-pro-user-001',
+        handle: 'devpro',
+        displayName: 'Dev Pro User',
+        phoneNumber: '+15555550199',
+        // Its own DID, not the admin one. `users.bluesky_did` is unique, so the
+        // two fixtures sharing one made whichever signed in second fail with a
+        // 500 (a unique violation on the BFF's dev-users route). Not in
+        // `ADMIN_DIDS`, so the paid fixture is not an admin.
+        blueskyDid: 'did:plc:devpro0000000000000000000',
+    },
+} as const;
 
 type DevUserKey = keyof typeof DEV_USERS;
 
@@ -130,7 +137,7 @@ export async function POST(request: NextRequest) {
         // The synthetic DID goes on the account, where the BFF's mint reads it
         // from. `ensureDevUser` backfills it onto a row the seed script already
         // created, so this works on a freshly seeded stack too.
-        await ensureDevUser({ ...TEST_USER, blueskyDid: DEV_ADMIN_DID });
+        await ensureDevUser(TEST_USER);
 
         // Step 2: Issue the exact credential set a real login produces —
         // session JWT plus refresh token — through the exact same code path the

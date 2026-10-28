@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-10-11
+last_validated: 2026-10-28
 ---
 
 # Organizations
@@ -48,7 +48,7 @@ on AT Protocol, owns what it publishes, and decides who on the team hears what.
 | Membership denormalized onto the user (`UserRecord.orgMemberships`) | same |
 | Active-org claim + membership verification (`POST /api/v1/users/switch-org`) | `apps/vox-pop-api/src/adapters/inbound/rest/users-actions.ts` |
 | Org switcher in the dashboard header (renders at 2+ orgs) | `OrgContextSwitcher.tsx` |
-| Settings section with "Soon" rows for create, members, org profile | `/settings/organizations` (registered in `packages/shared/types/settings.ts`) |
+| A memberships list in personal settings, shown on the hub only to members | `/settings/organizations` (registered in `packages/shared/types/settings.ts`); see § 11 |
 | Public org profile route + page | `GET /organizations/slug/{slug}/profile`, `OrgPublicProfile.tsx` |
 | A reply space per prompt; every reply's audio uploaded into it and the reply created there | `apps/vox-pop-api/src/lib/reply-space.ts`, `apps/vox-pop-api/src/lib/reply-creation.ts` |
 
@@ -237,7 +237,7 @@ thread's root author and updates the personal rollup. Add:
 | **4** | Org-scoped notes and tags | Yes: team CRM |
 | **5** | Reply spaces for every prompt; reply access settings and Request access; the capture-surface line | Yes. Reply spaces for personal prompts are built; the rest is not |
 | **6** | Org DIDs: minting at the first kept org post, prompts under the org's authority, org URLs and branding | Yes |
-| — | Org create/manage UI. Ordinary CRUD over routes that already work; blocks nothing | Yes |
+| — | Org create/manage UI, as the org's own settings (§ 11). Ordinary CRUD over routes that already work; blocks nothing | Yes |
 
 **Phase 5 as built (2026-10-11), personal prompts only.** Prompt create `PUT`s the prompt's
 reply space with both policies `managing-app`; the prompt stays flat. Reply audio names its
@@ -279,3 +279,23 @@ keeping.
 8. **Moving to XRPC.** At Antiphony 1.0, Vox Pop moves from REST to a client generated from
    Antiphony's lexicons. The cross-repo open items, including these, are listed in Antiphony's
    [`xrpc-surface.md`](https://github.com/bbthorson/antiphony/blob/master/specs/xrpc-surface.md) §§ 6–7.
+
+## 11. Settings
+
+Decided 2026-10-28.
+
+- **Org settings are the org's, not a person's.** Creating an org, its members and invites,
+  its profile, and its default reply access (§ 3) live in a settings surface that belongs to the
+  org: reached from the org, gated on the role table in § 3, and keyed by the org rather than
+  the viewer. They are not rows inside a person's `/settings`. Where exactly that surface sits
+  (under the org switcher, or an `/orgs/{slug}/settings` route) is decided when it is built.
+- **A person's settings only list memberships.** `/settings/organizations` shows which orgs the
+  viewer belongs to and their role in each, and the hub lists it only to someone in at least one.
+  It used to carry the management screens as "Soon" rows under a Creator Pro upsell, which sold a
+  plan for screens that did not exist.
+- **Invites go by AT Protocol identity, not email.** Vox Pop keeps no email for its users (sign-in
+  is AT Protocol only), so an invite addressed to an email has nothing to match against at
+  accept. `OrgInviteRecord.email` and `CreateOrgInviteRequestSchema` predate that; when the
+  invite UI is built, invites address a handle or DID instead. The org's `billingEmail` is a
+  different thing (an org contact for billing) and is unaffected.
+

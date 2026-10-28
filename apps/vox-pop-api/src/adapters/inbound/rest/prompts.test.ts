@@ -657,7 +657,6 @@ describe('GET /api/v1/prompts/:postId — the public contract', () => {
                 id: 'author-1',
                 handle: 'author1',
                 displayName: 'Author One',
-                email: 'author@example.com',
                 phoneNumber: '+15550100',
                 bluesky: { handle: 'author.bsky.social', did: 'did:plc:creator' },
                 showBlueskyPublicly: opts.showBlueskyPublicly ?? false,
@@ -735,7 +734,6 @@ describe('GET /api/v1/prompts/:postId — the public contract', () => {
         });
         // Still the basic projection: an author reading their own prompt gets
         // their PII from /users/me, never from here.
-        expect(data.author).not.toHaveProperty('email');
         expect(data.author).not.toHaveProperty('phoneNumber');
     });
 });

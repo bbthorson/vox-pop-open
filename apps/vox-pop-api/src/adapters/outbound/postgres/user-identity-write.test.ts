@@ -134,16 +134,6 @@ describe('claimHandle', () => {
 });
 
 describe('updateUserProfile', () => {
-    it('stores email sealed, reads it back, and clears it with an empty string', async () => {
-        await write.updateUserProfile('u-1', { email: 'Brad@Example.test' });
-        expect((await read.loadUserProfile('u-1'))?.email).toBe('brad@example.test');
-        const { rows } = await harness.db.query<Record<string, unknown>>('SELECT * FROM users WHERE uid = $1', ['u-1']);
-        expect(JSON.stringify(rows[0])).not.toContain('example.test');
-
-        await write.updateUserProfile('u-1', { email: '' });
-        expect((await read.loadUserProfile('u-1'))?.email).toBeUndefined();
-    });
-
     it('claims the handle and links the identity in one transaction', async () => {
         // The sign-in path's whole reason for not calling `claimHandle` and then
         // updating: a crash between the two leaves a user holding a name with no

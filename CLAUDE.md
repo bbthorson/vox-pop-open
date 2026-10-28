@@ -394,7 +394,9 @@ Before touching `.github/workflows/ci.yml`:
     `packages/shared/types/audio.contract.test.ts` fails if a `dev.antiphony.*`
     shape is redefined locally or the re-export list stops covering upstream.
     The one Vox Pop narrowing is `AudioEmbedView.url` → `httpsUrl()`.
-*   **Channels (settings IA):** `specs/channels.md` — design proposal.
+*   **Settings & channels:** `specs/channels.md` — the settings sections on both
+    apps, and the phone channel's model. Sign-in is AT Protocol only, so settings
+    hold no email or second factor; org settings will live with the org.
 *   **Repo split:** `specs/plan-d-repo-split.md`.
 
 ### 3. Design & deferred

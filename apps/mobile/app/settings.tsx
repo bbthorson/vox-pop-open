@@ -25,24 +25,22 @@ import { Pressable, ScrollView, Text, View } from '@/tw';
  *
  * The hub is now **nothing but rows and sign-out**. `LinkPhoneCard` used to sit
  * above them, because with AT Protocol as the primary sign-in an account can
- * have no phone number at all and the sections below were inert until one
- * existed (§ 2, § 7). That was a stopgap for a hub whose destinations were
- * stubs: the number's actual home is Account & security, as two-factor, and
- * Call routing explains it as the forwarding prerequisite. Both of those are
- * built, so the card is one tap away in the place it belongs rather than
- * rendered twice, two taps apart, under two different framings.
+ * have no phone number at all (§ 2, § 7). Its home is Account & security, as
+ * the account's phone number, so it is one tap away in the place it belongs
+ * rather than rendered twice under two different framings.
  *
  * Every row pushes at `/settings/{segment}`, served by
  * `app/settings/[segment].tsx` off the same descriptor list:
- *   - Public profile → built, against BFF PATCH /users/me (shares
- *     `ProfileFormSchema` with apps/web).
- *   - Call routing → built: voicemail-prompt status off BFF /users/me/voicemail
- *     (§ 2.0) and the forwarding setup/verify wizard against apps/telephony
- *     (§ 2.1). Screening (§ 6) is still a roadmap row.
- *   - Account & security → built: Bluesky identity + disconnect
- *     (BFF /atproto/disconnect), two-factor phone, org memberships
- *     (BFF /organizations), and deactivation (BFF /users/me/delete). Also where
- *     an account without a phone number links one.
+ *   - Public profile → against BFF PATCH /users/me (shares `ProfileFormSchema`
+ *     with apps/web).
+ *   - Call routing → the forwarding setup/verify wizard against apps/telephony
+ *     (§ 2.1), the voicemail prompt off BFF /users/me/voicemail (§ 2.0), the
+ *     keypad menu, and the screening allowlist (§ 6). "Answer in the app"
+ *     (SIP) is a roadmap row.
+ *   - Notifications → the push switch for this device.
+ *   - Account & security → Bluesky identity + disconnect
+ *     (BFF /atproto/disconnect), the account's phone number, org memberships
+ *     (BFF /organizations), and deactivation (BFF /users/me/delete).
  */
 export default function SettingsScreen() {
     const { signOut } = useAuth();

@@ -3,7 +3,6 @@ import { requireSession } from '@/lib/auth/require-session';
 import { requireProfile } from '@/lib/auth/require-profile';
 import SettingsHub from '@/components/features/user/settings/SettingsHub';
 import FocusCard from '@/components/layout/FocusCard';
-import { organizationsUnlocked } from '@/components/features/user/settings/organizations-access';
 
 /**
  * Settings hub — the list of sections, replacing the single stacked scroll that
@@ -34,8 +33,8 @@ export default async function SettingsPage() {
     <FocusCard size="compact">
       <SettingsHub
         handle={profile.handle || null}
+        isCreatorPro={profile.tier === 'creator_pro'}
         organizationCount={userOrgs.length}
-        organizationsUnlocked={organizationsUnlocked(profile.tier, userOrgs.length)}
       />
     </FocusCard>
   );

@@ -6,13 +6,13 @@ import { makeConnectorConfig, makeProfile } from '../../../testing/factories.js'
 /**
  * Tests for the channels read-model at `GET /api/v1/users/me/channels`
  * (Phase 1 of specs/channels.md). Projects scattered per-user channel state
- * (telephony connector, SIP enrichment, linked Bluesky identity, always-on
- * surfaces) into a uniform inbound/outbound list.
+ * (telephony connector, linked Bluesky identity, always-on surfaces) into a
+ * uniform inbound/outbound list.
  */
 
-// Whether the viewer has a provisioned SIP address — mutated per test. The
-// port (`hasSipEnrichment`) answers a yes/no question; the route never reads
-// the enrichment's fields.
+// Whether the viewer has a legacy SIP row — mutated per test. The route must
+// not read it at all any more (SIP is planned, not provisioned), and a test
+// below proves a `true` here changes nothing.
 let hasSip = false;
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
@@ -73,8 +73,8 @@ describe('GET /api/v1/users/me/channels', () => {
         const inbound = byType(data.inbound);
         const outbound = byType(data.outbound);
 
-        // Grouping by direction. SIP is folded into `phone` (an ingress
-        // address, not its own channel); `phone-voicemail` is the outbound face.
+        // Grouping by direction. `phone-voicemail` is the outbound face of
+        // the phone channel.
         expect(Object.keys(inbound).sort()).toEqual(['phone', 'web-capture']);
         expect(Object.keys(outbound).sort()).toEqual(['bluesky-publishing', 'embed', 'phone-voicemail', 'sms-invites']);
 
@@ -82,7 +82,7 @@ describe('GET /api/v1/users/me/channels', () => {
         expect(inbound['web-capture']).toMatchObject({ state: 'active', enabled: true, alwaysOn: true });
         expect(outbound['embed']).toMatchObject({ state: 'active', enabled: true, alwaysOn: true });
 
-        // Unconfigured — no telephony, no SIP → both phone faces unconfigured
+        // Unconfigured — no telephony → both phone faces unconfigured
         expect(inbound['phone']).toMatchObject({ state: 'unconfigured', enabled: false });
         expect(outbound['phone-voicemail']).toMatchObject({ state: 'unconfigured', enabled: false });
         expect(outbound['bluesky-publishing']).toMatchObject({
@@ -95,14 +95,13 @@ describe('GET /api/v1/users/me/channels', () => {
         expect(outbound['sms-invites']).toMatchObject({ state: 'coming-soon', gated: true });
     });
 
-    it('reflects a configured user: telephony active, SIP present, Bluesky linked', async () => {
+    it('reflects a configured user: telephony active, Bluesky linked', async () => {
         vi.mocked(loadUserProfile).mockResolvedValue(
             makeProfile({ id: 'u-1', bluesky: { handle: 'me.bsky.social', did: 'did:plc:abc' } }),
         );
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(
             makeConnectorConfig({ enabled: true, status: { state: 'active', detail: 'Verified' } }),
         );
-        hasSip = true;
 
         const res = await app().request('/api/v1/users/me/channels', { headers: asUser('u-1') });
         expect(res.status).toBe(200);
@@ -111,7 +110,6 @@ describe('GET /api/v1/users/me/channels', () => {
         const outbound = byType(data.outbound);
 
         expect(inbound['phone']).toMatchObject({ state: 'active', enabled: true, statusDetail: 'Verified' });
-        // SIP folded into phone (no own row); the outbound voicemail face is active.
         expect(inbound['sip']).toBeUndefined();
         expect(outbound['phone-voicemail']).toMatchObject({ state: 'active', enabled: true });
         expect(outbound['bluesky-publishing']).toMatchObject({ state: 'active', enabled: true });
@@ -119,27 +117,29 @@ describe('GET /api/v1/users/me/channels', () => {
         expect(connectorConfigService.getConfig).toHaveBeenCalledWith('u-1', 'telephony');
     });
 
-    it('keeps phone enabled via SIP even when call forwarding is verified-but-disabled', async () => {
-        // Edge flagged in review: forwarding connector is verified (state active)
-        // but toggled OFF (enabled false), while a SIP address is provisioned.
-        // SIP makes the channel reachable on its own, so it stays active+enabled.
+    it('reflects forwarding that is verified but switched off', async () => {
         vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ id: 'u-1' }));
         vi.mocked(connectorConfigService.getConfig).mockResolvedValue(
             makeConnectorConfig({ enabled: false, status: { state: 'active', detail: 'Verified' } }),
         );
+
+        const res = await app().request('/api/v1/users/me/channels', { headers: asUser('u-1') });
+        const inbound = byType((await res.json()).data.inbound);
+
+        expect(inbound['phone']).toMatchObject({ state: 'active', enabled: false, statusDetail: 'Verified' });
+    });
+
+    it('does not count a SIP row as a way in: no account has a provisioned endpoint', async () => {
+        // A legacy `user_sip` row used to make phone read active with no
+        // forwarding at all, while nothing could actually dial it (2026-10-28).
+        vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ id: 'u-1' }));
+        vi.mocked(connectorConfigService.getConfig).mockResolvedValue(null);
         hasSip = true;
 
         const res = await app().request('/api/v1/users/me/channels', { headers: asUser('u-1') });
-        expect(res.status).toBe(200);
         const { data } = await res.json();
-        const inbound = byType(data.inbound);
 
-        expect(inbound['phone']).toMatchObject({
-            state: 'active',
-            enabled: true,
-            statusDetail: 'SIP address active',
-        });
-        // The outbound voicemail face is reachable too (telephony state active).
-        expect(byType(data.outbound)['phone-voicemail']).toMatchObject({ state: 'active', enabled: true });
+        expect(byType(data.inbound)['phone']).toMatchObject({ state: 'unconfigured', enabled: false });
+        expect(byType(data.outbound)['phone-voicemail']).toMatchObject({ state: 'unconfigured', enabled: false });
     });
 });

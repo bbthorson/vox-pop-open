@@ -114,9 +114,9 @@ export function SharePromptDialog({ prompt, open, onOpenChange }: SharePromptDia
                 {!shareable ? (
                     <p className="text-sm text-muted-foreground" data-testid="share-prompt-blocked">
                         This prompt needs a handle before it can be shared — a public link is
-                        built from yours. Set one in{' '}
-                        <Link href="/settings" className="underline underline-offset-4">
-                            Settings
+                        built from yours. Set one in your{' '}
+                        <Link href="/settings/profile" className="underline underline-offset-4">
+                            profile settings
                         </Link>{' '}
                         and the link and embed code will appear here.
                     </p>

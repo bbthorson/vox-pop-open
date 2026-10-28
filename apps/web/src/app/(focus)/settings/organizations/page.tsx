@@ -4,12 +4,11 @@ import { requireProfile } from '@/lib/auth/require-profile';
 import OrganizationSettings from '@/components/features/user/settings/OrganizationSettings';
 import { SettingsSectionShell } from '@/components/features/user/settings/primitives';
 import FocusCard from '@/components/layout/FocusCard';
-import { organizationsUnlocked } from '@/components/features/user/settings/organizations-access';
 import { getSettingsSection } from 'shared/types/settings';
 
 /**
- * Organizations — a stub until teams launch; see `OrganizationSettings`.
- * Locked to Creator Pro unless the viewer already belongs to an org.
+ * Organizations — the viewer's memberships; see `OrganizationSettings`. The
+ * hub links here only for someone who belongs to an org.
  *
  * `requireProfile` keeps the same provisioned-user guard as the other sections.
  * The org fetch is `.catch(() => [])` for the reason the other sections give:
@@ -18,7 +17,7 @@ import { getSettingsSection } from 'shared/types/settings';
 export default async function OrganizationSettingsPage() {
   const { uid: currentUserId } = await requireSession();
 
-  const [{ profile }, userOrgs] = await Promise.all([
+  const [, userOrgs] = await Promise.all([
     requireProfile(),
     serverProxy.organizations.getUserOrganizations(currentUserId).catch(() => []),
   ]);
@@ -36,10 +35,7 @@ export default async function OrganizationSettingsPage() {
   return (
     <FocusCard size="compact">
       <SettingsSectionShell title={section.label} description={section.blurb}>
-        <OrganizationSettings
-          organizations={orgOptions}
-          unlocked={organizationsUnlocked(profile.tier, orgOptions.length)}
-        />
+        <OrganizationSettings organizations={orgOptions} />
       </SettingsSectionShell>
     </FocusCard>
   );

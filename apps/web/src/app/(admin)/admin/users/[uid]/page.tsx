@@ -76,7 +76,6 @@ export default async function AdminUserDetailPage(props: { params: Promise<{ uid
                     rows={[
                         ['uid', <code key="uid" className="text-xs">{identity.uid}</code>],
                         ['Display name', identity.displayName ?? '—'],
-                        ['Email', identity.email ?? '—'],
                         ['Phone', identity.maskedPhone ?? '—'],
                         ['Bluesky', identity.blueskyHandle ?? '—'],
                         ['DID', identity.did ? <code key="did" className="text-xs">{identity.did}</code> : '—'],

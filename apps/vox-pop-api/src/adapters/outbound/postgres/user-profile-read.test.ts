@@ -35,17 +35,9 @@ async function setColumns(uid: string, patch: Record<string, unknown>): Promise<
     await harness.db.query(`UPDATE users SET ${sets} WHERE uid = $1`, [uid, ...Object.values(patch)]);
 }
 
-async function sealedContact(uid: string, contact: { email?: string; phone?: string }) {
-    const [email, phone] = await Promise.all([
-        sealPii('users.email', uid, contact.email),
-        sealPii('users.phone', uid, contact.phone),
-    ]);
-    return {
-        email_hash: email.hash,
-        email_ciphertext: email.ciphertext,
-        phone_hash: phone.hash,
-        phone_ciphertext: phone.ciphertext,
-    };
+async function sealedPhone(uid: string, phoneNumber: string) {
+    const phone = await sealPii('users.phone', uid, phoneNumber);
+    return { phone_hash: phone.hash, phone_ciphertext: phone.ciphertext };
 }
 
 describe('loadUserProfile', () => {
@@ -63,7 +55,7 @@ describe('loadUserProfile', () => {
             avatar_url: 'https://cdn.test/a.png',
             website: 'https://x.test',
             usage_intent: 'podcaster',
-            ...(await sealedContact('u-1', { email: 'brad@x.test', phone: '+15551234567' })),
+            ...(await sealedPhone('u-1', '+15551234567')),
             is_verified: true,
             tier: 'creator_pro',
             unread_reply_count: 3,
@@ -77,7 +69,6 @@ describe('loadUserProfile', () => {
             avatarUrl: 'https://cdn.test/a.png',
             website: 'https://x.test',
             usageIntent: 'podcaster',
-            email: 'brad@x.test',
             phoneNumber: '+15551234567',
             isVerified: true,
             tier: 'creator_pro',
@@ -103,14 +94,25 @@ describe('loadUserProfile', () => {
         expect(profile.domain).toBeUndefined();
     });
 
+    it('never surfaces an email address, even one left in the columns', async () => {
+        // Sign-in is AT Protocol only (2026-10-28) and migration 0016 cleared
+        // the stored addresses; the columns stay until a later drop. A value
+        // written there by anything must still not reach a caller.
+        const email = await sealPii('users.email', 'u-1', 'brad@x.test');
+        await setColumns('u-1', { email_hash: email.hash, email_ciphertext: email.ciphertext });
+
+        const profile = (await read.loadUserProfile('u-1')) as Record<string, unknown>;
+        expect(profile.email).toBeUndefined();
+        expect(JSON.stringify(profile)).not.toContain('brad@x.test');
+    });
+
     it('keeps a cleared field as null and an unset one as undefined', async () => {
         // `displayName` is `.nullable()` — the form stores null when it
-        // clears it, and the wire has to keep the distinction. `email` is
+        // clears it, and the wire has to keep the distinction. `isVerified` is
         // `.optional()` and not nullable, so a NULL there must arrive absent or
         // the parse fails.
         const profile = await read.loadUserProfile('u-1');
         expect(profile?.displayName).toBeNull();
-        expect(profile?.email).toBeUndefined();
         expect(profile?.isVerified).toBeUndefined();
         expect(profile?.lastSeenAt).toBeUndefined();
     });
@@ -232,7 +234,7 @@ describe('contact PII at rest', () => {
     it('refuses a ciphertext moved onto another user, rather than reading it as theirs', async () => {
         // The ciphertext is bound to its uid (AES-GCM associated data), so a row
         // swap or a copied value fails closed instead of leaking u-1's number as u-2's.
-        await setColumns('u-2', await sealedContact('u-1', { phone: '+15551234567' }));
+        await setColumns('u-2', await sealedPhone('u-1', '+15551234567'));
         await expect(read.loadUserProfile('u-2')).rejects.toThrow();
     });
 });

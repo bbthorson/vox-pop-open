@@ -51,7 +51,7 @@ export type ProfileViewBasic = z.infer<typeof ProfileViewBasicSchema>;
 /**
  * Project a wider profile (detailed/self/admin) down to the ProfileViewBasic
  * shape. Use this wherever a public-facing response embeds a profile — it
- * keeps PII (email, phoneNumber, lastSeenAt, unreadReplyCount, settings) and
+ * keeps PII (phoneNumber, lastSeenAt, unreadReplyCount, settings) and
  * admin fields (blockedUsers, followers, following, reportCount, isBanned)
  * from crossing the public API boundary.
  *
@@ -102,7 +102,6 @@ export function toProfileViewBasic(profile: {
  */
 export const ReplierForOwnerSchema = ProfileViewBasicSchema.extend({
     phoneNumber: z.string().nullable().optional(),
-    email: z.string().optional(),
 });
 export type ReplierForOwner = z.infer<typeof ReplierForOwnerSchema>;
 
@@ -121,7 +120,6 @@ export type ProfileViewDetailed = z.infer<typeof ProfileViewDetailedSchema>;
 /** Own profile — includes private settings and activity data. */
 export const ProfileViewSelfSchema = ProfileViewDetailedSchema.extend({
     phoneNumber: z.string().nullable().optional(),
-    email: z.string().optional(),
     lastSeenAt: TimestampSchema.optional(),
     unreadReplyCount: z.number().default(0),
     newReplierCount: z.number().default(0),
@@ -273,8 +271,8 @@ export type PromptView = z.infer<typeof PromptViewSchema>;
 
 /**
  * Public-safe PromptView schema — strips owner-only enrichment fields AND
- * narrows the nested `author` to `ProfileViewBasicSchema` so PII (email,
- * phone, lastSeen, reply counts) and admin fields (blockedUsers, moderation
+ * narrows the nested `author` to `ProfileViewBasicSchema` so PII (phone,
+ * lastSeen, reply counts) and admin fields (blockedUsers, moderation
  * counters, ban state) never cross the public API boundary.
  *
  * Mirrors `ReplyViewPublicSchema`'s omit pattern, plus a deliberate
@@ -603,7 +601,7 @@ export type Replier = z.infer<typeof ReplierSchema>;
  */
 export const HandleResolutionSchema = z.discriminatedUnion('type', [
     // Public endpoint (`GET /resolve/:handle`) — project to the basic shape so
-    // PII/admin fields (email, phoneNumber, settings, blockedUsers, …) never
+    // PII/admin fields (phoneNumber, settings, blockedUsers, …) never
     // cross the public API boundary. See `toProfileViewBasic`.
     z.object({ type: z.literal('user'), profile: ProfileViewBasicSchema }),
     // Same reasoning, same boundary — projected for the same reason the user
@@ -625,8 +623,8 @@ export const UserProfileDataSchema = z.object({
     profileUser: ProfileViewBasicSchema,
     // Each prompt's nested `author` is the profile owner, hydrated from the
     // wide admin profile (`getPromptsForUser` prefetches via getUserDataByUid).
-    // Use the PUBLIC prompt/reply shapes so that nested author PII (email,
-    // phoneNumber, settings, …) and owner-only prompt enrichment never leak.
+    // Use the PUBLIC prompt/reply shapes so that nested author PII
+    // (phoneNumber, settings, …) and owner-only prompt enrichment never leak.
     allPromptsWithReplies: z.array(PromptViewPublicSchema.extend({
         replies: z.array(ReplyViewPublicSchema),
     })),

@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { getSettingsItem } from 'shared/types/settings';
 import type { ExtensionMap, VoicemailPromptCandidate } from 'shared/types/voicemail';
 import CallForwardingSetup from '../CallForwardingSetup';
@@ -13,28 +12,30 @@ import { SettingsGroup } from './primitives';
 /**
  * Call routing — the telephony inbound channel, at `/settings/calls`.
  *
- * Nothing on this screen appears on the public profile, which is the line the
- * old single-page settings kept having to restate in every group description.
- * Splitting the screens states it once, in the section blurb.
+ * Ordered the way a call arrives: forwarding first, because it is the only way
+ * a call reaches the inbox, then what the caller hears (the greeting) and what
+ * they can dial (the keypad menu). Forwarding is Creator Pro, so for a free
+ * account its upsell is the first thing on the page; the greeting and keypad
+ * stay editable below it, with a line saying they wait on forwarding, because
+ * an account that lapsed still has a saved menu worth seeing.
  *
- * SIP lived behind a "Advanced —" disclosure before. It's just a copyable
- * address, and on a screen holding three things instead of sixteen there is no
- * density left to protect, so the toggle is gone.
+ * There is no SIP address here any more. Web printed `sip:handle@domain` to
+ * every user, but no account has a provisioned SIP endpoint, so it was an
+ * address nobody could dial (`telephony.sip` in docs/features.yaml is the plan).
  *
  * ## One read of `/users/me/voicemail`, here
  *
  * The greeting picker and the keypad editor are two views of one resource —
- * `{ defaultPromptId, extensions }` — and each used to fetch it for itself on
- * mount. That was two requests for the same bytes on every visit, and two
- * "Loading…" strings stacking inside one card. The read lives here now and the
- * halves are passed down; each still owns its own *write*, because a write
- * needs to update only the half it touched.
+ * `{ defaultPromptId, extensions }`. The read lives here and the halves are
+ * passed down; each still owns its own *write*, because a write needs to update
+ * only the half it touched.
  */
 export default function CallRoutingSettings({
-  handle,
+  isCreatorPro,
   prompts,
 }: {
-  handle: string | null;
+  /** From the server-rendered profile. Copy, not a gate — telephony enforces. */
+  isCreatorPro: boolean;
   /** The viewer's own prompts, fetched server-side — see VoicemailPromptPicker. */
   prompts: readonly VoicemailPromptCandidate[];
 }) {
@@ -44,17 +45,13 @@ export default function CallRoutingSettings({
   const [extensions, setExtensions] = useState<ExtensionMap>({});
   const [loading, setLoading] = useState(true);
 
-  // Fetch exactly once. `authenticatedApi` is referentially stable in the app,
-  // but the ref guard is what makes that a property of this component rather
-  // than an assumption about a hook two packages away — the same guard, for the
-  // same reason, as `ChannelsOverview`. Without it a re-created adapter re-runs
-  // the effect, which is precisely the duplicate read this component exists to
-  // remove.
-  const didFetch = useRef(false);
-
+  // `cancelled` alone, no fetch-once ref. A ref guard here, together with the
+  // cleanup, dropped the response under React's dev double-invoke: run one set
+  // the ref and fetched, its cleanup cancelled that fetch, and run two bailed on
+  // the ref — so the panel sat on "Loading…" forever in development.
+  // `authenticatedApi` is referentially stable (see `CallForwardingSetup`), so
+  // the effect runs once per mount in production.
   useEffect(() => {
-    if (didFetch.current) return;
-    didFetch.current = true;
     let cancelled = false;
     (async () => {
       try {
@@ -83,10 +80,23 @@ export default function CallRoutingSettings({
   const voicemailItem = getSettingsItem('calls', 'voicemail-prompt');
   const ivrItem = getSettingsItem('calls', 'ivr');
   const forwardingItem = getSettingsItem('calls', 'call-forwarding');
-  const sipItem = getSettingsItem('calls', 'sip');
 
   return (
     <div className="space-y-6">
+      <SettingsGroup
+        id="call-forwarding"
+        title={forwardingItem.label}
+        description="Forward missed personal calls to your Vox Pop inbox. Private routing only — your phone number is not exposed publicly."
+      >
+        <CallForwardingSetup />
+      </SettingsGroup>
+
+      {!isCreatorPro && (
+        <p className="text-xs text-muted-foreground" data-testid="call-routing-waits-on-forwarding">
+          The greeting and keypad menu below are saved now, and callers hear them once call forwarding is set up.
+        </p>
+      )}
+
       <SettingsGroup id="voicemail-prompt" title={voicemailItem.label} description={voicemailItem.blurb}>
         <VoicemailPromptPicker
           prompts={prompts}
@@ -104,40 +114,6 @@ export default function CallRoutingSettings({
           onChanged={setExtensions}
         />
       </SettingsGroup>
-
-      <SettingsGroup
-        id="channel-phone"
-        title={forwardingItem.label}
-        description="Forward missed personal calls to your Vox Pop inbox. Private routing only — your phone number is not exposed publicly."
-      >
-        <CallForwardingSetup />
-      </SettingsGroup>
-
-      <SettingsGroup
-        id="channel-sip"
-        title={sipItem.label}
-        description="Use this in a VoIP softphone to receive calls to your Vox Pop inbox."
-      >
-        <code className="block w-full select-all rounded border bg-background p-2 font-mono text-xs">
-          sip:{handle || 'username'}@{APP_CONFIG.DOMAIN}
-        </code>
-      </SettingsGroup>
-
-      {/*
-        There is deliberately no "On the roadmap" group here.
-
-        This screen used to carry one, copied from `CallRoutingScreen` on mobile
-        and computed the same way — `settingsItemsFor(section, 'web')` filtered
-        to `comingSoon`. On web that is always empty and always has been: the
-        only `comingSoon` descriptor is `screening`, whose `platforms` is
-        `['mobile']`, so the platform filter dropped it before the roadmap
-        filter ever saw it. The block rendered on mobile and was dead markup
-        here.
-
-        If a web-facing capability is ever registered unbuilt, bring the block
-        back from `CallRoutingScreen` — the keypad menu above is what one looked
-        like before it shipped.
-      */}
     </div>
   );
 }

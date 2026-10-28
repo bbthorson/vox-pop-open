@@ -1,7 +1,6 @@
 import { ConflictError, NotFoundError } from 'shared/errors';
 import { getPool, getSql } from '../../../lib/neon.js';
 import { parseRows, UidRowSchema } from '../../../lib/sql-rows.js';
-import { sealPii } from '../../../lib/pii-crypto.js';
 import { logger } from '../../../lib/logger.js';
 import {
     bindPhoneToAuthUser,
@@ -77,7 +76,6 @@ export interface ProfileWriteDto {
     usageIntent?: string | null;
     links?: { label: string; url: string }[];
     showBlueskyPublicly?: boolean;
-    email?: string | null;
     /**
      * Linked AT Proto identity. Written in the same transaction as the handle
      * claim (see the signin flow) so a handle is never claimed without its
@@ -475,9 +473,7 @@ export async function setBlueskyIdentity(
  * is simply not written) rather than being written by accident.
  *
  * `handle` is absent on purpose — it is not a column assignment, it is a
- * reservation, and it is handled by the transaction below. `email` is absent
- * too: it is stored as a blind index plus ciphertext (`lib/pii-crypto.ts`), so
- * it is sealed and written as two columns below. An empty string clears it.
+ * reservation, and it is handled by the transaction below.
  */
 const SETTERS: Record<string, string> = {
     displayName: 'display_name',
@@ -545,11 +541,6 @@ export async function updateUserProfile(uid: string, updates: ProfileWriteDto): 
             if (value === undefined) continue;
             values.push(value);
             assignments.push(`${column} = $${values.length}`);
-        }
-        if (updates.email !== undefined) {
-            const email = await sealPii('users.email', uid, updates.email);
-            values.push(email.hash, email.ciphertext);
-            assignments.push(`email_hash = $${values.length - 1}`, `email_ciphertext = $${values.length}`);
         }
         if (updates.links !== undefined) {
             values.push(JSON.stringify(updates.links));

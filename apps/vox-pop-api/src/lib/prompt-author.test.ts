@@ -36,7 +36,7 @@ describe('resolvePromptAuthors', () => {
 
     it('strips PII, because a prompt is a public artifact', async () => {
         vi.mocked(loadUserProfiles).mockResolvedValue(
-            profileMap({ id: 'u-1', handle: 'brad', phoneNumber: '+15550100', email: 'b@example.com' }),
+            profileMap({ id: 'u-1', handle: 'brad', phoneNumber: '+15550100' }),
         );
 
         const author = await resolvePromptAuthors(['u-1']).then((m) => m.get('u-1'));
@@ -45,7 +45,6 @@ describe('resolvePromptAuthors', () => {
         // OG renderer and the oEmbed route all read this with no session at all,
         // so there is no reader for whom the phone number is appropriate.
         expect(author).not.toHaveProperty('phoneNumber');
-        expect(author).not.toHaveProperty('email');
     });
 
     it('batches the whole page into one profile read', async () => {

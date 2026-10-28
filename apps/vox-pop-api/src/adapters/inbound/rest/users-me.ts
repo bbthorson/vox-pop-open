@@ -45,19 +45,11 @@ import {
  * flow as a fault.
  */
 
-// The canonical shared schema, plus `email` (accepted by the handler, not yet
-// lifted into the shared schema — same carve-out core-api carried).
-//
-// The union mirrors `website`'s, and for the same reason: settings saves the
-// field on blur, so "the user emptied the box" has to be expressible. A bare
-// `.email()` rejected `''`, which made a linked address permanent — you could
-// change it but never remove it.
-const UpdateUserSchema = UpdateProfileRequestSchema.extend({
-    email: z
-        .union([z.email(), z.literal(''), z.null()])
-        .optional()
-        .transform((v) => (v === '' ? null : v)),
-}).partial();
+// No `email`: sign-in is AT Protocol only, so there is nothing an address
+// would be for (decided 2026-10-28; migration 0016 cleared the stored ones).
+// An `email` key in a request body is stripped by the schema like any other
+// unknown key.
+const UpdateUserSchema = UpdateProfileRequestSchema.partial();
 
 // Shared with the atproto sign-in derive path — see `lib/handle-validation.ts`
 // for why the rule can only live in one place.
@@ -113,7 +105,7 @@ const patchMeRoute = createAppRoute({
     operationId: 'updateCurrentUser',
     summary: "Update the authenticated viewer's profile",
     description:
-        'Partial update of profile fields (display name, bio, handle, email, …). A handle change is a ' +
+        'Partial update of profile fields (display name, bio, handle, links, …). A handle change is a ' +
         'transactional claim-and-release against the `handles` index. Returns `data: null`.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: {

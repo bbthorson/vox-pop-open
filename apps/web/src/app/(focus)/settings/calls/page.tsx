@@ -10,14 +10,14 @@ import type { VoicemailPromptCandidate } from 'shared/types/voicemail';
 /**
  * Call routing — the telephony inbound channel.
  *
- * The handle is needed server-side to render the derived SIP address
- * (`sip:handle@domain`), and the prompt list to populate the voicemail-greeting
+ * The profile supplies the tier (forwarding is Creator Pro, so a free account
+ * is told up front), and the prompt list populates the voicemail-greeting
  * picker. Both `requireSession` and `requireProfile` are React-`cache()`-wrapped,
  * so the session is verified exactly once despite the two calls.
  *
- * The prompt fetch is `.catch(() => [])` for the same reason the account page's
- * org fetch is: a settings screen that cannot list prompts should still render
- * call forwarding and SIP. An empty list collapses the picker rather than the page.
+ * The prompt fetch is `.catch(() => [])` for the same reason the organizations
+ * page's is: a settings screen that cannot list prompts should still render
+ * call forwarding. An empty list collapses the picker rather than the page.
  */
 export default async function CallRoutingSettingsPage() {
   const { uid: currentUserId } = await requireSession();
@@ -46,7 +46,7 @@ export default async function CallRoutingSettingsPage() {
   return (
     <FocusCard size="compact">
       <SettingsSectionShell title={section.label} description={section.blurb}>
-        <CallRoutingSettings handle={profile.handle || null} prompts={promptOptions} />
+        <CallRoutingSettings isCreatorPro={profile.tier === 'creator_pro'} prompts={promptOptions} />
       </SettingsSectionShell>
     </FocusCard>
   );

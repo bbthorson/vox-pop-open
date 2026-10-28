@@ -7,7 +7,7 @@ import type { ProfileViewSelf } from '@vox-pop/shared/types/views';
 import { useRouter } from 'expo-router';
 import { CheckCircle, Phone } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { ActivityIndicator, Switch } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import { useAuth } from '@/auth/AuthContext';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
@@ -17,7 +17,6 @@ import { SETTINGS_ICONS } from '@/components/settings-icons';
 import { toast } from '@/components/Toast';
 import { useDeleteAccount, useDisconnectBluesky, useOrganizations } from '@/hooks/use-account';
 import { useProfile } from '@/hooks/use-profile';
-import { usePushSettings } from '@/hooks/use-push-notifications';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { cn } from '@/lib/cn';
 import type { OrganizationItem } from '@/services/account-wire';
@@ -38,8 +37,9 @@ import { ComingSoon, HelpText } from './primitives';
  *
  * **Same product decisions as web, for the same reasons:**
  *
- * - *Phone appears exactly once, as two-factor.* Phone as an inbound call
- *   channel is `/settings/calls` — a different concept on a different screen.
+ * - *Sign-in is AT Protocol only.* There is no email and no second factor of
+ *   our own; the phone number here is the number that resolves to you, not an
+ *   authentication step. Phone as an inbound call channel is `/settings/calls`.
  * - *Deletion sits in its own danger block*, not as the last row of an ordinary
  *   group, so it reads as a different kind of action before it is read at all.
  * - *Sign-out is not here.* It is on the hub footer (`app/settings.tsx`), one
@@ -118,12 +118,8 @@ function AccountItem({
     profile: ProfileViewSelf;
 }) {
     switch (item.id) {
-        case 'email':
-            return <EmailSection item={item} profile={profile} />;
-        case 'notifications':
-            return <NotificationsSection item={item} />;
-        case 'two-factor':
-            return <TwoFactorSection item={item} profile={profile} />;
+        case 'phone-number':
+            return <PhoneNumberSection item={item} profile={profile} />;
         case 'identity':
             return <BlueskyIdentitySection item={item} profile={profile} />;
         case 'organizations':
@@ -217,135 +213,23 @@ function Pill({ label }: { label: string }) {
 // ---------------------------------------------------------------------------
 
 /**
- * Email — read-only here.
+ * Phone number — the account's number, and the card that attaches one.
  *
- * The value is worth showing (it is the account-recovery address and nothing
- * else surfaces it), but the edit is not built on mobile: the write is
- * `PATCH /users/me { email }`, the same call the profile form already makes, and
- * a second form for one field wants the validation and save-state story that
- * screen has. Showing the address without an affordance is the honest state.
- */
-function EmailSection({ item, profile }: { item: SettingsItemDescriptor; profile: ProfileViewSelf }) {
-    const email = profile.email?.trim();
-
-    return (
-        <AccountSection item={item}>
-            <Card>
-                <View className="flex-row items-center justify-between gap-3">
-                    <Text
-                        className={cn('flex-1 text-sm', email ? 'text-foreground' : 'text-muted-foreground')}
-                        numberOfLines={1}
-                    >
-                        {email || 'No email on file'}
-                    </Text>
-                    <Pill label="On the web" />
-                </View>
-                <HelpText>Add or change your email from the web dashboard.</HelpText>
-            </Card>
-        </AccountSection>
-    );
-}
-
-/**
- * Notifications — the push toggle for this device.
- *
- * **Per-device, not per-account.** The BFF keeps a list of push devices
- * (`push_tokens`), one row per device, and this switch adds or removes exactly
- * the row belonging to the phone in your hand. Turning it off
- * here does not silence the web dashboard, and that is the honest model: the
- * thing being enabled is *this device's* ability to be reached.
- *
- * **The switch reads the server, not a local flag.** `device-status` is the
- * source of truth (see `readPushState`), because tokens are pruned server-side
- * when a send fails and a reinstall mints a new one while the old is still
- * listed — a local boolean would confidently report the wrong thing after both.
- *
- * **Off does not revoke the OS permission**, and cannot: no app can rescind its
- * own notification grant. It deregisters the token, which is the part we
- * control. The one state that needs the system settings app is `isBlocked` —
- * the OS has stopped offering its prompt — and that case says so and offers the
- * jump rather than a switch that would silently do nothing.
- */
-function NotificationsSection({ item }: { item: SettingsItemDescriptor }) {
-    const colors = useThemeColors();
-    const push = usePushSettings();
-
-    return (
-        <AccountSection item={item}>
-            <Card>
-                {push.isLoading ? (
-                    <ActivityIndicator />
-                ) : !push.isSupported ? (
-                    // A simulator, or an emulator image with no Play Services.
-                    // There is no token to register, so a switch here could
-                    // only ever fail.
-                    <View className="flex-row items-center justify-between gap-3">
-                        <Text className="flex-1 text-sm text-muted-foreground">
-                            This device can&apos;t receive push notifications.
-                        </Text>
-                        <Pill label="Unavailable" />
-                    </View>
-                ) : push.isBlocked ? (
-                    <>
-                        <Text className="text-sm text-foreground">
-                            Notifications are turned off for Vox Pop in your device settings.
-                        </Text>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onPress={push.openSystemSettings}
-                            testID="settings-notifications-open-system"
-                        >
-                            Open device settings
-                        </Button>
-                    </>
-                ) : (
-                    <View className="flex-row items-start gap-3">
-                        <Switch
-                            accessibilityLabel="Notify me about new voicemails"
-                            value={push.isEnabled}
-                            onValueChange={(next) => (next ? push.enable() : push.disable())}
-                            disabled={push.isBusy}
-                            trackColor={{ false: colors.muted, true: colors.primary }}
-                            testID="settings-notifications-input"
-                        />
-                        <View className="flex-1">
-                            <Text className="text-sm font-medium text-foreground">
-                                Notify me about new voicemails
-                            </Text>
-                            <HelpText>
-                                {push.isEnabled
-                                    ? 'This device is registered. Tapping a notification opens the voicemail.'
-                                    : 'Your phone will buzz when someone replies to one of your prompts.'}
-                            </HelpText>
-                        </View>
-                    </View>
-                )}
-                <HelpText>
-                    This setting is per-device. Turning it off here won&apos;t affect the web
-                    dashboard or your other phones.
-                </HelpText>
-            </Card>
-        </AccountSection>
-    );
-}
-
-/**
- * Two-factor — the phone number, and the card that attaches one.
+ * An identity, not an authentication step: nothing asks for it at sign-in. A
+ * voicemail left from it, or a reply page verified with it, resolves to this
+ * account (`findOrCreateAuthUserByPhone` on the BFF). Call forwarding does not
+ * use it; that wizard asks for the number to forward.
  *
  * `LinkPhoneCard` is reused rather than re-implemented: it already drives
  * `POST /auth/otp/send` then `POST /auth/otp/link`, and `/link` is the one that
  * matters — `/auth/otp/verify` signs you in *as* the number, which for a
- * signed-in user adding a second factor would replace the session they are
- * enriching. Do not swap them.
+ * signed-in user adding one would replace the session they are enriching. Do
+ * not swap them.
  *
- * This is the card's only placement. It used to also sit on the settings hub,
- * from when every section below it was a stub and a phone number had nowhere
- * else to be attached; that copy is gone (see `app/settings.tsx`). So this
- * section is the whole path from "AT-Proto-only account, no number" to a linked
- * one — the prerequisite for call forwarding as much as for two-factor.
+ * This is the card's only placement, so this section is the whole path from
+ * "AT-Proto-only account, no number" to a linked one.
  */
-function TwoFactorSection({ item, profile }: { item: SettingsItemDescriptor; profile: ProfileViewSelf }) {
+function PhoneNumberSection({ item, profile }: { item: SettingsItemDescriptor; profile: ProfileViewSelf }) {
     const { user } = useAuth();
     const colors = useThemeColors();
     // Mirrors web's precedence: the auth record is fresher than the profile
@@ -360,7 +244,7 @@ function TwoFactorSection({ item, profile }: { item: SettingsItemDescriptor; pro
                         <Phone color={colors.mutedForeground} size={18} />
                         <View className="min-w-0 flex-1">
                             <Text className="text-sm text-foreground">{phoneNumber}</Text>
-                            <HelpText>Used when you sign in. Never shown publicly.</HelpText>
+                            <HelpText>Calls and replies from this number count as you. Never shown publicly.</HelpText>
                         </View>
                     </View>
                 </Card>

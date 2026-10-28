@@ -704,7 +704,6 @@ export type AdminUserSearch = z.infer<typeof AdminUserSearchSchema>;
  */
 export const AdminUserDetailSchema = z.object({
   identity: AdminUserSummarySchema.extend({
-    email: z.string().nullable(),
     tierSource: z.string().nullable(),
     tierGrantedAt: z.string().nullable(),
     tierGrantedBy: z.string().nullable(),

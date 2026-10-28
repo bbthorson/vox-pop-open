@@ -272,6 +272,20 @@ real call that plays the recording.
 
 ## Deferred Migrations
 
+### Drop the emptied `users.email_*` columns — `[issue]`
+
+Sign-in is AT Protocol only, so Vox Pop keeps no user email (2026-10-28).
+Migration `0016_users_clear_email.sql` nulled every `email_hash` /
+`email_ciphertext`, and the code shipped with it no longer reads or writes them.
+The columns themselves stay one deploy longer, because deploys migrate before
+the new code ships and the old code still SELECTs them. **Next:** once that
+deploy is out, a migration dropping `email_hash`, `email_ciphertext`, the
+`users_email_hash_idx` index and the `users_email_sealed_pair` constraint, and
+`'users.email'` from `PiiField` in `apps/vox-pop-api/src/lib/pii-crypto.ts`
+(its tests use it as the second field that proves domain separation, so give
+them another). Org invite addresses (`OrgInviteRecord.email`) are a separate
+question, recorded in `specs/organizations.md` § 11.
+
 ### People enrichment split — `[doc-only]`
 
 **Spec:** `specs/archive/people-enrichment-split.md`. Design complete; the
@@ -1480,6 +1494,16 @@ someone makes it otherwise. That is the same shape as the two guards added in
 test that asserts the invariant directly.
 
 ### Recorded decisions
+
+- **Settings are AT Protocol-centric, and personal (2026-10-28, product owner).**
+  No email field (stored addresses cleared), no "two-factor" (the phone number
+  is relabelled as the number that resolves to the account; nothing asked for
+  it at sign-in), no `sip:` address (SIP is `planned`, mobile-first), and org
+  management lives with the org, not in a person's settings. The hub lost its
+  inbound-channels strip, which could hide Call routing; the
+  `GET /users/me/channels` read-model it fed now has no client
+  (`specs/channels.md` § Open).
+
 
 - **`replyCount` stays stored, and is reconciled on demand — not derived, not
   polled (2026-08-16, engineering).** `prompt_app_state.reply_count` for

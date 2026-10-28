@@ -12,7 +12,7 @@ import { AudioEmbedView, PostRecordPublic } from './openapi-components.js';
  * (`openapi.public.json`), and their routes declare the internal response
  * schemas: `AntiphonyPromptSummary` with a full `ProfileView` author, and
  * `ProfileViewBasic`. Those are honest for first-party callers and wrong as a
- * promise to an outside one. `ProfileView` lists `email` and `phoneNumber`, so
+ * promise to an outside one. `ProfileView` lists `phoneNumber`, so
  * the published contract said a stranger's prompt read might carry them. It
  * never did: `resolvePromptAuthors` always projects the author to the basic
  * tier. A partner's security reviewer reads the contract, not the code.

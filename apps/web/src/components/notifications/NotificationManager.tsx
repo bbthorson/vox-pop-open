@@ -54,13 +54,13 @@ const NotificationManager: React.FC = () => {
   // no in-page toast, because Safari revokes a subscription whose pushes are
   // not shown.) The visible
   // control is `EnableNotificationsButton` below, mounted by the Notifications
-  // row of `/settings/account`.
+  // row of `/settings/notifications`.
   return null;
 };
 
 /**
- * The right-hand control of the "Notifications" row in
- * `/settings/account`. Always renders something — the row that hosts it has a
+ * The right-hand control of the "Push notifications" row in
+ * `/settings/notifications`. Always renders something — the row that hosts it has a
  * label and a blurb, so returning `null` left a settings line with an empty
  * right side that read as broken rather than as unavailable.
  *

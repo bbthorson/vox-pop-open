@@ -17,8 +17,12 @@ import type { VoicemailPromptCandidate } from 'shared/types/voicemail';
 const getData = vi.fn();
 const putData = vi.fn();
 
+// One object for every render, like the real hook, which memoizes on a
+// singleton AuthPort. A fresh object per render would re-run the screen's read
+// effect on every state change, which production never does.
+const api = { getData, putData };
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
-  useAuthenticatedApi: () => ({ getData, putData }),
+  useAuthenticatedApi: () => api,
 }));
 
 // Both are independently fetching components with their own surface; this file
@@ -30,9 +34,9 @@ const PROMPTS: VoicemailPromptCandidate[] = [
   { id: 'p2', title: 'Older question', status: 'live', createdAt: 1 },
 ];
 
-function renderScreen(prompts: VoicemailPromptCandidate[] = PROMPTS) {
+function renderScreen(prompts: VoicemailPromptCandidate[] = PROMPTS, isCreatorPro = true) {
   return act(async () => {
-    render(<CallRoutingSettings handle="brad" prompts={prompts} />);
+    render(<CallRoutingSettings isCreatorPro={isCreatorPro} prompts={prompts} />);
   });
 }
 
@@ -48,24 +52,36 @@ describe('CallRoutingSettings', () => {
     expect(voicemailReads).toHaveLength(1);
   });
 
-  it('renders the SIP address from the handle', async () => {
+  it('prints no SIP address — no account has a provisioned endpoint', async () => {
     await renderScreen();
-    expect(screen.getByText(/^sip:brad@/)).toBeDefined();
+    expect(screen.queryByText(/^sip:/)).toBeNull();
+    expect(screen.queryByText('SIP address')).toBeNull();
   });
 
-  it('falls back to a placeholder in the SIP address when there is no handle', async () => {
-    await act(async () => {
-      render(<CallRoutingSettings handle={null} prompts={PROMPTS} />);
-    });
-    expect(screen.getByText(/^sip:username@/)).toBeDefined();
+  it('puts call forwarding first, ahead of what callers hear', async () => {
+    await renderScreen();
+
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(headings[0]).toBe('Call forwarding');
+    expect(headings.indexOf('Call forwarding')).toBeLessThan(headings.indexOf('Voicemail prompt'));
+  });
+
+  it('tells a free account the greeting and keypad wait on forwarding', async () => {
+    await renderScreen(PROMPTS, false);
+    expect(screen.getByTestId('call-routing-waits-on-forwarding')).toBeDefined();
+  });
+
+  it('says nothing of the kind to a paid account', async () => {
+    await renderScreen(PROMPTS, true);
+    expect(screen.queryByTestId('call-routing-waits-on-forwarding')).toBeNull();
   });
 
   it('has no "On the roadmap" group — nothing web-facing is registered unbuilt', async () => {
     await renderScreen();
 
-    // No descriptor is `comingSoon` any more (screening, the last one, shipped
-    // on mobile), so the group this screen used to carry could never render. If a web-facing
-    // capability is ever registered unbuilt, this is the test to change.
+    // The only `comingSoon` descriptor (SIP) is mobile-only, so the web
+    // platform filter drops it. If a web-facing capability is ever registered
+    // unbuilt, this is the test to change.
     expect(screen.queryByText('On the roadmap')).toBeNull();
   });
 

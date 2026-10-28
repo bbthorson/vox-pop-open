@@ -43,7 +43,7 @@ describe('GET /api/v1/users/:handle', () => {
 
     it('returns the PII-stripped basic profile', async () => {
         getUserProfileByHandle.mockResolvedValueOnce(
-            makeProfile({ id: 'u1', handle: 'brad', displayName: 'Brad', email: 'secret@example.com' }),
+            makeProfile({ id: 'u1', handle: 'brad', displayName: 'Brad', phoneNumber: '+15550100' }),
         );
 
         const res = await app().request('/api/v1/users/brad');
@@ -51,7 +51,7 @@ describe('GET /api/v1/users/:handle', () => {
         const body = await res.json();
         expect(body.data.id).toBe('u1');
         expect(body.data.handle).toBe('brad');
-        expect(body.data.email).toBeUndefined();
+        expect(body.data.phoneNumber).toBeUndefined();
         expect(getUserProfileByHandle).toHaveBeenCalledWith('brad');
     });
 
@@ -66,7 +66,6 @@ describe('GET /api/v1/users/:handle', () => {
                 displayName: 'Brad',
                 bio: null,
                 links: [{ label: 'Show', url: 'https://example.com' }],
-                email: 'secret@example.com',
                 phoneNumber: '+15550100',
                 bluesky: { handle: 'brad.bsky.social', did: 'did:plc:brad' },
                 showBlueskyPublicly: false,

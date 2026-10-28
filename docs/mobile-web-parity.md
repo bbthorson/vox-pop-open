@@ -106,9 +106,10 @@ Legend: ✅ parity · 🟡 partial · ❌ missing · ➖ intentionally web-only.
   rollup's all-time count; the screen says so rather than claiming nothing happened.
 
 ### Settings / account
-- ✅ Profile, call routing, account sections
-- ❌ Email editing (stated in the README)
-- ❌ Organizations section (`organizations.create` is planned on web too)
+- ✅ Profile, call routing, notifications, account sections — same order, from the shared registry
+- ➖ Email: removed on both (2026-10-28). Sign-in is AT Protocol only
+- ➖ Organizations section: web lists memberships; mobile keeps its read-only list under Account. Org management is the org's own settings on neither yet
+- 🟡 Bluesky disconnect: mobile only
 - ❌ Analytics beyond the Prompts detail — none planned separately
 - ➖ Admin console
 

@@ -103,31 +103,27 @@ describe('composeReplyViews — identity', () => {
         expectNoUndeclaredFields(body, 'get', '/api/v1/replies/feed');
     });
 
-    it('gives the owner neither phone nor email for an author with a handle', () => {
-        const withEmail = { ...responderProfile, email: 'responder@example.com' } as ProfileView;
+    it('gives the owner no phone number for an author with a handle', () => {
         const [view] = composeReplyViews(
             [post()],
-            ctx({ identities: new Map([['responder-uid', withEmail]]), isRootAuthor: true }),
+            ctx({ identities: new Map([['responder-uid', responderProfile]]), isRootAuthor: true }),
         );
         expect(view.author.handle).toBe('responder.bsky.social');
         expect(view.author).not.toHaveProperty('phoneNumber');
-        expect(view.author).not.toHaveProperty('email');
     });
 
-    it('keeps the owner-visible phone and email for an author with no handle', () => {
+    it('keeps the owner-visible phone number for an author with no handle', () => {
         for (const handle of [undefined, '']) {
             const caller = {
                 id: 'responder-uid',
                 handle,
                 phoneNumber: '+15550001111',
-                email: 'caller@example.com',
             } as ProfileView;
             const [view] = composeReplyViews(
                 [post()],
                 ctx({ identities: new Map([['responder-uid', caller]]), isRootAuthor: true }),
             );
             expect(view.author.phoneNumber).toBe('+15550001111');
-            expect(view.author.email).toBe('caller@example.com');
         }
     });
 

@@ -23,7 +23,6 @@ const SealedAdminUserRowSchema = z.object({
     uid: z.string(),
     handle: z.string().nullable(),
     display_name: z.string().nullable(),
-    email_ciphertext: z.string().nullable(),
     phone_ciphertext: z.string().nullable(),
     bluesky_handle: z.string().nullable(),
     bluesky_did: z.string().nullable(),
@@ -37,21 +36,19 @@ const SealedAdminUserRowSchema = z.object({
 });
 
 /**
- * What callers get: the same row with phone and email decrypted. The console
+ * What callers get: the same row with the phone number decrypted. The console
  * masks the phone before showing it (`lib/admin-user-detail.ts`); decrypting
  * here keeps that one rule in one place rather than spreading ciphertext into it.
  */
-export type AdminUserRow = Omit<z.infer<typeof SealedAdminUserRowSchema>, 'email_ciphertext' | 'phone_ciphertext'> & {
-    email: string | null;
+export type AdminUserRow = Omit<z.infer<typeof SealedAdminUserRowSchema>, 'phone_ciphertext'> & {
     phone_number: string | null;
 };
 
 async function openRows(raw: unknown): Promise<AdminUserRow[]> {
     const rows = parseRows(SealedAdminUserRowSchema, raw);
     return Promise.all(
-        rows.map(async ({ email_ciphertext, phone_ciphertext, ...row }) => ({
+        rows.map(async ({ phone_ciphertext, ...row }) => ({
             ...row,
-            email: await openPii('users.email', row.uid, email_ciphertext),
             phone_number: await openPii('users.phone', row.uid, phone_ciphertext),
         })),
     );
@@ -83,7 +80,7 @@ export function classifyUserQuery(raw: string): { mode: AdminUserSearchMode; val
     return { mode: 'handle', value: q.replace(/^@/, '') };
 }
 
-const COLUMNS = `uid, handle, display_name, email_ciphertext, phone_ciphertext, bluesky_handle, bluesky_did,
+const COLUMNS = `uid, handle, display_name, phone_ciphertext, bluesky_handle, bluesky_did,
     tier, tier_source, tier_granted_at, tier_granted_by, status, last_seen_at, created_at`;
 
 /** Escape `%`, `_` and `\` so a handle fragment is matched literally by LIKE. */

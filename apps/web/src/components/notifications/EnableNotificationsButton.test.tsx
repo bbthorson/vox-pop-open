@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
- * The right-hand control of the Notifications row in `/settings/account`.
+ * The right-hand control of the Push notifications row in `/settings/notifications`.
  *
  * Every case has to render *something*: the row that hosts it carries a label
  * and a blurb, so a `null` return left a settings line with an empty right side

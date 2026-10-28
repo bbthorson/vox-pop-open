@@ -17,6 +17,7 @@ These documents describe work that has **fully shipped**. They are preserved so 
 | [`antiphony-roadmap.md`](antiphony-roadmap.md) | Roadmap for Antiphony protocol and service development. |
 | [`apps-public-split.md`](apps-public-split.md) | Separation of public prompt capture and marketing pages from `apps/web`. |
 | [`auth-credential-collapse.md`](auth-credential-collapse.md) | Consolidated browser tokens and session cookies into a single JWT + refresh token model (shipped 2026-08-12). |
+| [`channels-2026-06.md`](channels-2026-06.md) | The 2026-06 channels design: an inbound/outbound spine for settings over the connector control-plane. Its read-only strip shipped and was removed 2026-10-28. Superseded by `specs/channels.md`. |
 | [`cloud-functions.md`](cloud-functions.md) | Legacy Cloud Functions architecture (`functions/` deleted 2026-08-15; enrichment moved into BFF). |
 | [`dashboard-list-controls.md`](dashboard-list-controls.md) | Sort and filter controls design for dashboard feeds. |
 | [`decoupling-migration.md`](decoupling-migration.md) | Phase-by-phase migration plan for extracting core-api and Hono services. |

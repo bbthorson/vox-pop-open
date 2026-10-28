@@ -133,11 +133,11 @@ export const CHANNEL_DESCRIPTORS: readonly ChannelDescriptor[] = [
     {
         type: 'phone',
         direction: 'inbound',
-        // Inbound voice. Call forwarding and the SIP address are two ingress
-        // addresses of this one channel, not separate channels — both deliver a
-        // voice reply to the same inbox over the same telephony substrate.
+        // Inbound voice, through call forwarding. A SIP address would be a
+        // second ingress of this same channel, not a channel of its own, but
+        // none is provisioned yet (`telephony.sip` is planned).
         label: 'Phone',
-        description: 'Forward calls — or point a VoIP softphone (SIP) — at your Vox Pop inbox, and set what callers hear.',
+        description: 'Forward calls to your Vox Pop inbox, and set what callers hear.',
         alwaysOn: false,
         configurable: true,
         gated: false,
@@ -160,12 +160,9 @@ export const CHANNEL_DESCRIPTORS: readonly ChannelDescriptor[] = [
         type: 'phone-voicemail',
         direction: 'outbound',
         // The outbound face of telephony: when a caller reaches the line, the
-        // IVR plays the creator's inbox prompt as the voicemail greeting and
-        // offers their live prompts as keypad options (apps/telephony
-        // IvrService). That is the creator's prompt distributed by phone — a
-        // genuine outbound surface, not a coming-soon placeholder. Config (the
-        // greeting = the inbox prompt) is managed via prompts, so no inline
-        // Configure screen yet → configurable:false for now.
+        // IVR plays the creator's voicemail prompt as the greeting and offers
+        // any prompt with a keypad code (apps/telephony IvrService). Both are
+        // edited on the Call routing settings screen.
         label: 'Phone voicemail',
         description: 'Callers hear your prompt as the voicemail greeting, then leave a reply.',
         alwaysOn: false,
@@ -224,8 +221,8 @@ export function getChannelDescriptor(type: ChannelType): ChannelDescriptor {
  * BOTH:
  *
  *   1. this constant, and
- *   2. `gcloud run services update vox-pop-telephony --region=us-east4 \
- *        --update-env-vars TELEPHONY_DEDICATED_NUMBERS_ENABLED=true`
+ *   2. `"TELEPHONY_DEDICATED_NUMBERS_ENABLED": "true"` in the `vars` of
+ *      `apps/telephony/wrangler.jsonc`, then deploy the telephony Worker.
  *
  * It lives here rather than in either client because there are now two of them
  * (apps/web's `CallForwardingSetup`, apps/mobile's `CallRoutingScreen`), and a

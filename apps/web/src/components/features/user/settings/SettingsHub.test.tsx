@@ -13,51 +13,59 @@ vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
   }),
 }));
 
-describe('SettingsHub', () => {
-  it('renders one row per web section except call routing, driven by the shared registry', async () => {
-    await act(async () => {
-      render(<SettingsHub handle="testuser" organizationCount={0} organizationsUnlocked={false} />);
-    });
+async function renderHub(props: Partial<React.ComponentProps<typeof SettingsHub>> = {}) {
+  await act(async () => {
+    render(<SettingsHub handle="testuser" isCreatorPro={false} organizationCount={0} {...props} />);
+  });
+}
 
-    // Call routing is the phone channel's settings, reached from its Configure
-    // link, so the hub deliberately has no row for it.
-    for (const section of settingsSectionsFor('web').filter((s) => s.id !== 'calls')) {
+describe('SettingsHub', () => {
+  it('renders one row per web section, driven by the shared registry', async () => {
+    await renderHub({ organizationCount: 1 });
+
+    for (const section of settingsSectionsFor('web')) {
       expect(screen.getByTestId(`settings-section-${section.id}`)).toBeDefined();
       expect(screen.getByText(section.label)).toBeDefined();
     }
-    expect(screen.queryByTestId('settings-section-calls')).toBeNull();
     expect(screen.getByTestId('settings-logout-button')).toBeDefined();
   });
 
-  it('flags a missing handle on the profile row', async () => {
-    await act(async () => {
-      render(<SettingsHub handle={null} organizationCount={0} organizationsUnlocked={false} />);
-    });
+  it('always links Call routing, with no channel strip to depend on', async () => {
+    // It used to be reachable only from a strip that rendered nothing while
+    // loading or when its request failed.
+    await renderHub();
 
-    expect(screen.getByText('Set a handle to publish your profile')).toBeDefined();
+    expect(screen.getByTestId('settings-section-calls').getAttribute('href')).toBe('/settings/calls');
   });
 
-  it('does not flag anything when the profile is complete', async () => {
-    await act(async () => {
-      render(<SettingsHub handle="testuser" organizationCount={2} organizationsUnlocked />);
-    });
-
-    expect(screen.queryByText('Set a handle to publish your profile')).toBeNull();
-    expect(screen.getByText('2 organizations')).toBeDefined();
-  });
-
-  it('lists Organizations for everyone, marked Creator Pro when locked', async () => {
-    await act(async () => {
-      render(<SettingsHub handle="testuser" organizationCount={0} organizationsUnlocked={false} />);
-    });
-    expect(screen.getByTestId('settings-section-organizations')).toBeDefined();
+  it('marks Call routing Creator Pro for a free account', async () => {
+    await renderHub({ isCreatorPro: false });
     expect(screen.getByText('Creator Pro')).toBeDefined();
   });
 
-  it('drops the Creator Pro marker once unlocked', async () => {
-    await act(async () => {
-      render(<SettingsHub handle="testuser" organizationCount={1} organizationsUnlocked />);
-    });
+  it('drops the Creator Pro marker for a paid account', async () => {
+    await renderHub({ isCreatorPro: true });
     expect(screen.queryByText('Creator Pro')).toBeNull();
+  });
+
+  it('flags a missing handle on the profile row', async () => {
+    await renderHub({ handle: null });
+    expect(screen.getByText('Set a handle to publish your profile')).toBeDefined();
+  });
+
+  it('lists Organizations only to a member, with the count', async () => {
+    await renderHub({ organizationCount: 2 });
+    expect(screen.getByTestId('settings-section-organizations')).toBeDefined();
+    expect(screen.getByText('2 organizations')).toBeDefined();
+  });
+
+  it('leaves Organizations off for someone in none', async () => {
+    await renderHub({ organizationCount: 0 });
+    expect(screen.queryByTestId('settings-section-organizations')).toBeNull();
+  });
+
+  it('has one "Settings" heading, not two', async () => {
+    await renderHub();
+    expect(screen.getAllByText('Settings')).toHaveLength(1);
   });
 });

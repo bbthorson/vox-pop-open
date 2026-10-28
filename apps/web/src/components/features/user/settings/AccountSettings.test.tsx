@@ -7,7 +7,7 @@ import type { ProfileView } from 'shared/types/views';
 /**
  * Account & security had no tests at all before the settings cleanup, which
  * meant the two most consequential paths on the whole surface — deactivating an
- * account and linking/unlinking a second factor — were unpinned.
+ * account and linking/unlinking the account's phone number — were unpinned.
  *
  * These cover the registry wiring and the phone-unlink flow. The OTP link
  * ceremony is exercised through the AuthPort in `packages/web-auth`; what
@@ -16,7 +16,6 @@ import type { ProfileView } from 'shared/types/views';
  */
 
 const deleteData = vi.fn();
-const patchData = vi.fn();
 const postData = vi.fn();
 const signOut = vi.fn();
 
@@ -34,13 +33,7 @@ vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
 }));
 
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
-  useAuthenticatedApi: () => ({ deleteData, patchData, postData, getData: vi.fn() }),
-}));
-
-// The notifications button owns its own permission/support probing; this screen
-// only has to give it somewhere to render.
-vi.mock('@/components/notifications/NotificationManager', () => ({
-  EnableNotificationsButton: () => <span>notifications-control</span>,
+  useAuthenticatedApi: () => ({ deleteData, postData, getData: vi.fn() }),
 }));
 
 const baseProfile: ProfileView = {
@@ -62,7 +55,6 @@ function renderAccount(profile: Partial<ProfileView> = {}) {
 describe('AccountSettings', () => {
   beforeEach(() => {
     deleteData.mockResolvedValue({ phoneNumber: null });
-    patchData.mockResolvedValue(undefined);
   });
 
   it('renders every web item the registry declares for the account section', async () => {
@@ -79,16 +71,21 @@ describe('AccountSettings', () => {
   it('uses the registry blurb rather than a re-typed one', async () => {
     await renderAccount();
 
-    // This is the drift that motivated the change: the hand-written screen said
-    // "Push notifications" / "Browser alerts when…" while the registry said
-    // something else, and nothing caught it.
-    const notifications = settingsItemsFor(getSettingsSection('account'), 'web').find(
-      (i) => i.id === 'notifications',
-    )!;
-    expect(screen.getByText(notifications.blurb)).toBeDefined();
+    // This is the drift that motivated the registry: a hand-written screen
+    // saying one thing while the registry said another, and nothing catching it.
+    const identity = settingsItemsFor(getSettingsSection('account'), 'web').find((i) => i.id === 'identity')!;
+    expect(screen.getByText(identity.blurb)).toBeDefined();
   });
 
-  describe('two-factor phone', () => {
+  it('holds no email field and no second factor — sign-in is AT Protocol only', async () => {
+    await renderAccount();
+
+    expect(screen.queryByTestId('settings-email-input')).toBeNull();
+    expect(screen.queryByText(/two-factor/i)).toBeNull();
+    expect(screen.queryByText(/second factor/i)).toBeNull();
+  });
+
+  describe('phone number', () => {
     it('offers to add a number when none is linked', async () => {
       await renderAccount({ phoneNumber: undefined });
 
@@ -130,42 +127,6 @@ describe('AccountSettings', () => {
       await waitFor(() => expect(screen.getByText(/only way to sign in/)).toBeDefined());
       // Still linked — the refusal must not look like a success.
       expect(screen.getByText('+15555550100')).toBeDefined();
-    });
-  });
-
-  describe('email', () => {
-    it('saves a valid address on blur', async () => {
-      await renderAccount({ email: '' });
-
-      const input = screen.getByTestId('settings-email-input');
-      await act(async () => {
-        fireEvent.blur(input, { target: { value: 'brad@example.com' } });
-      });
-
-      expect(patchData).toHaveBeenCalledWith('/users/me', { email: 'brad@example.com' });
-    });
-
-    it('rejects a malformed address without spending a request', async () => {
-      await renderAccount({ email: '' });
-
-      await act(async () => {
-        fireEvent.blur(screen.getByTestId('settings-email-input'), { target: { value: 'not-an-email' } });
-      });
-
-      expect(patchData).not.toHaveBeenCalled();
-      expect(screen.getByText(/doesn’t look like an email address/)).toBeDefined();
-    });
-
-    it('can clear a linked address — emptying the box is a save, not a no-op', async () => {
-      await renderAccount({ email: 'brad@example.com' });
-
-      await act(async () => {
-        fireEvent.blur(screen.getByTestId('settings-email-input'), { target: { value: '' } });
-      });
-
-      // The old handler bailed on an empty value, so an address could be
-      // changed but never removed.
-      expect(patchData).toHaveBeenCalledWith('/users/me', { email: '' });
     });
   });
 

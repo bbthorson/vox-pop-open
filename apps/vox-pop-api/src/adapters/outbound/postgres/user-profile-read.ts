@@ -30,7 +30,7 @@ import { logger } from '../../../lib/logger.js';
  * are `.nullable()` because the settings form stores `null` when it clears
  * them — a distinction the wire has to keep, and one that already
  * broke dashboard rendering once when transport-layer validation started
- * enforcing it. `email`, `isVerified`, `showBlueskyPublicly` and `lastSeenAt` are
+ * enforcing it. `isVerified`, `showBlueskyPublicly` and `lastSeenAt` are
  * `.optional()` and **not** nullable, so a Postgres NULL has to arrive as
  * `undefined` or the parse fails. `nullToUndefined` marks each of those.
  *
@@ -59,7 +59,6 @@ const UserRowSchema = z.object({
     website: z.string().nullable(),
     usage_intent: z.string().nullable(),
     links: z.array(z.object({ label: z.string(), url: z.string() })).nullable(),
-    email_ciphertext: z.string().nullable(),
     phone_ciphertext: z.string().nullable(),
     bluesky_handle: z.string().nullable(),
     bluesky_did: z.string().nullable(),
@@ -95,13 +94,10 @@ function nullToUndefined<T>(value: T | null): T | undefined {
  * is what callers should get rather than the literal below.
  */
 async function rowToProfile(row: UserRow): Promise<ProfileView> {
-    // Decrypted here, once per row, because `ProfileView` carries both to the
-    // tiers allowed to see them (self, and the owner's view of a handle-less
+    // Decrypted here, once per row, because `ProfileView` carries it to the
+    // tiers allowed to see it (self, and the owner's view of a handle-less
     // replier via `toReplierForOwner`). The ciphertext is bound to this uid.
-    const [email, phoneNumber] = await Promise.all([
-        openPii('users.email', row.uid, row.email_ciphertext),
-        openPii('users.phone', row.uid, row.phone_ciphertext),
-    ]);
+    const phoneNumber = await openPii('users.phone', row.uid, row.phone_ciphertext);
     const candidate = {
         id: row.uid,
         handle: row.handle,
@@ -111,7 +107,6 @@ async function rowToProfile(row: UserRow): Promise<ProfileView> {
         website: row.website,
         usageIntent: row.usage_intent,
         links: nullToUndefined(row.links),
-        email: nullToUndefined(email),
         phoneNumber,
         // Both halves or neither. `removeBlueskyIdentity` nulls the pair, so a
         // disconnected account looks like one that never connected, rather than
@@ -153,7 +148,7 @@ export async function loadUserProfile(uid: string): Promise<ProfileView | null> 
     if (!uid || !uid.trim()) return null;
     const rows = parseUserRows(await getSql()`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               email_ciphertext, phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
+               phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users
@@ -178,7 +173,7 @@ export async function loadUserProfiles(uids: string[]): Promise<Map<string, Prof
 
     const rows = parseUserRows(await getSql()`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               email_ciphertext, phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
+               phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users
@@ -221,7 +216,7 @@ export async function getUserProfileByHandle(handle: string): Promise<ProfileVie
 
     const byHandle = parseUserRows(await sql`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               email_ciphertext, phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
+               phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users

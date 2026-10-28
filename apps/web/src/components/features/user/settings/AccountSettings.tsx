@@ -2,7 +2,7 @@
 
 import React, { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Bell, CheckCircle, Globe, Loader2, Phone } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Globe, Loader2, Phone } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
@@ -18,25 +18,24 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@vox-pop/ui/components/ui/dialog';
-import { EnableNotificationsButton } from '@/components/notifications/NotificationManager';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import type { ProfileView } from 'shared/types/views';
 import {
   getSettingsSection,
-  isValidContactEmail,
   settingsItemsFor,
   type SettingsItemDescriptor,
 } from 'shared/types/settings';
-import { Field, HelpText, SettingsGroup, SettingsRow } from './primitives';
+import { HelpText, SettingsGroup, SettingsRow } from './primitives';
 import ApiKeysPanel from './ApiKeysPanel';
 
 /**
  * Account & security — at `/settings/account`.
  *
- * Phone appears here exactly once, as **2FA**. Call routing (phone as an
- * inbound channel) is a different concept on a different screen; the old
- * single-page layout put both within one scroll and had to spend a paragraph
- * per group insisting they weren't the same thing.
+ * Sign-in is AT Protocol only, so this screen holds no email, no password and
+ * no second factor: the user's PDS does authentication. What is left is the
+ * Bluesky identity you sign in with, the phone number that resolves to you
+ * when it calls in, API keys, and deletion. Notifications have their own
+ * section at `/settings/notifications`.
  *
  * Deletion sits in its own danger block at the bottom rather than being a row
  * among the ordinary ones. Sign-out is not here at all — it's on the hub, one
@@ -46,16 +45,13 @@ import ApiKeysPanel from './ApiKeysPanel';
  *
  * Which items exist, what they're called, and what their blurb says all come
  * from `SETTINGS_SECTIONS` — the same source `apps/mobile`'s
- * `AccountSettingsScreen` reads. This screen previously re-typed all of it by
- * hand, and two had already drifted (`notifications` was rendered as "Push
- * notifications", `identity`'s blurb had been rewritten), which is exactly the
- * failure mode the registry was introduced to prevent.
+ * `AccountSettingsScreen` reads.
  *
  * What web keeps for itself is the **grouping**: mobile pushes a sub-screen per
- * item, so one card per item is right there; here six standalone cards on one
- * desktop page would read as a list of unrelated boxes. `GROUPS` below assigns
- * descriptor ids to cards, and anything registered but unassigned falls through
- * to the trailing group rather than being silently dropped.
+ * item, so one card per item is right there; here a standalone card per item
+ * on one desktop page would read as a list of unrelated boxes. `GROUPS` below
+ * assigns descriptor ids to cards, and anything registered but unassigned falls
+ * through to the trailing group rather than being silently dropped.
  */
 
 /** Descriptor ids rendered inside the danger block instead of a normal group. */
@@ -69,21 +65,16 @@ const DANGER_ITEM_IDS = ['delete-account'];
 const GROUPS: readonly {
   title: string;
   description: string;
-  /** Anchor target, so `ChannelsOverview`'s "Configure ›" links still land. */
   id?: string;
   itemIds: readonly string[];
 }[] = [
   {
-    title: 'Contact',
-    description: 'How Vox Pop reaches you. Never shown publicly.',
-    itemIds: ['email', 'notifications'],
+    title: 'Identity',
+    description: 'Who you are to Vox Pop. Never shown publicly unless you choose to.',
+    id: 'identity',
+    itemIds: ['identity', 'phone-number'],
   },
   {
-    title: 'Sign-in & security',
-    description: 'The identity you sign in with, plus an optional second factor.',
-    id: 'channel-bluesky',
-    itemIds: ['identity', 'two-factor'],
-  },  {
     title: 'Developer',
     description: 'Programmatic access for your own scripts.',
     id: 'api-keys',
@@ -144,14 +135,10 @@ export default function AccountSettings({ initialData }: { initialData: ProfileV
  */
 function AccountItem({ item, initialData }: { item: SettingsItemDescriptor; initialData: ProfileView }) {
   switch (item.id) {
-    case 'email':
-      return <EmailField item={item} initialData={initialData} />;
-    case 'notifications':
-      return <SettingsRow icon={Bell} label={item.label} blurb={item.blurb} right={<EnableNotificationsButton />} />;
     case 'identity':
       return <BlueskyIdentityRow item={item} initialData={initialData} />;
-    case 'two-factor':
-      return <TwoFactorSection item={item} initialData={initialData} />;
+    case 'phone-number':
+      return <PhoneNumberSection item={item} initialData={initialData} />;
     case 'api-keys':
       return <ApiKeysPanel item={item} />;
     default:
@@ -164,60 +151,6 @@ function AccountItem({ item, initialData }: { item: SettingsItemDescriptor; init
         />
       );
   }
-}
-
-// ---------------------------------------------------------------------------
-// Email
-// ---------------------------------------------------------------------------
-
-/**
- * Saves on blur, like it always did, but with two fixes.
- *
- * It **validates before spending the request** — previously a typo travelled to
- * the BFF and came back as a generic 400 toast, which reads as a broken save
- * rather than a bad address. And it **can be cleared**: the old handler bailed
- * on an empty value (`if (!value …) return`), so an address could be changed but
- * never removed. The route now normalizes `''` to null for exactly this.
- */
-function EmailField({ item, initialData }: { item: SettingsItemDescriptor; initialData: ProfileView }) {
-  const authenticatedApi = useAuthenticatedApi();
-  const [saved, setSaved] = useState(initialData.email || '');
-  const [error, setError] = useState<string | null>(null);
-
-  const onBlur = useCallback(
-    async (value: string) => {
-      const next = value.trim();
-      if (next === saved) return;
-
-      if (next !== '' && !isValidContactEmail(next)) {
-        setError('That doesn’t look like an email address.');
-        return;
-      }
-      setError(null);
-
-      try {
-        await authenticatedApi.patchData('/users/me', { email: next });
-        setSaved(next);
-        toast.success(next === '' ? 'Email removed.' : 'Email saved.');
-      } catch (err) {
-        setError((err as Error).message || 'Failed to save email.');
-      }
-    },
-    [authenticatedApi, saved],
-  );
-
-  return (
-    <Field label={item.label} help={item.blurb} error={error ?? undefined}>
-      <Input
-        defaultValue={initialData.email || ''}
-        onBlur={(e) => void onBlur(e.target.value)}
-        type="email"
-        placeholder="you@example.com"
-        data-testid="settings-email-input"
-        className="bg-background"
-      />
-    </Field>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -260,19 +193,22 @@ function BlueskyIdentityRow({
 }
 
 // ---------------------------------------------------------------------------
-// Two-factor (phone)
+// Phone number
 // ---------------------------------------------------------------------------
 
 /**
- * Phone as a SECOND FACTOR — not a login method, and not the inbound call
- * channel (that's /settings/calls).
+ * The account's phone number — an identity, not an authentication step.
  *
- * The unlink half is new. Linking was possible from day one and unlinking was
- * not, so a mistyped-but-verified number was permanent; `DELETE /users/me/phone`
- * is the missing inverse, and it refuses (409) if the number is the account's
- * only credential.
+ * Nothing asks for it at sign-in (that is AT Protocol, and only that). What it
+ * does is resolve to this account: a voicemail left from it, or a reply page
+ * verified with it, lands as this user rather than minting a stranger
+ * (`findOrCreateAuthUserByPhone`). It is also not the call-forwarding number —
+ * that wizard on `/settings/calls` asks for its own.
+ *
+ * `DELETE /users/me/phone` is the inverse of linking, and it refuses (409) if
+ * the number is the account's only credential.
  */
-function TwoFactorSection({
+function PhoneNumberSection({
   item,
   initialData,
 }: {
@@ -374,7 +310,7 @@ function TwoFactorSection({
         <SettingsRow
           icon={Phone}
           label={item.label}
-          blurb="Used when you sign in. Never shown publicly."
+          blurb={`${item.blurb} Never shown publicly.`}
           right={
             <div className="flex items-center gap-3">
               <span className="font-mono text-xs text-muted-foreground">{linkedNumber}</span>
@@ -402,7 +338,7 @@ function TwoFactorSection({
       <div className="flex items-center gap-3 rounded-lg border border-success/20 bg-success/5 p-3">
         <CheckCircle className="h-5 w-5 flex-shrink-0 text-success" />
         <p className="text-sm text-success">
-          Phone number linked. It&apos;ll be used as a second factor when you sign in.
+          Phone number linked. Calls and replies from it will count as you.
         </p>
       </div>
     );

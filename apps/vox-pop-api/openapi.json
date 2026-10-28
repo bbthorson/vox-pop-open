@@ -1423,9 +1423,6 @@
               "null"
             ]
           },
-          "email": {
-            "type": "string"
-          },
           "lastSeenAt": {
             "anyOf": [
               {
@@ -1650,9 +1647,6 @@
               "string",
               "null"
             ]
-          },
-          "email": {
-            "type": "string"
           }
         },
         "required": [
@@ -9480,7 +9474,7 @@
         ],
         "operationId": "listChannels",
         "summary": "List the viewer's inbound & outbound channels",
-        "description": "Uniform read-model over the viewer's channel state — the connector envelopes, SIP enrichment, linked Bluesky identity, and always-on web/RSS/embed surfaces — grouped by direction. Read-only (Phase 1 of specs/channels.md).",
+        "description": "Uniform read-model over the viewer's channel state — the connector envelopes, linked Bluesky identity, and always-on web/embed surfaces — grouped by direction. Read-only (Phase 1 of specs/channels.md).",
         "security": [
           {
             "bearerAuth": []
@@ -11991,7 +11985,7 @@
         ],
         "operationId": "updateCurrentUser",
         "summary": "Update the authenticated viewer's profile",
-        "description": "Partial update of profile fields (display name, bio, handle, email, …). A handle change is a transactional claim-and-release against the `handles` index. Returns `data: null`.",
+        "description": "Partial update of profile fields (display name, bio, handle, links, …). A handle change is a transactional claim-and-release against the `handles` index. Returns `data: null`.",
         "security": [
           {
             "bearerAuth": []
@@ -12075,23 +12069,6 @@
                   },
                   "showBlueskyPublicly": {
                     "type": "boolean"
-                  },
-                  "email": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "email"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          ""
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
                   }
                 }
               }

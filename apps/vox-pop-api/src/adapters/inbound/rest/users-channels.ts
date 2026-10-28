@@ -12,7 +12,6 @@ import {
     connectorConfigService,
     loadUserProfile,
 } from '../../../lib/ports/bindings.js';
-import { hasSipEnrichment } from '../../../lib/ports/bindings.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -25,11 +24,13 @@ import { ChannelsResponse } from '../../../lib/openapi-components.js';
  *
  * Projects the scattered per-user channel state into one uniform inbound /
  * outbound list, with no storage migration. Sources, by channel:
- *   - phone               → `telephony` connector envelope + `enrichment/sip`
- *                           (call forwarding and the SIP address are two ingress
- *                           addresses of the one inbound phone channel)
+ *   - phone               → `telephony` connector envelope (call forwarding).
+ *                           SIP is not an ingress: no account has a provisioned
+ *                           endpoint (nothing writes `user_sip`), so it no
+ *                           longer makes the channel read as active
+ *                           (2026-10-28; `telephony.sip` is planned)
  *   - phone-voicemail     → outbound face of the same telephony substrate (the
- *                           IVR greeting); reachable when a phone ingress exists
+ *                           IVR greeting); reachable when forwarding is active
  *   - bluesky-publishing  → linked Bluesky DID on the profile
  *   - web-capture/embed   → always-on (static)
  *   - *-coming-soon       → registered-but-unbuilt (static)
@@ -41,7 +42,6 @@ import { ChannelsResponse } from '../../../lib/openapi-components.js';
 // The per-user inputs the projection needs, gathered once up front.
 interface ChannelContext {
     telephony: ConnectorConfigRecord | null;
-    hasSip: boolean;
     hasBlueskyIdentity: boolean;
 }
 
@@ -63,42 +63,22 @@ function resolveState(
 
     switch (d.type) {
         case 'phone': {
-            // Inbound voice. Two ingress addresses fold into this one channel:
-            // call forwarding (the telephony connector) and the always-available
-            // SIP address (derived from the handle). The SIP address makes the
-            // channel reachable on its own — independent of the forwarding
-            // enable toggle — so whenever SIP is provisioned the channel is
-            // active + enabled and call forwarding becomes a status detail.
+            // Inbound voice, through call forwarding — the telephony connector.
             const cfg = ctx.telephony;
-            const connectorState = (cfg?.status?.state ?? 'unconfigured') as ChannelState;
-            if (ctx.hasSip) {
-                const forwardingActive = connectorState === 'active' && Boolean(cfg?.enabled);
-                return {
-                    state: 'active',
-                    enabled: true,
-                    statusDetail: forwardingActive
-                        ? (cfg?.status?.detail ?? 'SIP and call forwarding active')
-                        : 'SIP address active',
-                };
-            }
             if (!cfg) return { state: 'unconfigured', enabled: false, statusDetail: null };
-            // No SIP — reflect the forwarding connector's own state. (ConnectorStatus.state
-            // is a subset of ChannelState — passthrough.)
+            // ConnectorStatus.state is a subset of ChannelState — passthrough.
             return {
-                state: connectorState,
+                state: (cfg.status?.state ?? 'unconfigured') as ChannelState,
                 enabled: cfg.enabled,
                 statusDetail: cfg.status?.detail ?? null,
             };
         }
         case 'phone-voicemail': {
-            // Outbound face of telephony: the IVR plays the user's inbox prompt
-            // to callers as the voicemail greeting (apps/telephony IvrService).
-            // Reachable whenever a phone ingress exists — forwarding active or a
-            // SIP address present. (A more precise "is the inbox prompt set?"
-            // check is a Phase-2 refinement; this avoids an extra core-api read.)
-            const reachable = ctx.telephony?.status?.state === 'active' || ctx.hasSip;
-            return reachable
-                ? { state: 'active', enabled: true, statusDetail: 'Plays your inbox prompt to callers' }
+            // Outbound face of telephony: the IVR plays the user's voicemail
+            // prompt to callers (apps/telephony IvrService). Reachable whenever
+            // forwarding is active, since that is the only way a call arrives.
+            return ctx.telephony?.status?.state === 'active'
+                ? { state: 'active', enabled: true, statusDetail: 'Plays your voicemail prompt to callers' }
                 : { state: 'unconfigured', enabled: false, statusDetail: null };
         }
         case 'bluesky-publishing':
@@ -149,7 +129,7 @@ const getChannelsRoute = createAppRoute({
     summary: 'List the viewer\'s inbound & outbound channels',
     description:
         'Uniform read-model over the viewer\'s channel state — the connector ' +
-        'envelopes, SIP enrichment, linked Bluesky identity, and always-on web/RSS/embed ' +
+        'envelopes, linked Bluesky identity, and always-on web/embed ' +
         'surfaces — grouped by direction. Read-only (Phase 1 of specs/channels.md).',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     responses: {
@@ -162,15 +142,13 @@ const getChannelsRoute = createAppRoute({
 app.openapi(getChannelsRoute, async (c) => {
     const uid = c.get('viewerUid')!;
 
-    const [profile, telephony, hasSip] = await Promise.all([
+    const [profile, telephony] = await Promise.all([
         // Owner viewing their own channels; `loadUserProfile` reads users/{uid}
         // → ProfileView (the exact projection core-api's userService.getUserDataByUid
         // returned — both are `getProfileByUid`). Only `bluesky?.did` + existence
         // are used here. The full /users surface lands on the BFF later (Stance A).
         loadUserProfile(uid),
         readTelephony(uid),
-        // Degrades to false on a read failure rather than sinking the aggregate.
-        hasSipEnrichment(uid),
     ]);
 
     if (!profile) {
@@ -179,7 +157,6 @@ app.openapi(getChannelsRoute, async (c) => {
 
     const ctx: ChannelContext = {
         telephony,
-        hasSip,
         hasBlueskyIdentity: Boolean(profile.bluesky?.did),
     };
 

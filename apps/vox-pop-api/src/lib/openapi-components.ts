@@ -133,7 +133,7 @@ export const ProfileViewBasic = ProfileViewBasicSchema.openapi('ProfileViewBasic
 
 /**
  * A reply's author as the composed reply reads return it: the public profile,
- * plus phone/email for a replier with no handle when the viewer owns the prompt.
+ * plus the phone number of a replier with no handle when the viewer owns the prompt.
  * The non-owner (basic) shape validates against it too.
  */
 export const ReplierForOwner = ReplierForOwnerSchema.openapi('ReplierForOwner');

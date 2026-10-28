@@ -133,7 +133,6 @@ export async function buildAdminUserDetail(uid: string): Promise<AdminUserDetail
     return {
         identity: {
             ...toAdminUserSummary(row),
-            email: row.email || null,
             tierSource: row.tier_source,
             tierGrantedAt: iso(row.tier_granted_at),
             tierGrantedBy: row.tier_granted_by,

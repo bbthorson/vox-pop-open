@@ -668,7 +668,8 @@ near-term design doesn't foreclose it.
   *separate* consent by decision) at the one moment the user has no basis to answer it. So step 3
   states the number as the forwarding prerequisite and routes to `/settings/calls`, where
   `CallForwardingSetup` already asks for it as the wizard's first field. Nothing is deferred except
-  the moment of asking. `LinkPhoneCard` keeps its home under Account & security as two-factor.
+  the moment of asking. `LinkPhoneCard` keeps its home under Account & security, as the account's
+  phone number (relabelled from "two-factor" 2026-10-28: nothing asks for it at sign-in).
 
 - **2026-08-09:** **The one-live-prompt free-tier limit is under review and probably going away**,
   superseded by gating **voicemail behind a paid monthly number**. The 2026-07-19 limit (§ 2.0,

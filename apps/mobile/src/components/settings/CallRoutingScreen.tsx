@@ -27,21 +27,17 @@ import { ComingSoon, Field, SettingsGroup, SettingsRow } from './primitives';
  * Call routing — the telephony inbound channel, at `/settings/calls`.
  *
  * The mobile counterpart to apps/web's `CallRoutingSettings`, rendering the
- * same section from the same descriptor list. Two differences, both from the
- * registry rather than from taste:
+ * same section from the same descriptor list, in the same order: forwarding
+ * first (it is the only way a call arrives), then the greeting and the keypad
+ * menu. Two differences, both from the registry rather than from taste:
  *
- * - **No SIP address.** `platforms: ['web']` — it is a string you paste into a
- *   softphone config, which is not a thing you do on a handset.
  * - **Screening appears here**, as a link to `/settings/screening`:
  *   `platforms: ['mobile']`, because screening is a call-killer feature of the
  *   consumer app rather than a creator-dashboard concern
  *   (`specs/future/mobile-app.md` § 6).
- *
- * Web also leads with a `ChannelsOverview` status strip whose "Configure ›"
- * links anchor down the page. That strip is a navigation aid for a long
- * single-scroll screen; here each channel's real state is already inline a
- * thumb-scroll away, so it would be a second, staler copy of what is directly
- * below it.
+ * - **"Answer in the app" (SIP) is a roadmap row**, mobile-only: no account has
+ *   a provisioned SIP endpoint yet, and the intended home is this app acting as
+ *   its own softphone (`telephony.sip` in docs/features.yaml).
  */
 export function CallRoutingScreen({ section }: { section: SettingsSectionDescriptor }) {
     const colors = useThemeColors();
@@ -63,6 +59,13 @@ export function CallRoutingScreen({ section }: { section: SettingsSectionDescrip
             <Text className="text-sm text-muted-foreground">{section.blurb}</Text>
 
             <SettingsGroup
+                title="Call forwarding"
+                description="Send missed personal calls to your Vox Pop inbox. Private routing only — your number is never shown publicly."
+            >
+                <CallForwardingSetup />
+            </SettingsGroup>
+
+            <SettingsGroup
                 title="Voicemail prompt"
                 description="What callers respond to when they reach your inbox by phone."
             >
@@ -74,13 +77,6 @@ export function CallRoutingScreen({ section }: { section: SettingsSectionDescrip
                 description="Give a prompt a code callers can dial to answer it directly."
             >
                 <KeypadMenuSection />
-            </SettingsGroup>
-
-            <SettingsGroup
-                title="Call forwarding"
-                description="Send missed personal calls to your Vox Pop inbox. Private routing only — your number is never shown publicly."
-            >
-                <CallForwardingSetup />
             </SettingsGroup>
 
             {screeningItem ? (

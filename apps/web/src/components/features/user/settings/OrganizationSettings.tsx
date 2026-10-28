@@ -3,13 +3,8 @@
 import React from 'react';
 import Image from 'next/image';
 import { Building2 } from 'lucide-react';
-import {
-  getSettingsSection,
-  settingsItemsFor,
-  type SettingsItemDescriptor,
-} from 'shared/types/settings';
-import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
-import { ComingSoonBadge, HelpText, SETTINGS_ICONS, SettingsGroup, SettingsRow } from './primitives';
+import { getSettingsSection, settingsItemsFor, type SettingsItemDescriptor } from 'shared/types/settings';
+import { HelpText, SettingsGroup, SettingsRow } from './primitives';
 
 export interface OrgOption {
   id: string;
@@ -20,81 +15,38 @@ export interface OrgOption {
 }
 
 /**
- * Organizations — at `/settings/organizations`. **A stub.**
+ * Organizations — at `/settings/organizations`. **Memberships only.**
  *
- * Orgs are not in launch scope. The container works (CRUD, members, invites and
- * roles all have routes in `rest/organizations.ts`), but nothing is scoped by
- * an org yet and there is no UI that changes one (`specs/organizations.md`
- * § 2). This screen gives that UI a home: the memberships list is real, and
- * every management item is registered `comingSoon` in `SETTINGS_SECTIONS`, so
- * it renders muted with a "Soon" badge until its screen exists.
+ * A person's settings say which orgs they belong to and in what role, and
+ * nothing more (decided 2026-10-28). Managing an org — creating one, its
+ * members, its profile — is that org's own settings, which do not exist yet
+ * (`specs/organizations.md` § 11). This screen used to carry those as
+ * "Soon" rows under a Creator Pro upsell, which sold a plan for screens that
+ * were not built.
  *
- * The page is listed for everyone but only active on Creator Pro, or for
- * someone already in an org (`organizations-access.ts`). Locked, it leads with
- * the shared `FeatureUpsell` and hides the memberships list, which is empty for
- * anyone it would be hidden from anyway.
- *
- * Building one of those screens means flipping its descriptor to
- * `comingSoon: false` and adding a `case` in `OrganizationItem`. Creating an org
- * also owes the `organizations.create` gate in `docs/features.yaml`.
+ * The hub lists this section only to someone who belongs to an org; the page
+ * still renders the empty state for a direct visit.
  */
-export default function OrganizationSettings({
-  organizations,
-  unlocked,
-}: {
-  organizations: OrgOption[];
-  /** Creator Pro, or already in an org — `organizationsUnlocked()`. */
-  unlocked: boolean;
-}) {
+export default function OrganizationSettings({ organizations }: { organizations: OrgOption[] }) {
   const items = settingsItemsFor(getSettingsSection('organizations'), 'web');
-  const built = items.filter((i) => !i.comingSoon);
-  const planned = items.filter((i) => i.comingSoon);
 
   return (
     <div className="space-y-6">
-      {/* Locked: the shared upsell leads, and the rest of the page stays
-          visible but inactive, so a free account can see what it would get. */}
-      {!unlocked && <FeatureUpsell feature="organizations.create" />}
-
-      {unlocked && built.map((item) => (
+      {items.map((item) => (
         <SettingsGroup key={item.id} title={item.label} description={item.blurb}>
           <OrganizationItem item={item} organizations={organizations} />
         </SettingsGroup>
       ))}
-
-      {planned.length > 0 && (
-        <SettingsGroup
-          title="Managing a team"
-          description={unlocked ? 'On the way. Teams aren’t open to everyone yet.' : 'Included with Creator Pro.'}
-        >
-          {planned.map((item) => (
-            <SettingsRow
-              key={item.id}
-              icon={SETTINGS_ICONS[item.icon]}
-              label={item.label}
-              blurb={item.blurb}
-              right={<ComingSoonBadge />}
-              muted
-            />
-          ))}
-        </SettingsGroup>
-      )}
     </div>
   );
 }
 
 /**
  * Descriptor id → control, the same dispatch shape as `AccountItem`. The
- * `default` branch keeps a newly built item visible as its own row instead of
- * vanishing because nobody added a case here.
+ * `default` branch keeps a newly registered item visible as its own row instead
+ * of vanishing because nobody added a case here.
  */
-function OrganizationItem({
-  item,
-  organizations,
-}: {
-  item: SettingsItemDescriptor;
-  organizations: OrgOption[];
-}) {
+function OrganizationItem({ item, organizations }: { item: SettingsItemDescriptor; organizations: OrgOption[] }) {
   switch (item.id) {
     case 'memberships':
       return <MembershipList organizations={organizations} />;
@@ -111,13 +63,12 @@ function OrganizationItem({
 }
 
 /**
- * Moved from Account & security. It renders an empty state rather than hiding:
- * "you're in no orgs" is a fact worth stating, and a registered item that
- * renders nothing looks like one that got dropped.
+ * Renders an empty state rather than hiding: "you're in no orgs" is a fact
+ * worth stating to someone who followed a link here.
  */
 function MembershipList({ organizations }: { organizations: OrgOption[] }) {
   if (organizations.length === 0) {
-    return <HelpText>You’re not a member of any organizations yet.</HelpText>;
+    return <HelpText>You’re not a member of any organizations. When a team adds you, it shows up here.</HelpText>;
   }
 
   return (

@@ -94,9 +94,9 @@ const SetupSchema = z
  * `CallForwardingSetup.tsx`), but that button is client-side and a POST can
  * always be sent by hand — this is the half that actually enforces it.
  *
- * To re-enable, set the env var on the service AND flip the web constant:
- *   gcloud run services update vox-pop-telephony --region=us-east4 \
- *     --update-env-vars TELEPHONY_DEDICATED_NUMBERS_ENABLED=true
+ * To re-enable, set the var on the Worker AND flip the shared constant: add
+ * `"TELEPHONY_DEDICATED_NUMBERS_ENABLED": "true"` to the `vars` in
+ * `apps/telephony/wrangler.jsonc` and deploy.
  */
 function dedicatedNumbersEnabled(): boolean {
     return process.env.TELEPHONY_DEDICATED_NUMBERS_ENABLED === 'true';

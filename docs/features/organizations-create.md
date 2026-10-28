@@ -16,8 +16,10 @@ working on one show together.
   [`organizations.ts`](../../apps/vox-pop-api/src/adapters/inbound/rest/organizations.ts)
   over
   [`packages/hosted/services/organizations.ts`](../../packages/hosted/services/organizations.ts)
-- apps/web has org *context switching*, a *public org profile*, and a settings
-  org reference — but **no create/manage UI**
+- apps/web has org *context switching*, a *public org profile*, and a
+  memberships list in personal settings — but **no create/manage UI**. That UI
+  is the org's own settings, not a row in a person's
+  (`specs/organizations.md` § 11)
 
 ## Blocked twice over
 

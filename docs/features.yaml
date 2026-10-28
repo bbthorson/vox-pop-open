@@ -113,6 +113,29 @@
     Inbound calls are not themselves gated — the gate sits on setup, so only a
     paid account can route a number in to begin with.
 
+- id: telephony.sip
+  name: Answer in the app (SIP)
+  description: Take calls to your Vox Pop inbox over the internet, in the Vox Pop app, without a phone carrier.
+  layer: hosted
+  surfaces:
+    - packages/shared/types/settings.ts
+    - apps/vox-pop-api/src/adapters/outbound/postgres/user-sip-enrichment.ts
+    - apps/telephony/src/lib/ivr-service.ts
+  status: planned
+  paid: false
+  ties_into: [telephony.ivr-door, telephony.call-forwarding]
+  note: >-
+    Aspirational (2026-10-28). The IVR already resolves a `sip:handle@domain`
+    destination, and `user_sip` can hold credentials, but nothing provisions an
+    endpoint or writes that table, so no account can be reached this way. Web
+    used to print a `sip:` address to every user regardless; it no longer does.
+    The intended home is a later mobile app acting as its own softphone, which
+    is why the settings row is registered mobile-only and `comingSoon`. That is
+    the "internal routing identity" of specs/future/cloud-call-routing.md § 4(a)
+    (the CPaaS SDK routes by app identity), not public `sip:` addresses, which
+    § 4(b) rules out. Whether it is gated waits on its cost: these legs bill per
+    minute like PSTN ones.
+
 # ---------------------------------------------------------------------------
 # Enrichment
 # ---------------------------------------------------------------------------
@@ -446,11 +469,11 @@
   paid: false
   ties_into: []
 
-- id: identity.two-factor-phone
-  name: Two-factor phone number
+- id: identity.phone-number
+  name: Account phone number
   description: >-
-    Attach a verified phone number to your account as a second factor at
-    sign-in, and remove it again.
+    Attach a verified phone number to your account so calls and replies from it
+    count as you, and remove it again.
   layer: hosted
   surfaces:
     - apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts
@@ -460,11 +483,31 @@
   paid: false
   ties_into: [identity.atproto]
   note: >-
-    Verification runs through Twilio Verify, not Firebase credential linking.
-    Unlinking (`DELETE /users/me/phone`) is refused when the account has no
-    Bluesky DID, since the number would then be the only way back in — in
-    practice never, because the inbox signs in with Bluesky, but
-    `findOrCreateAuthUserByPhone` can mint a phone-only account.
+    Was `identity.two-factor-phone` until 2026-10-28, and never was one: sign-in
+    is AT Protocol only and nothing asks for the number at sign-in. What it does
+    is resolve to the account — a voicemail left from it, or a reply page
+    verified with it, lands as this user (`findOrCreateAuthUserByPhone`). It is
+    not the call-forwarding number either; that wizard takes its own.
+    Verification runs through Twilio Verify. Unlinking (`DELETE /users/me/phone`)
+    is refused when the account has no Bluesky DID, since the number would then
+    be the only way back in.
+
+- id: identity.email
+  name: Account email address
+  description: An email address stored on your account.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/migrations/0016_users_clear_email.sql
+  status: removed
+  paid: false
+  ties_into: [identity.atproto]
+  note: >-
+    Removed 2026-10-28. Settings collected an address "for account recovery",
+    and nothing ever sent to one. Vox Pop is AT Protocol-centric: the user's PDS
+    does authentication, so there is no email sign-in, recovery or second
+    factor to support. Migration 0016 cleared every stored address; the empty
+    columns are dropped in a follow-up. Org invite and billing addresses are a
+    separate thing on the org container.
 
 - id: identity.account-deactivation
   name: Account deactivation
@@ -478,7 +521,7 @@
     - apps/web/src/components/features/user/settings/AccountSettings.tsx
   status: shipped
   paid: false
-  ties_into: [identity.atproto, identity.two-factor-phone, prompts.authoring]
+  ties_into: [identity.atproto, identity.phone-number, prompts.authoring]
   note: >-
     `POST /users/me/delete` archives every prompt the account owns, drops its
     push tokens, releases the handle and revokes sessions and API keys. Calls to

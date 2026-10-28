@@ -298,9 +298,7 @@ is not something to ship unverified.
 (`contacts.phone_hash` stays null — it belongs with the Phase 2 discovery
 `importContacts` RPC that consumes it), and `libphonenumber`-grade parsing:
 `lib/phone.ts` handles `+`, `00` and the home calling code and returns null for
-anything else, so an import defaults to US/Canada national numbers. Editing your
-email is the one thing the dashboard does that this app does not; the Account
-screen says so on the row rather than hiding it.
+anything else, so an import defaults to US/Canada national numbers.
 
 **Relationships.** The tab reads the BFF's audience rollup (`GET /people` +
 `/people/merge-map`), with per-person notes, tags, the viewer's own label, an
@@ -332,11 +330,13 @@ in `src/lib/prompt-share.ts`.
 `SETTINGS_SECTIONS` in `@vox-pop/shared/types/settings` — the same registry
 apps/web renders, so a deep link written for one platform resolves on the other.
 Public profile is fully wired (`GET`/`PATCH /users/me`, handle availability,
-avatar upload). Call routing is wired too: the voicemail-prompt readout over
-`GET /users/me/voicemail`, and the forwarding setup/verify wizard against
-**apps/telephony** (`telephony-client.ts`'s first consumer). Account & security
-still renders its descriptor items with a "Soon" marker on the unbuilt ones
-until its controls land.
+avatar upload). Call routing is wired too: the forwarding setup/verify wizard
+against **apps/telephony** (`telephony-client.ts`'s first consumer), then the
+voicemail-prompt readout over `GET /users/me/voicemail`, the keypad menu and the
+screening allowlist, with "Answer in the app" (SIP) as a roadmap row.
+Notifications is the push switch for this device. Account & security holds the
+Bluesky identity and disconnect, the account's phone number, org memberships and
+deletion. There is no email anywhere: sign-in is AT Protocol only.
 
 > Avatar picking uses `expo-image-picker`, which ships native code — after
 > pulling this you need a fresh `npm run prebuild` + dev-client build, not just

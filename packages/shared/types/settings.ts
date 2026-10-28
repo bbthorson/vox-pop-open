@@ -47,7 +47,7 @@ export const SettingsIconKeySchema = z.enum([
     'building',
     'globe',
     'link',
-    'mail',
+    'phone',
     'trash',
     'key',
 ]);
@@ -57,7 +57,7 @@ export type SettingsIconKey = z.infer<typeof SettingsIconKeySchema>;
 // Descriptors
 // ---------------------------------------------------------------------------
 
-export const SettingsSectionIdSchema = z.enum(['profile', 'calls', 'account', 'organizations']);
+export const SettingsSectionIdSchema = z.enum(['profile', 'calls', 'notifications', 'account', 'organizations']);
 export type SettingsSectionId = z.infer<typeof SettingsSectionIdSchema>;
 
 /**
@@ -99,14 +99,15 @@ export interface SettingsSectionDescriptor {
 /**
  * The settings information architecture. Order here is display order.
  *
- * Three sections, matching the IA `specs/channels.md` § Settings IA settled on
- * (*Profile / Call routing / Account & security*) once Bluesky became the
- * required login and outbound distribution became a per-prompt share button —
- * plus a web-only *Organizations* stub where team management will land.
+ * Personal settings only. Sign-in is AT Protocol (Bluesky) and nothing else, so
+ * there is no email, no password and no second factor of our own here: the
+ * user's PDS does authentication. Organization settings live with the
+ * organization, not in this list — a person's settings show only which orgs
+ * they belong to (decided 2026-10-28).
  *
- * Account actions (sign out, delete) are deliberately NOT sections: sign-out
- * lives on the hub footer where it's one tap from anywhere, and deletion sits
- * in a danger block at the bottom of Account, behind a confirm dialog.
+ * Account actions are deliberately NOT sections: sign-out lives on the hub
+ * footer where it's one tap from anywhere, and deletion sits in a danger block
+ * at the bottom of Account, behind a confirm dialog.
  */
 export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
     {
@@ -142,7 +143,17 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
         icon: 'phone-forwarded',
         segment: 'calls',
         platforms: ['web', 'mobile'],
+        // Order follows a call: how it gets in first, then what the caller hears.
+        // The greeting and the keypad menu do nothing until a call can arrive.
         items: [
+            {
+                id: 'call-forwarding',
+                label: 'Call forwarding',
+                blurb: 'Send missed personal calls to your Vox Pop inbox.',
+                icon: 'phone-forwarded',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
             {
                 id: 'voicemail-prompt',
                 label: 'Voicemail prompt',
@@ -162,18 +173,22 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 icon: 'voicemail',
                 // Both clients render this as a picker over
                 // `PUT /users/me/voicemail/default`; the shared resolution and
-                // eligibility rules are in ./voicemail.ts. Flipping this to
-                // false is what moved it out of both "On the roadmap" groups,
-                // so a client that keeps only the readout silently drops the
-                // row — the two must land together.
+                // eligibility rules are in ./voicemail.ts.
                 comingSoon: false,
                 platforms: ['web', 'mobile'],
             },
             {
-                id: 'call-forwarding',
-                label: 'Call forwarding',
-                blurb: 'Send missed personal calls to your Vox Pop inbox.',
+                id: 'ivr',
+                label: 'Route callers to different prompts',
+                blurb: 'A keypad menu that sends callers to the prompt they pick.',
                 icon: 'phone-forwarded',
+                // The menu itself lives in apps/telephony (`ivr-service.ts`
+                // reads the extension map, speaks the options and records
+                // against the dialed one); both clients edit the codes.
+                //
+                // Ungated: it only does anything with ≥2 live prompts, but that
+                // is a product fact (a menu needs two things to choose between),
+                // not a tier gate. See docs/feature-gates.md § One live prompt.
                 comingSoon: false,
                 platforms: ['web', 'mobile'],
             },
@@ -182,7 +197,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 label: 'Screening allowlist',
                 blurb: 'Decide which callers ring through and which get screened.',
                 icon: 'shield-check',
-                // Mobile-only for now: screening is a call-killer feature of the
+                // Mobile-only: screening is a call-killer feature of the
                 // consumer app (specs/future/mobile-app.md § 6), not a creator
                 // dashboard concern.
                 comingSoon: false,
@@ -190,29 +205,36 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
             },
             {
                 id: 'sip',
-                label: 'SIP address',
-                blurb: 'Point a VoIP softphone at your Vox Pop inbox.',
+                label: 'Answer in the app',
+                blurb: 'Take calls to your Vox Pop inbox over the internet, right in the app.',
                 icon: 'globe',
-                comingSoon: false,
-                // Advanced, desktop-shaped: a copyable address you paste into a
-                // softphone config. Nothing to do with it on a handset.
-                platforms: ['web'],
+                // Aspirational (2026-10-28). Nothing provisions a SIP endpoint
+                // for an account today — no code writes `user_sip` — so web no
+                // longer prints a `sip:handle@domain` address nobody can dial.
+                // The intended home is a later mobile app acting as its own
+                // softphone, hence mobile-only — routing by app identity, not a
+                // public `sip:` address (specs/future/cloud-call-routing.md
+                // § 4). `telephony.sip` in docs/features.yaml.
+                comingSoon: true,
+                platforms: ['mobile'],
             },
+        ],
+    },
+    {
+        id: 'notifications',
+        label: 'Notifications',
+        blurb: 'When and where Vox Pop tells you about new replies.',
+        icon: 'bell',
+        segment: 'notifications',
+        platforms: ['web', 'mobile'],
+        items: [
             {
-                id: 'ivr',
-                label: 'Route callers to different prompts',
-                blurb: 'A keypad menu that sends callers to the prompt they pick.',
-                icon: 'phone-forwarded',
-                // The menu itself has been live in apps/telephony all along
-                // (`ivr-service.ts` reads the extension map, speaks the options
-                // and records against the dialed one) — what was missing was
-                // any way to PUT a code. Both clients now render that editor.
-                //
-                // Ships UNGATED per house policy. It only does anything with ≥2
-                // live prompts, but that is a product fact (a menu needs two
-                // things to choose between), not a tier gate — the free-tier
-                // prompt cap that would have made it one was never built and is
-                // under review. See docs/feature-gates.md § One live prompt.
+                id: 'push',
+                label: 'Push notifications',
+                // Per device on both platforms: a browser on web, the phone in
+                // your hand on mobile. Neither switch silences the other.
+                blurb: 'Alerts on this device when someone replies to one of your prompts.',
+                icon: 'bell',
                 comingSoon: false,
                 platforms: ['web', 'mobile'],
             },
@@ -221,35 +243,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
     {
         id: 'account',
         label: 'Account & security',
-        blurb: 'Sign-in identity, two-factor, and notifications.',
+        blurb: 'Your Bluesky sign-in, your phone number, and your account.',
         icon: 'shield-check',
         segment: 'account',
         platforms: ['web', 'mobile'],
         items: [
-            {
-                id: 'email',
-                label: 'Email',
-                blurb: 'Private. Used for account recovery only.',
-                icon: 'mail',
-                comingSoon: false,
-                platforms: ['web', 'mobile'],
-            },
-            {
-                id: 'notifications',
-                label: 'Notifications',
-                blurb: 'Alerts when someone replies to one of your prompts.',
-                icon: 'bell',
-                comingSoon: false,
-                platforms: ['web', 'mobile'],
-            },
-            {
-                id: 'two-factor',
-                label: 'Two-factor authentication',
-                blurb: 'Add a phone number as a second factor when you sign in.',
-                icon: 'shield-check',
-                comingSoon: false,
-                platforms: ['web', 'mobile'],
-            },
             {
                 id: 'identity',
                 label: 'Bluesky identity',
@@ -259,15 +257,27 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 platforms: ['web', 'mobile'],
             },
             {
+                id: 'phone-number',
+                label: 'Phone number',
+                // NOT a second factor: nothing asks for it at sign-in. It is
+                // the number that resolves to this account when it calls in or
+                // verifies on a reply page (`findOrCreateAuthUserByPhone`), so
+                // a voicemail you leave and a reply you record land as you.
+                // Call forwarding does not use it — that wizard takes its own.
+                blurb: 'Calls and replies from this number count as you.',
+                icon: 'phone',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+            {
                 id: 'organizations',
                 label: 'Organizations',
                 blurb: 'Teams and communities you belong to.',
                 icon: 'building',
                 comingSoon: false,
-                // Web moved this to its own `organizations` section (below), which
-                // is where org management will grow. Mobile keeps the read-only
-                // list here: it is the consumer call-app and is not getting org
-                // management, so a whole section of "Soon" rows would be noise.
+                // Web lists memberships in its own `organizations` section
+                // (below). Mobile is the consumer call-app and is not getting
+                // org management, so a read-only list here is enough.
                 platforms: ['mobile'],
             },
             {
@@ -292,16 +302,13 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
     {
         id: 'organizations',
         label: 'Organizations',
-        blurb: 'Teams you belong to, and the people and prompts you share.',
+        blurb: 'Teams you belong to, and your role in each.',
         icon: 'building',
         segment: 'organizations',
-        // A STUB, on purpose. Orgs are not in launch scope (Brad, 2026-10-04):
-        // the container and its 13 routes work, but nothing is scoped by an org
-        // yet (`specs/organizations.md` § 2). This section exists so the
-        // management screens have a home to land in. Memberships are real;
-        // everything that changes an org is registered `comingSoon` until its
-        // screen is built. Listed for everyone (Brad, 2026-10-04); the page is
-        // locked behind Creator Pro unless the viewer already belongs to an org.
+        // Memberships only (2026-10-28). Managing an org — creating one,
+        // members, its profile — is the org's own settings, not a row in a
+        // person's (`specs/organizations.md` § 11). The web hub lists this
+        // section only to someone who already belongs to an org.
         platforms: ['web'],
         items: [
             {
@@ -310,32 +317,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 blurb: 'Teams and communities you belong to, and your role in each.',
                 icon: 'building',
                 comingSoon: false,
-                platforms: ['web'],
-            },
-            {
-                id: 'create-organization',
-                label: 'Create an organization',
-                blurb: 'Start a team for a show, network, or newsroom.',
-                icon: 'building',
-                // `POST /organizations` works; the gate it needs is
-                // `organizations.create` in docs/features.yaml.
-                comingSoon: true,
-                platforms: ['web'],
-            },
-            {
-                id: 'members',
-                label: 'Members & invites',
-                blurb: 'Invite teammates by email and choose who can manage the team.',
-                icon: 'mail',
-                comingSoon: true,
-                platforms: ['web'],
-            },
-            {
-                id: 'organization-profile',
-                label: 'Organization profile',
-                blurb: 'The name, avatar, and description on your team’s public page.',
-                icon: 'globe',
-                comingSoon: true,
                 platforms: ['web'],
             },
         ],
@@ -451,28 +432,6 @@ export function isAllowedAvatarType(mimeType: string | null | undefined): boolea
     return (AVATAR_MIME_TYPES as readonly string[]).includes(essence);
 }
 
-/**
- * Whether a string is shaped like a contact email, for the account screen's
- * on-blur save.
- *
- * **Mirrors `z.string().email()` on the BFF's `PATCH /users/me`**, loosely and
- * on purpose: this exists to stop a plainly malformed address from costing a
- * round-trip and coming back as a generic 400 toast, not to be the authority on
- * what an address is. The server stays the authority; disagreement costs one
- * request and a specific server message, which is the failure mode we want.
- *
- * An empty string is NOT valid here — clearing the field is a separate
- * intention the caller handles before asking this, since `''` normalizes to
- * null server-side rather than being validated as an address.
- */
-export function isValidContactEmail(value: string): boolean {
-    const trimmed = value.trim();
-    if (!trimmed || trimmed.length > 254) return false;
-    // One @, something either side, and a dot-bearing domain. Deliberately not
-    // RFC 5322 — that regex is famously unreadable and still wrong at the edges.
-    return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(trimmed);
-}
-
 /** Handles are lowercase alphanumerics plus underscore — no dots, no dashes. */
 export const HANDLE_PATTERN = /^[a-z0-9_]+$/;
 
@@ -502,11 +461,6 @@ export type ProfileLink = z.infer<typeof ProfileLinkSchema>;
 /**
  * Exactly the fields that appear on the public profile — the "Save public
  * profile" submit writes these and nothing else.
- *
- * Operational fields (`email`) are deliberately absent: they auto-save from
- * their own input under Account & security, and folding them in here would let
- * a stale `defaultValues` snapshot overwrite a value the user just changed on
- * another screen.
  */
 export const ProfileFormSchema = z.object({
     handle: z

@@ -9,7 +9,7 @@ import {
   Globe,
   KeyRound,
   Link as LinkIcon,
-  Mail,
+  Phone,
   PhoneForwarded,
   ShieldCheck,
   Trash2,
@@ -17,7 +17,6 @@ import {
   Voicemail,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Chip } from '@vox-pop/ui/components/ui/chip';
 import type { SettingsIconKey } from 'shared/types/settings';
 
 /**
@@ -45,7 +44,7 @@ export const SETTINGS_ICONS: Record<SettingsIconKey, LucideIcon> = {
   building: Building2,
   globe: Globe,
   link: LinkIcon,
-  mail: Mail,
+  phone: Phone,
   trash: Trash2,
   key: KeyRound,
 };
@@ -63,7 +62,7 @@ export function SettingsGroup({
 }: {
   title: string;
   description?: string;
-  /** Anchor target, so `ChannelsOverview`'s "Configure ›" links still land. */
+  /** Anchor target for deep links into one group of a section page. */
   id?: string;
   children: React.ReactNode;
 }) {
@@ -80,18 +79,6 @@ export function SettingsGroup({
 
 export function HelpText({ children }: { children: React.ReactNode }) {
   return <p className="text-xs text-muted-foreground mt-1">{children}</p>;
-}
-
-/**
- * Marks a registered-but-unbuilt item (`comingSoon: true`). Mobile's
- * `primitives.tsx` has the same badge.
- *
- * Web had dropped it while nothing web-facing was unbuilt. The organizations
- * stub brought it back: its management rows are registered ahead of their
- * screens so the section shows where it is going.
- */
-export function ComingSoonBadge() {
-  return <Chip>Soon</Chip>;
 }
 
 /**
@@ -119,8 +106,13 @@ export function SettingsRow({
   /** Dim the row — used for unbuilt capabilities. */
   muted?: boolean;
 }) {
+  // Below `sm` the right-hand affordance drops under the text, indented to the
+  // label. Side by side on a 390px screen, a status like "Blocked in your
+  // browser settings" squeezed the label into a one-word column and overlapped it.
   return (
-    <div className={`flex items-start justify-between gap-3 ${muted ? 'opacity-60' : ''}`}>
+    <div
+      className={`flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3 ${muted ? 'opacity-60' : ''}`}
+    >
       <div className="flex min-w-0 items-start gap-3">
         {Icon && <Icon className="mt-0.5 h-5 w-5 flex-shrink-0 text-muted-foreground" />}
         <div className="min-w-0">
@@ -128,7 +120,7 @@ export function SettingsRow({
           {blurb && <HelpText>{blurb}</HelpText>}
         </div>
       </div>
-      {right && <div className="flex-shrink-0">{right}</div>}
+      {right && <div className={`flex-shrink-0 ${Icon ? 'pl-8 sm:pl-0' : ''}`}>{right}</div>}
     </div>
   );
 }

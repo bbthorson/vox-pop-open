@@ -66,9 +66,13 @@ test.describe('Dashboard Smoke Test (via data-testid)', () => {
     // The hub is a list of section rows, not a single stacked form. Sign-out
     // lives here so it's one tap from anywhere.
     await expect(page.getByTestId('settings-section-profile')).toBeVisible();
-    // Call routing is reached from the phone channel row, not a hub row.
-    await expect(page.getByTestId('settings-section-calls')).toHaveCount(0);
+    // Every section is a row, Call routing included — it used to hang off a
+    // channel strip that could fail to render and take the only way in with it.
+    await expect(page.getByTestId('settings-section-calls')).toBeVisible();
+    await expect(page.getByTestId('settings-section-notifications')).toBeVisible();
     await expect(page.getByTestId('settings-section-account')).toBeVisible();
+    // The seeded free user belongs to no org, so the memberships row is absent.
+    await expect(page.getByTestId('settings-section-organizations')).toHaveCount(0);
     await expect(page.getByTestId('settings-logout-button')).toBeVisible();
 
     // Drill into the public-profile section — the fields moved here.

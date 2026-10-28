@@ -9,7 +9,6 @@ import {
     getSettingsSection,
     getSettingsSectionBySegment,
     isAllowedAvatarType,
-    isValidContactEmail,
     normalizeHandle,
     settingsItemsFor,
     settingsSectionsFor,
@@ -59,21 +58,54 @@ describe('settings descriptors', () => {
     });
 
     it('filters sections and items by platform', () => {
-        // Both apps surface the three core sections; the org-management stub is
-        // web-only. Below that the divergence is at item level (SIP is web-only,
-        // screening is mobile-only, mobile keeps its org list under Account).
-        expect(settingsSectionsFor('web').map((s) => s.id)).toEqual(['profile', 'calls', 'account', 'organizations']);
-        expect(settingsSectionsFor('mobile').map((s) => s.id)).toEqual(['profile', 'calls', 'account']);
+        // Both apps surface the core sections; the memberships list is web-only.
+        // Below that the divergence is at item level (screening and the SIP
+        // roadmap row are mobile-only, mobile keeps its org list under Account,
+        // API keys are web-only).
+        expect(settingsSectionsFor('web').map((s) => s.id)).toEqual([
+            'profile',
+            'calls',
+            'notifications',
+            'account',
+            'organizations',
+        ]);
+        expect(settingsSectionsFor('mobile').map((s) => s.id)).toEqual(['profile', 'calls', 'notifications', 'account']);
 
         const account = getSettingsSection('account');
         expect(settingsItemsFor(account, 'mobile').map((i) => i.id)).toContain('organizations');
         expect(settingsItemsFor(account, 'web').map((i) => i.id)).not.toContain('organizations');
 
         const calls = getSettingsSection('calls');
-        expect(settingsItemsFor(calls, 'web').map((i) => i.id)).toContain('sip');
         expect(settingsItemsFor(calls, 'web').map((i) => i.id)).not.toContain('screening');
         expect(settingsItemsFor(calls, 'mobile').map((i) => i.id)).toContain('screening');
-        expect(settingsItemsFor(calls, 'mobile').map((i) => i.id)).not.toContain('sip');
+    });
+
+    it('signs in with AT Protocol only: no email, no second factor of our own', () => {
+        // Decided 2026-10-28. The phone number stays, but as the number that
+        // resolves to this account, not as an authentication step.
+        const account = getSettingsSection('account');
+        const ids = account.items.map((i) => i.id);
+        expect(ids).not.toContain('email');
+        expect(ids).not.toContain('two-factor');
+        expect(ids).toContain('phone-number');
+    });
+
+    it('registers SIP as an unbuilt, mobile-only capability', () => {
+        // No account has a provisioned SIP endpoint, so web must not render an
+        // address; the roadmap row is for the app acting as its own softphone.
+        const sip = getSettingsItem('calls', 'sip');
+        expect(sip.comingSoon).toBe(true);
+        expect(sip.platforms).toEqual(['mobile']);
+    });
+
+    it('lists only memberships under organizations', () => {
+        // Org management belongs to the org's own settings, not a person's.
+        expect(getSettingsSection('organizations').items.map((i) => i.id)).toEqual(['memberships']);
+    });
+
+    it('orders call routing the way a call arrives: forwarding before the greeting', () => {
+        const ids = getSettingsSection('calls').items.map((i) => i.id);
+        expect(ids.indexOf('call-forwarding')).toBeLessThan(ids.indexOf('voicemail-prompt'));
     });
 });
 
@@ -190,41 +222,9 @@ describe('isAllowedAvatarType', () => {
     });
 });
 
-describe('isValidContactEmail', () => {
-    it.each([
-        'brad@example.com',
-        'a.b+tag@sub.example.co.uk',
-        '  padded@example.com  ',
-    ])('accepts %s', (value) => {
-        expect(isValidContactEmail(value)).toBe(true);
-    });
-
-    it.each([
-        ['empty', ''],
-        ['whitespace only', '   '],
-        ['no @', 'not-an-email'],
-        ['no domain dot', 'brad@localhost'],
-        ['no local part', '@example.com'],
-        ['two @', 'a@b@example.com'],
-        ['spaces inside', 'brad smith@example.com'],
-    ])('rejects %s', (_label, value) => {
-        expect(isValidContactEmail(value)).toBe(false);
-    });
-
-    it('rejects an address past the RFC length ceiling', () => {
-        expect(isValidContactEmail(`${'a'.repeat(250)}@example.com`)).toBe(false);
-    });
-
-    it('treats an empty string as invalid rather than as "clear the field"', () => {
-        // Clearing is a separate intention the caller resolves before asking —
-        // `''` normalizes to null server-side instead of being validated.
-        expect(isValidContactEmail('')).toBe(false);
-    });
-});
-
 describe('getSettingsItem', () => {
     it('returns the descriptor for a registered item', () => {
-        expect(getSettingsItem('account', 'two-factor').label).toBe('Two-factor authentication');
+        expect(getSettingsItem('account', 'phone-number').label).toBe('Phone number');
     });
 
     it('throws on an unregistered id rather than rendering an empty heading', () => {
