@@ -177,8 +177,9 @@ more than the first draft did:
 - Neon: Postgres;
 - Twilio: Verify, voice and recordings, Lookup, and the caller-invite SMS.
   Nothing deletes Twilio's copy of a recording;
-- Google: FCM for push, **plus** the old Firebase Storage bucket, which still
-  holds pre-August audio and avatars that older replies play from. Google
+- Google: FCM for push. The old Firebase Storage bucket, which held
+  pre-August audio and avatars, was listed here until Brad deleted it on
+  2026-10-28. Google
   Fonts was on every voxpop.audio page until the fonts were self-hosted in the
   follow-up to this page;
 - jsDelivr, for the API reference page's viewer;
@@ -188,8 +189,9 @@ more than the first draft did:
 
 Open before the DPA cites it: Brad confirms the Neon regions, that ElevenLabs is
 live on Antiphony, and where `support@` mail is delivered (that inbox receives
-erasure requests, so its provider belongs on the list). Moving the legacy GCS
-files would remove the remaining Google Cloud Storage rows.
+erasure requests, so its provider belongs on the list). Vox Pop's own Google
+Cloud Storage row came off on 2026-10-28 with the bucket; moving Antiphony's
+legacy GCS files would remove the last one.
 
 **2.2 DPA (lawyer).** A standard data processing agreement a partner can sign,
 referencing 2.1.
@@ -241,9 +243,10 @@ Pop job in 2.4 can retry it.
   it. The audit row is an `admin_audit` entry with URIs and counts.
 - **Reads:** the Antiphony client maps `410 POST_DELETED` to a `404` for every
   caller (`apps/vox-pop-api/src/lib/antiphony-client.ts`).
-- **Not reached yet**, and said so on the privacy page: pre-August audio and
-  avatars in the legacy Firebase bucket, Twilio's copy of a phone recording,
-  and uploads never posted, which wait for Antiphony's orphan sweep.
+- **Not reached yet**, and said so on the privacy page: Twilio's copy of a
+  phone recording, and uploads never posted, which wait for Antiphony's orphan
+  sweep. (The legacy Firebase Storage bucket held pre-August audio and avatars;
+  Brad deleted it on 2026-10-28, so nothing is left there to erase.)
 
 ## 5. Phase 3: partner operations
 

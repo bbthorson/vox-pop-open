@@ -64,9 +64,20 @@ import {
  * One `admin_audit` row per run: the operator's DID, the opaque uid, and on
  * completion the deleted posts' URIs (made of DIDs, an NSID, a space key and
  * a TID: no content) plus counts. No phone number, email, handle, name,
- * transcript or audio reference is written. The uid is kept so a later
- * request can be answered with "erased on this date"; after erasure it
- * resolves to nobody.
+ * transcript or audio reference is written.
+ *
+ * The uid is stored as is, deliberately (decided 2026-10-28):
+ *
+ * - After erasure nothing in Vox Pop maps it to a person: the `users` row
+ *   holding the phone, email and DID is gone, so it is an id for nobody.
+ * - Hashing it would not remove it from anywhere. A uid is a random id
+ *   anyone holding it could hash again, so an unkeyed hash is the same
+ *   value by another name. And the same uid stays on Antiphony as the
+ *   `rootAuthorId` facet of every reply kept under decision 2 (Antiphony
+ *   `specs/deletion.md` § 3.3).
+ * - It is what makes the record useful: a re-run, a dispute, or a kept
+ *   reply naming that uid can be matched to "erased on this date, by this
+ *   operator".
  */
 
 const REPLIES_POLICY: EraseAuthorRequest['replies'] = 'keep-with-did';

@@ -528,9 +528,8 @@
     reply survives when they linked an AT Protocol identity (decision 2), then
     deletes empty reply spaces, R2 avatars and every Postgres row keyed to the
     user, and writes an `admin_audit` row holding URIs and counts only. Not yet
-    reached: pre-August audio and avatars in the legacy Firebase bucket,
-    Twilio's copy of a phone recording, and uploads never posted (Antiphony's
-    orphan sweep).
+    reached: Twilio's copy of a phone recording, and uploads never posted
+    (Antiphony's orphan sweep).
 
 - id: identity.public-profile
   name: Public profile page

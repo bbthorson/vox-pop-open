@@ -19,7 +19,7 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
  * Adding a provider, SDK, script tag or font host anywhere in apps/* means
  * adding it here, and bumping LAST_UPDATED, in the same PR.
  */
-const LAST_UPDATED = 'October 20, 2026';
+const LAST_UPDATED = 'October 28, 2026';
 
 type Provider = {
   name: string;
@@ -98,16 +98,6 @@ const providers: Provider[] = [
       label: 'Firebase data processing terms',
       href: 'https://firebase.google.com/terms/data-processing-terms',
     },
-  },
-  {
-    name: 'Google Cloud Storage',
-    role: 'Older files',
-    receives: [
-      'Reply and prompt audio and profile photos uploaded before Vox Pop moved its storage to Cloudflare in August 2026. Older replies still play from here.',
-    ],
-    why: "These files haven't been moved to Cloudflare yet.",
-    where: 'United States (us-central1, Iowa).',
-    terms: GOOGLE_CLOUD_DPA,
   },
 ];
 
