@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-10-28
+last_validated: 2026-11-01
 ---
 
 # Organizations
@@ -8,6 +8,10 @@ last_validated: 2026-10-28
 > **Status:** design, decided 2026-10-11. The org *container* (CRUD, members, roles,
 > invites, context switching) ships and works; nothing it contains is scoped by it yet. The
 > first slice of phase 5 is built: **reply spaces for personal prompts** (§ 5, § 6).
+> **Revised 2026-11-01** (Antiphony's [`specs/audio-service-and-groups.md`](https://github.com/bbthorson/antiphony/blob/master/specs/audio-service-and-groups.md)):
+> an org is an **atmospheric group**, so its identity, profile, members and roles follow the
+> opensocial.group model (§ 5, "The org as a group"). Reply access, the CRM and billing stay Vox
+> Pop's. Antiphony becomes an audio service, so it no longer mints the org's DID.
 > **Owner:** Brad. **Companions:** [`data-separation.md`](data-separation.md) (which tier owns
 > what), [`archive/people-enrichment-split.md`](archive/people-enrichment-split.md) (the CRM
 > storage this builds on), and Antiphony's
@@ -135,10 +139,10 @@ All additive; nothing existing changes shape.
 | From the org account | the org's DID | the creator (`authorId`, `authorDid`) | the org |
 | Personally | Vox Pop's app DID (`did:web:did.voxpop.audio`) | the creator | Vox Pop |
 
-- **An org's DID is a `did:plc` minted by Antiphony**, with Vox Pop holding the top rotation key
-  on the org's behalf until the org claims it (a paid upgrade: the key plus a custom handle).
-  Minted lazily, at the org's first kept post, so throwaway orgs don't become permanent
-  identities.
+- **An org's DID is a `did:plc` group DID**, with Vox Pop holding the top rotation key on the
+  org's behalf until the org claims it (a paid upgrade: the key plus a custom handle). Minted
+  lazily, at the org's first kept post, so throwaway orgs don't become permanent identities.
+  *Revised 2026-11-01:* the group host mints it, not Antiphony; which group host is still open.
 - **Personal prompts are owned by Vox Pop's DID**, even though every creator signs in with their
   own AT Protocol account. Antiphony can hold records only under a DID whose document names it,
   and a creator's DID names their own PDS. The creator is the author; Vox Pop may also publish a
@@ -152,6 +156,31 @@ All additive; nothing existing changes shape.
 - **Prompts reach AT Protocol as public records**, and reach Bluesky as a link and a generated
   video (Bluesky has no audio posts). Posting from an org's own Bluesky handle would need a PDS
   account for the org: not now.
+
+### The org as a group
+
+Decided 2026-11-01. An org is an atmospheric group (the opensocial.group proposal): a DID that
+no member owns, with permissioned spaces under it. The team then isn't locked into Vox Pop: the
+same group, members and roles work in any other atproto app that supports groups.
+
+| Org piece | In the group model |
+| :--- | :--- |
+| Public org profile (`OrgPublicProfile.tsx`) | the group's **meta** space, publicly readable |
+| Roles `owner` / `admin` / `member` (§ 3) | the group's roles, in its **members** space |
+| An invite by handle or DID, and accepting it (§ 11) | the group's membership record, plus the member's acceptance record |
+| Admins editing the profile or managing members | admins act as the group's DID with their own accounts, under credentials scoped to their roles |
+
+- **The members space becomes the source of truth for membership.** The Postgres org tables and
+  `UserRecord.orgMemberships` become an index built from it, so another app's view of the team
+  can't drift from Vox Pop's.
+- **Reply access stays Vox Pop's.** Flat roles can't say "private to the author", "open on this
+  prompt" or "people the author approved", so reply spaces keep `managing-app` policies.
+- **Not in the group:** the people database, notes, tags, rollups and billing. They're about
+  phone-number people and covered by Vox Pop's privacy promises, so they stay in Postgres. A group
+  space would expose them to every app the group uses.
+- **"Antiphony never learns what an org is" (§ 1) still holds.** The group host learns members
+  and roles. Antiphony, now an audio service, sees an authority DID and the spaces it's allowed
+  to read.
 
 ### Reply spaces
 
@@ -168,7 +197,13 @@ reply:        at://{authority}/space/audio.voxpop.space.replies/{promptRkey}/{au
   belongs to, is sealed into reply URIs.
 - **The author segment is the authority's DID**, never the replier's. A replier verified by SMS
   has no DID; one whose phone matches a user with a linked DID gets it in the `authorDid` facet,
-  correctable later. Vox Pop keeps the map from reply ids to phone numbers and DIDs, so an org's
+  correctable later. *2026-11-01:* this follows the cross-app rule that the publisher keeps what
+  outsiders send. A replier is answering a publisher, not joining the org, so the reply is the
+  org's (or Vox Pop's), however the replier signed in.
+- **Repliers may sign in with AT Protocol** as well as by SMS code (decided 2026-11-01). It
+  fills `authorDid` and changes nothing about who keeps the reply. It is also a natural way to let
+  a replier hear their own reply (open question 6). Whether unverified replies are allowed is a
+  separate screening question. Vox Pop keeps the map from reply ids to phone numbers and DIDs, so an org's
   replies carry opaque ids if they ever leave.
 - **Policies are `managing-app`.** Antiphony asks Vox Pop, and Vox Pop answers from § 3: the
   prompt's author, org members when the prompt's replies are open, and people the author
@@ -279,6 +314,10 @@ keeping.
 8. **Moving to XRPC.** At Antiphony 1.0, Vox Pop moves from REST to a client generated from
    Antiphony's lexicons. The cross-repo open items, including these, are listed in Antiphony's
    [`xrpc-surface.md`](https://github.com/bbthorson/antiphony/blob/master/specs/xrpc-surface.md) §§ 6–7.
+
+9. **Which group host runs org groups**, and whether a member's acceptance must come from their
+   own PDS (most can't hold space records yet). Both are open in Antiphony's
+   `audio-service-and-groups.md`.
 
 ## 11. Settings
 
