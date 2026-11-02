@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, Loader2, Phone } from 'lucide-react';
+import { AtSign, Check, Loader2, Phone } from 'lucide-react';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-messages';
 import { usePhoneOtpFlow } from '@vox-pop/web-auth/components/auth/use-phone-otp-flow';
@@ -11,17 +11,41 @@ import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { OtpInput } from './OtpInput';
 import { Button } from '@vox-pop/ui/components/ui/button';
+import { stageRecording, startAtprotoSignIn } from '@/lib/atproto-responder';
 
 type AuthGatePhase =
     | 'confirm'     // Returning user — confirm identity
     | 'dialpad'     // Enter phone number
     | 'otp'         // Enter verification code
+    | 'atproto'     // Enter an AT Protocol handle instead of a phone number
     | 'verifying'   // Completing auth + session
     | 'ready';      // Auth complete, proceed with action
+
+/** The prompt being answered, for the AT Protocol round trip and its copy. */
+export interface ReplyTarget {
+    promptId: string;
+    /** The creator's Vox Pop handle. AT Protocol sign-in needs it to come back here. */
+    creatorHandle?: string | null;
+    /** How the consent copy names the creator. */
+    creatorName: string;
+}
 
 interface AuthGateProps {
     /** Called when auth is complete and the user is verified. */
     onAuthenticated: () => void;
+    /**
+     * The recording waiting on this sign-in. AT Protocol sign-in leaves the
+     * page, so it stages this first; without one (the `?pending=` handoff) the
+     * recording is already staged and named in the URL.
+     */
+    audioBlob?: Blob;
+    /**
+     * The prompt being answered. Without one (`/account`) the gate offers only
+     * the SMS code: AT Protocol sign-in returns to a prompt page.
+     */
+    replyTarget?: ReplyTarget;
+    /** Why the last AT Protocol sign-in failed, shown above the choices. */
+    notice?: string | null;
     /**
      * No `onCancel` here: cancellation is the SHEET's concern, not the gate's.
      * `AuthGateSheet` wires Radix's `onOpenChange` (close button, backdrop, Esc)
@@ -49,6 +73,9 @@ interface AuthGateProps {
  */
 export function AuthGate({
     onAuthenticated,
+    audioBlob,
+    replyTarget,
+    notice,
 }: AuthGateProps) {
     // Read auth state via the port; `user` here is the canonical
     // `{ uid, phoneNumber }` (this gate only reads `user.phoneNumber`).
@@ -75,7 +102,9 @@ export function AuthGate({
         resendCooldown,
     } = usePhoneOtpFlow();
 
-    const isReturningUser = user && !!user.phoneNumber;
+    // Returning = already signed in by either door: a phone number from the SMS
+    // code, or a handle from AT Protocol sign-in.
+    const isReturningUser = !!user && (!!user.phoneNumber || !!user.atprotoHandle);
     const [phase, setPhase] = useState<AuthGatePhase>(() =>
         isReturningUser ? 'confirm' : 'dialpad'
     );
@@ -137,6 +166,35 @@ export function AuthGate({
         // On failure the hook sets `otpError`, rendered below the dialpad.
     }, [sendOtp, phoneDigits]);
 
+    // AT Protocol sign-in: stage the recording (the page is about to be left),
+    // then hand over to apps/web, which sends the replier to their PDS and back
+    // here. `lib/atproto-responder.ts` has the round trip.
+    const [atprotoHandle, setAtprotoHandle] = useState('');
+    const [atprotoBusy, setAtprotoBusy] = useState(false);
+    const [atprotoError, setAtprotoError] = useState<string | null>(null);
+    const canUseAtproto = !!replyTarget?.creatorHandle;
+
+    const handleAtprotoContinue = useCallback(async () => {
+        if (!replyTarget?.creatorHandle) return;
+        setAtprotoBusy(true);
+        setAtprotoError(null);
+        try {
+            const current = new URLSearchParams(window.location.search).get('pending');
+            const pendingId = audioBlob
+                ? await stageRecording(audioBlob, replyTarget.promptId)
+                : current;
+            const path = `/@${encodeURIComponent(replyTarget.creatorHandle)}/${encodeURIComponent(replyTarget.promptId)}`;
+            startAtprotoSignIn(
+                atprotoHandle,
+                pendingId ? `${path}?pending=${encodeURIComponent(pendingId)}` : path,
+            );
+            // The page is navigating away; leave the button busy.
+        } catch (stageErr) {
+            setAtprotoError(stageErr instanceof Error ? stageErr.message : "Couldn't save your recording.");
+            setAtprotoBusy(false);
+        }
+    }, [audioBlob, replyTarget, atprotoHandle]);
+
     // Handle OTP verification. The hook confirms the code (atomically signing
     // in / creating the account and storing the bearer session), then we
     // proceed to the caller's post-auth action.
@@ -157,8 +215,8 @@ export function AuthGate({
     return (
         <div className="w-full h-full flex-grow flex flex-col items-center justify-center">
             <AnimatePresence mode="wait">
-                {/* CONFIRM — Returning user with phone */}
-                {phase === 'confirm' && user?.phoneNumber && (
+                {/* CONFIRM — Returning user, by phone or by AT Protocol */}
+                {phase === 'confirm' && user && (user.phoneNumber || user.atprotoHandle) && (
                     <motion.div
                         key="confirm"
                         initial={{ opacity: 0, y: 8 }}
@@ -170,11 +228,21 @@ export function AuthGate({
                             Reply as
                         </div>
                         <div className="flex items-center gap-2 px-4 py-2 rounded-xl border border-rule/60 bg-surface-sunken">
-                            <Phone className="h-3.5 w-3.5 text-ink-muted" />
+                            {user.phoneNumber ? (
+                                <Phone className="h-3.5 w-3.5 text-ink-muted" />
+                            ) : (
+                                <AtSign className="h-3.5 w-3.5 text-ink-muted" />
+                            )}
                             <span className="text-sm font-medium text-ink-strong">
-                                {formatPhone(user.phoneNumber)}
+                                {user.phoneNumber ? formatPhone(user.phoneNumber) : user.atprotoHandle}
                             </span>
                         </div>
+                        {!user.phoneNumber && (
+                            <p className="text-2xs text-ink-subtle text-center leading-snug max-w-xs">
+                                {replyTarget?.creatorName ?? 'The creator'} will see your handle with your reply.
+                                Your reply stays private and is not posted to your account.
+                            </p>
+                        )}
                         <div className="flex flex-col items-center gap-2 mt-1">
                             <motion.button
                                 type="button"
@@ -203,7 +271,7 @@ export function AuthGate({
                                     }}
                                     className="text-xs text-ink-subtle hover:text-ink-strong transition-colors"
                                 >
-                                    Use a different number
+                                    {user.phoneNumber ? 'Use a different number' : 'Use a different account'}
                                 </button>
                             )}
                         </div>
@@ -222,6 +290,9 @@ export function AuthGate({
                         exit={{ opacity: 0, y: -8 }}
                         className="flex flex-col gap-3 w-full"
                     >
+                        {notice && (
+                            <p className="text-xs text-destructive text-center">{notice}</p>
+                        )}
                         <PhoneInput
                             variant="plain"
                             countryCode={countryCode}
@@ -292,6 +363,103 @@ export function AuthGate({
                             supported"). Twilio Verify does not carry that
                             restriction by default, so the line would turn away
                             responders whose numbers work fine. */}
+                        {canUseAtproto && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setDialpadRequested(true);
+                                    setPhase('atproto');
+                                }}
+                                className="text-xs text-ink-subtle hover:text-ink-strong transition-colors"
+                            >
+                                Sign in with Bluesky or AT Protocol instead
+                            </button>
+                        )}
+                    </motion.div>
+                )}
+
+                {/* AT PROTOCOL — a handle instead of a phone number. The
+                    reply is still kept by the prompt's owner; the replier's
+                    DID goes on it as its author. */}
+                {phase === 'atproto' && replyTarget && (
+                    <motion.div
+                        key="atproto"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        className="flex flex-col gap-3 w-full"
+                    >
+                        <form
+                            className="flex flex-col gap-3"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                void handleAtprotoContinue();
+                            }}
+                        >
+                            <label htmlFor="atproto-handle" className="text-xs text-ink-subtle">
+                                Your handle
+                            </label>
+                            <input
+                                id="atproto-handle"
+                                type="text"
+                                inputMode="url"
+                                autoCapitalize="none"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                autoFocus
+                                placeholder="you.bsky.social"
+                                value={atprotoHandle}
+                                onChange={(e) => setAtprotoHandle(e.target.value)}
+                                disabled={atprotoBusy}
+                                className="rounded-md border border-rule bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary"
+                            />
+                            {atprotoError && <p className="text-xs text-destructive">{atprotoError}</p>}
+                            <Button
+                                type="submit"
+                                className="w-full"
+                                disabled={atprotoBusy || atprotoHandle.trim().length < 3}
+                            >
+                                {atprotoBusy && <Loader2 className="animate-spin h-4 w-4 mr-2" />}
+                                Continue
+                            </Button>
+                        </form>
+                        {/* Consent and privacy, for this door. What the
+                            replier is agreeing to differs from the SMS line
+                            above: no phone number, a handle the creator sees,
+                            and nothing written to the replier's own account. */}
+                        <p className="text-2xs text-ink-subtle text-center leading-snug">
+                            You&rsquo;ll sign in on your own server and come back here. We only
+                            confirm who you are: we don&rsquo;t post anything or read your
+                            account. Your reply stays private, kept with{' '}
+                            {replyTarget.creatorName}&rsquo;s Vox Pop account, and{' '}
+                            {replyTarget.creatorName} sees your handle with it. See our{' '}
+                            <a
+                                href={`${APP_CONFIG.MARKETING_URL}/privacy`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline underline-offset-2 hover:text-ink-muted"
+                            >
+                                Privacy Policy
+                            </a>
+                            {' and '}
+                            <a
+                                href={`${APP_CONFIG.MARKETING_URL}/terms`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline underline-offset-2 hover:text-ink-muted"
+                            >
+                                Terms
+                            </a>
+                            .
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => setPhase('dialpad')}
+                            disabled={atprotoBusy}
+                            className="text-xs text-ink-subtle hover:text-ink-strong transition-colors"
+                        >
+                            Use a text code instead
+                        </button>
                     </motion.div>
                 )}
 

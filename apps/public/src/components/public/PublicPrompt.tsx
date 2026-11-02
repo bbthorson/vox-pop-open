@@ -14,6 +14,7 @@ import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { uploadAudioViaBff } from '@vox-pop/bff-client/upload-audio';
 import { ApiError } from '@vox-pop/bff-client/client';
 import { useReachBeacon } from '@/lib/reach';
+import { describeAtprotoError, finishAtprotoSignIn, takeAtprotoReturn } from '@/lib/atproto-responder';
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
 import { REPLY_MAX_DURATION_MS } from 'shared/types/audio-limits';
@@ -268,6 +269,30 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
     const [replyError, setReplyError] = useState<string | null>(null);
     const didTriggerPendingAuth = useRef(false);
 
+    // Return from AT Protocol sign-in (`lib/atproto-responder.ts`). apps/web
+    // sends the replier back here with `#atproto_code=` (or `#atproto_error=`)
+    // and the staged recording as `?pending=`. The code is redeemed before the
+    // pending flow below opens the sheet, so the sheet finds the replier
+    // already signed in and asks them only to confirm.
+    const [atprotoSettled, setAtprotoSettled] = useState(false);
+    const [atprotoError, setAtprotoError] = useState<string | null>(null);
+    useEffect(() => {
+        const returned = takeAtprotoReturn();
+        if (!returned) {
+            setAtprotoSettled(true);
+            return;
+        }
+        if ('error' in returned) {
+            setAtprotoError(describeAtprotoError(returned.error));
+            setAtprotoSettled(true);
+            return;
+        }
+        void finishAtprotoSignIn(returned.code).then((result) => {
+            if (!result.ok) setAtprotoError(result.message);
+            setAtprotoSettled(true);
+        });
+    }, []);
+
     const clearPendingParam = useCallback(() => {
         if (typeof window === 'undefined') return;
         const url = new URL(window.location.href);
@@ -318,7 +343,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
     );
 
     useEffect(() => {
-        if (!pendingUploadId || didTriggerPendingAuth.current) return;
+        if (!atprotoSettled || !pendingUploadId || didTriggerPendingAuth.current) return;
         didTriggerPendingAuth.current = true;
 
         requestAuth(
@@ -337,7 +362,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                 dismissAuth();
             }
         );
-    }, [pendingUploadId, requestAuth, dismissAuth, submitPendingReply, clearPendingParam]);
+    }, [atprotoSettled, pendingUploadId, requestAuth, dismissAuth, submitPendingReply, clearPendingParam]);
 
     // No reCAPTCHA warm-up. OTP goes through the BFF (Twilio Verify, #797):
     // the only adapter this app mounts is `HttpOtpAuthAdapter`, which has no
@@ -661,7 +686,14 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
             </AnimatePresence>
 
             {/* Auth gate bottom sheet — always mounted, opens on reply submission */}
-            <AuthGateSheet />
+            <AuthGateSheet
+                replyTarget={{
+                    promptId: prompt.record.id,
+                    creatorHandle: user.handle,
+                    creatorName: user.displayName || `@${user.handle}`,
+                }}
+                notice={atprotoError}
+            />
         </div>
     );
 }

@@ -171,7 +171,9 @@ describe('OpenAPI contract', () => {
             // the off-site embed has no actor yet
             'POST /api/v1/audio/upload-pending',
             // Sign-in and key exchange: the caller has no session yet. The
-            // phone code, or the API key in the body, is the credential.
+            // phone code, the AT Protocol handoff code and its verifier, or the
+            // API key in the body, is the credential.
+            'POST /api/v1/auth/atproto/responder',
             'POST /api/v1/auth/otp/send',
             'POST /api/v1/auth/otp/verify',
             'POST /api/v1/auth/token',
@@ -297,7 +299,9 @@ describe('OpenAPI contract', () => {
             'GET /api/v1/users/{handle}',
             'POST /api/v1/audio/upload-pending',
             // Sign-in and key exchange: the caller has no session yet. The
-            // phone code, or the API key in the body, is the credential.
+            // phone code, the AT Protocol handoff code and its verifier, or the
+            // API key in the body, is the credential.
+            'POST /api/v1/auth/atproto/responder',
             'POST /api/v1/auth/otp/send',
             'POST /api/v1/auth/otp/verify',
             'POST /api/v1/auth/token',

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-23
+last_validated: 2026-11-02
 ---
 
 # Authentication Architecture
@@ -15,8 +15,10 @@ last_validated: 2026-10-23
 > - **Creators** sign in to the dashboard with **AT Protocol OAuth only**
 >   (`BlueskyLoginWidget`). Phone/SMS is not a sign-in method for creators; a
 >   number can be *linked* to an existing account from Settings.
-> - **Repliers** verify by phone OTP on apps/public and hold a short-lived
->   responder-audience session JWT.
+> - **Repliers** verify by phone OTP on apps/public, or sign in with AT Protocol
+>   instead (decided 2026-11-01, built 2026-11-02; see
+>   [Replier AT Protocol sign-in](#replier-at-protocol-sign-in)). Either way
+>   they hold the same short-lived responder-audience session JWT.
 > - Client code talks to one contract, `AuthPort`
 >   ([`packages/web-auth/ports/auth-port.ts`](../packages/web-auth/ports/auth-port.ts)),
 >   implemented by exactly three adapters in `packages/web-auth/lib/auth/`:
@@ -75,6 +77,7 @@ All client-side authentication flows go through the `AuthPort` contract (`packag
 |:---|:---|:---|:---|
 | **Creator** (dashboard) | AT Protocol OAuth (Bluesky or any ATmosphere account); magic link removed 2026-06, phone sign-in removed with Firebase | Optional — linked from Settings, never a sign-in method | Before first action |
 | **Replier** (new) | Phone OTP | ✅ Required (it *is* the auth) | Before first reply |
+| **Replier** (new, AT Protocol) | AT Protocol OAuth through apps/web's client, redeemed on apps/public | ❌ Not asked for | Before first reply |
 | **Replier** (returning, has phone) | Skip OTP | Already collected | Automatic |
 | **Replier** (authenticated via email, no phone) | Already auth'd | Prompted to add phone | Before reply |
 
@@ -87,8 +90,9 @@ This is the active target architecture for the Stream 4 integration:
   hosted PDS). A phone number becomes an **optional linked secondary** attribute
   on a creator account — never the entry point. This *inverts* the legacy
   "Phone OTP for creators" model.
-- **Repliers are unchanged** — phone/SMS OTP, lightweight, private; never
-  required to hold an AT Protocol account (preserves broad reply reach).
+- **Repliers** — phone/SMS OTP, lightweight, private; never
+  required to hold an AT Protocol account (preserves broad reply reach). They
+  *may* sign in with one instead (below).
 - **No UID→DID migration.** Staging databases are reset pre-launch, so creators are DID-keyed from day
   one rather than migrated.
 - **No self-hosted PDS for now.** Creators bring their own AT Protocol account at signup.
@@ -869,3 +873,37 @@ currently avoids.
   vs. SSR-rendered) is part of the separate 4a loading-paradigm work. The
   port already exposes hydration via `state.status === 'hydrating'`, so 4a
   can key off it without inventing another `loading` flag.
+
+## Replier AT Protocol sign-in
+
+Decided 2026-11-01 ([`organizations.md`](organizations.md) § 5, "Reply spaces"),
+built 2026-11-02. A replier on apps/public can prove who they are with their AT
+Protocol account instead of an SMS code. Unverified replies stay disallowed: a
+replier signs in one way or the other.
+
+1. `AuthGate` (`apps/public/src/components/public/AuthGate.tsx`) stages the
+   recording at `POST /api/v1/audio/upload-pending`, because the page is about to
+   be left, and keeps a fresh verifier in `sessionStorage`
+   (`apps/public/src/lib/atproto-responder.ts`).
+2. It form-POSTs `{handle, verifier, returnTo}` to apps/web's
+   `/api/v1/atproto/authorize-responder`. A top-level navigation, so no CORS and
+   no verifier in a URL. The ceremony uses **apps/web's own OAuth client**: one
+   client metadata document, one callback PDSes know. apps/public has none.
+3. The callback (`mode: 'login-responder'`) finds or creates the user for the DID
+   (`/system/atproto/signin`), parks the uid under a one-time code
+   (`PUT /system/atproto-handoff/responder/:code`, table
+   `atproto_responder_handoffs`), and redirects to the prompt page with
+   `#atproto_code=` in the fragment. `returnTo` must be a prompt path, and the
+   origin is always `PUBLIC_BASE_URL`.
+4. apps/public redeems the code with its verifier at the public
+   `POST /api/v1/auth/atproto/responder`, which mints the same responder session
+   `/auth/otp/verify` does, and the page's `?pending=` flow submits the reply.
+
+The verifier binds the code to the browser that started (the nonce cookie can't:
+it lives on apps/web's origin). The reply's `authorDid` comes from the uid's
+linked DID, as it always has (`apps/vox-pop-api/src/lib/acting-identity.ts`).
+The reply is still kept by the prompt's authority. The responder session carries
+no `did` claim, so this door never satisfies an admin gate.
+
+Not built: hearing your own reply after sending it, and AT Protocol sign-in on
+`/account`.

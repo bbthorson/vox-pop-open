@@ -17,6 +17,7 @@ import { logger } from '../../../lib/logger.js';
  * | `atproto_oauth_states` | 10 minutes | the OAuth state token |
  * | `atproto_oauth_sessions` | **none** | the user's DID |
  * | `atproto_handoff_codes` | 120 seconds, single-use | the one-time code |
+ * | `atproto_responder_handoffs` | 120 seconds, single-use | the one-time code |
  *
  * ## Expiry is enforced on read, and the sweep is only housekeeping
  *
@@ -338,6 +339,100 @@ export async function consumeHandoffCode(
 export async function deleteExpiredHandoffCodes(): Promise<number> {
     const rows: unknown[] = await getSql()`
         DELETE FROM atproto_handoff_codes
+        WHERE created_at < now() - make_interval(secs => ${HANDOFF_TTL_MS / 1000})
+        RETURNING 1
+    `;
+    return rows.length;
+}
+
+// ---------------------------------------------------------------------------
+// Responder handoff store — `atproto_responder_handoffs`.
+// ---------------------------------------------------------------------------
+//
+// A replier on apps/public signing in with AT Protocol (migration 0017 says why
+// this is its own table). It parks a uid, not a credential: the BFF mints the
+// responder session when the code is redeemed. The single-use, TTL and
+// constant-time verifier rules are the mobile store's, for the same reasons.
+
+/** Park a replier's uid against a one-time code, stamping the TTL. */
+export async function writeResponderHandoff(
+    code: string,
+    entry: { uid: string; verifier: string },
+): Promise<void> {
+    await getSql()`
+        INSERT INTO atproto_responder_handoffs (code, uid, verifier, created_at)
+        VALUES (${code}, ${entry.uid}, ${entry.verifier}, now())
+        ON CONFLICT (code) DO UPDATE
+            SET uid        = EXCLUDED.uid,
+                verifier   = EXCLUDED.verifier,
+                created_at = now()
+    `;
+}
+
+const ResponderHandoffRowSchema = z.object({
+    uid: z.string(),
+    verifier: z.string(),
+    created_at: sqlDate.nullable().catch(null),
+});
+
+/**
+ * Redeem a responder code for its uid, exactly once.
+ *
+ * Null for missing, expired, consumed and wrong-verifier alike, as
+ * {@link consumeHandoffCode}; a wrong verifier leaves the row in place for the
+ * browser that holds the right one.
+ */
+export async function consumeResponderHandoff(
+    code: string,
+    verifier: string,
+): Promise<{ uid: string } | null> {
+    const client = await getPool().connect();
+
+    try {
+        await client.query('BEGIN');
+
+        const { rows } = await client.query(
+            `SELECT uid, verifier, created_at
+             FROM atproto_responder_handoffs
+             WHERE code = $1
+             FOR UPDATE`,
+            [code],
+        );
+        const [row] = parseRows(ResponderHandoffRowSchema, rows);
+
+        if (!row) {
+            await client.query('COMMIT');
+            return null;
+        }
+
+        const createdAt = row.created_at?.getTime() ?? null;
+        if (createdAt === null || Date.now() - createdAt > HANDOFF_TTL_MS) {
+            await client.query('DELETE FROM atproto_responder_handoffs WHERE code = $1', [code]);
+            await client.query('COMMIT');
+            return null;
+        }
+
+        if (!verifierMatches(row.verifier, verifier)) {
+            await client.query('COMMIT');
+            logger.warn({ code }, '[atproto-responder-handoff] verifier mismatch on consume');
+            return null;
+        }
+
+        await client.query('DELETE FROM atproto_responder_handoffs WHERE code = $1', [code]);
+        await client.query('COMMIT');
+        return row.uid ? { uid: row.uid } : null;
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
+/** Housekeeping only. Called by `lib/ttl-sweep.ts`. */
+export async function deleteExpiredResponderHandoffs(): Promise<number> {
+    const rows: unknown[] = await getSql()`
+        DELETE FROM atproto_responder_handoffs
         WHERE created_at < now() - make_interval(secs => ${HANDOFF_TTL_MS / 1000})
         RETURNING 1
     `;

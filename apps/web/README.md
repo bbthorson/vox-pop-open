@@ -57,6 +57,7 @@ These endpoints are internal helper APIs for the Creator Dashboard BFF:
     *   `POST /api/v1/auth/session/refresh`: Renews this browser's session by spending the HttpOnly refresh cookie, returning the new expiry.
 *   **AT Protocol (Bluesky integration) OAuth**:
     *   `POST /api/v1/atproto/authorize-login`: Initiates OAuth authorization flow with Bluesky/AT Protocol.
+    *   `POST /api/v1/atproto/authorize-responder`: Starts AT Protocol sign-in for a **replier** on the capture surface (apps/public). A form POST answered with a redirect; the callback hands a one-time code back to the prompt page, which redeems it at the BFF's `POST /api/v1/auth/atproto/responder`. See `apps/web/src/lib/atproto/responder-handoff.ts`.
     *   `GET /api/v1/atproto/callback`: OAuth callback endpoint that handles authorization code swap.
     *   `GET /api/v1/atproto/callback/mobile`: apps/mobile's OAuth callback, redirecting to `voxpop://auth/callback`.
     *   `GET /api/v1/atproto/client-metadata.json`: Exposes the AT Protocol OAuth client metadata document.

@@ -303,3 +303,46 @@ describe('HttpOtpAuthAdapter', () => {
         expect(seen).toEqual(['signed-in', 'signed-out']);
     });
 });
+
+describe('HttpOtpAuthAdapter.completeAtprotoSignIn', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        postData.mockReset();
+    });
+
+    const ATPROTO_PROFILE = {
+        ...BFF_PROFILE,
+        phoneNumber: null,
+        bluesky: { handle: 'replier.bsky.social', did: 'did:plc:replier' },
+    };
+
+    it('redeems the code with the verifier and signs in with the handle and no phone', async () => {
+        postData.mockResolvedValue(verifyResponse({ user: ATPROTO_PROFILE }));
+        const adapter = new HttpOtpAuthAdapter();
+
+        const result = await adapter.completeAtprotoSignIn('the-code', 'the-verifier');
+
+        expect(result.ok).toBe(true);
+        expect(postData).toHaveBeenCalledWith('/auth/atproto/responder', {
+            code: 'the-code',
+            verifier: 'the-verifier',
+        });
+        expect(adapter.getState()).toEqual({
+            status: 'signed-in',
+            user: { uid: 'uid-abc', phoneNumber: null, atprotoHandle: 'replier.bsky.social' },
+        });
+        // Persisted like an SMS session, so a reload keeps the replier signed in.
+        expect(new HttpOtpAuthAdapter().getState()).toMatchObject({ status: 'signed-in' });
+    });
+
+    it('stays signed out when the code is refused', async () => {
+        postData.mockRejectedValue(new ApiError(400, 'Invalid or expired sign-in code'));
+        const adapter = new HttpOtpAuthAdapter();
+
+        const result = await adapter.completeAtprotoSignIn('used-code', 'the-verifier');
+
+        expect(result.ok).toBe(false);
+        expect(adapter.getState()).toEqual({ status: 'signed-out' });
+        expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    });
+});

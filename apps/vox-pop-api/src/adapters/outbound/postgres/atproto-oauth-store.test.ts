@@ -222,3 +222,54 @@ describe('handoff codes', () => {
         expect(await store.consumeHandoffCode('fresh', 'the-verifier')).not.toBeNull();
     });
 });
+
+describe('responder handoffs', () => {
+    const entry = { uid: 'u-1', verifier: 'the-verifier' };
+
+    it('redeems once, for the uid and nothing else', async () => {
+        await store.writeResponderHandoff('code-1', entry);
+
+        // A uid, not a credential: the BFF mints at redemption.
+        expect(await store.consumeResponderHandoff('code-1', 'the-verifier')).toEqual({ uid: 'u-1' });
+        expect(await store.consumeResponderHandoff('code-1', 'the-verifier')).toBeNull();
+    });
+
+    it('rejects a wrong verifier without burning the code', async () => {
+        // Also the login-CSRF case: a code minted for someone else's account is
+        // bound to their verifier, so this browser cannot be signed into it.
+        await store.writeResponderHandoff('code-1', entry);
+
+        expect(await store.consumeResponderHandoff('code-1', 'wrong-verifier')).toBeNull();
+        expect(await store.consumeResponderHandoff('code-1', 'the-verifier')).not.toBeNull();
+    });
+
+    it('rejects an expired code and burns it', async () => {
+        await store.writeResponderHandoff('code-1', entry);
+        await age('atproto_responder_handoffs', 300);
+
+        expect(await store.consumeResponderHandoff('code-1', 'the-verifier')).toBeNull();
+        const { rows } = await harness.db.query('SELECT 1 FROM atproto_responder_handoffs');
+        expect(rows).toHaveLength(0);
+    });
+
+    it('is a different store from the mobile one', async () => {
+        // A mobile code must never redeem as a responder session, or the reverse.
+        await store.writeHandoffCode('code-1', {
+            ...entry,
+            accessToken: 'a',
+            accessExpiresAt: 'x',
+            refreshToken: 'r',
+            refreshExpiresAt: 'y',
+        });
+        expect(await store.consumeResponderHandoff('code-1', 'the-verifier')).toBeNull();
+    });
+
+    it('sweeps only what has expired', async () => {
+        await store.writeResponderHandoff('old', entry);
+        await age('atproto_responder_handoffs', 300);
+        await store.writeResponderHandoff('fresh', entry);
+
+        expect(await store.deleteExpiredResponderHandoffs()).toBe(1);
+        expect(await store.consumeResponderHandoff('fresh', 'the-verifier')).not.toBeNull();
+    });
+});

@@ -2,6 +2,7 @@ import { deleteExpiredRefreshTokens } from '../adapters/outbound/postgres/refres
 import {
     deleteExpiredHandoffCodes,
     deleteExpiredOAuthStates,
+    deleteExpiredResponderHandoffs,
 } from '../adapters/outbound/postgres/atproto-oauth-store.js';
 import { deleteExpiredRateLimits } from '../adapters/outbound/postgres/rate-limit-store.js';
 import { deleteExpiredPendingUploads } from '../adapters/outbound/postgres/pending-upload-store.js';
@@ -70,6 +71,8 @@ export interface TtlSweepResult {
     refreshTokens: number;
     oauthStates: number;
     handoffCodes: number;
+    /** `atproto_responder_handoffs`: repliers' AT Protocol sign-in codes. */
+    responderHandoffs: number;
     rateLimits: number;
     pendingUploads: number;
     /** Staged blobs deleted alongside their expired `pending_uploads` rows. */
@@ -128,6 +131,7 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
             refreshTokens: 0,
             oauthStates: 0,
             handoffCodes: 0,
+            responderHandoffs: 0,
             rateLimits: 0,
             pendingUploads: 0,
             stagedObjects: 0,
@@ -150,6 +154,10 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
     const refreshTokens = await sweep('refresh_tokens', deleteExpiredRefreshTokens);
     const oauthStates = await sweep('atproto_oauth_states', deleteExpiredOAuthStates);
     const handoffCodes = await sweep('atproto_handoff_codes', deleteExpiredHandoffCodes);
+    const responderHandoffs = await sweep(
+        'atproto_responder_handoffs',
+        deleteExpiredResponderHandoffs,
+    );
     const rateLimits = await sweep('rate_limits', deleteExpiredRateLimits);
     const idempotencyKeys = await sweep('idempotency_keys', deleteExpiredIdempotencyKeys);
 
@@ -172,6 +180,7 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
         refreshTokens,
         oauthStates,
         handoffCodes,
+        responderHandoffs,
         rateLimits,
         pendingUploads,
         stagedObjects: orphanedObjects,

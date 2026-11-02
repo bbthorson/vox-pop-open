@@ -24,6 +24,7 @@ const RESULT = {
     refreshTokens: 2,
     oauthStates: 1,
     handoffCodes: 0,
+    responderHandoffs: 0,
     rateLimits: 5,
     pendingUploads: 1,
     stagedObjects: 1,

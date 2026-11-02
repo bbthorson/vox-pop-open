@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-11-02
 ---
 
 # Vox Pop Roadmap
@@ -24,6 +24,25 @@ What has to be true before a station, network or brand airs listener audio: a
 release on every channel, honest deletion wording then real erasure, a
 subprocessor list and DPA, dedicated numbers, and widget branding. Phased plan:
 [`specs/drafts/partner-readiness.md`](../specs/drafts/partner-readiness.md).
+
+### OAuth client for orgs as groups
+
+Not started; nothing to do until orgs become opensocial groups
+([`specs/organizations.md`](../specs/organizations.md) § 5, "Where org records live"). Vox Pop's
+AT Protocol client (`apps/web/src/lib/atproto/client.ts`, on `@atproto/oauth-client-node`) asks
+for `scope: 'atproto'` as a public client (`token_endpoint_auth_method: 'none'`). Acting for a
+group needs what `@bbthorson/atproto-cf-auth` 0.3.0 added:
+
+- **Scopes requested per PDS.** Space scopes fail sign-in on a PDS without spaces, so the scope
+  set has to follow what the user's PDS supports instead of being one constant.
+- **`rpc:fyi.opensocial.*?aud=*` scopes**, to call the opensocial group XRPC methods on a group
+  host.
+- **Accepting a session a group host hands over** (`obtainSession`), so Vox Pop can write as the
+  org into its repo on the group host.
+- **A confidential client**, which the handed-over sessions and longer-lived grants need.
+
+Either port these four into Vox Pop's client or adopt `@bbthorson/atproto-cf-auth` in its place.
+Decide when the group host is chosen (organizations.md open question 9).
 
 ### AI Enrichment
 > **Status (2026-10):** Scoring shipped in the BFF on Cloudflare Workers AI; transcription

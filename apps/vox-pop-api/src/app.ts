@@ -49,6 +49,7 @@ import { systemTtlRoute } from './adapters/inbound/rest/system-ttl.js';
 import { voicemailConfigRoute } from './adapters/inbound/rest/voicemail-config.js';
 import { atprotoRoute } from './adapters/inbound/rest/atproto.js';
 import { authOtpRouter } from './adapters/inbound/rest/auth-otp.js';
+import { authAtprotoResponderRouter } from './adapters/inbound/rest/auth-atproto-responder.js';
 import { authSessionRoute } from './adapters/inbound/rest/auth-session.js';
 
 /**
@@ -332,6 +333,10 @@ export function app(): OpenAPIHono {
     // Phone OTP SMS authentication (`/api/v1/auth/otp`, Twilio Verify) — server-side
     // OTP dispatch and verification for apps/public.
     a.route('/api/v1/auth/otp', authOtpRouter);
+    // The AT Protocol door for the same repliers: redeems the one-time code
+    // apps/web's `login-responder` callback parks, and mints the same
+    // responder session `/auth/otp/verify` does.
+    a.route('/api/v1/auth/atproto/responder', authAtprotoResponderRouter);
     // Refresh-token endpoints for clients that hold the token themselves —
     // apps/mobile. Authenticated by the refresh token, not by system-auth; see
     // the route's file header on why that is not the same as unauthenticated.

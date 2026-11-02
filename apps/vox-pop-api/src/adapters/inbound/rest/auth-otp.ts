@@ -63,6 +63,12 @@ export const VerifyOtpDataSchema = z.object({
         phoneNumber: z.string().nullable().optional(),
         displayName: z.string().nullable().optional(),
         handle: z.string().nullable().optional(),
+        /**
+         * The linked AT Protocol identity. Present for a replier who signed in
+         * with AT Protocol (`/auth/atproto/responder`), so the capture surface
+         * can say who they are signed in as; an SMS replier has none.
+         */
+        bluesky: z.object({ handle: z.string(), did: z.string() }).optional(),
         avatarUrl: z.string().nullable().optional(),
         bio: z.string().nullable().optional(),
         website: z.string().nullable().optional(),

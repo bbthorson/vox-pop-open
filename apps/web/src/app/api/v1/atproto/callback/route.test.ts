@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@vox-pop/bff-client/config/app', () => ({
-    APP_CONFIG: { BASE_URL: 'https://voxpop.app' },
+    APP_CONFIG: { BASE_URL: 'https://voxpop.app', PUBLIC_BASE_URL: 'https://voxpop.audio' },
 }));
 vi.mock('@vox-pop/bff-client/logger', () => ({
     default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
@@ -558,5 +558,98 @@ describe('GET /api/v1/atproto/callback', () => {
             expect(res.headers.get('location')).toContain('/login?error=atproto_upstream_500');
             expect(fetchMock).toHaveBeenCalledTimes(1);
         });
+    });
+});
+
+describe("GET /api/v1/atproto/callback — mode 'login-responder'", () => {
+    const RETURN_TO = '/@creator/3mi5a5dynk2n3?pending=pend_abc';
+
+    function responderState(payload: Record<string, unknown>): string {
+        return Buffer.from(JSON.stringify({ mode: 'login-responder', ...payload })).toString('base64url');
+    }
+
+    /** No nonce cookie: the replier started on apps/public's origin, not this one. */
+    function responderRequest(state: string): NextRequest {
+        return new NextRequest(`http://localhost/api/v1/atproto/callback?code=abc&state=${state}`);
+    }
+
+    it('parks the uid and sends the code back to the prompt page in the fragment', async () => {
+        mockCallback.mockResolvedValue({
+            session: { did: 'did:plc:replier' },
+            state: responderState({ handle: 'r.bsky.social', verifier: VERIFIER, returnTo: RETURN_TO }),
+        });
+        fetchMock.mockResolvedValueOnce(signinOk('u-replier')).mockResolvedValueOnce(handoffOk());
+
+        const res = await GET(responderRequest(responderState({})));
+
+        expect(res.status).toBe(303);
+        const location = new URL(res.headers.get('location')!);
+        expect(`${location.origin}${location.pathname}${location.search}`).toBe(`https://voxpop.audio${RETURN_TO}`);
+        const code = new URLSearchParams(location.hash.slice(1)).get('atproto_code');
+        expect(code).toBeTruthy();
+
+        // The code is parked under the responder store, with the uid and the
+        // verifier from the appState — never a session.
+        const [url, init] = fetchMock.mock.calls[1];
+        expect(url).toBe(`http://bff.test/api/v1/system/atproto-handoff/responder/${encodeURIComponent(code!)}`);
+        expect(JSON.parse(init.body)).toEqual({ uid: 'u-replier', verifier: VERIFIER });
+    });
+
+    it('needs no nonce cookie: the verifier binds the browser instead', async () => {
+        mockCallback.mockResolvedValue({
+            session: { did: 'did:plc:replier' },
+            state: responderState({ handle: 'r.bsky.social', verifier: VERIFIER, returnTo: RETURN_TO }),
+        });
+        fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+
+        const res = await GET(responderRequest(responderState({})));
+        expect(res.headers.get('location')).not.toContain('atproto_state_mismatch');
+    });
+
+    it('never redirects off the capture surface, whatever returnTo says', async () => {
+        mockCallback.mockResolvedValue({
+            session: { did: 'did:plc:replier' },
+            state: responderState({ handle: 'r', verifier: VERIFIER, returnTo: '//evil.example/x' }),
+        });
+        fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(handoffOk());
+
+        const res = await GET(responderRequest(responderState({})));
+        const location = new URL(res.headers.get('location')!);
+        expect(location.origin).toBe('https://voxpop.audio');
+        expect(location.pathname).toBe('/');
+    });
+
+    it('reports a failed sign-in to the prompt page, not to /login', async () => {
+        mockCallback.mockResolvedValue({
+            session: { did: 'did:plc:replier' },
+            state: responderState({ handle: 'r', verifier: VERIFIER, returnTo: RETURN_TO }),
+        });
+        fetchMock.mockResolvedValueOnce(new Response('nope', { status: 500 }));
+
+        const res = await GET(responderRequest(responderState({})));
+        const location = new URL(res.headers.get('location')!);
+        expect(location.pathname).toBe('/@creator/3mi5a5dynk2n3');
+        expect(location.hash).toBe('#atproto_error=signin_failed');
+    });
+
+    it('refuses a ceremony with no verifier', async () => {
+        mockCallback.mockResolvedValue({
+            session: { did: 'did:plc:replier' },
+            state: responderState({ handle: 'r', returnTo: RETURN_TO }),
+        });
+
+        const res = await GET(responderRequest(responderState({})));
+        expect(res.headers.get('location')).toContain('#atproto_error=signin_failed');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('sends a replier who declined at their PDS back to the prompt page', async () => {
+        const state = responderState({ handle: 'r', verifier: VERIFIER, returnTo: RETURN_TO });
+        mockCallback.mockRejectedValue(Object.assign(new Error('access_denied'), { state }));
+
+        const res = await GET(responderRequest(state));
+        const location = new URL(res.headers.get('location')!);
+        expect(location.origin).toBe('https://voxpop.audio');
+        expect(location.hash).toBe('#atproto_error=callback_failed');
     });
 });

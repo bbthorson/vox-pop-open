@@ -33,7 +33,7 @@
     - apps/vox-pop-api/src/adapters/inbound/rest/audio-upload.ts
   status: shipped
   paid: false
-  ties_into: [capture.sms-verification, prompts.authoring]
+  ties_into: [capture.sms-verification, capture.atproto-sign-in, prompts.authoring]
 
 - id: capture.embed-widget
   name: Website widget embed
@@ -55,6 +55,24 @@
   status: shipped
   paid: false
   ties_into: []
+
+- id: capture.atproto-sign-in
+  name: AT Protocol sign-in on capture
+  description: >-
+    A listener can prove who they are with their Bluesky or other AT Protocol
+    account instead of an SMS code. The reply is still kept by the prompt's
+    owner; the listener's DID goes on it as its author (`authorDid`). No phone
+    number is asked for.
+  layer: hosted
+  surfaces:
+    - apps/public/src/components/public/AuthGate.tsx
+    - apps/public/src/lib/atproto-responder.ts
+    - apps/web/src/app/api/v1/atproto/authorize-responder/route.ts
+    - apps/web/src/lib/atproto/responder-handoff.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/auth-atproto-responder.ts
+  status: shipped
+  paid: false
+  ties_into: [capture.web-recording, capture.sms-verification]
 
 # ---------------------------------------------------------------------------
 # Phone ingress — the paid cost centre

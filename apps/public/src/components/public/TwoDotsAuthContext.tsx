@@ -9,6 +9,8 @@ interface AuthGateState {
     handlers: {
         onAuthenticated: () => void;
         onCancel: () => void;
+        /** The recording waiting on this auth, when there is one (see `requestAuth`). */
+        audioBlob?: Blob;
     } | null;
 }
 
@@ -22,7 +24,11 @@ interface MergeState {
 interface TwoDotsAuthContextValue {
     authGate: AuthGateState;
     /** Called to show the auth gate. */
-    requestAuth: (onAuthenticated: () => void, onCancel: () => void) => void;
+    requestAuth: (
+        onAuthenticated: () => void,
+        onCancel: () => void,
+        context?: { audioBlob?: Blob },
+    ) => void;
     /** Called when auth completes or is cancelled. */
     dismissAuth: () => void;
     /** Merge animation state — dots combine after successful submission. */
@@ -61,10 +67,14 @@ export function TwoDotsAuthProvider({ children }: { children: React.ReactNode })
         setMergeState(null);
     }, []);
 
-    const requestAuth = useCallback((onAuthenticated: () => void, onCancel: () => void) => {
+    const requestAuth = useCallback((
+        onAuthenticated: () => void,
+        onCancel: () => void,
+        context?: { audioBlob?: Blob },
+    ) => {
         setAuthGate({
             isActive: true,
-            handlers: { onAuthenticated, onCancel },
+            handlers: { onAuthenticated, onCancel, audioBlob: context?.audioBlob },
         });
     }, []);
 

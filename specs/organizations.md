@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-11-01
+last_validated: 2026-11-02
 ---
 
 # Organizations
@@ -12,6 +12,10 @@ last_validated: 2026-11-01
 > an org is an **atmospheric group**, so its identity, profile, members and roles follow the
 > opensocial.group model (§ 5, "The org as a group"). Reply access, the CRM and billing stay Vox
 > Pop's. Antiphony becomes an audio service, so it no longer mints the org's DID.
+> **Revised 2026-11-02:** an opensocial group's host *is* its PDS, so Antiphony can't hold an
+> org's prompts and reply spaces under the org's DID (§ 5, "Where org records live"). Org-owned
+> prompts and reply spaces wait on Antiphony's audio-service mode and a group host. Personal
+> prompts and their reply spaces are unaffected. What is unblocked and what is blocked: § 9.
 > **Owner:** Brad. **Companions:** [`data-separation.md`](data-separation.md) (which tier owns
 > what), [`archive/people-enrichment-split.md`](archive/people-enrichment-split.md) (the CRM
 > storage this builds on), and Antiphony's
@@ -143,6 +147,8 @@ All additive; nothing existing changes shape.
   org's behalf until the org claims it (a paid upgrade: the key plus a custom handle). Minted
   lazily, at the org's first kept post, so throwaway orgs don't become permanent identities.
   *Revised 2026-11-01:* the group host mints it, not Antiphony; which group host is still open.
+  *Revised 2026-11-02:* the group host also holds the org's records, not Antiphony; see
+  "Where org records live" below.
 - **Personal prompts are owned by Vox Pop's DID**, even though every creator signs in with their
   own AT Protocol account. Antiphony can hold records only under a DID whose document names it,
   and a creator's DID names their own PDS. The creator is the author; Vox Pop may also publish a
@@ -182,7 +188,50 @@ same group, members and roles work in any other atproto app that supports groups
   and roles. Antiphony, now an audio service, sees an authority DID and the spaces it's allowed
   to read.
 
+### Where org records live (finding, 2026-11-02)
+
+**An opensocial group's host is its PDS.** Grain's public code
+([grainsocial/grain](https://github.com/grainsocial/grain): `server/helpers/groupHost.ts`,
+`server/xrpc/createGroup.ts`, `hatk.config.ts`) shows the group's DID document naming the group
+host as its `#atproto_pds` service, and that host serving every one of the group's spaces. A DID
+document names one PDS, so the records under a group's DID live on its group host and nowhere
+else.
+
+That breaks two earlier assumptions: this spec's "Reply spaces" below (an org's spaces under the
+org's authority, held by Antiphony) and the `did:plc` bullet above, and Antiphony's
+[`cross-repo-design.md`](https://github.com/bbthorson/antiphony/blob/master/specs/cross-repo-design.md)
+§ 3.3, which has Antiphony holding records under an org's DID. Antiphony can hold records only
+under a DID whose document names it (the same rule that keeps personal prompts under Vox Pop's DID).
+
+**The intended end state:**
+
+- The org's records (its prompts, its reply spaces, the meta and members spaces) live in the
+  org's repo on its group host.
+- Vox Pop writes replies there **as the org**, with a session the group host hands over to it
+  (an admin's delegated credential, not a key Vox Pop holds).
+- Antiphony processes the audio as a **service**: transcription, denoise, trim, waveform,
+  renditions, without being the org's PDS.
+
+**What that waits on:** Antiphony's audio-service mode and choosing and running a group host
+(open question 9). The audio-service mode has started: `@antiphony/shared` 0.12.0 ships its
+phase A (remote posts, Antiphony's [`audio-service-mode.md`](https://github.com/bbthorson/antiphony/blob/master/specs/audio-service-mode.md): it fetches and processes a
+`dev.antiphony.audio.post` held in another repo, public records only) and registering a group
+DID with Antiphony. Phase A has no space records, so a private reply space on a group host is
+still out of reach. Until both exist, no prompt is posted under an org's
+DID, so nothing is sealed into an `at://` URI that would have to move.
+
+**Unaffected:** personal prompts, under Vox Pop's own DID with their reply spaces in Antiphony.
+They are built and stay as they are.
+
+The opensocial proposal ([tangled.org/opensocial.group/proposal](https://tangled.org/opensocial.group/proposal))
+was unreachable when this was written. Its details here come from Grain's implementation and are
+unverified against the proposal.
+
 ### Reply spaces
+
+> **Personal prompts: built.** **Org prompts: blocked** on Antiphony's audio-service mode and a
+> group host (above). For an org, `{authority}` below is the org's DID and the space lives on
+> its group host, not in Antiphony.
 
 Each prompt's replies live in an atproto space for that prompt, owned by the prompt's
 authority, so the org keeps its replies as well as its prompts:
@@ -200,8 +249,10 @@ reply:        at://{authority}/space/audio.voxpop.space.replies/{promptRkey}/{au
   correctable later. *2026-11-01:* this follows the cross-app rule that the publisher keeps what
   outsiders send. A replier is answering a publisher, not joining the org, so the reply is the
   org's (or Vox Pop's), however the replier signed in.
-- **Repliers may sign in with AT Protocol** as well as by SMS code (decided 2026-11-01). It
-  fills `authorDid` and changes nothing about who keeps the reply. It is also a natural way to let
+- **Repliers may sign in with AT Protocol** as well as by SMS code (decided 2026-11-01, built
+  2026-11-02: [`auth-architecture.md`](auth-architecture.md) § Replier AT Protocol sign-in).
+  It fills `authorDid` and changes nothing about who keeps the reply. No phone is asked for,
+  and unverified replies stay disallowed. It is also a natural way to let
   a replier hear their own reply (open question 6). Whether unverified replies are allowed is a
   separate screening question. Vox Pop keeps the map from reply ids to phone numbers and DIDs, so an org's
   replies carry opaque ids if they ever leave.
@@ -220,10 +271,12 @@ reply:        at://{authority}/space/audio.voxpop.space.replies/{promptRkey}/{au
 
 1. If `orgId` is present, assert the author is a **member** (`getMemberRole`; this is
    membership, not ownership). Non-member → 403.
-2. If the org has no DID yet, have Antiphony mint it.
-3. Create the post under the right authority (org DID, or Vox Pop's for a personal prompt),
-   with the creator as the acting actor, then create its reply space
-   (`PUT /api/v1/spaces/audio.voxpop.space.replies/{promptRkey}`).
+2. If the org has no DID yet, have its group host mint it. *(Blocked: no group host yet.)*
+3. Create the post under the right authority, with the creator as the acting actor, then create
+   its reply space. A personal prompt goes to Antiphony under Vox Pop's DID
+   (`PUT /api/v1/spaces/audio.voxpop.space.replies/{promptRkey}`; built). An org prompt goes to
+   the org's repo on its group host, written as the org with a handed-over session, with
+   Antiphony processing the audio as a service. *(Blocked; § 5, "Where org records live".)*
 4. Write the org → prompt index and reverse pointer, and the prompt's reply access from the
    org's default.
 
@@ -271,7 +324,7 @@ thread's root author and updates the personal rollup. Add:
 | **3** | Org people rollup on the reply path + org-scoped People tab | Yes: the actual feature |
 | **4** | Org-scoped notes and tags | Yes: team CRM |
 | **5** | Reply spaces for every prompt; reply access settings and Request access; the capture-surface line | Yes. Reply spaces for personal prompts are built; the rest is not |
-| **6** | Org DIDs: minting at the first kept org post, prompts under the org's authority, org URLs and branding | Yes |
+| **6** | Org DIDs: minting at the first kept org post, prompts under the org's authority, org URLs and branding. **Blocked** on a group host and Antiphony's audio-service mode | Yes |
 | — | Org create/manage UI, as the org's own settings (§ 11). Ordinary CRUD over routes that already work; blocks nothing | Yes |
 
 **Phase 5 as built (2026-10-11), personal prompts only.** Prompt create `PUT`s the prompt's
@@ -291,7 +344,33 @@ release exporting the space shapes; Vox Pop re-exports them from `packages/share
 Phases 5 and 6 need Antiphony first: a reply placed in a space when its prompt isn't, writes
 under an authority other than Vox Pop's pinned DID, org DID minting, and `checkUserAccess`.
 They are sealed into URIs, so they land before the first prompt or reply anyone commits to
-keeping.
+keeping. *Revised 2026-11-02:* "writes under an authority other than Vox Pop's" and "org DID
+minting" are no longer Antiphony's to provide; they are the group host's (§ 5, "Where org records
+live").
+
+### Unblocked now vs. blocked (2026-11-02)
+
+**Unblocked: none of these touch an org's DID or where its records live.**
+
+- Phases 1–4: the org → prompt index and membership gate, org prompt reads, the org people
+  rollup, org-scoped notes and tags. All app-tier Postgres. An org prompt is posted under Vox
+  Pop's DID until phase 6, and the index points at it wherever it lives.
+- The org create/manage UI and org settings (§ 11), with invites by handle or DID.
+- Per-prompt reply access and Request access for personal prompts, and the `managing-app`
+  answer behind them (§ 8).
+- The capture-surface consent line (open question 7).
+- **AT Protocol sign-in for repliers** (§ 5, "Reply spaces"). It fills `authorDid` and doesn't
+  move any record. Built 2026-11-02.
+
+**Blocked on Antiphony's audio-service mode and a group host:**
+
+- Org DIDs and the group itself: minting, the meta and members spaces, the members space as the
+  source of truth for membership (§ 5, "The org as a group").
+- Prompts and reply spaces under an org's authority, and Vox Pop writing replies there with a
+  handed-over session.
+- Org URLs and branding that depend on the org's DID (phase 6).
+- Vox Pop's OAuth client gaining what group sessions need: see
+  [`docs/roadmap.md`](../docs/roadmap.md).
 
 ## 10. Open questions
 
@@ -315,7 +394,8 @@ keeping.
    Antiphony's lexicons. The cross-repo open items, including these, are listed in Antiphony's
    [`xrpc-surface.md`](https://github.com/bbthorson/antiphony/blob/master/specs/xrpc-surface.md) §§ 6–7.
 
-9. **Which group host runs org groups**, and whether a member's acceptance must come from their
+9. **Which group host runs org groups** (it is also the org's PDS, so it holds the org's
+   prompts and reply spaces; § 5, "Where org records live"), and whether a member's acceptance must come from their
    own PDS (most can't hold space records yet). Both are open in Antiphony's
    `audio-service-and-groups.md`.
 

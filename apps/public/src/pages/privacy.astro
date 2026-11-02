@@ -12,7 +12,7 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
     <Container size="md">
       <h1 class="text-4xl font-bold text-foreground mb-4 font-heading">Privacy Policy</h1>
       <p class="text-sm text-muted-foreground mb-12">
-        Last updated: October 2026
+        Last updated: November 2026
       </p>
 
       <div class="prose prose-neutral dark:prose-invert max-w-none space-y-8">
@@ -27,6 +27,7 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
           <h2 class="text-2xl font-bold text-foreground font-heading">What We Collect</h2>
           <ul class="list-disc pl-6 text-muted-foreground space-y-2">
             <li><strong class="text-foreground">Phone number</strong> — Used for SMS verification when submitting a voice reply. Your number is shared with the creator you are replying to.</li>
+            <li><strong class="text-foreground">AT Protocol identity</strong> — If you reply by signing in with Bluesky or another AT Protocol account instead of a text code, we record your handle and your account's identifier (its DID), and the creator sees your handle with your reply. We ask your server only to confirm who you are: we don't post to your account or read anything in it. Your reply is kept by the creator, not in your account.</li>
             <li><strong class="text-foreground">Audio recordings</strong> — Voice replies you submit are stored and made available to the creator who posted the prompt.</li>
             <li><strong class="text-foreground">Profile information</strong> — Display name, handle, and bio provided during onboarding.</li>
             <li><strong class="text-foreground">Prompt views</strong> — We count how many times each prompt page is viewed and show the count to the creator. The count isn't linked to who viewed it. We don't use any third-party analytics or advertising services.</li>
@@ -46,7 +47,7 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
         <section>
           <h2 class="text-2xl font-bold text-foreground font-heading">How Creators Use Your Data</h2>
           <p class="text-muted-foreground leading-relaxed">
-            When you reply to a creator's prompt, they receive your phone number and audio recording. Creators may use this information to contact you about their content, include your audio in their productions, or build audience relationships. We require creators to handle your data responsibly, but each creator is independently responsible for their use of your information.
+            When you reply to a creator's prompt, they receive your audio recording and either your phone number or, if you signed in with AT Protocol, your handle. Creators may use this information to contact you about their content, include your audio in their productions, or build audience relationships. We require creators to handle your data responsibly, but each creator is independently responsible for their use of your information.
           </p>
         </section>
 

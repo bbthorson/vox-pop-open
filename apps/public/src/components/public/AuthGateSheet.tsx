@@ -9,6 +9,7 @@ import {
 } from '@vox-pop/ui/components/ui/sheet';
 import { AuthGate } from './AuthGate';
 import { useTwoDotsAuth } from './TwoDotsAuthContext';
+import type { ReplyTarget } from './AuthGate';
 
 /**
  * AuthGateSheet — bottom-sheet wrapper for AuthGate.
@@ -22,7 +23,14 @@ import { useTwoDotsAuth } from './TwoDotsAuthContext';
  * No such footer was ever built — AuthGate renders its own actions inline —
  * so the whole channel was write-only and has been removed.)
  */
-export function AuthGateSheet() {
+export function AuthGateSheet({
+    replyTarget,
+    notice,
+}: {
+    replyTarget: ReplyTarget;
+    /** Why the last AT Protocol sign-in failed, when it did. */
+    notice?: string | null;
+}) {
     const { authGate } = useTwoDotsAuth();
 
     const handlers = authGate.handlers;
@@ -49,7 +57,7 @@ export function AuthGateSheet() {
                         Sign in to send your reply
                     </SheetTitle>
                     <SheetDescription className="text-ink-muted">
-                        Your reply stays private — your number just keeps it tied to a real person.
+                        Your reply stays private. Signing in just ties it to a real person.
                     </SheetDescription>
                 </SheetHeader>
 
@@ -57,7 +65,14 @@ export function AuthGateSheet() {
                     {/* Cancellation is handled by `onOpenChange` above (close
                         button, backdrop, Esc) — the gate doesn't take a
                         callback for it. */}
-                    {handlers && <AuthGate onAuthenticated={handlers.onAuthenticated} />}
+                    {handlers && (
+                        <AuthGate
+                            onAuthenticated={handlers.onAuthenticated}
+                            audioBlob={handlers.audioBlob}
+                            replyTarget={replyTarget}
+                            notice={notice}
+                        />
+                    )}
                 </div>
 
             </SheetContent>

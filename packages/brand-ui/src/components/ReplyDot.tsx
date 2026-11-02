@@ -539,6 +539,7 @@ export function ReplyDot({
                     setPhase('review');
                     authGate.dismissAuth();
                 },
+                { audioBlob },
             );
             return;
         }
@@ -585,7 +586,7 @@ export function ReplyDot({
             case 'review':
                 return 'Recording captured. Play it back, discard it, or send your reply.';
             case 'authenticating':
-                return 'Recording saved. Verify your phone number to send it.';
+                return 'Recording saved. Sign in to send it.';
             case 'sending':
                 return 'Sending your reply.';
             default:

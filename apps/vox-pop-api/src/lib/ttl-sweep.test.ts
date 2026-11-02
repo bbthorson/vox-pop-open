@@ -65,6 +65,11 @@ async function seedExpiredEverything(): Promise<void> {
     await harness.db.query(
         `UPDATE atproto_handoff_codes SET created_at = now() - interval '1 hour'`,
     );
+
+    await atproto.writeResponderHandoff('code-2', { uid: 'u-1', verifier: 'v' });
+    await harness.db.query(
+        `UPDATE atproto_responder_handoffs SET created_at = now() - interval '1 hour'`,
+    );
 }
 
 describe('runTtlSweep', () => {
@@ -84,6 +89,7 @@ describe('runTtlSweep', () => {
             refreshTokens: 1,
             oauthStates: 1,
             handoffCodes: 1,
+            responderHandoffs: 1,
             failed: [],
         });
     });

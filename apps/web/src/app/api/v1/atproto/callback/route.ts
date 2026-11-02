@@ -17,6 +17,7 @@ import {
     nonceMatches,
     readOAuthNonce,
 } from '@/lib/atproto/oauth-nonce';
+import { responderRedirect, storeResponderHandoff } from '@/lib/atproto/responder-handoff';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,12 @@ export const dynamic = 'force-dynamic';
  *     refresh token + opaque browser token, and redirects to `/` already
  *     signed in. The BFF is the session issuer, so there is no client-side
  *     token exchange or intermediate `/complete-atproto-login` page.
+ *
+ *   - **`'login-responder'`:** a replier on the capture surface (apps/public)
+ *     proving who they are instead of by SMS code. Finds or creates the user
+ *     for the DID, parks the uid under a one-time code at the BFF, and sends the
+ *     browser back to the prompt page with the code in the fragment. Bound by
+ *     its `verifier`, like mobile. See `lib/atproto/responder-handoff.ts`.
  *
  *   - **`'login-mobile'`:** a **fallback only.** apps/mobile authorizes against
  *     its own redirect URI (`./mobile`), so its callbacks land there and never
@@ -89,6 +96,7 @@ export async function GET(req: NextRequest) {
             handle?: string;
             verifier?: string;
             nonce?: string;
+            returnTo?: string;
         } | null = null;
         try {
             const payload = JSON.parse(Buffer.from(state, 'base64url').toString());
@@ -102,7 +110,7 @@ export async function GET(req: NextRequest) {
             return NextResponse.redirect(new URL('/login?error=atproto_invalid_state', base));
         }
 
-        const { mode, handle: inputHandle, verifier, nonce } = decoded;
+        const { mode, handle: inputHandle, verifier, nonce, returnTo } = decoded;
         const did = session.did;
         const handle = inputHandle ?? '';
 
@@ -144,6 +152,33 @@ export async function GET(req: NextRequest) {
             } catch (mobileErr) {
                 logger.error({ err: mobileErr }, '[AT Proto] Mobile login flow failed unexpectedly');
                 return deepLinkRedirect({ error: 'signin_failed' });
+            }
+        }
+
+        // ── Replier sign-in for the capture surface (mode === 'login-responder')
+        //
+        // Before the nonce check, like mobile: the nonce cookie lives on this
+        // origin, and the code is redeemed on apps/public's, so the binding to
+        // the starting browser is the verifier, checked at redemption.
+        if (mode === 'login-responder') {
+            if (!verifier) {
+                logger.error('[AT Proto] responder callback missing verifier in state');
+                return responderRedirect(returnTo, { atproto_error: 'signin_failed' });
+            }
+            try {
+                const result = await signInWithAtprotoDid(did, handle);
+                if (!result.ok || !result.uid) {
+                    return responderRedirect(returnTo, { atproto_error: 'signin_failed' });
+                }
+                const stored = await storeResponderHandoff(result.uid, verifier);
+                if (!stored.ok) {
+                    return responderRedirect(returnTo, { atproto_error: 'signin_failed' });
+                }
+                logger.info({ did }, '[AT Proto] responder sign-in: handoff code stored');
+                return responderRedirect(returnTo, { atproto_code: stored.code });
+            } catch (responderErr) {
+                logger.error({ err: responderErr }, '[AT Proto] Responder sign-in failed unexpectedly');
+                return responderRedirect(returnTo, { atproto_error: 'signin_failed' });
             }
         }
 
@@ -214,7 +249,7 @@ export async function GET(req: NextRequest) {
 
         // ── Anything else ────────────────────────────────────────────────────
         //
-        // Only `login` and `login-mobile` reach a handler now. An absent or
+        // Only `login`, `login-mobile` and `login-responder` reach a handler now. An absent or
         // unrecognized mode used to fall through to the connect flow, which
         // wrote an identity; it is refused instead. A ceremony started before
         // the connect removal decodes to `mode: undefined` and lands here, and
@@ -225,6 +260,13 @@ export async function GET(req: NextRequest) {
         return unknown;
     } catch (error) {
         logger.error({ err: error }, '[AT Proto] Callback error');
+        // A replier who declined at their PDS (or whose callback failed) goes
+        // back to the prompt page, not to a dashboard login they never asked
+        // for. The OAuth client's callback error carries the appState.
+        const responderReturn = responderReturnFromError(error);
+        if (responderReturn) {
+            return responderRedirect(responderReturn, { atproto_error: 'callback_failed' });
+        }
         // `/login`, not `/settings`. Every surviving flow here is a sign-in, so
         // the caller is by definition not signed in yet — and `/settings` is
         // behind `PROTECTED_PREFIXES`, so middleware bounced them to `/login`
@@ -236,4 +278,30 @@ export async function GET(req: NextRequest) {
         // The log line above is where the detail belongs.
         return NextResponse.redirect(new URL('/login?error=atproto_callback_failed', base));
     }
+}
+
+/**
+ * The `returnTo` of a `login-responder` ceremony whose callback threw, if the
+ * error carries its appState (`OAuthCallbackError.state`). `null` otherwise.
+ */
+function responderReturnFromError(error: unknown): string | null {
+    if (!error || typeof error !== 'object' || !('state' in error)) return null;
+    const { state } = error;
+    if (typeof state !== 'string') return null;
+    try {
+        const payload: unknown = JSON.parse(Buffer.from(state, 'base64url').toString());
+        if (
+            payload &&
+            typeof payload === 'object' &&
+            'mode' in payload &&
+            payload.mode === 'login-responder' &&
+            'returnTo' in payload &&
+            typeof payload.returnTo === 'string'
+        ) {
+            return payload.returnTo;
+        }
+    } catch {
+        // Not ours to decode; fall through to the dashboard's error page.
+    }
+    return null;
 }

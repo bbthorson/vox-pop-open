@@ -227,6 +227,13 @@ export const AuthStateSchema = z.discriminatedUnion('status', [
         user: z.object({
             uid: z.string(),
             phoneNumber: z.string().nullable(),
+            /**
+             * The AT Protocol handle of a replier who signed in with AT
+             * Protocol rather than an SMS code, so the capture surface can say
+             * who they are signed in as. Optional: only the responder adapter
+             * populates it.
+             */
+            atprotoHandle: z.string().nullable().optional(),
             // Add fields here ONLY when a consumer explicitly needs
             // them — adding speculatively grows the surface and forces
             // every adapter to populate fields it might not have.

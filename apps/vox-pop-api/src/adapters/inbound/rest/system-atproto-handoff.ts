@@ -4,6 +4,7 @@ import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import {
     writeHandoffCode,
     consumeHandoffCode,
+    writeResponderHandoff,
 } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 
@@ -168,6 +169,47 @@ app.post('/:code/consume', requireSystemAuth({ callers: ['web'] }), async (c) =>
     // The whole entry, so whatever the door parked comes back out. Only
     // `verifier` is withheld, and `consumeHandoffCode` never returns it.
     return c.json({ success: true, data: entry });
+});
+
+/**
+ * `PUT /responder/:code` — park a **replier's** uid for the capture surface's
+ * AT Protocol sign-in.
+ *
+ * Written by apps/web's callback in `login-responder` mode. There is no system
+ * consume for it: apps/public redeems the code at the public
+ * `POST /api/v1/auth/atproto/responder`, which mints the responder session
+ * itself. So this stores a uid and a verifier, never a credential (migration
+ * 0017), and lives in its own table so a mobile code cannot redeem here.
+ */
+const ResponderPutBodySchema = z.object({
+    uid: z.string().min(1).max(128),
+    verifier: z.string().min(VERIFIER_MIN_LENGTH).max(512),
+});
+
+app.put('/responder/:code', requireSystemAuth({ callers: ['web'] }), async (c) => {
+    const codeResult = CodeSchema.safeParse(c.req.param('code'));
+    if (!codeResult.success) {
+        return c.json(errorEnvelope(c, 'Invalid code', { issues: codeResult.error.issues }), 400);
+    }
+
+    let body: unknown;
+    try {
+        body = await c.req.json();
+    } catch {
+        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
+    }
+
+    const validation = ResponderPutBodySchema.safeParse(body);
+    if (!validation.success) {
+        return c.json(
+            errorEnvelope(c, 'Invalid request body', { issues: validation.error.issues }),
+            400,
+        );
+    }
+
+    await writeResponderHandoff(codeResult.data, validation.data);
+
+    return c.json({ success: true, data: null });
 });
 
 export { app as systemAtprotoHandoffRoute };

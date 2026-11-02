@@ -134,6 +134,7 @@ function toPortUser(profile: VerifyOtpResponse['user']): PortUser {
     return {
         uid: profile.id,
         phoneNumber: profile.phoneNumber ?? null,
+        ...(profile.bluesky ? { atprotoHandle: profile.bluesky.handle } : {}),
     };
 }
 
@@ -299,46 +300,76 @@ export class HttpOtpAuthAdapter implements AuthPort {
                 code: opts.code,
             });
 
-            const user = toPortUser(data.user);
-
-            // `accessToken` is the only credential in this response now.
-            // Collapse phase 2 had the BFF return the opaque `vps_` bearer
-            // alongside it as `sessionToken`; phase 3a made this adapter ignore
-            // that field; phase 4 removed it from the wire.
-            const expiresAtMs = Date.parse(data.accessExpiresAt);
-            if (!data.accessToken || Number.isNaN(expiresAtMs)) {
-                // Fail the sign-in rather than half-completing it. A session
-                // whose expiry is unknown cannot be expired safely, and § 3.5
-                // rules out falling back to a default lifetime to paper over a
-                // malformed response.
-                return err({
-                    code: 'internal-error',
-                    cause: 'Verify response carried no usable access token',
-                });
-            }
-
-            this.accessToken = data.accessToken;
-            this.expiresAtMs = expiresAtMs;
-
-            if (typeof window !== 'undefined') {
-                try {
-                    localStorage.setItem(
-                        STORAGE_KEY_SESSION,
-                        JSON.stringify({
-                            accessToken: data.accessToken,
-                            expiresAt: data.accessExpiresAt,
-                            user,
-                        }),
-                    );
-                } catch {
-                    // ignore storage quota issues
-                }
-            }
-
-            this.setState({ status: 'signed-in', user });
-            return ok(undefined);
+            return this.adoptVerifiedSession(data);
         } catch (error) {
             return err(classifyOtpError(error, 'code'));
+        }
+    }
+
+    /**
+     * Take on a responder session the BFF just issued, from either door: the
+     * SMS code (`/auth/otp/verify`) or AT Protocol (`/auth/atproto/responder`).
+     * Both answer the same shape, so they share one place that stores it.
+     */
+    private adoptVerifiedSession(data: VerifyOtpResponse): Result<void, AuthError> {
+        const user = toPortUser(data.user);
+
+        // `accessToken` is the only credential in this response now.
+        // Collapse phase 2 had the BFF return the opaque `vps_` bearer
+        // alongside it as `sessionToken`; phase 3a made this adapter ignore
+        // that field; phase 4 removed it from the wire.
+        const expiresAtMs = Date.parse(data.accessExpiresAt);
+        if (!data.accessToken || Number.isNaN(expiresAtMs)) {
+            // Fail the sign-in rather than half-completing it. A session
+            // whose expiry is unknown cannot be expired safely, and § 3.5
+            // rules out falling back to a default lifetime to paper over a
+            // malformed response.
+            return err({
+                code: 'internal-error',
+                cause: 'Verify response carried no usable access token',
+            });
+        }
+
+        this.accessToken = data.accessToken;
+        this.expiresAtMs = expiresAtMs;
+
+        if (typeof window !== 'undefined') {
+            try {
+                localStorage.setItem(
+                    STORAGE_KEY_SESSION,
+                    JSON.stringify({
+                        accessToken: data.accessToken,
+                        expiresAt: data.accessExpiresAt,
+                        user,
+                    }),
+                );
+            } catch {
+                // ignore storage quota issues
+            }
+        }
+
+        this.setState({ status: 'signed-in', user });
+        return ok(undefined);
+    }
+
+    /**
+     * Redeem the one-time code AT Protocol sign-in returned, with the verifier
+     * this browser generated before leaving for the PDS. The AT Protocol
+     * alternative to `confirmSignIn`, with the same result: a 12-hour responder
+     * session and no refresh token.
+     */
+    async completeAtprotoSignIn(code: string, verifier: string): Promise<Result<void, AuthError>> {
+        try {
+            const data = await api.postData<VerifyOtpResponse>('/auth/atproto/responder', {
+                code,
+                verifier,
+            });
+            return this.adoptVerifiedSession(data);
+        } catch (error) {
+            return err({
+                code: 'internal-error',
+                cause: error instanceof Error ? error.message : 'AT Protocol sign-in failed',
+            });
         }
     }
 
@@ -378,8 +409,21 @@ export class HttpOtpAuthAdapter implements AuthPort {
 let instance: HttpOtpAuthAdapter | null = null;
 
 export function getHttpOtpAdapter(): AuthPort {
+    return getInstance();
+}
+
+function getInstance(): HttpOtpAuthAdapter {
     if (!instance) {
         instance = new HttpOtpAuthAdapter();
     }
     return instance;
+}
+
+/**
+ * Finish AT Protocol sign-in on the shared adapter instance. A function rather
+ * than a port method: AT Protocol is a door only the capture surface offers,
+ * so `AuthPort` doesn't grow a method every other adapter would have to refuse.
+ */
+export function completeAtprotoSignIn(code: string, verifier: string): Promise<Result<void, AuthError>> {
+    return getInstance().completeAtprotoSignIn(code, verifier);
 }

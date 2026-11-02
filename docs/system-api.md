@@ -421,6 +421,16 @@ disconnecting their identity `DELETE`s the row.
   before `PUT`. **The BFF never sees plaintext and never holds the key.**
 - **`PUT`** — `{ ciphertext: string }` (presence + string only; format opaque).
 
+### AT Protocol OAuth — replier handoff
+
+#### `PUT /api/v1/system/atproto-handoff/responder/:code`
+Written by apps/web's callback in `login-responder` mode: a replier on the
+capture surface signed in with AT Protocol. Body `{ uid, verifier }`; Postgres
+table `atproto_responder_handoffs`, 120-second TTL, single-use. It parks a uid,
+never a credential. There is no system consume: apps/public redeems the code at
+the public `POST /api/v1/auth/atproto/responder`, which mints the responder
+session (`specs/auth-architecture.md` § Replier AT Protocol sign-in).
+
 ### Auth — session minting
 
 #### `POST /api/v1/system/auth/session`, `/session/refresh`, `/session/revoke`

@@ -628,6 +628,16 @@ export const consumeHandoffCode = (
 ): ReturnType<typeof postgresAtproto.consumeHandoffCode> =>
     postgresAtproto.consumeHandoffCode(code, verifier);
 
+export const writeResponderHandoff = (
+    ...args: Parameters<typeof postgresAtproto.writeResponderHandoff>
+): Promise<void> => postgresAtproto.writeResponderHandoff(...args);
+
+export const consumeResponderHandoff = (
+    code: string,
+    verifier: string,
+): ReturnType<typeof postgresAtproto.consumeResponderHandoff> =>
+    postgresAtproto.consumeResponderHandoff(code, verifier);
+
 export type { OAuthStateLookup } from '../../adapters/outbound/postgres/atproto-oauth-store.js';
 export type { HandoffEntry } from '../../adapters/outbound/postgres/atproto-oauth-store.js';
 export type {

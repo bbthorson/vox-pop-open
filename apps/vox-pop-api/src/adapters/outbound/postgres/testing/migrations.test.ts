@@ -121,13 +121,15 @@ describe('the DDL', () => {
             // 4 (0006): idempotency_keys, pending_uploads, rate_limits. The
             // admin console (0009): admin_audit. Personal API keys (0012):
             // api_keys. Push devices (0013): push_tokens, replacing fcm_tokens.
-            // Expo tickets awaiting a receipt (0014): push_receipts.
+            // Expo tickets awaiting a receipt (0014): push_receipts. AT Protocol
+            // sign-in for repliers (0017): atproto_responder_handoffs.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
                 'api_keys',
                 'atproto_handoff_codes',
                 'atproto_oauth_sessions',
                 'atproto_oauth_states',
+                'atproto_responder_handoffs',
                 'connector_configs',
                 'handles',
                 'idempotency_keys',
@@ -179,11 +181,13 @@ describe('the DDL', () => {
                  WHERE c.contype = 'f' AND ref.relname = 'users'
                  ORDER BY c.conname`,
             );
-            // `api_keys` (0012), `push_tokens` (0013) and `push_receipts` (0014) declare their constraint inline, being newer
+            // `api_keys` (0012), `push_tokens` (0013), `push_receipts` (0014) and
+            // `atproto_responder_handoffs` (0017) declare their constraint inline, being newer
             // than the backfill that made the others deferred.
             expect(rows.map((r) => r.conname)).toEqual([
                 'api_keys_uid_fkey',
                 'atproto_handoff_codes_uid_fkey',
+                'atproto_responder_handoffs_uid_fkey',
                 'connector_configs_owner_id_fkey',
                 'organization_members_uid_fkey',
                 'people_owner_uid_fkey',
