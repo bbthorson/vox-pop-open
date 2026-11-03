@@ -160,7 +160,6 @@ const PATH_BASELINE = new Set([
     'specs/admin-dashboard.md::scripts/migrate-app-did-and-author.ts',
     'specs/admin-dashboard.md::specs/core-surface.md',
     'specs/admin-dashboard.md::specs/service-auth.md',
-    'specs/connector-ingestion-contract.md::specs/plan-b-connector-boundaries.md',
     'specs/design-system.md::apps/web/src/components/ui/StatusBadge.tsx',
     'specs/design-system.md::scripts/generate-icons.mjs',
     'specs/drafts/auth-passkeys.md::apps/core-api',

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-03
+last_validated: 2026-11-02
 ---
 
 # Spec: Design System & UI Patterns
@@ -40,15 +40,15 @@ Vox Pop runs two coexisting visual registers:
 
 | Register      | Applies to                                              | Feel                                                      |
 | ------------- | ------------------------------------------------------- | --------------------------------------------------------- |
-| **Workspace** | `/dashboard`, onboarding, settings, login/focus         | Dense-pro, Linear/Vercel-inspired, utilitarian            |
+| **Workspace** | the dashboard, onboarding, settings, login/focus        | Dense-pro, Linear/Vercel-inspired, utilitarian            |
 | **Editorial** | Creator public pages (`/@handle`, `/@handle/promptId`)  | Warm paper, serif display, generous whitespace, magazine  |
 
-Both registers share one token foundation (`:root` CSS variables in `packages/design-tokens`). The Editorial register is a scoped overlay applied via a `.theme-editorial` class on `Shell`, toggled by `AppLayout` when `publicHandle` is truthy. It overrides a narrow slice of tokens (`--background`, `--primary`, `--radius`, etc.) and adds its own ink/surface/rule ramp. Dashboard pages never receive this class.
+Both registers share one token foundation (`:root` CSS variables in `packages/design-tokens`). The Editorial register is a scoped overlay applied via a `.theme-editorial` class: apps/public sets it on `<body>` in `RootLayout.astro` (the whole public web is editorial) and again on `PublicShell`'s root, and apps/embed sets it on its own root. apps/web never adopts it, except to render the editorial profile card preview (`ProfilePreview`). It overrides a narrow slice of tokens (`--background`, `--primary`, `--radius`, etc.) and adds its own ink/surface/rule ramp. Dashboard pages never receive this class.
 
 - **This doc** covers the Workspace register.
 - **Editorial register**: see `specs/design-system-public.md` for tokens, typography, dot vocabulary, and component inventory.
 
-Never apply editorial tokens inside `/dashboard` routes. Never apply workspace tokens to creator public pages. The `PanelHeader` title switched to Arvo is the only sanctioned _token_ crossover — a subtle editorial nod within workspace density.
+Never apply editorial tokens inside dashboard routes (the `(dashboard)` route group, served at the app root; legacy `/dashboard` paths redirect there). Never apply workspace tokens to creator public pages. The `PanelHeader` title switched to Arvo is the only sanctioned _token_ crossover — a subtle editorial nod within workspace density.
 
 > **Package rename, 2026-08-22.** The component layer described below lives in
 > `@vox-pop/brand-ui`, which until this date was `@vox-pop/embed-ui`. Nothing about the
@@ -72,7 +72,7 @@ Establish a professional, high-density "Dashboard" architecture inspired by mode
 ## 1. Color tokens — one source, three consumers
 
 **Source of truth:** `packages/design-tokens/src/tokens.ts` and its CSS twin
-`packages/design-tokens/src/tokens.css`. Nothing else defines a palette value.
+`packages/design-tokens/src/tokens.css`. No other palette value is hand-picked.
 
 - **Light mode:** warm near-white paper (`36 30% 99%`) over a warm ink ramp.
 - **Dark mode:** warm espresso (`24 14% 7%`) — not navy, not pure black.
@@ -95,9 +95,10 @@ as `hsl(var(--primary))`. Each consumer reads that one source differently:
 
 | Consumer | How it reads the tokens |
 | --- | --- |
-| `apps/web`, `apps/public`, `apps/embed` | `globals.css` does `@import "@vox-pop/design-tokens/tokens.css"`; Tailwind v3 resolves `bg-primary` etc. through the shared preset. |
+| `apps/web`, `apps/public`, `apps/embed` | `globals.css` (apps/embed: `src/embed.css`) does `@import "@vox-pop/design-tokens/tokens.css"` (plus `motion.css`); Tailwind v3 resolves `bg-primary` etc. through the shared preset. |
 | Canvas / JS at runtime | `tokens.ts` (`lightTokens`/`darkTokens`), or `getComputedStyle` — see "Canvas and CSS Variables" below. |
-| `apps/mobile` | **Generated.** `apps/mobile/scripts/generate-theme.mjs` reads `tokens.ts` and emits `src/styles/tokens.css` (a Tailwind v4 `@theme` block) plus `src/theme.generated.ts` (hex, for props that take a JS color). |
+| `apps/mobile` | **Generated.** `apps/mobile/scripts/generate-theme.mjs` reads `tokens.ts` (via the built `dist/tokens.js`) and emits `src/styles/tokens.css` (a Tailwind v4 `@theme` block) plus `src/theme.generated.ts` (hex, for props that take a JS color). |
+| OG images / manifest / `theme-color` | `BRAND_COLORS` in `@vox-pop/ui/config/brand`: hex conversions asserted against `tokens.ts` by `brand.test.ts`, plus a few OG-only greys that are deliberately untokenized. |
 
 **Mobile is generated, never hand-copied.** `apps/mobile` previously kept a
 hand-maintained `src/theme.ts` of hex constants with a comment asking the next
@@ -139,7 +140,7 @@ The application uses specific animations to enhance user feedback without being 
 
 ### Mobile Dashboard Navigation (Workspace register)
 
-Workspace-register only — the dashboard at `/dashboard` on mobile (`< md`). Built on framer-motion (already a dependency); see `specs/frontend-patterns.md` § Mobile List ↔ Detail Layout for the mechanics.
+Workspace-register only — the dashboard on mobile (`< md`). Built on framer-motion (already a dependency); see `specs/frontend-patterns.md` § Mobile List ↔ Detail Layout for the mechanics.
 
 - **List ↔ detail panes** (`WorkspaceLayout`): the detail pane slides in over a still-mounted list via `AnimatePresence` (paired enter/exit), and can be **swiped right to dismiss** (drag follows the finger; commits past the distance/velocity thresholds in `config/timing.ts` `GESTURE`). Slide duration is `ANIMATION.PANE_SLIDE_MS`, easing `cubic-bezier(0.4,0,0.2,1)`.
 - **Bottom nav** (`MobileBottomNav`): an animated active indicator slides between tabs via a shared `layoutId` (spring); icons give `whileTap` scale feedback; tapping fires a short `navigator.vibrate(8)` haptic (guarded — no-op where unsupported).
@@ -189,8 +190,14 @@ every podcast app has a waveform and none of them mean async conversation by it.
 
 ```bash
 npm run icons          # rewrite the SVG + PNG + ICO set
-npm run icons:check    # CI: fails if the committed set is stale
+npm run icons:check    # fails if the committed set is stale
 ```
+
+> **As of 2026-11-02 the generator is not in the repo.** `.gitignore` ignores
+> `/scripts/*` with no exception for `generate-icons.mjs`, so the file has never
+> been committed and `npm run icons` fails on a fresh clone; `icons:check` is
+> not wired into CI either. The committed icon set is what the generator last
+> produced. Until the script is committed, treat that set as frozen.
 
 Hand-editing `favicon.svg` or the `icons/` PNGs is how the old mark ended up
 carrying `#F65831` two token changes after that value stopped existing. The one
@@ -211,38 +218,38 @@ The two dots are the UI. On the public prompt page (`/@handle/promptId`), the pa
 
 ### Animation Sequence
 
-1. **Entry**: Two dots slide in from opposite sides (top-left, bottom-right) and settle vertically
-2. **Auth mode**: Dots shrink to 64px icon size, dial pad appears in the connection area between them — reframing sign-up as "dialing in"
-3. **Success — Dots Merge**: After a successful reply, both dots fade/scale out and a single larger "merged dot" (1.3× size) springs in at center. This represents the prompter and replier being aligned/connected. The merged dot shows:
-   - Brief checkmark "Sent!" (1.5s)
-   - CTA: "Create your profile" for new users, or "Reply sent" for returning users
-   - Below: "See more from @{handle}" link
-   - "Send another reply" resets back to the two-dot state
+1. **Entry**: none on first paint (`initial={false}`, so the server-rendered hero is visible before hydration); later idle ↔ merged swaps cross-fade
+2. **Auth mode**: `AuthGateSheet` slides up as a bottom sheet over the page (phone dial pad → OTP, or an AT Protocol handle); the dots and prompt hero stay visible behind it
+3. **Success — Dots Merge**: After a successful reply, both dots fade out and a single merged dot with a checkmark springs in at center. This represents the prompter and replier being aligned/connected. Around it:
+   - The line "Thanks — we got it." / "{creator} will hear it next."
+   - CTA: "Create your profile", for new users only
+   - "Send another reply" (resets to the two-dot state) · "See more from {creator}"
 
 ### URL Scheme
 
 - `/@brad` — Public profile (user's prompts)
-- `/@brad/prompt-slug` — Public prompt page (two-dots layout)
-- `/@brad:@sara` — Private DM thread (authenticated, never shared publicly)
+- `/@brad/promptId` — Public prompt page (two-dots layout)
+- `/@brad:@sara` — **proposed, not built**: private DM thread (authenticated, never shared publicly)
 
 The **colon** (`:`) is a brandable URL delimiter unique to Vox Pop — two dots, two people, async connection. Future work: explore using symbols in URLs to distinguish public posts/replies vs DMs.
 
 ### Components
 
 - `DotMark` (`packages/brand-ui/src/components/DotMark.tsx`) — The **single, register-agnostic** circle primitive. `variant` × `tone` API. Used across public pages, embed, the new-prompt page, and the dashboard reply detail. Replaced the legacy `components/ui/Dot.tsx` everywhere (that file is now deleted).
-- `DotPair` (`packages/brand-ui/src/components/DotPair.tsx`) — Spatial arrangement primitive. Vertical column (listen · between · reply). An `orbit` variant shipped in PR #301 and was removed as dead code.
-- `TwoDotsAuthContext` — Shared state bus: auth gate, merge state, reCAPTCHA verifier.
-- `ListenDot` — Audio playback UI (progress ring, play/pause, `HairlineRipple`). Register-agnostic; the dashboard reply detail reuses it inside a `DotMark`, passing optional `mediaSession` for lockscreen controls.
+- `DotPair` (`packages/brand-ui/src/components/DotPair.tsx`) — Spatial arrangement primitive. Vertical column (listen · between · reply) by default; `orientation="responsive"` goes side-by-side at wider breakpoints. An `orbit` variant shipped in PR #301 and was removed as dead code.
+- `TwoDotsAuthContext` — Shared state bus: auth gate (request/dismiss, the pending recording), merge state, `isNewUser`.
+- `ListenDot` — Audio playback UI (progress ring, play/pause, `HairlineRipple`). Register-agnostic; the dashboard reply detail reuses it via `AudioDot`, passing optional `mediaSession` for lockscreen controls.
+- `AudioDot` (`packages/brand-ui/src/components/AudioDot.tsx`) — `DotMark` + `ListenDot` composite (player or `fallback`, one circle). Every listen-dot call site uses it; `ReplyDot` and `RecordingContent` deliberately own their own `DotMark`.
 - `HairlineRipple` (`packages/brand-ui/src/components/HairlineRipple.tsx`) — The production audio visualizer: concentric hairline rings on a heartbeat cadence, accelerating with amplitude. Honors `prefers-reduced-motion`. Replaced `RadialBlob` (PR #563). Also used standalone as the "now playing" micro-ripple on dashboard reply rows.
-- `ReplyDot` — Recording state machine (idle → recording → review → send → success).
+- `ReplyDot` — Recording state machine (idle → recording → review → (authenticating) → sending → success).
 - `MergedDotSuccess` — Editorial success layout (merged DotMark + serif line + secondary actions).
-- `AuthGate` — Phone OTP flow (phone entry → OTP verification).
+- `AuthGate` — Phone OTP flow (dial pad → OTP), with an AT Protocol handle sign-in alternative.
 - `AuthGateSheet` — Bottom-sheet wrapper around `AuthGate` used on the editorial prompt page.
 - `TwoDotsLayout` — Legacy vertical composition. **Retired and deleted**. Embed and card viewports have been fully migrated to use the modular `PublicPrompt.tsx` responsive layouts.
 
 ### Canvas and CSS Variables
 
-The Canvas API cannot resolve CSS variable references like `hsl(var(--primary))`. When using Canvas (e.g., `AudioVisualizer`), resolve CSS variables at runtime:
+The Canvas API cannot resolve CSS variable references like `hsl(var(--primary))`. When using Canvas (e.g., `HairlineRipple`), resolve CSS variables at runtime:
 
 ```typescript
 const raw = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
@@ -257,7 +264,7 @@ variable out of the react-native-css store.
 
 ## 6. General Styling Rules
 
-- **Text sizes**: Use standard Tailwind only (`text-xs`, `text-sm`, `text-base`, `text-lg`). Never use `text-[Npx]`.
+- **Text sizes**: Use standard Tailwind only (`text-xs`, `text-sm`, `text-base`, `text-lg`). Never use `text-[Npx]`; `text-2xs` is the token for fine print. Both this and the color rule below are lint errors (`vox-pop/no-arbitrary-font-size`, `vox-pop/no-hardcoded-colors`) in apps/web, apps/public, packages/ui and packages/brand-ui; apps/mobile enforces the color rule.
 - **Colors**: Use CSS variables via Tailwind (`text-primary`, `bg-success`, `text-destructive`, `bg-warning`). Never hardcode colors like `text-green-600` or `bg-red-500`, and never write a raw hex literal in a component.
   - **On mobile** the same class names work — that is the point of the generated `@theme` block, so a class lifted from `apps/web` resolves unchanged. Import the wrapped primitives from `@/tw` (plain `react-native` exports ignore `className`). When an API demands a JS color string rather than a class — `tabBarActiveTintColor`, a lucide icon `color` — use `themeFor(useColorScheme())` from `@/theme.generated`, not a literal.
 - **`--border` vs `--input`**: these are two different jobs and hold two
@@ -271,8 +278,9 @@ variable out of the react-native-css store.
     visual information that identifies a UI component, and our controls use
     `bg-background` — the same fill as the page behind them — so the border is
     the *only* thing saying "this is a field". Values are chosen as the lightest
-    that clear 3:1 on every ground a control can sit on, editorial's sunken
-    surface being the tightest at 3.12 (light) / 3.17 (dark).
+    that clear 3:1 on every ground a control can sit on, the tightest being
+    editorial's sunken surface at 3.12 (light) and its raised surface at 3.17
+    (dark).
 
   They were the same value until the split, which is exactly why call sites
   drifted across the line invisibly — `input.tsx` was on `border-border` while
@@ -287,10 +295,13 @@ variable out of the react-native-css store.
   the bar from two components that cannot import each other — apps/web's
   `AppHeader` (Next client component) and apps/public's `SiteHeader` (rendered
   under Astro) — so the shared thing is the class contract: `APP_HEADER_BAR`
-  (`h-14 md:h-16`, `border-border/50`, `shrink-0`), one `APP_HEADER_ROW` capped
+  (`border-border/50`, `shrink-0`) plus `APP_HEADER_HEIGHT` (`h-14 md:h-16`;
+  the capture surface uses the sanctioned `APP_HEADER_HEIGHT_COMPACT`, fixed
+  `h-14`), one `APP_HEADER_ROW` capped
   by an `APP_HEADER_MEASURE` (`full` on the dashboard, `wide`/80rem on
-  focus + marketing, `editorial`/72rem on the capture surface), and exactly two
-  clusters inside it (`APP_HEADER_LEFT`, `APP_HEADER_RIGHT`). The brand lockup
+  focus + marketing, `editorial`/72rem on the capture surface), and two clusters
+  inside it (`APP_HEADER_LEFT`, `APP_HEADER_RIGHT`), plus apps/web's optional
+  centered slot on non-dashboard pages. The brand lockup
   is mark + Arvo wordmark on every surface. Both apps have a test asserting
   they render these; add a named token to the module rather than a one-off
   class if a surface genuinely needs to differ.
@@ -315,10 +326,11 @@ The two-pane dashboard layout (Prompts / Inbox / Relationships tabs) gives every
 
 - Fixed `h-12`, sticky, Arvo small-caps title (`font-heading font-bold uppercase tracking-[0.08em] text-[0.8125rem]`). The custom `text-[0.8125rem]` and `tracking-[0.08em]` here are the one sanctioned exception to the "no arbitrary text sizes" rule in §6 — they're tokenized in the component, not duplicated by callers.
 - List panels are titled with the tab noun: `"Prompts"`, `"Inbox"`, `"Relationships"` (`RELATIONSHIPS_TAB_LABEL` in `packages/shared/types/people.ts`; one row there is a "contact"). Detail panels are titled with the instance (the handle or prompt title) via `titleAs="instance"`, not a type noun like "Reply Detail".
-- `PanelHeader` is a pure `left | title | right` layout. List panels put `PanelSearch` in `left` and one `PanelFilter` in `right`; detail panels put a mobile-only back `IconButton` in `left` and the pane's icon actions in `right`.
+- `PanelHeader` is a pure `left | title | right` layout. List panels put `PanelSearch` in `left` and their `PanelFilter`(s) in `right` (status before sort); detail panels put a mobile-only back `IconButton` in `left` and the pane's icon actions in `right`.
 - The filter per panel:
   - **Inbox:** "View" — composes (status × readStatus) into Unread / Live / Archived / All; search is server-side.
-  - **Prompts / Relationships:** "Sort"; search is client-side over the loaded list.
+  - **Prompts:** "View" (Live / Archived / All), then "Sort"; search is client-side over the loaded list.
+  - **Relationships:** "Sort"; search is client-side over the loaded list.
 - Opening search hides the title and the filter (they are not rendered, so they leave the tab order too). See the docblocks in `PanelSearch.tsx` and `PanelFilter.tsx` for why.
 
 ### DashboardListRow
@@ -342,7 +354,7 @@ interface DashboardListRowProps {
 }
 ```
 
-- Renders as `<div role="button" tabIndex={0}>` so internal interactive elements (Links, action menus, play buttons) nest cleanly. Keyboard activation via Enter/Space.
+- Renders as `<div role="button" tabIndex={0}>` when `onSelect` is given (a plain `div` otherwise), so internal interactive elements (Links, action menus, play buttons) nest cleanly. Keyboard activation via Enter/Space; ArrowUp/ArrowDown move focus between rows.
 - Padding `px-4 py-3`, border `border-b border-border/50`, slot gap `gap-3`.
 - Selection treatment: `bg-accent/15` + `border-l-primary` on a 2px left rail. A `border-l-2 border-l-transparent` baseline always reserves the 2px so layout doesn't shift when state flips.
 - Hover (interactive rows only): `bg-accent/10` — deliberately lighter than the selected tint, so a hovered row never outweighs the selected one.
