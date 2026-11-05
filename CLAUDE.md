@@ -369,6 +369,13 @@ Before touching `.github/workflows/ci.yml`:
 *   **Marketing copy voice:** `docs/voice.md`
 *   **Testing strategy:** `specs/testing-strategy.md`
 *   **Apps catalog:** `apps/README.md` · **Lexicons:** `lexicons/README.md`
+*   **Antiphony contract:** `@antiphony/shared` is pinned **exactly** in
+    `packages/shared/package.json`, and raising it is a deliberate act.
+    `packages/shared/types/audio.contract.test.ts` fails if a `dev.antiphony.*`
+    shape is redefined locally or the re-export list stops covering upstream.
+    The one Vox Pop narrowing is `AudioEmbedView.url` → `httpsUrl()`. The
+    adoption that set this up is archived at
+    `specs/archive/antiphony-contract-adoption.md`.
 
 ### 2. Work in progress
 *   **Organizations:** `specs/organizations.md` — orgs own their prompts under their
@@ -389,11 +396,6 @@ Before touching `.github/workflows/ci.yml`:
     same prompt, so server-side counting turns one unfurl into three views.
     **The numbers are advisory — the beacon is public, so nothing that spends,
     gates, bills or ranks may read them.**
-*   **Antiphony contract adoption:** `specs/antiphony-contract-adoption.md` —
-    executed. Raising the exact `@antiphony/shared` pin is a deliberate act;
-    `packages/shared/types/audio.contract.test.ts` fails if a `dev.antiphony.*`
-    shape is redefined locally or the re-export list stops covering upstream.
-    The one Vox Pop narrowing is `AudioEmbedView.url` → `httpsUrl()`.
 *   **Settings & channels:** `specs/channels.md` — the settings sections on both
     apps, and the phone channel's model. Sign-in is AT Protocol only, so settings
     hold no email or second factor; org settings will live with the org.

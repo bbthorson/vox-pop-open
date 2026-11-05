@@ -125,7 +125,7 @@
     "lint": "eslint .",
     "test": "vitest run"
   },
-  "//@antiphony/shared": "PINNED EXACTLY, not with a caret — this is a protocol contract, and an unattended minor bump is precisely what produced the drift `specs/antiphony-contract-adoption.md` exists to undo. `types/audio.ts` and `types/blob.ts` in this package are thin re-exports of it; raising this number is a deliberate act with a diff to read, not a side effect of `npm update`. Declared HERE rather than on the consuming apps because every one of them reaches the contract through `@vox-pop/shared`, and a workspace dependency's dependencies are installed with it — the one placement that survives the scoped `npm ci --workspace=apps/<app>` Workers Builds runs (same reasoning as the esbuild note below).",
+  "//@antiphony/shared": "PINNED EXACTLY, not with a caret — this is a protocol contract, and an unattended minor bump is precisely what produced the drift `specs/archive/antiphony-contract-adoption.md` exists to undo. `types/audio.ts` and `types/blob.ts` in this package are thin re-exports of it; raising this number is a deliberate act with a diff to read, not a side effect of `npm update`. Declared HERE rather than on the consuming apps because every one of them reaches the contract through `@vox-pop/shared`, and a workspace dependency's dependencies are installed with it — the one placement that survives the scoped `npm ci --workspace=apps/<app>` Workers Builds runs (same reasoning as the esbuild note below).",
   "dependencies": {
     "@antiphony/shared": "0.13.0",
     "zod": "^4.0.0"

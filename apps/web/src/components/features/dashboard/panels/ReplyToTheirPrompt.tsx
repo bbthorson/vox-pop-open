@@ -21,6 +21,8 @@ export function ReplyToTheirPrompt({ promptId, recipientLabel }: { promptId: str
     const [recording, setRecording] = useState<Blob | null>(null);
     const [phase, setPhase] = useState<RecordPhase>('idle');
     const [permissionError, setPermissionError] = useState<string | null>(null);
+    /** Why the recorder ended a take on its own (screen locked, mic lost). */
+    const [recorderNotice, setRecorderNotice] = useState<string | null>(null);
     const send = useSendReply(promptId);
 
     if (send.isSuccess) {
@@ -81,6 +83,7 @@ export function ReplyToTheirPrompt({ promptId, recipientLabel }: { promptId: str
                     acceptLabel={`Send reply to ${recipientLabel}`}
                     acceptIcon="send"
                     onPermissionError={setPermissionError}
+                    onNotice={setRecorderNotice}
                     onPhaseChange={setPhase}
                 />
                 <EditorialMeta as="p" aria-live="polite" className="flex items-center gap-1.5">
@@ -92,6 +95,12 @@ export function ReplyToTheirPrompt({ promptId, recipientLabel }: { promptId: str
                 <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>{permissionError}</AlertDescription>
+                </Alert>
+            )}
+            {recorderNotice && (
+                <Alert data-testid="recorder-notice">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{recorderNotice}</AlertDescription>
                 </Alert>
             )}
             {send.isError && recording && (

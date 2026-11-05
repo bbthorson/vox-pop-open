@@ -1,11 +1,14 @@
----
-status: active
-last_validated: 2026-09-05
----
-
 # Adopting `@antiphony/shared` — retiring the forked protocol contract
 
-> **Status:** **Executed 2026-09-05** — phases 0–5 all shipped. **Owner:** Brad.
+> **Status:** **Executed 2026-09-05** — phases 0–5 all shipped. **Archived
+> 2026-11-05.** **Owner:** Brad.
+>
+> **This is a snapshot of the adoption at `@antiphony/shared` 0.5.0. It is not
+> the current state.** The version numbers and `npm view` outputs below are from
+> then. Today's pin is in `packages/shared/package.json`. What is still enforced
+> is in `CLAUDE.md` § 1 ("Antiphony contract") and
+> `packages/shared/types/audio.contract.test.ts`.
+>
 > **Premise:** Vox Pop hand-maintained a copy of a contract that is published on
 > npm, and the copy had drifted. Every claim below was verified against both
 > trees; the verification commands are in § 7. Two of them turned out to be

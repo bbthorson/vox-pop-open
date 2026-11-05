@@ -219,7 +219,7 @@ updates:
           # platform's protocol contract, and `types/audio.contract.test.ts`
           # fails if the re-export list stops covering what upstream publishes.
           # Raising the pin is a contract adoption decision (see
-          # specs/antiphony-contract-adoption.md), not a dependency bump, so it
+          # specs/archive/antiphony-contract-adoption.md), not a dependency bump, so it
           # should not arrive as one.
           - dependency-name: '@antiphony/shared'
 

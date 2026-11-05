@@ -267,6 +267,10 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
     // dots (outside the clipped circle), distinct from `pendingError` which
     // covers the embed-redirect handoff failure.
     const [replyError, setReplyError] = useState<string | null>(null);
+    // Why the recorder stopped a take on its own (screen locked, mic lost).
+    // Not an error — the take is still there to send — so it is not styled
+    // as one.
+    const [replyNotice, setReplyNotice] = useState<string | null>(null);
     const didTriggerPendingAuth = useRef(false);
 
     // Return from AT Protocol sign-in (`lib/atproto-responder.ts`). apps/web
@@ -610,6 +614,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                         authGate={authGateAdapter}
                                         mergeStateSignal={mergeState}
                                         onError={setReplyError}
+                                        onNotice={setReplyNotice}
                                         dotClassName="size-[clamp(10rem,24dvh,15rem)] md:size-[clamp(12rem,22dvmin,18rem)]"
                                         dotLabel="REPLY"
                                         dotLayoutId="reply-dot"
@@ -679,6 +684,15 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                 className="mt-4 text-center text-sm text-destructive max-w-prose"
                             >
                                 {replyError}
+                            </p>
+                        )}
+                        {replyNotice && (
+                            <p
+                                role="status"
+                                data-testid="reply-notice"
+                                className="mt-4 text-center text-sm text-ink-muted max-w-prose"
+                            >
+                                {replyNotice}
                             </p>
                         )}
                     </motion.div>

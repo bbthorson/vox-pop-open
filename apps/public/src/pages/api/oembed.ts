@@ -89,7 +89,7 @@ export const GET: APIRoute = async ({ request }) => {
     author_url: `${APP_CONFIG.PUBLIC_BASE_URL}/@${canonical}`,
     width,
     height,
-    html: `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="microphone" style="border-radius:8px;border:1px solid #e5e7eb;"></iframe>`,
+    html: `<iframe src="${embedUrl}" width="${width}" height="${height}" frameborder="0" allow="microphone; screen-wake-lock" style="border-radius:8px;border:1px solid #e5e7eb;"></iframe>`,
     // `thumbnail_url` is back. It was dropped when the Astro migration deleted
     // the Next `ImageResponse` handler it pointed at, leaving the field
     // advertising a URL that 404s; the card now renders on satori + resvg-wasm

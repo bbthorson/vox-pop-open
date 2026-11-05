@@ -14,6 +14,7 @@ These documents describe work that has **fully shipped**. They are preserved so 
 | [`ai-enrichment-split.md`](ai-enrichment-split.md) | Extracted 15 AI-derived fields into the `enrichments/replies/items/{id}` namespace. |
 | [`antiphony.md`](antiphony.md) | Antiphony platform rebranding and architecture split plan. |
 | [`antiphony-data-model.md`](antiphony-data-model.md) | The 2026-06 design session behind the `dev.antiphony.*` model; built since in `bbthorson/antiphony`, which is authoritative. Archived 2026-10-11. |
+| [`antiphony-contract-adoption.md`](antiphony-contract-adoption.md) | Retired Vox Pop's forked copy of the protocol contract in favour of `@antiphony/shared` (executed 2026-09-05, at 0.5.0). What still holds is in `CLAUDE.md` § 1 and `packages/shared/types/audio.contract.test.ts`. Archived 2026-11-05. |
 | [`antiphony-roadmap.md`](antiphony-roadmap.md) | Roadmap for Antiphony protocol and service development. |
 | [`apps-public-split.md`](apps-public-split.md) | Separation of public prompt capture and marketing pages from `apps/web`. |
 | [`auth-credential-collapse.md`](auth-credential-collapse.md) | Consolidated browser tokens and session cookies into a single JWT + refresh token model (shipped 2026-08-12). |

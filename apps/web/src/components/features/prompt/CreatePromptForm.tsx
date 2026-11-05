@@ -36,6 +36,9 @@ export default function CreatePromptForm({
 }: CreatePromptFormProps = {}) {
   const { state, actions } = usePromptCreation({ onNavigateAway });
   const [permissionError, setPermissionError] = React.useState<string | null>(null);
+  // Why the recorder ended a take on its own (screen locked, mic lost). Not an
+  // error: the take is still in review.
+  const [recorderNotice, setRecorderNotice] = React.useState<string | null>(null);
 
   const {
     audioBlob,
@@ -195,6 +198,15 @@ export default function CreatePromptForm({
           </AlertDescription>
         </Alert>
       )}
+      {recorderNotice && (
+        <Alert data-testid="recorder-notice">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Recording stopped</AlertTitle>
+          <AlertDescription>
+            <span>{recorderNotice}</span>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Record Dot.
           Capture stage (idle/recording): the dot is large and vertically
@@ -266,6 +278,7 @@ export default function CreatePromptForm({
               onRecordingStatusChange?.(recording);
             }}
             onPermissionError={(err) => setPermissionError(err)}
+            onNotice={setRecorderNotice}
             onPhaseChange={setRecordPhase}
           />
         </div>

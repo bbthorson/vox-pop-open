@@ -50,7 +50,7 @@ bans importing `@antiphony/core`, and all platform reads go through
 > `packages/shared` was renamed to `@vox-pop/shared` (`private: true`) to resolve
 > shadowing the npm package. It now imports and re-exports the pinned upstream
 > `@antiphony/shared` package (currently `0.9.1`) in `types/audio.ts` and
-> `types/blob.ts` for the protocol half (see `specs/antiphony-contract-adoption.md`).
+> `types/blob.ts` for the protocol half (see `specs/archive/antiphony-contract-adoption.md`).
 > The app-layer types (`types/views.ts`, prompt/reply/user/org/connector/screening
 > records, `types/channels.ts`) remain defined here in `@vox-pop/shared`.
 

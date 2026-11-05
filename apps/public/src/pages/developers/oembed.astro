@@ -64,7 +64,9 @@ const response = `{
   <p>
     Insert <code>html</code> into your page as it is. It's an iframe pointing at{' '}
     <code>{embedBase}</code>, which is built to be framed by any site. Keep the{' '}
-    <code>allow="microphone"</code> attribute: without it the browser won't let a listener record.
+    <code>allow="microphone; screen-wake-lock"</code> attribute. Without <code>microphone</code> the browser
+    won't let a listener record. Without <code>screen-wake-lock</code> a phone can lock mid-reply, which
+    stops the recording.
   </p>
   <p>
     Use <code>thumbnail_url</code> when you show a link preview instead of the live recorder. It's a

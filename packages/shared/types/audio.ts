@@ -22,7 +22,7 @@ import { httpsUrl } from './records';
  * `@antiphony/shared/types/audio` directly for the reason given in
  * `types/blob.ts`: `shared/*` resolves through a tsconfig path alias to
  * source, `@antiphony/shared` through node_modules to built `dist/`. See
- * `specs/antiphony-contract-adoption.md`.
+ * `specs/archive/antiphony-contract-adoption.md`.
  *
  * ## What is NOT upstream's, and why
  *

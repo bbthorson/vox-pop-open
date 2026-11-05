@@ -246,7 +246,7 @@ describe('antiphonyReplyToReplyView', () => {
 });
 
 /**
- * The processed-variant alignment (`specs/antiphony-contract-adoption.md` § 5
+ * The processed-variant alignment (`specs/archive/antiphony-contract-adoption.md` § 5
  * phase 4).
  *
  * **Where the resolution actually happens.** Antiphony's `AudioPostService`

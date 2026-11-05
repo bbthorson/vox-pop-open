@@ -31,7 +31,7 @@ const calls = [
 const iframe = `<iframe
   src="${embedBase}/${sample.handle}/${sample.promptId}"
   width="400" height="600"
-  allow="microphone"
+  allow="microphone; screen-wake-lock"
   style="border: 0"
 ></iframe>`;
 ---
@@ -127,7 +127,8 @@ const iframe = `<iframe
   <h2>Without JavaScript</h2>
   <p>
     Where you can't add a script tag, use a plain iframe. Keep <code>allow="microphone"</code>, or the
-    record button won't work.
+    record button won't work. <code>screen-wake-lock</code> keeps a phone's screen from locking partway
+    through a reply. Without it, a phone that locks mid-reply stops the recording.
   </p>
   <CodeBlock label="HTML" code={iframe} />
   <p>

@@ -13,7 +13,7 @@
  * here resolves `shared/*` through a tsconfig path alias **to source**, while
  * `@antiphony/shared` resolves through node_modules to built `dist/`. Keeping
  * the specifier stable is what let the fork die without a rename storm across
- * the tree. See `specs/antiphony-contract-adoption.md`.
+ * the tree. See `specs/archive/antiphony-contract-adoption.md`.
  *
  * **Nothing Vox Pop-specific belongs in here.** An addition would be a new
  * fork; `types/audio.ts` documents the bar a local override has to clear.
