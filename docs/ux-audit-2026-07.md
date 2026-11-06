@@ -1,17 +1,36 @@
 ---
 status: active
-last_validated: 2026-09-21
+last_validated: 2026-11-06
 ---
 
 # UX/UI Audit — July 2026 (apps/web, "the inbox")
 
+> **Re-validated 2026-11-06.** Every finding without a ✅ was re-checked against
+> the tree. The 2026-09-21 summary below had two problems: it still listed R13,
+> fixed on 2026-09-23, and it missed a set of findings that never got a status
+> marker at all. Of those, **L2, the `specs/design-system.md` §7 drift and
+> `REPLY_SORT_OPTIONS` turned out to be fixed** and are now marked. R11 and C3
+> are half fixed. **S3, S6, S7, C8 and M3 are still open**, and their line
+> citations were re-resolved.
+>
+> **What is open as of 2026-11-06,** none of it high severity:
+> - Inbox: **R11's fallback** (no mp3 rendition → the button navigates to the
+>   raw audio), **R15** (highlight uses the raw query).
+> - Shell: **S3** (org switcher clips the tab pane), **S6** (no user menu),
+>   **S7** (no in-app unread badge).
+> - Cross-panel: **C3** (Prompts tab does not scroll to top on reset), **C8**
+>   (unlabelled Activity count), **C12's successor** (`PromptsTab` statically
+>   imports its detail panel).
+> - Org context: **M3** (soft refresh, silent failure).
+> - June carry-over: **D8** (no inline sentiment legend in list rows).
+>
 > **Re-validated 2026-09-21.** Every open finding below was re-checked against
 > the tree. **R12, C10, C1, C11 and R14 were fixed in that pass;** C4, C9 and M1
 > turned out to have been fixed earlier without this document being updated, and
 > C12's subject no longer exists. Three paths had moved and are corrected
 > inline.
 >
-> **What is still open:** R13 and R15 (reply detail copy and state), C12's
+> **What was still open then:** R13 and R15 (reply detail copy and state), C12's
 > successor (`PromptsTab` statically imports its detail panel), and D8 (no
 > inline sentiment legend in list rows). Nothing high-severity remains; the
 > write-path cluster that motivated this audit is entirely closed, as is the
@@ -303,8 +322,24 @@ while the two secondary tabs are covered.
   (`ReplyDetailPanel.tsx:175`) also prefers enhanced; the list player is the
   outlier.
 
-- **R11 — The Download link opens a tab instead of downloading.**
-  `ReplyDetailPanel.tsx:174-183` puts `download` on an `<a href>` pointing at a
+- **R11 — The Download link opens a tab instead of downloading.** —
+  **Half fixed (found 2026-11-06).** The button now calls
+  `GET /api/v1/replies/{id}/download`
+  (`apps/web/src/components/features/dashboard/panels/ReplyDetailPanel.tsx`).
+  When an mp3 rendition is ready, that route hands back a BFF
+  `/api/v1/media/{token}` URL that streams it with `Content-Disposition:
+  attachment` and a composed filename, and the file saves. **The fallback still
+  has the original bug.** With no rendition ready (Antiphony rejects the
+  source, the readiness probe fails, or `ANTIPHONY_RENDITIONS` is unset, which
+  is every local stack), the route returns the raw cross-origin Antiphony URL
+  with `format: 'original'` and no header
+  (`apps/vox-pop-api/src/lib/reply-download.ts:94-96`). The panel clicks an
+  anchor to it, the browser ignores `download` cross-origin, and because the
+  anchor has no `target` the dashboard tab itself navigates to the audio.
+  The panel's comment says the browser "names the file from the URL"; it does
+  not. Fix: stream the original through the media route too, so both formats
+  take one path.
+  Was: `ReplyDetailPanel.tsx:174-183` put `download` on an `<a href>` pointing at a
   signed Cloud Storage URL — a different origin. Browsers ignore the `download`
   attribute cross-origin, so this navigates to the audio rather than saving it.
   Needs a `fetch` → `blob:` object URL, or `response-content-disposition` on
@@ -414,8 +449,10 @@ while the two secondary tabs are covered.
 
 ### Medium
 
-- **S3 — The org switcher pushes the dashboard past its own height.**
-  `UnifiedDashboardClient.tsx:62-91`: an `h-full` wrapper contains the switcher
+- **S3 — The org switcher pushes the dashboard past its own height.** —
+  **Still open 2026-11-06,** now at
+  `apps/web/src/components/features/dashboard/UnifiedDashboardClient.tsx:102-110`.
+  `UnifiedDashboardClient.tsx:62-91` (as of July): an `h-full` wrapper contains the switcher
   row (`px-4 py-2 border-b`, ~44px) *plus* a tab pane that is itself `h-full`.
   Content therefore exceeds 100% by the switcher's height, and `main` is
   `overflow-hidden` — so for every multi-org user the bottom ~44px of every tab
@@ -456,11 +493,16 @@ while the two secondary tabs are covered.
 ### Low
 
 - **S6 — Still no user menu in the chrome.** `AppHeader` carries only "New
-  Prompt" and a Settings gear; sign-out remains at `SettingsForm.tsx:847` — line
-  847 of an 892-line page. (June audit flagged this; unchanged.)
+  Prompt" and a Settings gear. (June audit flagged this.) — **Still open
+  2026-11-06, but less buried:** `SettingsForm.tsx` is gone, and "Log out" is
+  now on the settings hub
+  (`apps/web/src/components/features/user/settings/SettingsHub.tsx:120`), not
+  at line 847 of an 892-line page. It is still two clicks from anywhere.
 - **S7 — The unread count is computed but never shown in-app.**
-  `use-badge-counts.ts` maintains a live `unreadCount` from Firestore and it
-  feeds only `navigator.setAppBadge`. There's no badge on the Replies tab in
+  `apps/web/src/hooks/use-badge-counts.ts` derives `unreadCount` from the
+  profile's `unreadReplyCount` (it read Firestore in July), and it feeds only
+  `navigator.setAppBadge` and the notification-permission prompt. **Still open
+  2026-11-06.** There's no badge on the Replies tab in
   either the sidebar or the bottom nav — the one place a user would look.
   (Now unblocked — R2 added the reset path, so a nav badge would count down correctly.)
 
@@ -507,6 +549,10 @@ while the two secondary tabs are covered.
   tapped. `PerformanceTab` doesn't — it has no `resetNonce` subscription and
   passes no `scrollRef` to its list panel. Tapping Prompts in the bottom nav
   behaves differently from tapping the other two.
+  — **Half fixed (found 2026-11-06).** `PromptsTab.tsx` (the renamed
+  `PerformanceTab`) now subscribes to `resetNonce` and clears the open prompt.
+  It still passes no `scrollRef`, so a tap does not scroll the list to the top
+  the way `RepliesTab` does.
 
 - **C4 — `NotesField` renders a heading its callers already rendered.** — ✅
   **Fixed (this branch).** Heading removed; the save-status row is now always
@@ -560,6 +606,10 @@ while the two secondary tabs are covered.
   client-side filter over one 100-item inbox page, capped at 50 (`:71-88`). For
   an active contact these disagree with no explanation. Either label it
   ("Recent 50") or drop the number.
+  — **Still open 2026-11-06.** The cap is now a named, commented constant
+  (`ACTIVITY_PAGE_SIZE = 50`, `PersonDetailPanel.tsx:51`), but the heading
+  still shows a bare `replies.length` (`:406-410`) beside "Total replies"
+  (`:326`).
 
 ### Low
 
@@ -646,7 +696,10 @@ while the two secondary tabs are covered.
   **not** re-mint the session cookie. If the claims genuinely live in the
   cookie, this is the wrong call for the stated reason. The `catch` is
   `console.error` only (`:45-47`): a failed switch is indistinguishable from a
-  no-op click.
+  no-op click. — **Still open 2026-11-06,** unchanged at
+  `apps/web/src/components/features/dashboard/OrgContextSwitcher.tsx:42-46`.
+  Org scoping is `specs/organizations.md`'s, so fix this with that work rather
+  than on its own.
 
 ---
 
@@ -751,7 +804,14 @@ pass.
   duplicated in `apps/telephony/src/app.ts:46` and pinned by tests in both apps,
   so correcting the default is its own change. Flag for the BFF audit.
 
-- **L2 — `dev-login` can't exercise any client-side write locally.** The
+- **L2 — `dev-login` can't exercise any client-side write locally.** — ✅
+  **Resolved by the auth rewrite (found 2026-11-06).** The browser no longer
+  has a Firebase SDK to sign in. `SessionTokenAuthAdapter`
+  (`packages/web-auth/lib/auth/session-token-adapter.ts`) reads the same
+  readable `__session` cookie that `dev-login` mints, so `authenticatedApi`
+  has a bearer locally. The mechanism below no longer exists. This was checked
+  in the code, not re-driven in a browser.
+  Was: The
   documented local auth path (`POST /api/auth/dev-login`, per the `run-web`
   skill) mints the `__session` cookie — which is all `serverProxy` needs, so
   every SSR read works and the dashboard looks fully functional. But it never
@@ -781,7 +841,9 @@ pass.
   affordance on the right". Search moved into `PanelHeader`
   (`PanelHeader.tsx:47`, right-aligned, `w-44 sm:w-56`) and `ListControls`
   became a `justify-end` row of selects only (`ListControls.tsx:52`). The
-  current shape is arguably better — the doc just needs to catch up.
+  current shape is arguably better — the doc just needs to catch up. — ✅
+  **Fixed (found 2026-11-06).** §7 now describes the one-bar `PanelHeader`
+  composition, and `ListControls` / `PanelControls` are gone from the tree.
 - **`specs/design-system.md` §4 documents `DashboardControls`**, which is not
   imported anywhere. Dead component, live spec section. — ✅ **Fixed
   2026-07-25.** `DashboardControls.tsx` + its test are deleted, and §4 now
@@ -805,7 +867,9 @@ pass.
 - **`REPLY_SORT_OPTIONS`** (`config/dashboard-controls.ts`) is exported and
   unused; `ReplyFeedPanel.tsx:183-190` documents why the Sort control was
   removed. Fine to keep, but it should reference `docs/tech-debt.md #9` from the
-  config too, or it'll get re-wired by someone reading only the config.
+  config too, or it'll get re-wired by someone reading only the config. — ✅
+  **Fixed (found 2026-11-06):** the export is deleted, and nothing in
+  `apps/web` names it.
 
 ---
 
@@ -922,6 +986,19 @@ Worth protecting during any of the above:
    → 71/549, and every Replies component named in § Test coverage now has a
    test file.
 
-**Remaining, in the order I would take them:** ~~R13~~ (fixed 2026-09-23), R15 (highlight uses the raw query while results use
-the debounced one), C12's successor (`PromptDetailPanel` static import), and D8
-(no inline sentiment legend in list rows).
+**Remaining as of 2026-11-06, in the order I would take them:**
+
+1. **R11's fallback:** a click that can take the user out of the dashboard.
+   It is the only open finding that loses the user's place.
+2. **R15:** the highlight uses the raw query while results use the debounced
+   one. `useReplySearch` would need to return its `debouncedQuery`
+   (`apps/web/src/hooks/use-reply-search.ts:43`) for `ReplyFeedPanel` to pass
+   it (`panels/ReplyFeedPanel.tsx:316`).
+3. **S3:** org-switcher height. One layout change, and it clips every tab for
+   multi-org users.
+4. **C3 (scroll half) and C12's successor:** both in `PromptsTab.tsx`, so do
+   them as one change.
+5. **C8:** label the Activity count.
+6. **S7, then S6:** shell work. S7 got cheaper once R2 made the count come down.
+7. **D8:** the inline sentiment legend.
+8. **M3:** together with the organizations work, not on its own.

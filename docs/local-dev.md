@@ -1,18 +1,19 @@
 ---
 status: active
-last_validated: 2026-09-14
+last_validated: 2026-11-06
 ---
 
 # Local Development Runbook
 
 How to run Vox Pop locally. The frontend clients (`apps/web`, `apps/public`,
 `apps/embed`) route their traffic through the Hono BFF composition gateway
-(`apps/vox-pop-api`), which stubs the Antiphony upstream and reads a local
-Postgres.
+(`apps/vox-pop-api`), which stubs the Antiphony upstream
+(`apps/vox-pop-api/src/lib/antiphony-stub.ts`, selected by
+`VOXPOP_ANTIPHONY_STUB=true`) and reads a local Postgres.
 
-Running locally requires **two things up and wired together**: the BFF API
-server and the web client. `npm run dev:stack` does both, plus the migrate and
-seed steps, in one command.
+Running locally requires **at least two things up and wired together**: the BFF
+API server and a client. `npm run dev:stack` brings up all of it, plus the
+migrate and seed steps, in one command.
 
 > **The Firebase emulators are gone**, along with the JDK they needed. The BFF's
 > datastore is Postgres now, and `dev:stack` points `DATABASE_URL` at an
@@ -26,7 +27,7 @@ seed steps, in one command.
 
 ```bash
 npm run doctor       # check prerequisites (optional — dev:stack runs it first)
-npm run dev:stack    # migrate + seed + Hono BFF + web dashboard, all wired
+npm run dev:stack    # build packages, migrate + seed, then BFF + telephony + web + public, all wired
 ```
 
 Then open http://localhost:3000 and sign in locally:
@@ -38,8 +39,10 @@ curl -X POST http://localhost:3000/api/auth/dev-login   # session for seeded `de
 (`dev-login` is an `apps/web` route on :3000, not a BFF route — it mints the
 `__session` cookie the browser then presents to the BFF on :8091.)
 
-`Ctrl-C` tears the whole stack down — all four processes, including the Astro
-dev server on `:3002`. That is only true because `apps/public`'s `dev` script
+`dev:stack` runs five processes under one `concurrently -k`: the package
+watchers (`dev:packages`), the BFF on `:8091`, telephony on `:8092`, the web
+dashboard on `:3000` and the Astro public site on `:3002`. `Ctrl-C` tears all
+five down, including the Astro dev server. That is only true because `apps/public`'s `dev` script
 pins `ASTRO_DEV_BACKGROUND=1`; see
 [Astro auto-daemonizes under an AI agent](#astro-auto-daemonizes-under-an-ai-agent).
 
@@ -49,7 +52,7 @@ pins `ASTRO_DEV_BACKGROUND=1`; see
 
 | Requirement | Why | Check |
 | :--- | :--- | :--- |
-| **Node 22** (see `.nvmrc`) | Node 25 can crash on ESM/CJS interop loader issues | `node -v` |
+| **Node 22** (see `.nvmrc`) | Node 25 crashes the BFF's dev server on an ESM/CJS interop error | `node -v` |
 | Free ports | 8091 (BFF), 8092 (telephony), 3000 (web), 3002 (public) | `npm run doctor` |
 
 That is the whole list. A JDK and the Firebase CLI used to be here and are not
@@ -254,10 +257,16 @@ The BFF signs the session JWT apps/web verifies on every gated page render
 **Locally you need nothing.** With the variable unset the BFF generates an
 ephemeral keypair at boot and publishes it, so `npm run dev:stack` just works.
 Sessions do not survive a BFF restart, which is the correct trade locally and
-unacceptable in production — so the server **refuses to boot** in production
-without it (`assertProductionKeyConfigured`). Without that guard, each Cloud Run
-instance would sign with its own key and users would be logged out at random
-depending on which instance served the request.
+unacceptable in production. Without a configured key, each Worker isolate would
+sign with its own and users would be logged out at random depending on which
+isolate served the request.
+
+The guard differs by runtime. Under Node (`apps/vox-pop-api/src/index.ts`) the
+server **refuses to boot** without it in production
+(`assertProductionKeyConfigured`). The deployed BFF is a Worker
+(`apps/vox-pop-api/src/worker.ts`), which has no startup step to fail. There,
+a missing key shows up as a 500 on the first sign-in. Check it with
+`wrangler secret list --name vox-pop-api` before trusting a fresh deploy.
 
 Generate and store one:
 
@@ -268,18 +277,23 @@ node -e "import('jose').then(async j => {
   process.stdout.write(JSON.stringify(await j.exportJWK(privateKey)));
 })"
 
-# store it (printf, NOT echo — a trailing newline corrupts the JSON)
+# keep the original in Secret Manager (printf, NOT echo — a trailing newline corrupts the JSON)
 printf '%s' '<the JWK JSON>' | gcloud secrets versions add SESSION_JWT_PRIVATE_KEY \
   --project=vox-pop-simple --data-file=-
+
+# then copy it onto the BFF Worker without printing it
+gcloud secrets versions access latest --secret=SESSION_JWT_PRIVATE_KEY \
+  --project=vox-pop-simple | npx wrangler secret put SESSION_JWT_PRIVATE_KEY --name vox-pop-api
 ```
 
-Then bind it on the BFF's Cloud Run service (see
-`.github/workflows/deploy-bff.yml`), not on App Hosting: apps/web verifies with
-the *public* key it fetches over HTTP and must never hold the private one.
+Set it on the BFF Worker (`vox-pop-api`) only, never on apps/web: apps/web
+verifies with the *public* key it fetches over HTTP and must never hold the
+private one. The full list of BFF secrets is the comment block at the end of
+`apps/vox-pop-api/wrangler.jsonc`.
 
 **Rotating.** Set the secret to a JSON **array** of JWKs. Index 0 signs; every
 entry is published, so tokens minted by the outgoing key stay valid for their
-remaining 15 minutes. Drop the old entry on the next deploy:
+remaining 15 minutes. Drop the old entry once those have expired:
 
 ```json
 [ { "…new key…" }, { "…outgoing key…" } ]
@@ -312,15 +326,17 @@ telephony uses. To provision a new one (e.g. in a fresh account):
 curl -u "$TWILIO_ACCOUNT_SID:$TWILIO_AUTH_TOKEN" -X POST \
   https://verify.twilio.com/v2/Services \
   --data-urlencode 'FriendlyName=Vox Pop' --data-urlencode 'CodeLength=6'
-# store the returned VA… sid
+# keep the returned VA… sid in Secret Manager
 printf 'VA…' | gcloud secrets create TWILIO_VERIFY_SERVICE_SID \
   --project=vox-pop-simple --data-file=- --replication-policy=automatic
+
+# then copy it onto the BFF Worker
+gcloud secrets versions access latest --secret=TWILIO_VERIFY_SERVICE_SID \
+  --project=vox-pop-simple | npx wrangler secret put TWILIO_VERIFY_SERVICE_SID --name vox-pop-api
 ```
 
-Then grant `roles/secretmanager.secretAccessor` on it to
-`firebase-app-hosting-compute@vox-pop-simple.iam.gserviceaccount.com` (pass
-`--condition=None`) and bind all three with `gcloud run services update
-vox-pop-api --update-secrets=…`.
+Set `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` on the Worker the same way if
+they are not there already. A secret takes effect without a redeploy.
 
 ### Optional BFF vars
 
@@ -386,38 +402,55 @@ vox-pop-api --update-secrets=…`.
   blocks `.env*` behind an explicit allow-list, so a template there is either
   invisible to git or one "helpful" ignore-rule fix away from being a committed
   credential. Export it in your shell, against your own Neon **branch** — never
-  the shared one. In production the value comes from Secret Manager (Cloud Run)
-  or `wrangler secret put DATABASE_URL` (Workers).
+  the shared one. In production the Worker reads it from
+  `wrangler secret put DATABASE_URL`, and the original lives in Secret Manager.
+  The deploy workflow's migration step reads a third copy, the `production`
+  environment secret on the repo. `docs/manual-bff-deploy.md` § Where the
+  connection string lives has why there are several, and what rotating means.
 
 - **`R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`** — the
-  Cloudflare R2 credentials for the staged-audio store
-  (`apps/vox-pop-api/src/lib/r2.ts`). **Unset is the normal state for local
-  development**: `lib/ports/bindings.ts` falls back to an in-process map, and the
-  embed-redirect recording flow works end to end without an R2 token.
+  Cloudflare R2 credentials for the two blob stores, staged audio and profile
+  avatars (`apps/vox-pop-api/src/lib/r2.ts`). **Unset is the normal state for
+  local development**: `lib/ports/bindings.ts` falls back to in-process stores
+  (`apps/vox-pop-api/src/adapters/outbound/memory/`), and the embed-redirect
+  recording flow works end to end without an R2 token. Local avatars are served
+  from `/api/v1/dev-avatars/*`.
 
-  That fallback is dev-only *by construction* — the binding throws at import when
-  R2 is unconfigured and `NODE_ENV=production`. It is the one store here with no
-  durable fallback, so a silent one would lose a visitor's recording whenever an
-  isolate recycled between staging and binding, and report it to them as an
-  expiry. A deploy that refuses to boot is much cheaper.
+  That fallback is dev-only *by construction* — each binding throws at import
+  when R2 is unconfigured and `NODE_ENV=production`. Neither store has a durable
+  fallback. A silent one would lose a visitor's recording whenever an isolate
+  recycled between staging and binding, and report it to them as an expiry; for
+  avatars it would break every later render of a URL already written to
+  `users.avatar_url`. A deploy that refuses to boot is much cheaper.
 
   Set all three (an R2 API token scoped to *Object Read & Write*) only if you
   need to exercise the real bucket. As with `DATABASE_URL`, export them in your
   shell — there is deliberately no `.env` scaffold — and note that they select
-  the **shared** `vox-pop-staged-audio` bucket unless you also set
-  `R2_STAGED_AUDIO_BUCKET`.
+  the **shared** `vox-pop-staged-audio` and `vox-pop-avatars` buckets unless you
+  also set `R2_STAGED_AUDIO_BUCKET` and `R2_AVATARS_BUCKET`.
 
 ---
 
 ## Seed Data
 
-`npm run seed:dev -w @vox-pop/api` (run automatically by `dev:stack`, which also applies pending migrations) is idempotent and writes:
+Local data comes from two places, keyed to the same ids. **That alignment is
+load-bearing: change one side, change the other.**
+
+**`npm run seed:dev -w @vox-pop/api`** (`apps/vox-pop-api/scripts/seed-dev.ts`,
+run automatically by `dev:stack`, and it applies pending migrations first) is
+idempotent and writes what is ours to hold, in Postgres:
 
 - `devtester` (uid `dev-test-user-001`) — the inbox owner, **tier `free`**; `dev-login` signs in as this user by default.
 - `devpro` (uid `dev-pro-user-001`) — the same, at **tier `creator_pro`**.
 - `janereplies` (uid `seed-user-jane`) — a second person, so the Relationships tab has a non-self replier.
-- 3 prompts; 3 replies on the "embarrassing" prompt (2 from devtester, 1 from Jane).
-- **Reply transcriptions are seeded into the reply enrichment record** (the `transcription` fallback field in the `reply_enrichments` table), since there is no Antiphony transcript locally.
+- **Reply transcriptions in the reply enrichment record** (the `transcription` fallback field in the `reply_enrichments` table, with `aiStatus: 'complete'`), since there is no Antiphony transcript locally.
+- The prompts' reply counts in `prompt_app_state`, and the People rollup Jane's reply implies.
+
+**The Antiphony stub** (`apps/vox-pop-api/src/lib/antiphony-stub.ts`) serves the
+prompts and replies from memory, because they are Antiphony's and not ours:
+
+- 5 prompts: 3 by devtester (`seed-prompt-*`), 2 by Jane.
+- 3 replies on devtester's "embarrassing" prompt (`seed-reply-1`…`3`: 2 from devtester, 1 from Jane).
 
 This makes reply search verifiable locally: search `guitar` → 1 match, `pineapple` → 1 match.
 
@@ -487,7 +520,10 @@ npm run build:packages     # all five, in dependency order (~8s)
 ```
 
 `npm run typecheck` and `npm run dev:stack` run this automatically
-(`pretypecheck` / `predev:stack`), so the common paths are covered.
+(`pretypecheck` / `predev:stack`), so the common paths are covered. `dev:stack`
+also runs `npm run dev:packages`, a `watch` script for each of the five, so
+editing a package *while the stack is running* rebuilds its `dist/` and the web
+and public dev servers pick it up.
 
 **The failure mode to recognize:** a type error naming an export you can plainly
 see in the package source —
@@ -497,15 +533,19 @@ error TS2305: Module '"@vox-pop/design-tokens"' has no exported member 'FOO'
 ```
 
 That is a stale `dist`, not a real error. Run `build:packages`. **One case the
-hooks don't cover:** editing a package while `dev:stack` is *already running* —
-the dev server keeps serving the old `dist` until you restart it. See
-`docs/tech-debt.md` Architecture Drift #3 for the durable fix.
+watchers don't cover:** the BFF and telephony run under `tsx watch`, which
+ignores `node_modules`, so they do *not* restart when `@vox-pop/shared` or
+`@vox-pop/hosted` rebuilds. The `dist/` is fresh, so restarting the stack is
+enough. The history is in
+`docs/archive/tech-debt-resolved-2026H1.md` § Architecture Drift #3.
 
 ---
 
 ## Troubleshooting
 
-- **`npm run doctor` fails on Node** — We pinned Node version to `"22.22.3"` in `package.json` to resolve Volta parser errors. Install it using your node manager of choice.
+- **`npm run doctor` fails on Node** — it checks your Node *major* against
+  `.nvmrc` (22). Volta users get the exact pin, `22.22.3`, from the `volta`
+  field in the root `package.json`. Anyone else can install any Node 22.
 - **BFF exits with "DATABASE_URL is not set"** — it refuses to boot without a
   datastore, deliberately: there is no fallback any more, so the alternative is
   a green start that 500s on the first read. Running it outside `dev:stack`?
@@ -530,7 +570,10 @@ the dev server keeps serving the old `dist` until you restart it. See
   self-heals:** `node_modules/.vite/deps_ssr` is empty on a fresh
   `npm install`, each start caches more of the graph, and by the second or third
   `npm run dev:stack` it stops happening. Just run it again. If it persists past
-  a few tries, `rm -rf apps/public/node_modules/.vite` and start over.
+  a few tries, `rm -rf apps/public/node_modules/.vite` and start over. If it
+  *never* settles, a dep has started being discovered late every time: re-derive
+  the `optimizeDeps.include` list as described in
+  [`apps/public` pre-declares two Astro deps](#appspublic-pre-declares-two-astro-deps-to-the-ssr-dep-optimizer).
 - **Port already in use** — `npm run doctor` names the PID holding each port. Run `kill -9 <PID>` to free it up.
   On `:3002` the culprit is often a detached Astro daemon from before the fix
   above, which no `Ctrl-C` ever reached — stop that one properly with

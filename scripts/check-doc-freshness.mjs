@@ -148,7 +148,6 @@ const PATH_BASELINE = new Set([
     'docs/decisions/client-caller-split.md::apps/core-api/src/app.ts',
     'docs/decisions/client-caller-split.md::apps/core-api/src/lib/idempotency.ts',
     'docs/feature-gates.md::apps/admin',
-    'docs/local-dev.md::.github/workflows/deploy-bff.yml',
     'docs/system-api.md::apps/admin',
     'docs/tech-debt.md::apps/api-gateway/',
     'docs/tech-debt.md::apps/billing/',
