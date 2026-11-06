@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-06
+last_validated: 2026-11-05
 ---
 
 # Spec: Prompt reach — views, listens, and a real performance panel
@@ -9,6 +9,13 @@ last_validated: 2026-09-06
 > beacon, the composed reads and the panel's reach section. Phases 2–4 (listens,
 > Analytics Engine trend, unfurls) are still design — see § 13 for what each
 > still needs and § 13.2 for exactly what landed.
+>
+> **Revalidated 2026-11-05 against the tree.** Phase 1 is as § 13.2 describes.
+> Phases 2–4 have not started: no client sends `kind: 'listen'`, there is no
+> Analytics Engine binding in `apps/vox-pop-api/wrangler.jsonc`, nothing counts
+> OG renders, and `apps/embed` sends no reach beacon of any kind. §§ 1–12 are
+> the design as it was written on 2026-09-06, and their line citations are from
+> that date. Where the build differs from the design, § 13.2 is right.
 >
 > **Premise:** the creator's performance surface showed a numerator with no
 > denominator, and the schema field that would supply the denominator had
@@ -32,7 +39,8 @@ neither. Reply count on its own is a vanity number.
 
 ### 1.1 The schema already has the hole
 
-`packages/shared/types/views.ts:178-180`:
+`packages/shared/types/views.ts`, as it was before phase 1 (today the two
+fields are `.optional()`, at lines 204–205, for the reason § 13.2 gives):
 
 ```ts
 analytics: z.object({
@@ -198,9 +206,9 @@ increment there: no new client code, no new network hop, no adblock exposure.
 
 | Caller | File |
 | :--- | :--- |
-| the page itself | `apps/public/src/pages/[handle]/[promptId].astro:22` |
+| the page itself | `apps/public/src/pages/[handle]/[promptId].astro:20` |
 | the OG card renderer | `apps/public/src/pages/og/[handle]/[promptId].png.ts` |
-| the oEmbed endpoint | `apps/public/src/pages/api/oembed.ts:46` |
+| the oEmbed endpoint | `apps/public/src/pages/api/oembed.ts:47` |
 
 One Slack or Twitter unfurl is a page fetch **plus** an OG card render **plus**
 an oEmbed lookup: up to three "views" and zero humans. Shared links are the
@@ -228,8 +236,10 @@ apps/embed   player               ├─→  POST /api/v1/reach  ─→  prompt_
   prerender and link prefetch;
 - once per prompt per session, keyed by a nonce in `sessionStorage`, so a
   refresh or a back-navigation is not a second view;
-- via `navigator.sendBeacon` where available, so it survives the user navigating
-  away mid-flight.
+- in a request that survives the user navigating away mid-flight. *As built*
+  this is `fetch` with `keepalive: true`, not `navigator.sendBeacon`: the body
+  is JSON, which forces a CORS preflight, and `sendBeacon` fails silently on
+  preflighted cross-origin requests (`apps/public/src/lib/reach.ts`).
 
 **Route** (`apps/vox-pop-api/src/adapters/inbound/rest/reach.ts`, new):
 
@@ -244,7 +254,9 @@ const reachRoute = createAppRoute({           // eslint: use-create-app-route
 });
 ```
 
-Response is the standard envelope with `data: { ok: true }`. It must **204/200
+Response is the standard envelope. *As built* it is `data: { recorded: boolean }`,
+always with a 200: an unknown prompt is `recorded: false`, not a 404, so the
+beacon never tells an anonymous caller which post ids exist. It must **answer
 cheaply and never block** — this is on the responder's critical path only in the
 sense that it must not be.
 
@@ -287,7 +299,7 @@ three-minute one.
 
 This must be measured by the player, not inferred from a byte range: Antiphony
 serves the audio (`audioUrl` is `v.embed?.url`,
-`packages/bff-client/antiphony-view-adapter.ts:139`), so no Worker of ours sees
+`packages/bff-client/antiphony-view-adapter.ts:208`), so no Worker of ours sees
 the request. § 9 covers why that is the correct boundary rather than a gap.
 
 ## 7. Data model changes
@@ -376,12 +388,16 @@ Three rules:
 
 ## 11. Privacy
 
-`apps/public/src/pages/privacy.astro:32` already discloses:
+When this was written, `apps/public/src/pages/privacy.astro` disclosed only
+*"**Usage data** — Standard analytics such as page views and feature usage to
+improve the product."* Phase 1 replaced that with a specific line (now line 33):
 
-> *"**Usage data** — Standard analytics such as page views and feature usage to
-> improve the product."*
+> *"**Prompt views** — We count how many times each prompt page is viewed and
+> show the count to the creator. The count isn't linked to who viewed it."*
 
-That covers this **as long as it stays aggregate**. The design holds to:
+It names **views only**. Phase 2 has to extend it to listens, and phase 4 to
+link previews, in the same change that starts counting them. It covers this
+**as long as it stays aggregate**. The design holds to:
 
 - no cookie, no `localStorage` identifier, no cross-page or cross-prompt id (the
   § 5.2 nonce is `sessionStorage`, per-prompt, and never sent to a second prompt);
@@ -395,7 +411,9 @@ surface (`apps/public`) where responders are anonymous by design.
 
 ## 12. Verification
 
-Every claim about the current tree, reproducible:
+Every claim § 1 makes about the tree **as it was before phase 1**, reproducible
+against a pre-2026-09-06 checkout. Run today, most of these find phase 1's code
+instead, which is the point:
 
 ```bash
 # The two fields exist and nothing writes them
@@ -419,7 +437,7 @@ grep -n "prompt_app_state" -A 8 apps/vox-pop-api/migrations/0001_wave1_leaf_adap
 | Phase | Scope | Needs Cloudflare? |
 | :--- | :--- | :--- |
 | **1 — views** | migration, `POST /reach`, beacon in `apps/public`, wire + adapter, funnel UI with the § 10 rules | **No** |
-| **2 — listens** | player threshold (§ 6) in `apps/public` + `apps/embed` | No |
+| **2 — listens** | player threshold (§ 6) in `apps/public` + `apps/embed`; the embed's *view* beacon, which phase 1 also never sent; the privacy line (§ 11) | No |
 | **3 — trend** | AE binding behind a port, `CF_ANALYTICS_API_TOKEN`, lazy sparkline endpoint | Yes (AE) |
 | **4 — unfurls** | `og` route upsert, distinct UI label (§ 5.4) | No |
 
@@ -430,14 +448,14 @@ additive and independently droppable.
 
 | Piece | Where |
 | :--- | :--- |
-| Nullable counters on the existing table | `migrations/0008_prompt_reach_counters.sql` |
-| `bumpPromptReach` / `startPromptReach` | `adapters/outbound/postgres/prompt-app-state.ts` |
-| The public beacon | `adapters/inbound/rest/reach.ts` |
-| `views`/`listens` on the composed wire | `lib/antiphony-post-view.ts` + the three composition sites |
+| Nullable counters on the existing table | `apps/vox-pop-api/migrations/0008_prompt_reach_counters.sql` |
+| `bumpPromptReach` / `startPromptReach` | `apps/vox-pop-api/src/adapters/outbound/postgres/prompt-app-state.ts` |
+| The public beacon | `apps/vox-pop-api/src/adapters/inbound/rest/reach.ts` |
+| `views`/`listens` on the composed wire | `apps/vox-pop-api/src/lib/antiphony-post-view.ts` + the three composition sites |
 | `analytics` populated at last | `packages/bff-client/antiphony-view-adapter.ts` |
 | The client beacon | `apps/public/src/lib/reach.ts` |
 | The § 10 display rules | `packages/shared/types/prompt-performance.ts` |
-| The panel section | `apps/web/.../panels/PromptDetailPanel.tsx` |
+| The panel section | `apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx` |
 
 Three things came out differently from the design above, all of them tightenings:
 
@@ -459,7 +477,14 @@ a single UPDATE with no upstream call.
 
 **Listens are wired end-to-end except for the client.** The column, the port,
 the route's `kind` enum and the panel tile all handle listens; nothing sends
-one. That is phase 2, and it is now a client-only change.
+one. That is phase 2, and it is now a client-only change, plus the privacy
+line (§ 11).
+
+**The beacon is `fetch` + `keepalive`, and only `apps/public` sends it.** § 5.2
+named `navigator.sendBeacon`; see the note there for why it is not. The § 5.2
+diagram also shows `apps/embed` sending views. It does not: an embedded prompt
+is never counted. `https://embed.voxpop.audio` is already in the BFF's
+`ALLOWED_ORIGINS`, so adding it is client-side work too.
 
 ### 13.1 Ship checklist
 
