@@ -1,7 +1,6 @@
 import { defineConfig } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 import react from '@astrojs/react';
-import tailwind from '@astrojs/tailwind';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from 'vite';
@@ -170,12 +169,11 @@ export default defineConfig({
   adapter: cloudflare({
     imageService: 'cloudflare',
   }),
-  integrations: [
-    react(),
-    tailwind({
-      applyBaseStyles: false,
-    }),
-  ],
+  // No Tailwind integration: Vite runs postcss.config.mjs (tailwindcss +
+  // autoprefixer) itself, and src/styles/globals.css carries the @tailwind
+  // directives. @astrojs/tailwind did nothing beyond that here
+  // (applyBaseStyles was off), and its last release does not support astro 7.
+  integrations: [react()],
   vite: {
     define,
     plugins: [serverOnlyShim()],

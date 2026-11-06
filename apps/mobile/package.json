@@ -55,6 +55,7 @@
     "tailwindcss": "^4",
     "zod": "^4.0.0"
   },
+  "//devDependencies.react-dom": "react-native-web takes react-dom as a peer. Unpinned, a fresh resolution picks the newest react-dom, whose own peer (`react: ^<its version>`) then conflicts with the exact react pin above: ERESOLVE once .npmrc stopped setting legacy-peer-deps. Pinned exactly in step with `react`, as Expo pins it. Raise the two together.",
   "devDependencies": {
     "@babel/core": "^7.25.2",
     "@eslint/js": "^9.39.2",
@@ -62,6 +63,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.39.2",
     "eslint-plugin-react-hooks": "^5.2.0",
+    "react-dom": "19.3.0",
     "react-native-web": "^0.21.4",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.70.1",
