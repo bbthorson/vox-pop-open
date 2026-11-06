@@ -43,12 +43,12 @@ const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 const PROBE_CONCURRENCY = 5;
 
 const ExportDownloadSchema = z.object({
-    /** A `/api/v1/media/{token}` URL (`mp3`), or the stored blob (`original`). */
+    /** A `/api/v1/media/{token}` URL, for both formats. `original` streams the stored upload. */
     url: httpsUrl(),
     /** Unique within an export: the single-download name plus a short id. */
     filename: z.string(),
     format: z.enum(['mp3', 'original']),
-    /** When `url` stops working (ISO 8601). For `original`, the playback signature's expiry; null if unsigned. */
+    /** When `url` stops working (ISO 8601): five minutes after the page was served, for both formats. */
     expiresAt: z.string().nullable(),
 });
 
@@ -92,22 +92,24 @@ const exportRepliesRoute = createAppRoute({
     description:
         "A paginated manifest of every reply to the viewer's prompts, newest first, each with a download link. " +
         'The caller fetches the files; nothing is zipped or queued.\n\n' +
-        '**Fetch a page before asking for the next.** `mp3` links point at `/api/v1/media/{token}` and expire ' +
+        '**Fetch a page before asking for the next.** Every link points at `/api/v1/media/{token}` and expires ' +
         'five minutes after the page is served (`download.expiresAt`). If one lapses, request the same cursor ' +
-        'again for fresh links. `original` links are the stored blob, served when no mp3 rendition is available; ' +
-        "a reply's is a signed playback URL that expires within the hour (also `download.expiresAt`).\n\n" +
+        "again for fresh links. `format: 'original'` links stream the stored upload, served when no mp3 " +
+        'rendition is available.\n\n' +
         'Filenames follow the single download (`show-prompt-replier.mp3`) plus a short id, so no two files in an ' +
-        'export collide. Accepts the feed filters `promptId` / `status` (default `all`) / `dateFrom` / `dateTo`.\n\n' +
+        "export collide. An `original` keeps the name and takes its real extension, usually `.webm`. " +
+        'Accepts the feed filters `promptId` / `status` (default `all`) / `dateFrom` / `dateTo`.\n\n' +
         '**From a script:** make a key in Settings (or `POST /api/v1/users/me/api-keys`), exchange it at ' +
         '`POST /api/v1/auth/token`, and send the returned `accessToken` as a Bearer token.',
     'x-voxpop-public-description':
         "A paginated manifest of every reply to your prompts, newest first, each with a download link. Your " +
         'script fetches the files; nothing is zipped or queued on our side.\n\n' +
-        '**Fetch a page before asking for the next.** `mp3` links expire five minutes after the page is served ' +
+        '**Fetch a page before asking for the next.** Every link expires five minutes after the page is served ' +
         '(`download.expiresAt`). If one lapses, request the same `cursor` again for fresh links. When no mp3 is ' +
-        'available the link is to the `original` upload instead, valid for up to an hour.\n\n' +
+        "available the item has `format: 'original'` and its link is to the original upload instead.\n\n" +
         'Filenames are unique within an export (`show-prompt-replier-<id>.mp3`), so files can be saved side by ' +
-        'side without overwriting each other. Filter with `promptId`, `status` (default `all`, which includes ' +
+        "side without overwriting each other. An `original` takes its real extension instead, usually `.webm`. " +
+        'Filter with `promptId`, `status` (default `all`, which includes ' +
         'archived replies), `dateFrom` and `dateTo`.\n\n' +
         'Authenticate with the `accessToken` from `POST /api/v1/auth/token` as a Bearer token.',
     // The handler's own codes; auth, rate-limit and server-error codes are

@@ -401,9 +401,11 @@ export async function pushNotes(id: string, notes: string): Promise<void> {
 /**
  * Resolve a named, editor-importable copy of a voicemail.
  *
- * `GET /replies/{id}/download` authorizes the request and hands back an mp3
- * rendition (the stored blob is webm/opus named after its content address), or
- * the raw stored URL with `format: 'original'` when no rendition is available.
+ * `GET /replies/{id}/download` authorizes the request and hands back a URL for
+ * an mp3 rendition (the stored blob is webm/opus named after its content
+ * address), or, with `format: 'original'` when no rendition is available, a URL
+ * for the stored upload under its real extension. Both are BFF media URLs that
+ * send `Content-Disposition`.
  * The first call for a given recording may transcode, so callers keep a pending
  * state. The resolved URL needs no bearer of its own, which is what lets the OS
  * fetch it — see `hooks/use-reply-download.ts`.

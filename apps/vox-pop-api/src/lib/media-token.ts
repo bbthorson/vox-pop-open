@@ -89,6 +89,18 @@ export const MEDIA_TOKEN_AUDIENCE = 'vox-pop-media';
  */
 export const MEDIA_TOKEN_TTL_SECONDS = 300;
 
+/**
+ * Which bytes the media route streams.
+ *
+ * `mp3` is Antiphony's rendition of the source. `original` is the stored blob
+ * itself, for when no rendition could be had at resolve time. It still goes
+ * through the media route rather than straight to the browser, because the
+ * stored blob carries no `Content-Disposition` and is on another origin. A
+ * browser handed it directly ignores `download` and navigates to the audio
+ * instead of saving it (`docs/ux-audit-2026-07.md` R11).
+ */
+export type MediaTokenFormat = 'mp3' | 'original';
+
 /** What a verified media token establishes. */
 export interface MediaTokenClaims {
     /** The reply the token is scoped to. */
@@ -97,6 +109,8 @@ export interface MediaTokenClaims {
     uid: string;
     /** The name the download lands under. Signed, so it cannot be tampered with. */
     filename: string;
+    /** Which bytes to stream. Signed like the rest, so a client cannot switch it. */
+    format: MediaTokenFormat;
 }
 
 /**
@@ -110,7 +124,7 @@ export async function mintMediaToken(claims: MediaTokenClaims): Promise<string> 
     const { kid, privateKey } = await activeSigningKey();
     const issuedAt = Math.floor(Date.now() / 1000);
 
-    return new SignJWT({ uid: claims.uid, filename: claims.filename })
+    return new SignJWT({ uid: claims.uid, filename: claims.filename, format: claims.format })
         .setProtectedHeader({ alg: SESSION_JWT_ALG, kid, typ: 'JWT' })
         // `sub` is the post, not the user: the token's subject is the thing it
         // grants access to. The user it was minted for rides as `uid`, the same
@@ -151,12 +165,17 @@ export async function verifyMediaToken(token: string): Promise<MediaTokenClaims 
 
         // Every claim checked before use. `jwtVerify` guarantees the signature
         // and the registered claims; it says nothing about our own.
-        const { sub, uid, filename } = payload;
+        const { sub, uid, filename, format } = payload;
         if (typeof sub !== 'string' || !sub) return null;
         if (typeof uid !== 'string' || !uid) return null;
         if (typeof filename !== 'string' || !filename) return null;
+        // Absent means `mp3`: every token minted before `format` existed was an
+        // mp3 token, and one can still be in flight across the deploy (they
+        // live five minutes). Any other value is a token this code did not
+        // mint.
+        if (format !== undefined && format !== 'mp3' && format !== 'original') return null;
 
-        return { postId: sub, uid, filename };
+        return { postId: sub, uid, filename, format: format ?? 'mp3' };
     } catch {
         return null;
     }

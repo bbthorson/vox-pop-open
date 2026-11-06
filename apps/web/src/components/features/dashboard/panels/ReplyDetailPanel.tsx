@@ -72,11 +72,14 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
             const download = await authenticatedApi.getData<ReplyDownload>(`/replies/${replyId}/download`);
 
             // `download` on the anchor is ignored cross-origin, which is fine:
-            // the response sets `Content-Disposition` and wins. That header is
-            // the BFF's own now — it streams the rendition through
-            // `/api/v1/media/{token}` precisely because no upstream sets it any
-            // more. On the `original` fallback neither applies and the browser
-            // names the file from the URL — the pre-rendition behaviour.
+            // the response sets `Content-Disposition: attachment` and wins, so
+            // the browser saves the file and the dashboard stays put. That holds
+            // for both formats. The BFF streams the mp3 rendition and the
+            // `original` fallback alike through `/api/v1/media/{token}`,
+            // because no upstream sets the header. (The fallback used to be the
+            // stored blob's own URL, which has no such header, so the browser
+            // navigated this tab to the audio instead: `docs/ux-audit-2026-07.md`
+            // R11.)
             const a = document.createElement('a');
             a.href = download.url;
             a.download = download.filename;

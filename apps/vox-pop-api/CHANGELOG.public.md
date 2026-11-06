@@ -18,6 +18,31 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.3.0] — 2026-11-06
+
+An export item with `format: 'original'` now downloads like an mp3 item: its
+link is a `/api/v1/media/{token}` URL that sends `Content-Disposition`, and its
+filename carries the upload's real extension. A minor bump because one of
+those links now expires sooner.
+
+### Changed
+
+- **BREAKING** — `exportReplies`: a `format: 'original'` item's `download.url`
+  is a five-minute `/api/v1/media/{token}` link, like an `mp3` item's, instead
+  of the stored upload's own URL, which was valid for up to an hour. Its
+  `download.expiresAt` now gives that five-minute expiry, and is no longer
+  `null` for an unsigned upload. Fetch a page before asking for the next, as
+  for `mp3` items.
+- `streamReplyDownload` serves the original upload for such a link, with the
+  upload's own `Content-Type` (usually `audio/webm`) or
+  `application/octet-stream` when that type is not a recognised audio type.
+
+### Fixed
+
+- `exportReplies`: a `format: 'original'` item's `download.filename` ended in
+  `.mp3` while the bytes were the original upload, usually webm/opus. It now
+  ends in the upload's real extension, usually `.webm`.
+
 ## [0.2.1] — 2026-10-18
 
 `uploadPendingAudio` now holds a recording only for a prompt that `getPrompt`

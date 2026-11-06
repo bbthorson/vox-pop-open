@@ -90,8 +90,18 @@ const promptPost = (title?: string, text = 'the fallback text') =>
 const get = (postId: string) =>
     app().request(`/api/v1/replies/${postId}/download`, { headers: asUser('owner-uid') });
 
+/** What the original-type probe sees: a HEAD on the stored blob. */
+const stubOriginal = (contentType: string | null = 'audio/webm;codecs=opus', status = 200) =>
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(null, { status, headers: contentType ? { 'content-type': contentType } : {} })),
+    );
+
 beforeEach(() => {
     vi.resetAllMocks();
+    // The `original` fallback HEADs the stored blob for its type. No test here
+    // may reach the network.
+    stubOriginal();
     vi.mocked(resolveReplierIdentities).mockResolvedValue(
         profileMap(
             { id: 'owner-uid', handle: 'my.show' },
@@ -130,6 +140,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
             postId: 'r1',
             uid: 'owner-uid',
             filename: 'my-show-best-concert-ever-alice-bsky-social.mp3',
+            format: 'mp3',
         });
     });
 
@@ -161,9 +172,10 @@ describe('GET /api/v1/replies/{postId}/download', () => {
 
         const body = await (await get('r1')).json();
         expect(body.data.format).toBe('original');
-        expect(body.data.url).toBe(LEGACY_GCS_URL);
-        expect(body.data.url).not.toContain('/api/v1/media/');
-        // The probe is never reached: there is no rendition URL to probe.
+        // Still through the media route, so the signed GCS URL is not handed out.
+        expect(body.data.url).toContain('/api/v1/media/');
+        expect(body.data.url).not.toContain('storage.googleapis.com');
+        // The rendition probe is never reached: there is no rendition URL to probe.
         expect(isRenditionReady).not.toHaveBeenCalled();
     });
 
@@ -183,12 +195,54 @@ describe('GET /api/v1/replies/{postId}/download', () => {
 
         expect(res.status).toBe(200);
         expect(body.data.format).toBe('original');
-        expect(body.data.url).toBe(SOURCE_URL);
-        // The name is still resolved — it just can't be applied cross-origin.
-        expect(body.data.filename).toBe('my-show-best-concert-ever-alice-bsky-social.mp3');
-        // No token on this path: there is nothing for the media route to stream,
-        // so minting one would be a capability granting access to a 404.
-        expect(body.data.url).not.toContain('/api/v1/media/');
+        // The original goes through the media route too. Handing the browser
+        // the stored URL was the old fallback, and it did not download: it is
+        // cross-origin with no `Content-Disposition`, so the browser navigated
+        // to the audio instead (`docs/ux-audit-2026-07.md` R11).
+        const url = new URL(body.data.url);
+        expect(url.pathname.startsWith('/api/v1/media/')).toBe(true);
+        // Named for what the bytes are, not `.mp3`.
+        expect(body.data.filename).toBe('my-show-best-concert-ever-alice-bsky-social.webm');
+        const token = decodeURIComponent(url.pathname.slice('/api/v1/media/'.length));
+        await expect(verifyMediaToken(token)).resolves.toEqual({
+            postId: 'r1',
+            uid: 'owner-uid',
+            filename: 'my-show-best-concert-ever-alice-bsky-social.webm',
+            format: 'original',
+        });
+        // One HEAD, on the source itself, to learn its type.
+        expect(vi.mocked(global.fetch)).toHaveBeenCalledWith(SOURCE_URL, expect.objectContaining({ method: 'HEAD' }));
+    });
+
+    it('names an original from its own Content-Type', async () => {
+        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+            ok: true,
+            target: replyPost(),
+            root: promptPost('Best Concert Ever?'),
+        });
+        vi.mocked(isRenditionReady).mockResolvedValue(false);
+        stubOriginal('audio/wav');
+
+        const body = await (await get('r1')).json();
+        expect(body.data.filename).toBe('my-show-best-concert-ever-alice-bsky-social.wav');
+    });
+
+    it('still offers the original when its type cannot be learned, named .webm', async () => {
+        // The probe only decides the extension. The media route tries the real
+        // fetch either way, and webm is what the web recorder produces.
+        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+            ok: true,
+            target: replyPost(),
+            root: promptPost('Best Concert Ever?'),
+        });
+        vi.mocked(isRenditionReady).mockResolvedValue(false);
+        stubOriginal(null, 503);
+
+        const res = await get('r1');
+        const body = await res.json();
+        expect(res.status).toBe(200);
+        expect(body.data.format).toBe('original');
+        expect(body.data.filename).toBe('my-show-best-concert-ever-alice-bsky-social.webm');
     });
 
     it('uses the prompt text when the prompt has no title', async () => {

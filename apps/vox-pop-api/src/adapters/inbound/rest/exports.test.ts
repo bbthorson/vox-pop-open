@@ -35,7 +35,7 @@ const { readInboxPage } = await import('../../../lib/reply-feed.js');
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
 const { isRenditionReady } = await import('../../../lib/audio-rendition.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
-const { verifyMediaToken } = await import('../../../lib/media-token.js');
+const { verifyMediaToken, MEDIA_TOKEN_TTL_SECONDS } = await import('../../../lib/media-token.js');
 
 const SOURCE_URL = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
 
@@ -67,6 +67,12 @@ const get = (qs = '') => app().request(`/api/v1/exports/replies${qs}`, { headers
 
 beforeEach(() => {
     vi.resetAllMocks();
+    // An `original` fallback HEADs the stored blob for its type. No test here
+    // may reach the network.
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(null, { status: 200, headers: { 'content-type': 'audio/webm;codecs=opus' } })),
+    );
     vi.mocked(resolveReplierIdentities).mockResolvedValue(
         profileMap({ id: 'owner-uid', handle: 'my.show' }),
     );
@@ -113,6 +119,7 @@ describe('GET /api/v1/exports/replies', () => {
             postId: 'r1aaaaaa',
             uid: 'owner-uid',
             filename: 'my-show-best-concert-ever-alice-bsky-social-r1aaaaaa.mp3',
+            format: 'mp3',
         });
     });
 
@@ -155,7 +162,12 @@ describe('GET /api/v1/exports/replies', () => {
         const [item] = body.data.items;
         expect(item.replier).toBe('caller 4567');
         expect(JSON.stringify(item)).not.toContain('5551234567');
-        expect(item.download).toMatchObject({ url: SOURCE_URL, format: 'original', expiresAt: null });
+        expect(item.download.format).toBe('original');
+        // Through the media route like an mp3, named for what the bytes are,
+        // and the discriminator survives the extension swap.
+        expect(new URL(item.download.url).pathname.startsWith('/api/v1/media/')).toBe(true);
+        expect(item.download.filename).toMatch(/-r1\.webm$/);
+        expect(Date.parse(item.download.expiresAt)).toBeGreaterThan(Date.now());
     });
 
     it('names a replier with a handle by the handle alone, never any digits', async () => {
@@ -172,7 +184,10 @@ describe('GET /api/v1/exports/replies', () => {
         expect(JSON.stringify(item)).not.toContain('4567');
     });
 
-    it("tells the caller when a reply's signed original link expires", async () => {
+    it("never hands out a reply's signed original URL", async () => {
+        // The signed playback URL used to be the manifest link, valid for about
+        // an hour. It is now behind a five-minute media token like an mp3, and
+        // the media route re-resolves a fresh signed URL itself.
         vi.mocked(isRenditionReady).mockResolvedValue(false);
         const signed = `${SOURCE_URL}&exp=1760003600&sig=AbC_-123`;
         vi.mocked(readInboxPage).mockResolvedValue({
@@ -182,11 +197,10 @@ describe('GET /api/v1/exports/replies', () => {
         });
 
         const body = await (await get()).json();
-        expect(body.data.items[0].download).toMatchObject({
-            url: signed,
-            format: 'original',
-            expiresAt: new Date(1760003600 * 1000).toISOString(),
-        });
+        const { download } = body.data.items[0];
+        expect(download.format).toBe('original');
+        expect(download.url).not.toContain('sig=');
+        expect(Date.parse(download.expiresAt) - Date.now()).toBeLessThanOrEqual(MEDIA_TOKEN_TTL_SECONDS * 1000);
     });
 
     it('lists a reply with no audio with a null download', async () => {

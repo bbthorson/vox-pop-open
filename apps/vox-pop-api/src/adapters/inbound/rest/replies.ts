@@ -720,18 +720,23 @@ app.openapi(unreadRoute, async (c) => {
 
 const DownloadResponseSchema = z.object({
     /**
-     * Where the client should fetch the audio from.
+     * Where the client should fetch the audio from: a `/api/v1/media/{token}`
+     * URL on this service, for both formats. It streams the bytes and sets
+     * `Content-Disposition`. It carries its credential in the URL, because
+     * neither consumer can attach a bearer: web builds an `<a href>` and mobile
+     * hands the URL to the OS download manager.
      *
-     * On `mp3`, a `/api/v1/media/{token}` URL on this service — it streams the
-     * rendition and sets `Content-Disposition`. On `original`, the stored blob
-     * directly. Either way it carries whatever credential it needs in the URL,
-     * because neither consumer can attach a bearer: web builds an `<a href>` and
-     * mobile hands the URL to the OS download manager.
+     * `original` used to be the stored blob's own URL. That did not download on
+     * web: the blob is cross-origin and has no `Content-Disposition`, so the
+     * browser navigated to it (`docs/ux-audit-2026-07.md` R11).
      */
     url: httpsUrl(),
-    /** The name the download should land under, e.g. `my-show-best-take-alice.mp3`. */
+    /**
+     * The name the download lands under, e.g. `my-show-best-take-alice.mp3`.
+     * An `original` keeps the stem and takes its real extension, usually `.webm`.
+     */
     filename: z.string(),
-    /** `mp3` when a rendition was served; `original` when falling back to the stored blob. */
+    /** `mp3` when a rendition was served; `original` when falling back to the stored upload. */
     format: z.enum(['mp3', 'original']),
 });
 
@@ -752,9 +757,9 @@ const downloadRoute = createAppRoute({
         'returns is not, and does not need to be — it carries a short-lived token scoped to this one reply. That ' +
         'is what lets an `<a href>` (web) or an OS download manager (mobile) fetch the bytes at all.\n\n' +
         'Author-tier: only the PROMPT owner may download, same actor as the notes/status/read writers. Degrades ' +
-        'rather than fails — if no rendition provider is configured, or the transcode fails, the response carries ' +
-        "the raw stored URL with `format: 'original'` and no token (the client then names it from the URL, since " +
-        '`download` on an anchor is ignored cross-origin).',
+        "rather than fails — if no rendition is configured or ready, the response has `format: 'original'`: the " +
+        'same kind of `/api/v1/media/{token}` URL, streaming the stored upload instead, named with its real ' +
+        'extension (usually `.webm`).',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: { params: PostIdParamSchema },
     responses: {
@@ -795,8 +800,13 @@ app.openapi(downloadRoute, async (c) => {
         replier: identities.get(ctx.target.authorId),
     });
 
-    const { url, format } = await resolveReplyDownload(c, { postId, uid, sourceUrl, filename });
-    return c.json({ success: true as const, data: { url, filename, format } }, 200);
+    // The resolved name, not the composed one: an `original` comes back with
+    // its real extension (`.webm`, usually) in place of the `.mp3` composed above.
+    const resolved = await resolveReplyDownload(c, { postId, uid, sourceUrl, filename });
+    return c.json(
+        { success: true as const, data: { url: resolved.url, filename: resolved.filename, format: resolved.format } },
+        200,
+    );
 });
 
 export { app as repliesRoute };

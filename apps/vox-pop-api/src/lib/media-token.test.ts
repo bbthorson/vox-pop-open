@@ -22,7 +22,7 @@ const { mintMediaToken, verifyMediaToken, mediaDownloadUrl, MEDIA_TOKEN_TTL_SECO
     await import('./media-token.js');
 const { mintSessionJwt, verifySessionJwt, activeSigningKey } = await import('./auth/session-jwt.js');
 
-const CLAIMS = { postId: 'r1', uid: 'owner-uid', filename: 'my-show-prompt-alice.mp3' };
+const CLAIMS = { postId: 'r1', uid: 'owner-uid', filename: 'my-show-prompt-alice.mp3', format: 'mp3' as const };
 
 afterEach(() => {
     vi.useRealTimers();
@@ -87,6 +87,44 @@ describe('mintMediaToken / verifyMediaToken', () => {
         await expect(verifyMediaToken(await signed({ filename: 'x.mp3' }))).resolves.toBeNull();
         await expect(verifyMediaToken(await signed({ uid: 'owner-uid' }))).resolves.toBeNull();
         await expect(verifyMediaToken(await signed({ uid: '', filename: 'x.mp3' }))).resolves.toBeNull();
+    });
+    it('round-trips an original-format token', async () => {
+        const claims = { ...CLAIMS, filename: 'my-show-prompt-alice.webm', format: 'original' as const };
+        await expect(verifyMediaToken(await mintMediaToken(claims))).resolves.toEqual(claims);
+    });
+
+    it('reads a token minted before `format` existed as mp3', async () => {
+        // Tokens live five minutes, so some minted by the previous deploy are
+        // still in flight when this one ships. Every one of them was an mp3
+        // token, and rejecting them would fail downloads already in progress.
+        const { kid, privateKey } = await activeSigningKey();
+        const legacy = await new SignJWT({ uid: 'owner-uid', filename: 'x.mp3' })
+            .setProtectedHeader({ alg: SESSION_JWT_ALG, kid, typ: 'JWT' })
+            .setSubject('r1')
+            .setIssuer(MEDIA_TOKEN_ISSUER)
+            .setAudience(MEDIA_TOKEN_AUDIENCE)
+            .setIssuedAt()
+            .setExpirationTime('5m')
+            .sign(privateKey);
+        await expect(verifyMediaToken(legacy)).resolves.toEqual({
+            postId: 'r1',
+            uid: 'owner-uid',
+            filename: 'x.mp3',
+            format: 'mp3',
+        });
+    });
+
+    it('rejects a format this code never mints', async () => {
+        const { kid, privateKey } = await activeSigningKey();
+        const odd = await new SignJWT({ uid: 'owner-uid', filename: 'x.mp3', format: 'flac' })
+            .setProtectedHeader({ alg: SESSION_JWT_ALG, kid, typ: 'JWT' })
+            .setSubject('r1')
+            .setIssuer(MEDIA_TOKEN_ISSUER)
+            .setAudience(MEDIA_TOKEN_AUDIENCE)
+            .setIssuedAt()
+            .setExpirationTime('5m')
+            .sign(privateKey);
+        await expect(verifyMediaToken(odd)).resolves.toBeNull();
     });
 });
 

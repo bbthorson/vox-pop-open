@@ -85,7 +85,7 @@ const stubUpstream = (init: { status?: number; headers?: Record<string, string>;
         }),
     );
 
-const validToken = () => mintMediaToken({ postId: 'r1', uid: 'owner-uid', filename: FILENAME });
+const validToken = () => mintMediaToken({ postId: 'r1', uid: 'owner-uid', filename: FILENAME, format: 'mp3' });
 
 const fetchMedia = async (token: string) => app().request(`/api/v1/media/${encodeURIComponent(token)}`);
 
@@ -233,6 +233,73 @@ describe('GET /api/v1/media/{token}', () => {
         const called = vi.mocked(global.fetch).mock.calls[0][0] as string;
         expect(called).toContain('api.antiphony.dev/api/v1/audio');
         expect(called).toContain('format=mp3');
+    });
+});
+
+describe('GET /api/v1/media/{token} — original format', () => {
+    /**
+     * The fallback when no rendition was ready. It used to be the raw source
+     * URL handed to the browser, which, cross-origin and with no
+     * `Content-Disposition`, navigated instead of downloading
+     * (`docs/ux-audit-2026-07.md` R11). These pin that it now downloads like
+     * the mp3 does.
+     */
+    const ORIGINAL_NAME = 'my-show-best-concert-ever-alice-bsky-social.webm';
+    const originalToken = () =>
+        mintMediaToken({ postId: 'r1', uid: 'owner-uid', filename: ORIGINAL_NAME, format: 'original' });
+
+    it('streams the stored original as a named attachment', async () => {
+        vi.stubGlobal(
+            'fetch',
+            stubUpstream({ body: 'webm-bytes', headers: { 'content-type': 'audio/webm;codecs=opus' } }),
+        );
+        const res = await fetchMedia(await originalToken());
+
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('audio/webm');
+        expect(res.headers.get('content-disposition')).toBe(
+            `attachment; filename="${ORIGINAL_NAME}"; filename*=UTF-8''${ORIGINAL_NAME}`,
+        );
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(await res.text()).toBe('webm-bytes');
+    });
+
+    it('fetches the source itself, not a rendition', async () => {
+        await fetchMedia(await originalToken());
+        const called = vi.mocked(global.fetch).mock.calls[0][0] as string;
+        expect(called).toBe(SOURCE_URL);
+    });
+
+    it('serves an unrecognised upstream type as an opaque download', async () => {
+        // A capability URL on the API origin must never render as a page.
+        vi.stubGlobal('fetch', stubUpstream({ headers: { 'content-type': 'text/html' } }));
+        const res = await fetchMedia(await originalToken());
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('application/octet-stream');
+    });
+
+    it('works with renditions switched off, which is every local stack', async () => {
+        vi.stubEnv('ANTIPHONY_RENDITIONS', '');
+        const res = await fetchMedia(await originalToken());
+        expect(res.status).toBe(200);
+    });
+
+    it('refuses a non-https source', async () => {
+        vi.mocked(loadOwnedThreadContext).mockResolvedValue(ownedReply('http://example.com/a.webm'));
+        const res = await fetchMedia(await originalToken());
+        expect(res.status).toBe(404);
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('re-checks ownership, exactly as the mp3 path does', async () => {
+        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+            ok: false,
+            status: 403,
+            errorBody: { success: false, error: { message: 'Only the prompt owner can modify this reply' }, requestId: 'r' },
+        });
+        const res = await fetchMedia(await originalToken());
+        expect(res.status).toBe(404);
+        expect(global.fetch).not.toHaveBeenCalled();
     });
 });
 

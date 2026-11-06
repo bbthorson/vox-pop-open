@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Vox Pop API",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "description": "Programmatic access to your Vox Pop account, and the public reads and upload\nthe embed widget makes.\n\nCreate a personal API key in Settings, exchange it at `POST /api/v1/auth/token`\nfor a short-lived access token, and send that token as `Authorization: Bearer <token>`.\nOperations marked with no security requirement take no credential at all.\n\nEvery response uses the envelope `{ success, data }` on success and\n`{ success, error, requestId }` on failure.\n\n**Preview.** This surface is pre-1.0 and may change between minor versions."
   },
   "servers": [
@@ -1303,8 +1303,8 @@
           "Replies"
         ],
         "operationId": "streamReplyDownload",
-        "summary": "Stream a reply's mp3 as a named attachment",
-        "description": "Download one reply's mp3. This is the URL in an export item's `download.url`; fetch it as is, with no Authorization header. The response is the audio as an attachment, with the filename in `Content-Disposition`.\n\nThe link is the credential. It names a single reply, expires five minutes after it was issued, and stops working early if you lose access to that reply. Every failure, including an expired link, is the same `404`; request the export page again for a fresh link. `Range` requests are not supported.",
+        "summary": "Stream a reply's audio as a named attachment",
+        "description": "Download one reply's audio. This is the URL in an export item's `download.url`; fetch it as is, with no Authorization header. The response is the audio as an attachment, with the filename in `Content-Disposition`. For a `format: 'mp3'` item it is an mp3; for `format: 'original'` it is the original upload, usually webm/opus, and `Content-Type` says which.\n\nThe link is the credential. It names a single reply, expires five minutes after it was issued, and stops working early if you lose access to that reply. Every failure, including an expired link, is the same `404`; request the export page again for a fresh link. `Range` requests are not supported.",
         "security": [],
         "parameters": [
           {
@@ -1321,9 +1321,21 @@
         ],
         "responses": {
           "200": {
-            "description": "The mp3 bytes, as a named attachment.",
+            "description": "The audio bytes, as a named attachment: the mp3 rendition, or the original upload when that is what the download resolved to.",
             "content": {
               "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/octet-stream": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -1484,7 +1496,7 @@
         ],
         "operationId": "exportReplies",
         "summary": "Export the audio of every reply to the viewer's prompts",
-        "description": "A paginated manifest of every reply to your prompts, newest first, each with a download link. Your script fetches the files; nothing is zipped or queued on our side.\n\n**Fetch a page before asking for the next.** `mp3` links expire five minutes after the page is served (`download.expiresAt`). If one lapses, request the same `cursor` again for fresh links. When no mp3 is available the link is to the `original` upload instead, valid for up to an hour.\n\nFilenames are unique within an export (`show-prompt-replier-<id>.mp3`), so files can be saved side by side without overwriting each other. Filter with `promptId`, `status` (default `all`, which includes archived replies), `dateFrom` and `dateTo`.\n\nAuthenticate with the `accessToken` from `POST /api/v1/auth/token` as a Bearer token.",
+        "description": "A paginated manifest of every reply to your prompts, newest first, each with a download link. Your script fetches the files; nothing is zipped or queued on our side.\n\n**Fetch a page before asking for the next.** Every link expires five minutes after the page is served (`download.expiresAt`). If one lapses, request the same `cursor` again for fresh links. When no mp3 is available the item has `format: 'original'` and its link is to the original upload instead.\n\nFilenames are unique within an export (`show-prompt-replier-<id>.mp3`), so files can be saved side by side without overwriting each other. An `original` takes its real extension instead, usually `.webm`. Filter with `promptId`, `status` (default `all`, which includes archived replies), `dateFrom` and `dateTo`.\n\nAuthenticate with the `accessToken` from `POST /api/v1/auth/token` as a Bearer token.",
         "security": [
           {
             "bearerAuth": []
