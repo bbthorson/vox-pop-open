@@ -402,6 +402,14 @@ interface DashboardListRowProps {
 >
 > The 2px `border-l-primary` rail — not the fill — is what actually signals
 > selection, which is why a light tint is sufficient.
+>
+> **Menus and selects use the same rail.** `DropdownMenu` and `Select` items
+> reserve a transparent 2px left rail and turn it `primary` on the highlighted
+> item, with the `accent/15` tint as the second cue (`ITEM_HIGHLIGHT` in
+> `packages/ui/src/components/ui/dropdown-menu.tsx`). The tint alone is ~1.1:1
+> against the menu surface; the rail clears 4.9:1. It is the one indicator for
+> pointer and keyboard alike, so those items switch off the global
+> `*:focus-visible` ring, which spilled over neighbouring items.
 - Emphasis variants:
   - `default` — normal row
   - `subtle` — `opacity-60` for archived/inactive

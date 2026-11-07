@@ -8,7 +8,8 @@ import React, { useEffect, useRef } from 'react';
  * stylesheet) are NOT rendered, all styling must be inline.
  *
  * Brand treatment matches public/404.html and public/offline.html:
- * two-dots motif, Arvo + Rubik fonts, CSS-variable colors with dark mode.
+ * the two-dots mark (a filled listen dot beside a smaller coral ring), Arvo +
+ * Rubik fonts, and the workspace token values copied in with dark mode.
  */
 export default function GlobalError({
     error,
@@ -55,22 +56,26 @@ export default function GlobalError({
                 {/* eslint-disable-next-line @next/next/no-css-tags */}
                 <link rel="stylesheet" href="/fonts/fallback-fonts.css" />
                 <style dangerouslySetInnerHTML={{ __html: `
+                    /* Copied from packages/design-tokens/src/tokens.css (this page loads no
+                       stylesheet). Keep in step with it: workspace light, then dark. */
                     :root {
-                        --background: 0 0% 100%;
-                        --foreground: 222 47% 11%;
-                        --muted-foreground: 215.4 16.3% 46.9%;
-                        --primary: 12 92% 58%;
-                        --border: 30 20% 90%;
+                        --background: 36 30% 99%;
+                        --foreground: 20 20% 14%;
+                        --muted-foreground: 25 12% 38%;
+                        --primary: 12 86% 44%;
+                        --primary-foreground: 0 0% 100%;
+                        --border: 28 22% 88%;
                         --card: 0 0% 100%;
                     }
                     @media (prefers-color-scheme: dark) {
                         :root {
-                            --background: 224 71% 4%;
-                            --foreground: 210 40% 98%;
-                            --muted-foreground: 215 20.2% 65.1%;
-                            --primary: 14 90% 62%;
-                            --border: 220 25% 18%;
-                            --card: 224 71% 4%;
+                            --background: 24 14% 7%;
+                            --foreground: 32 28% 92%;
+                            --muted-foreground: 32 14% 65%;
+                            --primary: 14 88% 62%;
+                            --primary-foreground: 0 0% 10%;
+                            --border: 24 14% 20%;
+                            --card: 24 14% 10%;
                         }
                     }
                     body {
@@ -98,20 +103,17 @@ export default function GlobalError({
                         margin-bottom: 2rem;
                     }
                     .dot {
-                        width: 3rem;
-                        height: 3rem;
+                        width: 2.5rem;
+                        height: 2.5rem;
                         border-radius: 50%;
-                        border: 2px solid hsl(var(--border));
-                        background: hsl(var(--card));
+                        border: 3px solid hsl(var(--primary));
+                        box-sizing: border-box;
                     }
                     .dot--filled {
-                        border-color: hsl(var(--primary) / 0.4);
-                        background: hsl(var(--primary) / 0.08);
-                        animation: pulse 3s ease-in-out infinite;
-                    }
-                    @keyframes pulse {
-                        0%, 100% { transform: scale(1); opacity: 1; }
-                        50% { transform: scale(1.06); opacity: 0.8; }
+                        width: 3rem;
+                        height: 3rem;
+                        border: none;
+                        background: hsl(var(--primary));
                     }
                     h1 {
                         font-family: 'Arvo', serif;
@@ -129,7 +131,7 @@ export default function GlobalError({
                         display: inline-block;
                         padding: 0.75rem 1.5rem;
                         background-color: hsl(var(--primary));
-                        color: white;
+                        color: hsl(var(--primary-foreground));
                         text-decoration: none;
                         border-radius: 0.75rem;
                         border: none;

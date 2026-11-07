@@ -405,8 +405,16 @@ export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOp
                         <MetaLabel as="h3" id="person-activity-heading">
                             Activity
                         </MetaLabel>
+                        {/* The timeline is a preview: the latest replies on one feed
+                            page, capped at ACTIVITY_PAGE_SIZE. A bare count here used
+                            to contradict "Total replies" above for any active contact
+                            (`docs/ux-audit-2026-07.md` C8), so say which it is. */}
                         {!isLoadingReplies && (
-                            <span className="text-xs text-muted-foreground tabular-nums">{replies.length}</span>
+                            <span className="text-xs text-muted-foreground tabular-nums">
+                                {replies.length < person.totalReplies
+                                    ? `Latest ${replies.length} of ${person.totalReplies}`
+                                    : replies.length}
+                            </span>
                         )}
                     </div>
 

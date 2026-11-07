@@ -7,6 +7,8 @@ import { shouldHandleNavClick } from '@/lib/nav-click';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { NAV_ITEMS } from '@/config/navigation';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
+import { useNavUnreadCount } from '@/lib/nav-unread-count';
+import { NavUnreadBadge, navLabelWithUnread } from './NavUnreadBadge';
 import {
     Tooltip,
     TooltipContent,
@@ -20,6 +22,7 @@ import {
  */
 function SidebarContent() {
     const { activeTab, switchTab } = useDashboardTab();
+    const unreadCount = useNavUnreadCount();
 
     return (
         <div className="flex flex-col w-full h-full py-4 px-2 lg:px-3">
@@ -44,6 +47,7 @@ function SidebarContent() {
             <nav className="flex-1 w-full flex flex-col gap-1">
                 {NAV_ITEMS.map((item) => {
                     const isActive = activeTab === item.tab;
+                    const unread = item.tab === 'inbox' ? unreadCount : 0;
 
                     // An anchor, not a button (S4): the tabs are real URLs, so
                     // hover-preview, middle-click and Cmd-click have to work.
@@ -54,7 +58,7 @@ function SidebarContent() {
                             key={item.tab}
                             href={item.href}
                             prefetch={false}
-                            aria-label={item.label}
+                            aria-label={navLabelWithUnread(item.label, unread)}
                             aria-current={isActive ? 'page' : undefined}
                             onClick={(e) => {
                                 if (!shouldHandleNavClick(e)) return;
@@ -90,6 +94,12 @@ function SidebarContent() {
                             >
                                 {item.label}
                             </span>
+                            {/* Unread replies (S7): on the icon's corner in the
+                                64px rail, at the row's end once labels show. */}
+                            <NavUnreadBadge
+                                count={unread}
+                                className="absolute top-0 right-1 lg:static lg:ml-auto"
+                            />
                         </Link>
                     );
 

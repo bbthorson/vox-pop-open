@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import type { PromptView } from 'shared/types/views';
 import { StatusBadge } from '@vox-pop/ui/components/ui/StatusBadge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
-import { BarChart3, AlertCircle } from 'lucide-react';
+import { BarChart3, AlertCircle, Frown, Meh, Smile } from 'lucide-react';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PanelFilter } from '@/components/layout/PanelFilter';
 import { PanelSearch } from '@/components/layout/PanelSearch';
@@ -20,6 +20,8 @@ import { tsMs, formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { PromptActionMenu } from '../PromptActionMenu';
 
 interface PromptListPanelProps {
+    /** The scrolling list body, so the tab can reset it to the top on a tab tap. */
+    scrollRef?: React.Ref<HTMLDivElement>;
     prompts: PromptView[];
     selectedPromptId: string | null;
     onSelectPrompt: (promptId: string) => void;
@@ -53,6 +55,7 @@ interface PromptListPanelProps {
  * inline here, beside the option lists that name them.
  */
 export function PromptListPanel({
+    scrollRef,
     prompts,
     selectedPromptId,
     onSelectPrompt,
@@ -169,7 +172,7 @@ export function PromptListPanel({
                 }
             />
 
-            <div className="flex-1 overflow-y-auto">
+            <div ref={scrollRef} className="flex-1 overflow-y-auto">
                 {sortedFiltered.length === 0 ? (
                     <div className="h-full flex items-center justify-center p-6">
                         {/* Three distinct reasons the list can be empty while
@@ -302,25 +305,38 @@ interface SentimentBarProps {
     breakdown: { positive: number; neutral: number; negative: number };
 }
 
+/** Shape cues for the row legend; the same icons as the detail panel's legend. */
+const SENTIMENT_LEGEND = [
+    { key: 'positive', Icon: Smile, bar: 'bg-success', text: 'text-success' },
+    { key: 'neutral', Icon: Meh, bar: 'bg-warning', text: 'text-warning' },
+    { key: 'negative', Icon: Frown, bar: 'bg-destructive', text: 'text-destructive' },
+] as const;
+
 function SentimentBar({ breakdown }: SentimentBarProps) {
     const total = breakdown.positive + breakdown.neutral + breakdown.negative;
     if (total === 0) return null;
     const pct = (n: number) => (n / total) * 100;
     const label = `Sentiment: ${breakdown.positive} positive, ${breakdown.neutral} neutral, ${breakdown.negative} negative`;
+    const present = SENTIMENT_LEGEND.filter(({ key }) => breakdown[key] > 0);
     return (
-        // A row-level glance, not the readout: the detail panel's legend carries
-        // the words and icons. `gap-px` keeps adjacent segments apart for a
-        // reader who cannot tell their hues apart, and the title gives sighted
-        // pointer users the same counts the screen reader hears.
-        <div
-            className="flex h-1 w-full gap-px overflow-hidden rounded-full bg-muted"
-            role="img"
-            aria-label={label}
-            title={label}
-        >
-            {breakdown.positive > 0 && <div className="bg-success" style={{ width: `${pct(breakdown.positive)}%` }} />}
-            {breakdown.neutral > 0 && <div className="bg-warning" style={{ width: `${pct(breakdown.neutral)}%` }} />}
-            {breakdown.negative > 0 && <div className="bg-destructive" style={{ width: `${pct(breakdown.negative)}%` }} />}
+        // The bar plus an inline legend: an icon and a count per sentiment, so
+        // the row reads without telling hues apart (`docs/ux-audit-2026-07.md`
+        // D8; it was a 4px colour-only bar). `gap-px` keeps adjacent segments
+        // apart. One accessible name covers both; the visual parts are hidden.
+        <div className="flex items-center gap-3" role="img" aria-label={label} title={label}>
+            <div className="flex h-1 min-w-0 flex-1 gap-px overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                {present.map(({ key, bar }) => (
+                    <div key={key} className={bar} style={{ width: `${pct(breakdown[key])}%` }} />
+                ))}
+            </div>
+            <span className="flex shrink-0 items-center gap-2 text-2xs tabular-nums text-muted-foreground" aria-hidden="true">
+                {present.map(({ key, Icon, text }) => (
+                    <span key={key} className="inline-flex items-center gap-0.5">
+                        <Icon className={`h-3 w-3 ${text}`} />
+                        {breakdown[key]}
+                    </span>
+                ))}
+            </span>
         </div>
     );
 }

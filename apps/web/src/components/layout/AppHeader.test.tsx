@@ -12,6 +12,7 @@ import { AppHeader } from './AppHeader';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 /** Every class in a space-separated Tailwind string is present on the element. */

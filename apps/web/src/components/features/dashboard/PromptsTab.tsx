@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import type { PromptView } from 'shared/types/views';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
@@ -15,8 +16,16 @@ import {
     type PromptSortKey,
     type PromptStatusFilter,
 } from 'shared/types/prompts';
+import { DetailPaneSkeleton } from '@/components/layout/PaneSkeleton';
 import { PromptListPanel } from './panels/PromptListPanel';
-import { PromptDetailPanel } from './panels/PromptDetailPanel';
+
+// Loaded on demand like the Inbox's and Relationships' detail panes, so none of
+// the three is in the dashboard's initial bundle (`docs/ux-audit-2026-07.md`
+// C12). The list pane stays static: it is what paints first.
+const PromptDetailPanel = dynamic(
+    () => import('./panels/PromptDetailPanel').then((m) => m.PromptDetailPanel),
+    { loading: () => <DetailPaneSkeleton /> },
+);
 
 interface PromptsTabProps {
     initialPrompts: PromptView[];
@@ -94,12 +103,17 @@ export function PromptsTab({
     // direct deep-link (`/?tab=prompts&promptId=xyz`) from being cleared on
     // first paint — including the post-publish landing that carries the share
     // callout.
+    //
+    // The tap also scrolls the list back to the top, as it does on the other
+    // two tabs (`docs/ux-audit-2026-07.md` C3).
+    const listScrollRef = useRef<HTMLDivElement>(null);
     const { resetNonce } = useDashboardTab();
     const seenNonceRef = useRef(resetNonce);
     useEffect(() => {
         if (resetNonce === seenNonceRef.current) return;
         seenNonceRef.current = resetNonce;
         resetPromptSelection();
+        listScrollRef.current?.scrollTo({ top: 0 });
     }, [resetNonce, resetPromptSelection]);
 
     // Which prompt (if any) should lead with the post-publish share callout.
@@ -159,6 +173,7 @@ export function PromptsTab({
             onEscape={selectedPrompt ? handleClearSelection : undefined}
             listPane={
                 <PromptListPanel
+                    scrollRef={listScrollRef}
                     prompts={prompts}
                     selectedPromptId={selectedPromptId}
                     onSelectPrompt={handleSelectPrompt}

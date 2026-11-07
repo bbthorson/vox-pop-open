@@ -6,6 +6,24 @@ import { Check, ChevronRight, Circle } from "lucide-react"
 
 import { cn } from "../../lib/utils"
 
+/**
+ * The highlighted-item treatment, shared with select.tsx. The coral rail is the
+ * state indicator: an `accent/15` tint alone measures ~1.1:1 against the menu
+ * surface, under WCAG 1.4.11's 3:1, while `primary` on `popover` clears 4.9:1.
+ * Every item reserves the 2px rail (transparent) so highlighting never shifts
+ * text, the same way DashboardListRow reserves its selection rail; the tint
+ * stays as the secondary cue and matches every other hover. Left corners are
+ * square so the rail reads as a bar, not a bracket.
+ *
+ * The rail is the ONE indicator, for pointer and keyboard alike. The apps'
+ * global `*:focus-visible` ring (2px + 2px offset) used to land on
+ * keyboard-highlighted items too, spilling over the neighbouring items and the
+ * menu's edge, while a pointer highlight (which does not match
+ * `:focus-visible`) got only the faint tint. So the ring is switched off here.
+ */
+const ITEM_HIGHLIGHT =
+  "rounded-l-none rounded-r-sm border-l-2 border-l-transparent focus:border-l-primary focus:bg-accent/15 focus:text-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
+
 const DropdownMenu = DropdownMenuPrimitive.Root
 
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger
@@ -27,7 +45,8 @@ const DropdownMenuSubTrigger = React.forwardRef<
   <DropdownMenuPrimitive.SubTrigger
     ref={ref}
     className={cn(
-      "flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-accent/15 data-[state=open]:bg-accent/15",
+      "flex cursor-default select-none items-center px-2 py-1.5 text-sm outline-none data-[state=open]:border-l-primary data-[state=open]:bg-accent/15",
+      ITEM_HIGHLIGHT,
       inset && "pl-8",
       className
     )}
@@ -83,7 +102,8 @@ const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none transition-colors focus:bg-accent/15 focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-default select-none items-center px-2 py-1.5 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      ITEM_HIGHLIGHT,
       inset && "pl-8",
       className
     )}
@@ -99,7 +119,8 @@ const DropdownMenuCheckboxItem = React.forwardRef<
   <DropdownMenuPrimitive.CheckboxItem
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none transition-colors focus:bg-accent/15 focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-default select-none items-center py-1.5 pl-8 pr-2 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      ITEM_HIGHLIGHT,
       className
     )}
     checked={checked}
@@ -123,7 +144,8 @@ const DropdownMenuRadioItem = React.forwardRef<
   <DropdownMenuPrimitive.RadioItem
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none transition-colors focus:bg-accent/15 focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-default select-none items-center py-1.5 pl-8 pr-2 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      ITEM_HIGHLIGHT,
       className
     )}
     {...props}

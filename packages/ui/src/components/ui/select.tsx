@@ -118,7 +118,10 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex w-full cursor-default select-none items-center rounded-sm py-2 pl-10 pr-4 text-sm outline-none focus:bg-accent/15 focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex w-full cursor-default select-none items-center py-2 pl-10 pr-4 text-sm outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      // Coral rail + tint on the highlighted item; see ITEM_HIGHLIGHT in
+      // dropdown-menu.tsx for why the rail is what carries the state.
+      "rounded-l-none rounded-r-sm border-l-2 border-l-transparent focus:border-l-primary focus:bg-accent/15 focus:text-foreground focus-visible:ring-0 focus-visible:ring-offset-0",
       className
     )}
     {...props}

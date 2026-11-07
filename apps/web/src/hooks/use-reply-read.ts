@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
+import type { ProfileView } from 'shared/types/views';
 import { applyReplyReadToCaches, isReplyUnreadInCaches } from './reply-cache';
 
 /**
@@ -108,30 +109,47 @@ export function useReplyRead() {
 }
 
 /**
- * Clears `users/{uid}.unreadReplyCount` once per mount of the inbox.
+ * Clears `users/{uid}.unreadReplyCount` each time the inbox comes into view.
  *
  * Separate from per-reply read state: the badge answers "is there anything new
- * since I last looked", so opening the inbox is the honest moment to zero it,
- * regardless of how many individual replies get opened.
+ * since I last looked", so looking at the inbox is the honest moment to zero
+ * it, regardless of how many individual replies get opened.
+ *
+ * "Comes into view", not "mounts": the dashboard mounts all three tabs at once
+ * and keeps them mounted, so a mount-time clear fired on every dashboard load
+ * and never again. Now that the count shows on the Inbox nav item
+ * (`docs/ux-audit-2026-07.md` S7), a reply that arrived while you were on
+ * Prompts has to clear when you switch to Inbox. The guard re-arms whenever
+ * the inbox leaves view. The cached count is zeroed at once, so the badge
+ * drops on the switch rather than at the next 60s poll.
  */
-export function useClearUnreadBadgeOnMount() {
+export function useClearUnreadBadgeWhileViewing(isViewing: boolean) {
     const authenticatedApi = useAuthenticatedApi();
+    const queryClient = useQueryClient();
     const authState = useAuthState();
     const isSignedIn = authState.status === 'signed-in';
     const clearedRef = useRef(false);
 
     useEffect(() => {
+        if (!isViewing) {
+            clearedRef.current = false;
+            return;
+        }
         // Wait for auth — firing during hydration would 401 and burn the
-        // one-shot guard, leaving the badge stuck for the whole session.
+        // guard, leaving the badge stuck until the next visit.
         if (!isSignedIn || clearedRef.current) return;
         clearedRef.current = true;
+        queryClient.setQueryData<ProfileView>(['badge-counts'], (profile) =>
+            profile ? { ...profile, unreadReplyCount: 0 } : profile,
+        );
         void authenticatedApi
             .post('/users/badges/read', { type: 'unread_reply' })
             .catch((err: unknown) => {
                 // Best-effort. A failure just means the badge clears on a later
                 // visit (`useBadgeCounts` re-polls the counts).
-                console.error('[useClearUnreadBadgeOnMount] failed to reset badge:', err);
+                console.error('[useClearUnreadBadgeWhileViewing] failed to reset badge:', err);
                 clearedRef.current = false;
+                void queryClient.invalidateQueries({ queryKey: ['badge-counts'] });
             });
-    }, [isSignedIn, authenticatedApi]);
+    }, [isViewing, isSignedIn, authenticatedApi, queryClient]);
 }

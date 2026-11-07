@@ -39,7 +39,7 @@ vi.mock('@/hooks/use-reply-search', () => ({
 }));
 vi.mock('@/hooks/use-reply-read', () => ({
     useReplyRead: () => ({ markRead: vi.fn() }),
-    useClearUnreadBadgeOnMount: vi.fn(),
+    useClearUnreadBadgeWhileViewing: vi.fn(),
 }));
 vi.mock('@/hooks/use-reply-status', () => ({
     useReplyStatusMutation: () => ({ mutate: vi.fn() }),

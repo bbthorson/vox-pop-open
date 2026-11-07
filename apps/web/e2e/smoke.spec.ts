@@ -60,8 +60,17 @@ test.describe('Dashboard Smoke Test (via data-testid)', () => {
   });
 
   test('should navigate settings hub → profile section and back', async ({ page }) => {
-    // Click settings button in header
-    await clickUntilUrl(page, page.getByTestId('header-settings-button'), /\/settings$/);
+    // The header's account menu (S6) holds Settings and Log out. Retry the
+    // open in case the first click lands before hydration, which follows the
+    // trigger's own /settings href instead — either way we end up there.
+    await expect(async () => {
+      if (page.url().endsWith('/settings')) return;
+      await page.getByTestId('header-settings-button').click();
+      if (page.url().endsWith('/settings')) return;
+      await page.getByTestId('user-menu-settings').click({ timeout: 2_000 });
+      await expect(page).toHaveURL(/\/settings$/, { timeout: 15_000 });
+    }).toPass({ timeout: 50_000 });
+    await page.waitForLoadState('load');
 
     // The hub is a list of section rows, not a single stacked form. Sign-out
     // lives here so it's one tap from anywhere.

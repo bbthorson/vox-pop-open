@@ -63,6 +63,12 @@ interface ReplyFeedPanelProps {
      * feed list for `/replies/search` results above the 2-char threshold.
      */
     searchQuery: string;
+    /**
+     * The query the shown results were fetched for (the debounced one). Result
+     * text is highlighted with this, never with `searchQuery`, so the marks
+     * always match the list. Falls back to `searchQuery` when not given.
+     */
+    highlightQuery?: string;
     onSearchQueryChange: (q: string) => void;
     /** True while the search hook has an in-flight request — shown in the empty-state. */
     isSearching?: boolean;
@@ -88,6 +94,7 @@ export function ReplyFeedPanel({
     onStatusChange,
     onMarkUnread,
     searchQuery,
+    highlightQuery,
     onSearchQueryChange,
     isSearching,
     isSearchMode,
@@ -313,7 +320,7 @@ export function ReplyFeedPanel({
                                             ? () => handleFilterByPrompt(promptId)
                                             : undefined
                                     }
-                                    highlightText={isSearchMode ? searchQuery : undefined}
+                                    highlightText={isSearchMode ? (highlightQuery ?? searchQuery) : undefined}
                                 />
                             );
                         })}

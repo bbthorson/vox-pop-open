@@ -6,12 +6,20 @@ import { Button } from '@vox-pop/ui/components/ui/button';
 import { Bell, BellOff } from 'lucide-react';
 import { useBadgeCounts } from '@/hooks/use-badge-counts';
 import { useNotifications } from '@/hooks/use-notifications';
+import { setNavUnreadCount } from '@/lib/nav-unread-count';
 
 const NotificationManager: React.FC = () => {
   const authState = useAuthState();
   const { counts } = useBadgeCounts();
 
   const isSignedIn = authState.status === 'signed-in';
+
+  // Hand the count to the nav chrome, which renders outside this auth scope
+  // and so cannot fetch it itself (see `lib/nav-unread-count.ts`). Zero when
+  // signed out, so a previous session's badge never lingers.
+  useEffect(() => {
+    setNavUnreadCount(isSignedIn ? counts.unreadCount : 0);
+  }, [isSignedIn, counts.unreadCount]);
 
   // Handle App Badge updates based on unread count
   useEffect(() => {

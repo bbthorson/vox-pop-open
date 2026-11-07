@@ -14,7 +14,7 @@ import {
 } from '@/hooks/use-reply-feed';
 import { useReplySearch } from '@/hooks/use-reply-search';
 import { useReplyStatusMutation } from '@/hooks/use-reply-status';
-import { useClearUnreadBadgeOnMount, useReplyRead } from '@/hooks/use-reply-read';
+import { useClearUnreadBadgeWhileViewing, useReplyRead } from '@/hooks/use-reply-read';
 import { useUrlSyncedSelection } from '@/hooks/use-url-synced-selection';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { adaptReply } from '@vox-pop/bff-client/bff-reads';
@@ -110,7 +110,7 @@ export function RepliesTab({
     // SSR-seeded selection on first paint — breaking the deep link and the
     // no-refetch hydration path. `switchTab` already stripped `?replyId` from
     // the URL, so we use the URL-silent `resetReplySelection` here.
-    const { resetNonce } = useDashboardTab();
+    const { resetNonce, activeTab } = useDashboardTab();
     const seenNonceRef = useRef(resetNonce);
     useEffect(() => {
         if (resetNonce === seenNonceRef.current) return;
@@ -179,6 +179,7 @@ export function RepliesTab({
         searchResults,
         isSearching,
         isSearchMode,
+        searchedQuery,
     } = useReplySearch(searchQuery, {
         promptId: filters.promptId ?? undefined,
         status: filters.status,
@@ -233,7 +234,7 @@ export function RepliesTab({
     // is intended: activating a row is a deliberate act, unlike arrowing past it
     // (ArrowUp/Down only move focus in DashboardListRow, they don't select).
     const { markRead, markUnread } = useReplyRead();
-    useClearUnreadBadgeOnMount();
+    useClearUnreadBadgeWhileViewing(activeTab === 'inbox');
 
     const handleSelectReply = useCallback(
         (reply: ReplyView) => {
@@ -365,6 +366,7 @@ export function RepliesTab({
                     // detail pane is the confirmation the action landed.
                     onMarkUnread={markUnread}
                     searchQuery={searchQuery}
+                    highlightQuery={searchedQuery}
                     onSearchQueryChange={setSearchQuery}
                     isSearching={isSearching}
                     isSearchMode={isSearchMode}

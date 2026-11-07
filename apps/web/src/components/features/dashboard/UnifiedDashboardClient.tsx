@@ -69,6 +69,17 @@ interface UnifiedDashboardClientProps {
     orgOptions?: OrgOption[];
 }
 
+/**
+ * Off until switching orgs takes effect (`docs/ux-audit-2026-07.md` M3).
+ * `POST /users/switch-org` only checks membership: it never stores the choice
+ * or re-issues the session with a new `currentOrg` claim, and nothing in the
+ * product is scoped by org yet (`specs/organizations.md`). A switcher that
+ * changes nothing is worse than none, so it stays hidden. Turn this on in the
+ * same change that makes the BFF re-mint the session, and have
+ * `OrgContextSwitcher` hard-reload and report failures when it does.
+ */
+const ORG_SWITCHER_ENABLED = false;
+
 export function UnifiedDashboardClient({
     userId,
     initialPrompts,
@@ -100,14 +111,21 @@ export function UnifiedDashboardClient({
     // its in-progress state (selected reply, scroll position, filter chips)
     // across switches.
     return (
-        <div className="h-full">
-            {/* Org context switcher — only visible when user has 2+ orgs */}
-            {orgOptions.length >= 2 && (
-                <div className="px-4 py-2 border-b border-border/50">
+        // A column, so the switcher row and the active tab share the height
+        // rather than stacking an `h-full` pane under a 44px row: that
+        // overflowed by the row's height, and `main` is `overflow-hidden`, so
+        // every multi-org user lost the bottom of every tab
+        // (`docs/ux-audit-2026-07.md` S3). Panes take what is left with
+        // `flex-1 min-h-0`.
+        <div className="flex h-full flex-col">
+            {/* Org context switcher — only for users in 2+ orgs, and only once
+                switching does something (ORG_SWITCHER_ENABLED). */}
+            {ORG_SWITCHER_ENABLED && orgOptions.length >= 2 && (
+                <div className="shrink-0 px-4 py-2 border-b border-border/50">
                     <OrgContextSwitcher currentOrgId={currentOrgId ?? null} orgs={orgOptions} />
                 </div>
             )}
-            <div className={activeTab === 'inbox' ? 'h-full' : 'hidden'}>
+            <div className={activeTab === 'inbox' ? 'min-h-0 flex-1' : 'hidden'}>
                 {/* Inbox tab — the cross-prompt replies feed (component still
                     named RepliesTab; same follow-up as PromptsTab below). */}
                 <RepliesTab
@@ -119,7 +137,7 @@ export function UnifiedDashboardClient({
                     initialPrompts={initialPrompts}
                 />
             </div>
-            <div className={activeTab === 'prompts' ? 'h-full' : 'hidden'}>
+            <div className={activeTab === 'prompts' ? 'min-h-0 flex-1' : 'hidden'}>
                 {/* Prompts tab — the user's prompts list (component still named
                     PromptsTab; internal rename is a follow-up). */}
                 <PromptsTab
@@ -131,7 +149,7 @@ export function UnifiedDashboardClient({
                     initialQuery={initialPromptQuery}
                 />
             </div>
-            <div className={activeTab === 'relationships' ? 'h-full' : 'hidden'}>
+            <div className={activeTab === 'relationships' ? 'min-h-0 flex-1' : 'hidden'}>
                 <PeoplePageClient
                     initialPersonId={initialPersonId}
                     currentOrgId={currentOrgId}

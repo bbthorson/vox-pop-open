@@ -28,7 +28,14 @@ interface OrgContextSwitcherProps {
 /**
  * Org context switcher for the dashboard header.
  * Only renders when the user belongs to 2+ orgs.
- * Calls the switch-org API and reloads the page to pick up the new context.
+ *
+ * NOT MOUNTED: `UnifiedDashboardClient` keeps it behind `ORG_SWITCHER_ENABLED`
+ * (`docs/ux-audit-2026-07.md` M3). The switch-org endpoint verifies membership
+ * but stores nothing and re-issues no session, so this has never changed the
+ * viewer's context. Before turning it on: make the BFF re-mint the session with
+ * the new `currentOrg`, replace the `router.refresh()` below with a hard reload
+ * (a soft refresh re-renders with the old cookie), and report a failed switch
+ * instead of only logging it.
  */
 export function OrgContextSwitcher({ currentOrgId, orgs }: OrgContextSwitcherProps) {
     const router = useRouter();
@@ -39,8 +46,7 @@ export function OrgContextSwitcher({ currentOrgId, orgs }: OrgContextSwitcherPro
 
         try {
             await authenticatedApi.post('/users/switch-org', { orgId });
-            // Force a hard reload to pick up new custom claims
-            // (claims are in the session cookie, which is refreshed on page load)
+            // See the docblock: this does not yet pick up a new context.
             router.refresh();
         } catch (err) {
             console.error('[OrgContextSwitcher] Failed to switch org:', err);

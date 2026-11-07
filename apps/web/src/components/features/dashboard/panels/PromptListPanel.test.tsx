@@ -152,6 +152,21 @@ describe('PromptListPanel', () => {
         expect(screen.getByLabelText('Sentiment: 3 positive, 1 neutral, 2 negative')).toBeDefined();
     });
 
+    // D8: the row reads without telling hues apart — a count per sentiment
+    // beside the bar, and none for a sentiment with no replies.
+    it('shows an inline legend of counts beside the bar, skipping zeros', () => {
+        const prompts = [makePrompt({
+            id: 'a',
+            title: 'Mostly Happy',
+            breakdown: { positive: 4, neutral: 0, negative: 1 },
+        })];
+        renderPanel(prompts);
+
+        const readout = screen.getByLabelText('Sentiment: 4 positive, 0 neutral, 1 negative');
+        expect(readout.textContent).toBe('41');
+        expect(readout.querySelectorAll('svg')).toHaveLength(2);
+    });
+
     it('hides the sentiment bar when no replies have been scored yet', () => {
         const prompts = [makePrompt({
             id: 'a',

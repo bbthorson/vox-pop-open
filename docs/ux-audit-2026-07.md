@@ -1,9 +1,14 @@
 ---
 status: active
-last_validated: 2026-11-06
+last_validated: 2026-11-07
 ---
 
 # UX/UI Audit — July 2026 (apps/web, "the inbox")
+
+> **Closed out 2026-11-07.** R15, S3, S6, S7, C3, C8, C12's successor and D8
+> are fixed; R11's fallback turned out to have been fixed on 2026-11-06 by
+> #1126. **M3 is closed by hiding the switcher**: `POST /users/switch-org`
+> never persists a choice, so the control did nothing (see M3).
 
 > **Re-validated 2026-11-06.** Every finding without a ✅ was re-checked against
 > the tree. The 2026-09-21 summary below had two problems: it still listed R13,
@@ -322,7 +327,12 @@ while the two secondary tabs are covered.
   (`ReplyDetailPanel.tsx:175`) also prefers enhanced; the list player is the
   outlier.
 
-- **R11 — The Download link opens a tab instead of downloading.** —
+- **R11 — The Download link opens a tab instead of downloading.** — ✅
+  **Fixed 2026-11-06 (#1126), recorded 2026-11-07.** The `original` fallback
+  now goes through `/api/v1/media/{token}` too, so both formats save with
+  `Content-Disposition: attachment` and a name whose extension matches the
+  bytes (`resolveReplyDownload` in `apps/vox-pop-api/src/lib/reply-download.ts`).
+  What follows is the 2026-11-06 half-fixed note, kept for the record.
   **Half fixed (found 2026-11-06).** The button now calls
   `GET /api/v1/replies/{id}/download`
   (`apps/web/src/components/features/dashboard/panels/ReplyDetailPanel.tsx`).
@@ -378,7 +388,9 @@ while the two secondary tabs are covered.
   for every un-enriched reply.
 - **R15 — Search highlighting uses the raw query while results use the debounced
   one**, so for ~300ms after each keystroke the marks correspond to a query the
-  results weren't fetched for.
+  results weren't fetched for. — ✅ **Fixed 2026-11-07.** `useReplySearch`
+  returns `searchedQuery` (the debounced query its results were fetched for),
+  and `ReplyFeedPanel` highlights with that rather than the input's value.
 
 ---
 
@@ -449,8 +461,11 @@ while the two secondary tabs are covered.
 
 ### Medium
 
-- **S3 — The org switcher pushes the dashboard past its own height.** —
-  **Still open 2026-11-06,** now at
+- **S3 — The org switcher pushes the dashboard past its own height.** — ✅
+  **Fixed 2026-11-07.** `UnifiedDashboardClient` is now a `flex flex-col`
+  column: the switcher row is `shrink-0` and each tab pane is `min-h-0 flex-1`,
+  so the pane takes what the row leaves instead of a full 100% below it.
+  Was: **still open 2026-11-06,** now at
   `apps/web/src/components/features/dashboard/UnifiedDashboardClient.tsx:102-110`.
   `UnifiedDashboardClient.tsx:62-91` (as of July): an `h-full` wrapper contains the switcher
   row (`px-4 py-2 border-b`, ~44px) *plus* a tab pane that is itself `h-full`.
@@ -493,7 +508,12 @@ while the two secondary tabs are covered.
 ### Low
 
 - **S6 — Still no user menu in the chrome.** `AppHeader` carries only "New
-  Prompt" and a Settings gear. (June audit flagged this.) — **Still open
+  Prompt" and a Settings gear. (June audit flagged this.) — ✅ **Fixed
+  2026-11-07.** The gear is now an account menu
+  (`apps/web/src/components/layout/UserMenu.tsx`) with Settings and Log out.
+  Its trigger is still the `/settings` link, enhanced into a menu, so a click
+  before hydration still lands on Settings; it signs out through the session
+  adapter singleton because the header renders above the auth scope. Was: **Still open
   2026-11-06, but less buried:** `SettingsForm.tsx` is gone, and "Log out" is
   now on the settings hub
   (`apps/web/src/components/features/user/settings/SettingsHub.tsx:120`), not
@@ -505,6 +525,15 @@ while the two secondary tabs are covered.
   2026-11-06.** There's no badge on the Replies tab in
   either the sidebar or the bottom nav — the one place a user would look.
   (Now unblocked — R2 added the reset path, so a nav badge would count down correctly.)
+  — ✅ **Fixed 2026-11-07.** A coral count pill (`NavUnreadBadge`, `99+` cap)
+  sits on Inbox in both the sidebar and the bottom nav, with the count in the
+  item's accessible name. The navs render above the auth scope, so
+  `NotificationManager` publishes the count through `lib/nav-unread-count.ts`
+  rather than each nav fetching it. Fixing it exposed a second bug: the badge
+  was cleared on the inbox's *mount*, and the dashboard mounts every tab at
+  once, so it cleared on every load and never again. `useClearUnreadBadgeWhileViewing`
+  now clears each time the Inbox comes into view and zeroes the cached count at
+  once.
 
 ---
 
@@ -552,7 +581,8 @@ while the two secondary tabs are covered.
   — **Half fixed (found 2026-11-06).** `PromptsTab.tsx` (the renamed
   `PerformanceTab`) now subscribes to `resetNonce` and clears the open prompt.
   It still passes no `scrollRef`, so a tap does not scroll the list to the top
-  the way `RepliesTab` does.
+  the way `RepliesTab` does. — ✅ **Fixed 2026-11-07.** `PromptListPanel` takes
+  a `scrollRef`, and `PromptsTab` scrolls it to the top on the reset.
 
 - **C4 — `NotesField` renders a heading its callers already rendered.** — ✅
   **Fixed (this branch).** Heading removed; the save-status row is now always
@@ -609,7 +639,8 @@ while the two secondary tabs are covered.
   — **Still open 2026-11-06.** The cap is now a named, commented constant
   (`ACTIVITY_PAGE_SIZE = 50`, `PersonDetailPanel.tsx:51`), but the heading
   still shows a bare `replies.length` (`:406-410`) beside "Total replies"
-  (`:326`).
+  (`:326`). — ✅ **Fixed 2026-11-07.** When the timeline holds fewer replies
+  than the contact's total, the heading reads "Latest N of M".
 
 ### Low
 
@@ -652,6 +683,8 @@ while the two secondary tabs are covered.
   `PeopleClient.tsx` both use `next/dynamic`, while `PromptsTab.tsx:19`
   statically imports `PromptDetailPanel`. Still one of three detail panes in the
   initial bundle — re-file against the new name rather than closing.
+  — ✅ **Fixed 2026-11-07.** `PromptsTab` loads `PromptDetailPanel` through
+  `next/dynamic` with `DetailPaneSkeleton`, like the other two tabs.
 
 ---
 
@@ -700,6 +733,14 @@ while the two secondary tabs are covered.
   `apps/web/src/components/features/dashboard/OrgContextSwitcher.tsx:42-46`.
   Org scoping is `specs/organizations.md`'s, so fix this with that work rather
   than on its own.
+  — ✅ **Closed 2026-11-07 by hiding the switcher.** Worse than the audit said:
+  `POST /users/switch-org` only checks membership and returns the org map; it
+  never stores a selection or re-mints the session, so no reload of any kind
+  could pick up a new context (the handler's own note in
+  `apps/vox-pop-api/src/adapters/inbound/rest/users-actions.ts`). Nothing is
+  scoped by org yet, so the control changed nothing. `UnifiedDashboardClient`
+  now keeps it behind `ORG_SWITCHER_ENABLED = false`; the flag's comment and
+  `OrgContextSwitcher`'s docblock list what turning it back on requires.
 
 ---
 
@@ -916,7 +957,7 @@ nothing appears broken.
 | D5 | Sentiment bars hardcode palette colors | **Fixed** (**C6**) — now `bg-success`/`bg-warning`/`bg-destructive` |
 | D6 | Prompt detail is a dead end | **Fixed** — the prompt detail panel lists the prompt's replies (the panel is `PromptDetailPanel` since the Performance→Prompts rename) |
 | D7 | Selection contrast | **Fixed** — selection is `bg-accent/15`, not the raw token; `text-muted-foreground` goes 2.16:1 → 4.22:1, and the 2px `border-l-primary` rail carries the signal. The measurements are preserved in `DashboardListRow.tsx`'s header comment and pinned by two tests |
-| D8 | Sentiment bar is 4px and color-only | **Partial** — `role="img"` + `aria-label` added; still no inline legend in list rows |
+| D8 | Sentiment bar is 4px and color-only | **Fixed** 2026-11-07 — prompt rows show an inline legend beside the bar (a Smile/Meh/Frown icon and count per sentiment, zeros omitted), the segments are gapped, and the row keeps its one accessible label |
 | D9 | A11y duplications/gaps | **Fixed** — `NotesField` heading removed (**C4**); selected rows carry `aria-current` (**C10**, 2026-09-21) |
 | — | People search misses `displayName` | **Fixed** (**C9**) — searches the rendered label |
 | — | Back-button breakpoint drift | **Fixed** (**C2**) |
@@ -986,19 +1027,7 @@ Worth protecting during any of the above:
    → 71/549, and every Replies component named in § Test coverage now has a
    test file.
 
-**Remaining as of 2026-11-06, in the order I would take them:**
-
-1. **R11's fallback:** a click that can take the user out of the dashboard.
-   It is the only open finding that loses the user's place.
-2. **R15:** the highlight uses the raw query while results use the debounced
-   one. `useReplySearch` would need to return its `debouncedQuery`
-   (`apps/web/src/hooks/use-reply-search.ts:43`) for `ReplyFeedPanel` to pass
-   it (`panels/ReplyFeedPanel.tsx:316`).
-3. **S3:** org-switcher height. One layout change, and it clips every tab for
-   multi-org users.
-4. **C3 (scroll half) and C12's successor:** both in `PromptsTab.tsx`, so do
-   them as one change.
-5. **C8:** label the Activity count.
-6. **S7, then S6:** shell work. S7 got cheaper once R2 made the count come down.
-7. **D8:** the inline sentiment legend.
-8. **M3:** together with the organizations work, not on its own.
+**Remaining as of 2026-11-07:** nothing. Items 1–7 of the 2026-11-06 list
+(R11's fallback, R15, S3, C3's scroll half with C12's successor, C8, S7 then
+S6, D8) are done, and M3 is closed by hiding the switcher until org scoping
+ships; see each finding.

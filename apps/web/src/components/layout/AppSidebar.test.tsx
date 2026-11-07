@@ -3,6 +3,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { AppSidebar } from './AppSidebar';
 import { TooltipProvider } from '@vox-pop/ui/components/ui/tooltip';
 import { DashboardTabProvider } from '@/contexts/DashboardTabContext';
+import { act } from '@testing-library/react';
+import { setNavUnreadCount } from '@/lib/nav-unread-count';
 
 const switchTab = vi.fn();
 
@@ -76,6 +78,29 @@ describe('AppSidebar', () => {
       // follow the href — which is the evidence this test wants.
       expect(switchTab).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBe(false);
+    });
+  });
+  // S7: the unread count shows on the Inbox item, and is announced as words.
+  describe('unread badge', () => {
+    it('shows the count on Inbox only, in the accessible name too', () => {
+      act(() => setNavUnreadCount(3));
+      render(<AppSidebar />, { wrapper: Wrapper });
+      const inbox = screen.getByTestId('sidebar-nav-link-inbox');
+      expect(inbox.querySelector('[data-testid="nav-unread-badge"]')?.textContent).toBe('3');
+      expect(screen.getAllByTestId('nav-unread-badge')).toHaveLength(1);
+      expect(screen.getByRole('link', { name: /Inbox, 3 unread/ })).toBeDefined();
+    });
+
+    it('caps the pill at 99+', () => {
+      act(() => setNavUnreadCount(250));
+      render(<AppSidebar />, { wrapper: Wrapper });
+      expect(screen.getByTestId('nav-unread-badge').textContent).toBe('99+');
+    });
+
+    it('renders no badge at zero', () => {
+      act(() => setNavUnreadCount(0));
+      render(<AppSidebar />, { wrapper: Wrapper });
+      expect(screen.queryByTestId('nav-unread-badge')).toBeNull();
     });
   });
 });

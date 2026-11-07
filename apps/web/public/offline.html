@@ -7,23 +7,27 @@
   <title>Vox Pop – Offline</title>
   <link rel="stylesheet" href="/fonts/fallback-fonts.css">
   <style>
+    /* Copied from packages/design-tokens/src/tokens.css (this page loads no
+       stylesheet). Keep in step with it: workspace light, then dark. */
     :root {
-      --background: 0 0% 100%;
-      --foreground: 222 47% 11%;
-      --muted-foreground: 215.4 16.3% 46.9%;
-      --primary: 12 92% 58%;
-      --border: 30 20% 90%;
+      --background: 36 30% 99%;
+      --foreground: 20 20% 14%;
+      --muted-foreground: 25 12% 38%;
+      --primary: 12 86% 44%;
+      --primary-foreground: 0 0% 100%;
+      --border: 28 22% 88%;
       --card: 0 0% 100%;
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --background: 224 71% 4%;
-        --foreground: 210 40% 98%;
-        --muted-foreground: 215 20.2% 65.1%;
-        --primary: 14 90% 62%;
-        --border: 220 25% 18%;
-        --card: 224 71% 4%;
+        --background: 24 14% 7%;
+        --foreground: 32 28% 92%;
+        --muted-foreground: 32 14% 65%;
+        --primary: 14 88% 62%;
+        --primary-foreground: 0 0% 10%;
+        --border: 24 14% 20%;
+        --card: 24 14% 10%;
       }
     }
 
@@ -56,13 +60,21 @@
       margin-bottom: 2rem;
     }
 
+    /* The mark's pair: a filled listen dot beside a smaller ring reply dot. */
     .dot {
+      width: 2.5rem;
+      height: 2.5rem;
+      border-radius: 50%;
+      border: 3px solid hsl(var(--primary));
+      box-sizing: border-box;
+      opacity: 0.5;
+    }
+
+    .dot--filled {
       width: 3rem;
       height: 3rem;
-      border-radius: 50%;
-      border: 2px solid hsl(var(--border));
-      background: hsl(var(--card));
-      opacity: 0.5;
+      border: none;
+      background: hsl(var(--primary));
     }
 
     /* Alternating fade — dots "searching" for connection */
@@ -77,6 +89,10 @@
     @keyframes fade-alt {
       0%, 100% { opacity: 0.3; }
       50% { opacity: 0.7; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .dot { animation: none !important; }
     }
 
     h1 {
@@ -96,7 +112,7 @@
       display: inline-block;
       padding: 0.75rem 1.5rem;
       background-color: hsl(var(--primary));
-      color: white;
+      color: hsl(var(--primary-foreground));
       text-decoration: none;
       border-radius: 0.75rem;
       font-weight: 500;
@@ -116,7 +132,7 @@
 <body>
   <div class="container">
     <div class="dots">
-      <div class="dot"></div>
+      <div class="dot dot--filled"></div>
       <div class="dot"></div>
     </div>
     <h1>You're Offline</h1>

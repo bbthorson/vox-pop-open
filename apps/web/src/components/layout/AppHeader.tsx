@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { Settings, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { cn } from '@vox-pop/ui/lib/utils';
 import {
@@ -19,6 +19,7 @@ import {
     APP_HEADER_ROW,
 } from '@vox-pop/ui/config/app-header';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { UserMenu } from './UserMenu';
 
 interface AppHeaderProps {
     /** Header variant determines which features are shown */
@@ -139,17 +140,10 @@ export function AppHeader({
                         {/* Injected Actions (e.g. New Prompt button) */}
                         {actions}
 
-                        {/* Settings (dashboard only) */}
-                        {isDashboard && showSettings && (
-                            // A real link, not an onClick button: it works before
-                            // hydration (a JS-only button silently drops clicks
-                            // until then), and keeps middle-click and URL-on-hover.
-                            <Button variant="ghost" size="icon" className="text-muted-foreground" asChild>
-                                <Link href="/settings" title="Settings" aria-label="Settings" data-testid="header-settings-button">
-                                    <Settings className="h-5 w-5" />
-                                </Link>
-                            </Button>
-                        )}
+                        {/* Account menu: Settings + Log out (dashboard only). Its
+                            trigger is still a real /settings link before
+                            hydration; see UserMenu. */}
+                        {isDashboard && showSettings && <UserMenu />}
 
                         {/* Close Button (Focus Mode) */}
                         {showCloseButton && (

@@ -3,7 +3,7 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReplyView } from 'shared/types/views';
-import { useReplyRead, useClearUnreadBadgeOnMount } from './use-reply-read';
+import { useReplyRead, useClearUnreadBadgeWhileViewing } from './use-reply-read';
 import { applyReplyReadToCaches, isReplyUnreadInCaches } from './reply-cache';
 
 const post = vi.fn();
@@ -304,7 +304,7 @@ describe('useReplyRead — markUnread', () => {
     });
 });
 
-describe('useClearUnreadBadgeOnMount', () => {
+describe('useClearUnreadBadgeWhileViewing', () => {
     beforeEach(() => {
         post.mockResolvedValue(null);
         authStatus = 'signed-in';
@@ -312,7 +312,7 @@ describe('useClearUnreadBadgeOnMount', () => {
 
     it('clears the badge once', async () => {
         const { wrapper } = setup();
-        const { rerender } = renderHook(() => useClearUnreadBadgeOnMount(), { wrapper });
+        const { rerender } = renderHook(() => useClearUnreadBadgeWhileViewing(true), { wrapper });
 
         await waitFor(() =>
             expect(post).toHaveBeenCalledWith('/users/badges/read', { type: 'unread_reply' }),
@@ -324,7 +324,7 @@ describe('useClearUnreadBadgeOnMount', () => {
     it('waits for auth rather than burning the one-shot guard on a 401', async () => {
         authStatus = 'hydrating';
         const { wrapper } = setup();
-        const { rerender } = renderHook(() => useClearUnreadBadgeOnMount(), { wrapper });
+        const { rerender } = renderHook(() => useClearUnreadBadgeWhileViewing(true), { wrapper });
 
         expect(post).not.toHaveBeenCalled();
 
@@ -332,5 +332,37 @@ describe('useClearUnreadBadgeOnMount', () => {
         rerender();
 
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    });
+
+    it('does nothing while the inbox is out of view', () => {
+        const { wrapper } = setup();
+        renderHook(() => useClearUnreadBadgeWhileViewing(false), { wrapper });
+
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    // The dashboard keeps every tab mounted, so "mount" is not "looked at":
+    // a reply that lands while you are on Prompts must clear on the switch.
+    it('clears again each time the inbox comes back into view', async () => {
+        const { wrapper } = setup();
+        const { rerender } = renderHook(({ viewing }) => useClearUnreadBadgeWhileViewing(viewing), {
+            wrapper,
+            initialProps: { viewing: true },
+        });
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+
+        rerender({ viewing: false });
+        rerender({ viewing: true });
+
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    });
+
+    it('zeroes the cached count at once, before the next poll', async () => {
+        const { wrapper, qc } = setup();
+        qc.setQueryData(['badge-counts'], { unreadReplyCount: 4 });
+        renderHook(() => useClearUnreadBadgeWhileViewing(true), { wrapper });
+
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+        expect(qc.getQueryData<{ unreadReplyCount: number }>(['badge-counts'])?.unreadReplyCount).toBe(0);
     });
 });

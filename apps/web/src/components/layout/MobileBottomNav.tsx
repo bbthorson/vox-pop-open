@@ -6,6 +6,8 @@ import { cn } from '@vox-pop/ui/lib/utils';
 import { NAV_ITEMS } from '@/config/navigation';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { shouldHandleNavClick } from '@/lib/nav-click';
+import { useNavUnreadCount } from '@/lib/nav-unread-count';
+import { NavUnreadBadge, navLabelWithUnread } from './NavUnreadBadge';
 
 /** Light haptic tick on tab tap. No-op where unsupported (desktop, iOS Safari). */
 function tapHaptic() {
@@ -17,6 +19,7 @@ function tapHaptic() {
 export function MobileBottomNav() {
   const { activeTab, switchTab } = useDashboardTab();
   const reduceMotion = useReducedMotion();
+  const unreadCount = useNavUnreadCount();
 
   return (
     <div
@@ -38,6 +41,7 @@ export function MobileBottomNav() {
     >
       {NAV_ITEMS.map((item) => {
         const isActive = activeTab === item.tab;
+        const unread = item.tab === 'inbox' ? unreadCount : 0;
 
         return (
           // An anchor, not a button (S4): the tabs are real URLs, so long-press
@@ -49,6 +53,8 @@ export function MobileBottomNav() {
             href={item.href}
             prefetch={false}
             aria-current={isActive ? 'page' : undefined}
+            // The badge is aria-hidden; the count is announced here, as words.
+            aria-label={unread > 0 ? navLabelWithUnread(item.label, unread) : undefined}
             onClick={(e) => {
               if (!shouldHandleNavClick(e)) return;
               e.preventDefault();
@@ -75,8 +81,10 @@ export function MobileBottomNav() {
                 }
               />
             )}
-            <motion.span whileTap={reduceMotion ? undefined : { scale: 0.88 }}>
+            <motion.span className="relative" whileTap={reduceMotion ? undefined : { scale: 0.88 }}>
               <item.icon className={cn("w-6 h-6", isActive && "stroke-[2.5px]")} />
+              {/* Unread replies (S7), on the icon's corner. */}
+              <NavUnreadBadge count={unread} className="absolute -top-1.5 left-4" />
             </motion.span>
             <span className="text-xs font-medium">{item.label}</span>
           </Link>

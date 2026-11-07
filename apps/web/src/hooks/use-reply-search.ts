@@ -94,6 +94,13 @@ export function useReplySearch(query: string, filters: ReplySearchFilters = {}) 
         isSearching: hasQuery && (isAuthHydrating || isLoading || isFetching),
         /** True when there's a non-trivial query — feeds the panel's "search mode" branch. */
         isSearchMode: hasQuery,
+        /**
+         * The query `searchResults` were fetched for: the debounced one, not
+         * what is in the box. Highlight with this. Highlighting with the raw
+         * input marked, for ~300ms after every keystroke, words the results
+         * were never searched for (`docs/ux-audit-2026-07.md` R15).
+         */
+        searchedQuery: debouncedQuery,
         hasResults: !!data,
     };
 }
