@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-11-06
 ---
 
 # Spec: Editorial Register (Public Pages)
@@ -13,7 +13,7 @@ scope: .theme-editorial            # Applied on <body> by apps/public's RootLayo
 foundation: packages/design-tokens/src/tokens.css   # imported by apps/public/src/styles/globals.css
 colors:
   primary: "12 86% 44%"            # Brand coral #d13610 — the canonical value in tokens.css (the 55% previously quoted here was the pre-recolor orange)
-  accentWarm: "20 75% 55%"         # Terracotta — reply dot
+  accentWarm: "20 75% 50%"         # Terracotta — reply dot. 50% so the ring DotMark clears 3:1 on every ground
   background: "34 36% 97%"         # Warm paper
   foreground: "20 20% 14%"         # Warm ink
   inkStrong: "20 25% 12%"
@@ -89,7 +89,9 @@ The single circular visual primitive (`packages/brand-ui/src/components/DotMark.
 - `size`: explicit pixel size; falls back to `className` sizing.
 - `label`: optional Arvo small-caps label rendered inside the circle (auto-hides below 140px).
 
-Every public-page circle should be a `DotMark` — not a bare `<div className="rounded-full">`. The legacy `components/ui/Dot.tsx` has been deleted; all surfaces use `DotMark`.
+Every **audio-state indicator** is a `DotMark` — not a bare `<div className="rounded-full">` or a bespoke SVG. The rule is about meaning, not geometry: a circle that says "someone spoke" or "your turn" is a dot, and drawing it any other way is how the two states drift apart. Circles that carry no audio state — the dashboard's unread pip, the decorative pair on `not-found.tsx` — may stay plain elements. The legacy `components/ui/Dot.tsx` has been deleted.
+
+The `ring` variant's stroke is full-strength in every tone (`border-primary`, `border-accent-warm`, and `border-input` for `muted`), never an alpha: a ring means "your turn", so it carries meaning and must clear WCAG 1.4.11's 3:1 on every ground.
 
 ### HairlineRipple
 

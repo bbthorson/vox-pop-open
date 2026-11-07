@@ -45,7 +45,7 @@ export function EditorialPromptCard({
                         {(isFeatured || showAuthor) && (
                             <div className="mb-2 flex items-center gap-3">
                                 {isFeatured && (
-                                    <EditorialMeta className="text-accent-warm">
+                                    <EditorialMeta className="text-primary">
                                         Featured
                                     </EditorialMeta>
                                 )}

@@ -23,7 +23,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#d13610"
       },
       "package": "com.voxpop.mobile",
       "googleServicesFile": "./google-services.json",

@@ -30,6 +30,11 @@ interface EmptyStateProps {
     className?: string;
 }
 
+/**
+ * A zero-state placeholder: one of the three hand-authored illustrations (or a
+ * Lucide `icon`), a title, a description and an optional action. Never leave a
+ * list panel blank. Do not extend the illustration set without new source art.
+ */
 export function EmptyState({
     icon: Icon,
     illustration,

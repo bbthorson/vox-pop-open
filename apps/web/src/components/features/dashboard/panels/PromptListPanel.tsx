@@ -306,11 +306,17 @@ function SentimentBar({ breakdown }: SentimentBarProps) {
     const total = breakdown.positive + breakdown.neutral + breakdown.negative;
     if (total === 0) return null;
     const pct = (n: number) => (n / total) * 100;
+    const label = `Sentiment: ${breakdown.positive} positive, ${breakdown.neutral} neutral, ${breakdown.negative} negative`;
     return (
+        // A row-level glance, not the readout: the detail panel's legend carries
+        // the words and icons. `gap-px` keeps adjacent segments apart for a
+        // reader who cannot tell their hues apart, and the title gives sighted
+        // pointer users the same counts the screen reader hears.
         <div
-            className="flex h-1 w-full overflow-hidden rounded-full bg-muted"
+            className="flex h-1 w-full gap-px overflow-hidden rounded-full bg-muted"
             role="img"
-            aria-label={`Sentiment: ${breakdown.positive} positive, ${breakdown.neutral} neutral, ${breakdown.negative} negative`}
+            aria-label={label}
+            title={label}
         >
             {breakdown.positive > 0 && <div className="bg-success" style={{ width: `${pct(breakdown.positive)}%` }} />}
             {breakdown.neutral > 0 && <div className="bg-warning" style={{ width: `${pct(breakdown.neutral)}%` }} />}

@@ -1,4 +1,6 @@
+import { Frown, Meh, Smile } from 'lucide-react-native';
 import type { PromptPerformance as PromptPerformanceModel } from '@vox-pop/shared/types/prompt-performance';
+import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Stat } from '@/components/Stat';
 import { Text, View } from '@/tw';
 
@@ -17,6 +19,12 @@ const SENTIMENT_BG = {
     negative: 'bg-destructive',
 } as const;
 
+// Shape as well as colour: success and destructive sit close in lightness in
+// the light scheme, so the legend must not rely on hue alone. Mirrors
+// apps/web's PromptDetailPanel.
+const SENTIMENT_ICON = { positive: Smile, neutral: Meh, negative: Frown } as const;
+const SENTIMENT_TONE = { positive: 'success', neutral: 'warning', negative: 'destructive' } as const;
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
     return (
         <View className="gap-2">
@@ -28,6 +36,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export function PromptPerformance({ performance }: { performance: PromptPerformanceModel }) {
     const { reach, summary, sentiment } = performance;
+    const colors = useThemeColors();
 
     return (
         <View className="gap-6" testID="prompt-performance">
@@ -64,7 +73,7 @@ export function PromptPerformance({ performance }: { performance: PromptPerforma
                         <View
                             accessibilityRole="image"
                             accessibilityLabel={sentiment.ariaLabel}
-                            className="h-3 w-full flex-row overflow-hidden rounded-full bg-muted"
+                            className="h-3 w-full flex-row gap-0.5 overflow-hidden rounded-full bg-muted"
                         >
                             {sentiment.segments.map((seg) =>
                                 seg.count > 0 ? (
@@ -77,14 +86,17 @@ export function PromptPerformance({ performance }: { performance: PromptPerforma
                             )}
                         </View>
                         <View className="flex-row gap-4">
-                            {sentiment.segments.map((seg) => (
+                            {sentiment.segments.map((seg) => {
+                                const Icon = SENTIMENT_ICON[seg.key];
+                                return (
                                 <View key={seg.key} className="flex-row items-center gap-1.5">
-                                    <View className={`h-2 w-2 rounded-full ${SENTIMENT_BG[seg.key]}`} />
+                                    <Icon size={14} color={colors[SENTIMENT_TONE[seg.key]]} />
                                     <Text className="text-xs text-muted-foreground">
                                         {seg.label} {seg.count}
                                     </Text>
                                 </View>
-                            ))}
+                                );
+                            })}
                         </View>
                     </View>
                 ) : sentiment.kind === 'gated' ? (

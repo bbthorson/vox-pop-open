@@ -10,6 +10,10 @@ interface StepProgressBarProps {
   'aria-label'?: string;
 }
 
+/**
+ * A thin coral progress bar pinned to the top edge of its (relative) parent,
+ * for multi-step flows such as onboarding. `value` runs 0-100.
+ */
 export function StepProgressBar({ value, className, 'aria-label': ariaLabel }: StepProgressBarProps) {
   return (
     <div

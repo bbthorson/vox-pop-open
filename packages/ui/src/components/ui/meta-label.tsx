@@ -1,6 +1,9 @@
 import * as React from 'react';
+import { META_LABEL_CLASS } from '@vox-pop/design-tokens/classes';
 
 import { cn } from '../../lib/utils';
+
+export { META_LABEL_CLASS };
 
 /**
  * Small uppercase meta text: section labels in the detail panes, status
@@ -14,17 +17,9 @@ import { cn } from '../../lib/utils';
  *
  * The register switch is a descendant selector on the scope class
  * (`[.register-marketing_&]:font-mono`), so one component renders correctly on
- * every surface without a prop. `EditorialMeta` in brand-ui uses the same
- * tokens; it cannot import this package.
- *
- * Arvo only ships 400 and 700, so this is `font-bold`, never `font-semibold`
- * (which resolves to a synthesized weight).
+ * every surface without a prop. The class string itself lives in
+ * `@vox-pop/design-tokens/classes`, shared with brand-ui's `EditorialMeta`.
  */
-export const META_LABEL_CLASS = cn(
-    'font-heading font-bold uppercase tracking-label',
-    '[.theme-editorial_&]:tracking-meta',
-    '[.register-marketing_&]:font-mono [.register-marketing_&]:font-normal [.register-marketing_&]:tracking-meta',
-);
 
 const SIZE = {
     xs: 'text-xs',

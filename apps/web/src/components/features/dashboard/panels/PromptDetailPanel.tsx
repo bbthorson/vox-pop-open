@@ -6,7 +6,7 @@ import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
 import { Button } from '@vox-pop/ui/components/ui/button';
-import { Archive, ArrowLeft, BarChart3, Eye, Share2 } from 'lucide-react';
+import { Archive, ArrowLeft, BarChart3, Eye, Frown, Meh, Share2, Smile } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateReplyCaches } from '@/hooks/reply-cache';
@@ -336,10 +336,23 @@ type SentimentChart = Extract<PromptPerformance['sentiment'], { kind: 'chart' }>
 
 const SENTIMENT_COLOR = { positive: 'bg-success', neutral: 'bg-warning', negative: 'bg-destructive' } as const;
 
+/**
+ * The legend's shape cue. In the light registers success and destructive are
+ * both dark enough to be text-safe, so they sit close in lightness; a
+ * red-green colour-blind reader needs a second signal to match legend to bar.
+ */
+const SENTIMENT_ICON = {
+    positive: { Icon: Smile, text: 'text-success' },
+    neutral: { Icon: Meh, text: 'text-warning' },
+    negative: { Icon: Frown, text: 'text-destructive' },
+} as const;
+
 function SentimentStackedBar({ sentiment }: { sentiment: SentimentChart }) {
     return (
         <div
-            className="flex h-3 w-full overflow-hidden rounded-full bg-muted"
+            // gap-0.5 over the card ground separates the segments, so adjacent
+            // ones never read as one block when their hues are confused.
+            className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted"
             role="img"
             aria-label={sentiment.ariaLabel}
         >
@@ -357,16 +370,25 @@ function SentimentLegend({ sentiment }: { sentiment: SentimentChart }) {
     return (
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
             {sentiment.segments.map((seg) => (
-                <LegendItem key={seg.key} color={SENTIMENT_COLOR[seg.key]} label={seg.label} count={seg.count} />
+                <LegendItem key={seg.key} sentiment={seg.key} label={seg.label} count={seg.count} />
             ))}
         </div>
     );
 }
 
-function LegendItem({ color, label, count }: { color: string; label: string; count: number }) {
+function LegendItem({
+    sentiment,
+    label,
+    count,
+}: {
+    sentiment: keyof typeof SENTIMENT_ICON;
+    label: string;
+    count: number;
+}) {
+    const { Icon, text } = SENTIMENT_ICON[sentiment];
     return (
         <div className="flex items-center gap-1.5">
-            <span className={`inline-block h-2 w-2 rounded-full ${color}`} aria-hidden="true" />
+            <Icon className={`h-3.5 w-3.5 ${text}`} aria-hidden="true" />
             <span>{label}</span>
             <span className="tabular-nums">{count}</span>
         </div>

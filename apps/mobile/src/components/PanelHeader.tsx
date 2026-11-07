@@ -58,7 +58,7 @@ export function PanelHeader({ title, left, right, children, className }: PanelHe
             {left}
             {title != null && (
                 <Text
-                    className="flex-1 text-[13px] font-bold uppercase tracking-wider text-foreground/85"
+                    className="flex-1 text-panel-title font-bold uppercase tracking-wider text-foreground/85"
                     numberOfLines={1}
                 >
                     {title}

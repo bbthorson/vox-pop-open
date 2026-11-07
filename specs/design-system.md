@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-02
+last_validated: 2026-11-06
 ---
 
 # Spec: Design System & UI Patterns
@@ -16,10 +16,10 @@ colors:
   accent: "32 70% 62%"          # Warm gold
   background: "36 30% 99%"
   foreground: "20 20% 14%"
-  destructive: "0 84.2% 60.2%"
-  success: "158 64% 42%"
-  warning: "38 92% 50%"
-  info: "199 89% 48%"
+  destructive: "0 72% 42%"       # dark: 0 85% 68%, dark ink on the fill
+  success: "174 80% 24%"        # teal, not green (dark: 170 55% 52%)
+  warning: "32 95% 31%"         # dark: 38 92% 56%
+  info: "205 85% 36%"           # dark: 199 89% 56%
 typography:
   sans: Rubik                   # --font-rubik, body + UI
   heading: Arvo                 # --font-arvo, headings + PanelHeader title
@@ -80,6 +80,19 @@ Establish a professional, high-density "Dashboard" architecture inspired by mode
   the lightest coral that clears AA as a fill under white text and as link text
   on both registers' grounds; `tokens.ts` records the measurements. Accent is
   warm gold `32 70% 62%`.
+- **Status colors** (`destructive`, `success`, `warning`, `info`) were retuned
+  on 2026-11-06 by the same method as primary: one value per register that
+  clears AA as text on every ground (page, card, muted, sunken, its own 5%/10%
+  tint) *and* as a fill under its `-foreground`. In the light registers that
+  means dark fills under white; in the dark registers, light fills under dark
+  ink. `tokens.ts` records the measurements.
+- **Status never rides on colour alone.** Text-safe on near-white means dark,
+  so in the light registers `success` and `destructive` sit within ~1.2:1 of
+  each other in lightness. `success` is teal (hue 174) rather than green so a
+  red-green colour-blind reader still separates the two, but the rule is the
+  real fix: every status carries a word or an icon (`StatusBadge`'s label, the
+  sentiment legend's Smile/Meh/Frown, the admin health check's
+  CheckCircle/XCircle).
 
 **The two registers share a palette family.** As of the workspace recolor, the
 workspace register uses editorial's hue family (warm, hue 20–36), its ink ramp,
@@ -186,18 +199,17 @@ It replaced a generic audio waveform, which said nothing about the product —
 every podcast app has a waveform and none of them mean async conversation by it.
 
 **Generated, never hand-drawn:** `scripts/generate-icons.mjs` emits the SVG from
-`BRAND_COLORS.primary` and renders every PNG/ICO from it.
+`BRAND_COLORS.primary` and renders every PNG/ICO from it, through
+`@resvg/resvg-wasm` so the output is identical on every platform.
 
 ```bash
-npm run icons          # rewrite the SVG + PNG + ICO set
-npm run icons:check    # fails if the committed set is stale
+npm run icons          # rewrite the SVG + PNG + ICO set, web, public and mobile
+npm run icons:check    # CI: fails if the committed set is stale
 ```
 
-> **As of 2026-11-02 the generator is not in the repo.** `.gitignore` ignores
-> `/scripts/*` with no exception for `generate-icons.mjs`, so the file has never
-> been committed and `npm run icons` fails on a fresh clone; `icons:check` is
-> not wired into CI either. The committed icon set is what the generator last
-> produced. Until the script is committed, treat that set as frozen.
+CI runs `icons:check` beside `theme:check`. The script was committed on
+2026-11-06; before that `.gitignore`'s `/scripts/*` had silently kept it out of
+the repo, and the committed set was frozen.
 
 Hand-editing `favicon.svg` or the `icons/` PNGs is how the old mark ended up
 carrying `#F65831` two token changes after that value stopped existing. The one
@@ -205,9 +217,12 @@ sanctioned divergence is the 16px ICO entry, which uses a solid reply dot: at
 that size the ring's counter falls under a device pixel and fills in, so the
 mark reads as a smudge. Optical correction, documented in the generator.
 
-`apps/mobile/assets/*` is **not** covered — that is different artwork (cream/
-light-orange, plus a separately padded Android adaptive icon) and still carries
-the pre-recolor coral. It wants its own pass.
+`apps/mobile/assets/*` is covered too: `icon.png` is the full-bleed square
+tile (the stores apply their own mask), `adaptive-icon.png` is the dots alone on
+a transparent ground inside Android's 66% safe zone (`app.json` supplies the
+coral as `adaptiveIcon.backgroundColor`), `splash-icon.png` is the rounded tile
+at 40% of the canvas, and `favicon.png` is the 48px tile. Until 2026-11-06 this
+was different artwork, the retired waveform in the pre-recolor orange.
 
 ### Visual Metaphor
 
@@ -406,4 +421,4 @@ Active-filter chips under the header use `Chip variant="removable"` (`packages/u
 - **Lists and Rows**: Standardize information density across all lists using `DashboardListRow` to ensure equal visual weight, hover interactions, and uniform borders.
 - **metaLine**: Always standardize secondary text formats within `metaLine`. Use `·` (middle dot, wrapped in `<span aria-hidden="true">·</span>`) for separation.
 - **Status Badges**: Use the shared `StatusBadge` primitive (`packages/ui/src/components/ui/StatusBadge.tsx`) for `active` / `archived` indicators on prompt rows. It wraps shadcn `Badge variant="secondary"` with the `MetaLabel` treatment (`text-2xs`, uppercase, `tracking-label`), so panels never reach for the raw class strings. Reach for `Badge` directly only when introducing a genuinely new status that doesn't fit the pattern — and lift the new variant into `StatusBadge` the second time it's used.
-- **Separators**: Use standard shadcn `<Separator />` for dividers instead of manually styled `div` tags (`<div className="h-px bg-border" />`) within focus cards like the Settings page.
+- **Separators**: Divide with a border on the content itself (`border-t border-border` on the section that follows, or `divide-y divide-border` on a list container), never a standalone `<div className="h-px bg-border" />`. The shadcn `Separator` this used to prescribe was never imported by any app and was removed from `@vox-pop/ui` on 2026-11-06.

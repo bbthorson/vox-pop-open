@@ -269,15 +269,6 @@ export default [
         },
     },
     {
-        // Sanctioned exceptions, mirroring the web primitives they port:
-        // PanelHeader's Arvo small-caps title (§ 7) and StatusBadge's status
-        // treatment (§ 8). Both tokenize the size inside the component.
-        files: ['src/components/PanelHeader.tsx', 'src/components/StatusBadge.tsx'],
-        rules: {
-            'vox-pop/no-arbitrary-font-size': 'off',
-        },
-    },
-    {
         // Build tooling: Node ESM/CJS, run by npm scripts and by Metro's config
         // loader — never bundled into the app.
         //

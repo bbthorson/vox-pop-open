@@ -306,6 +306,18 @@ jobs:
       if: steps.filter.outputs.code == 'true'
       run: npm run theme:check -w @vox-pop/mobile
 
+    # Same idiom again, for the brand mark. Every favicon, PWA icon and
+    # apps/mobile asset is generated from one geometry and BRAND_COLORS.primary
+    # by scripts/generate-icons.mjs. Hand-editing them is how the old mark kept
+    # a coral two token changes stale, and how apps/mobile shipped the retired
+    # waveform for months. resvg-wasm renders identically on every platform, so
+    # a PNG committed from a laptop diffs clean here.
+    #
+    # Fix a failure by running `npm run icons` and committing.
+    - name: Check brand icons are current
+      if: steps.filter.outputs.code == 'true'
+      run: npm run icons:check
+
     # Bundles the mobile app's JavaScript the way Metro does on a device, in
     # ~15 seconds. Nothing else in this job runs Metro's transformers, so a
     # toolchain break in them is invisible to typecheck, lint and tests: the

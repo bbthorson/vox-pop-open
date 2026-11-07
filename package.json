@@ -26,7 +26,7 @@
     "test": "node scripts/check-test-workspaces.mjs && npm run test:eslint-rules && npm run test -w @vox-pop/design-tokens && npm run test:spec -w @vox-pop/design-tokens && vitest run",
     "test:eslint-rules": "node --test eslint-rules/*.test.mjs",
     "icons": "node scripts/generate-icons.mjs",
-    "icons:check": "node scripts/generate-icons.mjs && git diff --exit-code -- apps/web/public/favicon.svg apps/web/public/favicon.ico apps/web/public/icons apps/public/public/favicon.svg apps/public/public/favicon.ico apps/public/public/icons",
+    "icons:check": "node scripts/generate-icons.mjs && git diff --exit-code -- apps/web/public/favicon.svg apps/web/public/favicon.ico apps/web/public/icons apps/public/public/favicon.svg apps/public/public/favicon.ico apps/public/public/icons apps/mobile/assets",
     "lint": "npm run lint:ox && npm run lint:docs && npm run lint --workspaces --if-present",
     "lint:ox": "oxlint",
     "lint:docs": "node scripts/check-markdown-links.mjs && node scripts/check-doc-freshness.mjs",
@@ -37,6 +37,7 @@
     "deadcode:all": "knip"
   },
   "devDependencies": {
+    "@resvg/resvg-wasm": "^2.6.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^5.2.0",

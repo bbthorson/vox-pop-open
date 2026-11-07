@@ -10,6 +10,19 @@
 @import "./tokens.css";
 
 /*
+ * Type sizes Tailwind's default scale lacks, named so no component writes an
+ * arbitrary `text-[Npx]` (lint: vox-pop/no-arbitrary-font-size). Mirrors the
+ * shared preset in packages/design-tokens/src/tailwind-preset.ts:
+ *   text-2xs          fine print and status badges (preset `2xs`)
+ *   text-panel-title  PanelHeader's small-caps title (specs/design-system.md § 7)
+ */
+@theme {
+    --text-2xs: 0.6875rem;
+    --text-2xs--line-height: 1rem;
+    --text-panel-title: 0.8125rem;
+}
+
+/*
  * Platform fonts. Web uses Arvo (headings) + Rubik (body) via next/font; on
  * native we take the system stack and carry the weight/size hierarchy instead
  * of shipping font binaries. Revisit with expo-font if the brand needs Arvo.

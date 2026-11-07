@@ -119,6 +119,10 @@ apps/web/public/sw.js
 !/scripts/embed-mirror/
 # Run by ci.yml after the tests: posts the per-workspace coverage table.
 !/scripts/coverage-summary.mjs
+# The icon generator: every favicon, PWA icon and apps/mobile asset is its
+# output, and `npm run icons:check` (run by ci.yml) diffs against it. It sat
+# here untracked until 2026-11-06, which froze the committed set.
+!/scripts/generate-icons.mjs
 
 # log files
 *.log

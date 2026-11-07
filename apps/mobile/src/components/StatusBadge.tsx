@@ -32,7 +32,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
         <Badge
             variant="secondary"
             className={cn('py-0', containerClass[status], className)}
-            textClassName={cn('text-[10px] uppercase tracking-wider', textClass[status])}
+            textClassName={cn('text-2xs uppercase tracking-wider', textClass[status])}
         >
             {label[status]}
         </Badge>

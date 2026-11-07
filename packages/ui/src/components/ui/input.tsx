@@ -30,6 +30,11 @@ export interface InputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "size">,
     VariantProps<typeof inputVariants> {}
 
+/**
+ * The text field. `size`: sm (36px), default (48px; 16px text below md so iOS
+ * does not zoom on focus), focus (56px, for single-field moments like phone
+ * entry and OTP). Bordered with `--input`, the control-boundary token.
+ */
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, type, size, ...props }, ref) => {
     return (

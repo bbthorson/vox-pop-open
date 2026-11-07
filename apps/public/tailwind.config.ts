@@ -28,6 +28,8 @@ export default {
         // names — scan them so their utilities survive Tailwind's purge.
         '../../packages/ui/dist/**/*.{js,mjs}',
         '../../packages/brand-ui/dist/**/*.{js,mjs}',
+        // Class strings shared by ui and brand-ui (META_LABEL_CLASS).
+        '../../packages/design-tokens/src/classes.mjs',
     ],
     theme: {
         extend: {
