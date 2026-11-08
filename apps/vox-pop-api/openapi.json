@@ -17487,7 +17487,7 @@
         ],
         "operationId": "createPrompt",
         "summary": "Create a prompt (root audio post)",
-        "description": "Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. Use `POST /api/v1/replies` to reply to an existing prompt or reply. Supports `Idempotency-Key`.",
+        "description": "Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. Use `POST /api/v1/replies` to reply to an existing prompt or reply. Every prompt is opted into Antiphony transcription and silence trimming; `processing.denoise` is the only stage a caller chooses. Supports `Idempotency-Key`.",
         "security": [
           {
             "bearerAuth": []

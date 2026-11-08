@@ -5,7 +5,6 @@ import type { PromptView, ReplyView } from 'shared/types/views';
 import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
-import { Button } from '@vox-pop/ui/components/ui/button';
 import { Archive, ArrowLeft, BarChart3, Eye, Frown, Meh, Share2, Smile } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -14,11 +13,11 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PaneSection } from '@/components/layout/PaneSection';
 import { IconButton } from '@vox-pop/ui/components/ui/icon-button';
-import { Notice } from '@vox-pop/ui/components/ui/notice';
 import { Stat } from '@vox-pop/ui/components/ui/stat';
 import { SharePromptDialog } from '../SharePromptDialog';
+import { PublishedShareCallout } from './PublishedShareCallout';
 import { ReplyList } from '../ReplyList';
-import { AudioDot, DOT_SIZE, EditorialMeta } from '@vox-pop/brand-ui';
+import { AudioDot, DOT_SIZE } from '@vox-pop/brand-ui';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
 import { describePromptPerformance, type PromptPerformance } from 'shared/types/prompt-performance';
@@ -36,7 +35,7 @@ interface PromptDetailPanelProps {
     onBack: () => void;
     /**
      * This prompt was just published from `/prompts/new`. Leads the pane with
-     * the "Share this prompt" callout — the third step of the creation flow
+     * the prompt's link, ready to send (`PublishedShareCallout`) — the third step of the creation flow
      * (tech-debt #4b "distribute", archived to
      * `docs/archive/tech-debt-resolved-2026H1.md`), which is where a brand-new
      * prompt with no replies actually needs the creator to go next.
@@ -160,46 +159,14 @@ export function PromptDetailPanel({
             />
 
             <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
-                {/* Post-publish distribute step. Inline rather than an
-                    auto-opened modal: on mobile this pane is itself sliding in
-                    over the list, and a dialog landing on top of that transition
-                    reads as an interruption. The creator opens the share surface
-                    when they're ready — but they can't miss that it's there. */}
+                {/* Post-publish distribute step: the link, ready to send.
+                    See PublishedShareCallout for why it is inline. */}
                 {justPublished && (
-                    <Notice
-                        tone="primary"
-                        data-testid="prompt-published-share-callout"
-                        title={
-                            <>
-                                <EditorialMeta as="span" className="block text-primary">
-                                    Your prompt is live
-                                </EditorialMeta>
-                                <span className="mt-1 block text-base font-semibold text-foreground">
-                                    Share this prompt
-                                </span>
-                            </>
-                        }
-                        titleAs="h3"
+                    <PublishedShareCallout
+                        prompt={prompt}
                         onDismiss={onDismissJustPublished}
-                        dismissLabel="Dismiss share suggestion"
-                        action={
-                            <Button
-                                type="button"
-                                onClick={() => setShareOpen(true)}
-                                data-testid="prompt-published-share-button"
-                            >
-                                <Share2 className="h-4 w-4 mr-2" />
-                                {/* Not "Share this prompt" again — the heading two
-                                    lines up already says that. */}
-                                Get the link
-                            </Button>
-                        }
-                    >
-                        <span className="text-muted-foreground">
-                            Nobody can reply until they have the link. Send it to your audience and
-                            their answers land right here.
-                        </span>
-                    </Notice>
+                        onOpenShareDialog={() => setShareOpen(true)}
+                    />
                 )}
 
                 <div>

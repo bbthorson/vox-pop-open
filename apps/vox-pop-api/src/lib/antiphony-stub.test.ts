@@ -157,6 +157,38 @@ describe('stubUpstream — writes', () => {
         expect(thread.items.some((p) => p.uri.endsWith(created.postId))).toBe(true);
     });
 
+    it('transcribes a prompt that asks at create, into timed segments across its duration', () => {
+        const { postId } = okBody<{ postId: string }>(
+            stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
+                actingActor: JANE,
+                body: { text: '', title: 'Captioned', embed: { durationMs: 9000 }, processing: { transcribe: true } },
+            }),
+        );
+        const read = okBody<{
+            embed?: { processing?: { transcribe?: string }; transcript?: { segments: { startMs: number; endMs: number }[] } };
+        }>(stubUpstream(fakeCtx(), 'GET', `/api/v1/posts/${postId}`, { actingActor: JANE }));
+
+        expect(read.embed?.processing?.transcribe).toBe('ready');
+        const segments = read.embed?.transcript?.segments ?? [];
+        expect(segments.length).toBeGreaterThan(1);
+        expect(segments[0].startMs).toBe(0);
+        expect(segments.at(-1)?.endMs).toBe(9000);
+    });
+
+    it('does not transcribe a reply at create (local reply enrichment relies on there being none)', () => {
+        const rootUri = `at://${DEV_USER}/dev.antiphony.audio.post/seed-prompt-replies`;
+        const { postId } = okBody<{ postId: string }>(
+            stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
+                actingActor: JANE,
+                body: { text: '', reply: { root: { uri: rootUri }, parent: { uri: rootUri } }, processing: { transcribe: true } },
+            }),
+        );
+        const read = okBody<{ embed?: { transcript?: unknown } }>(
+            stubUpstream(fakeCtx(), 'GET', `/api/v1/posts/${postId}`, { actingActor: JANE }),
+        );
+        expect(read.embed?.transcript).toBeUndefined();
+    });
+
     it('audio upload returns a synthetic blob ref', () => {
         const data = okBody<{ blob: { $type: string; ref: { $link: string }; mimeType: string } }>(
             stubUpstream(fakeCtx(), 'POST', '/api/v1/audio/upload', { actingActor: JANE }),

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-11-07
 ---
 
 # Frontend Patterns
@@ -307,12 +307,13 @@ The app installs as a PWA. Three moving parts:
 
 Update notifications surface via Sonner toast ("A new version is ready / Refresh"). The Refresh action posts `{ type: 'SKIP_WAITING' }` to the waiting SW, listens for `controllerchange`, and reloads.
 
-## Create-Prompt Speech-to-Text Autofill
+## Create-Prompt Title Suggestion
 
-When a creator records a prompt audio on `/prompts/new`, the Web Speech API runs in parallel with `MediaRecorder` to transcribe the recording live. When the user stops, two things happen:
+When a creator records a prompt audio on `/prompts/new`, the Web Speech API runs in parallel with `MediaRecorder` to transcribe the recording live. That transcript is used for **one thing**: a suggested title.
 
-1. **Description** (`apps/web/src/components/features/prompt/CreatePromptForm.tsx`) — populated with the final transcript. **Always replaces silently** on every stop, per product spec. A user-typed draft will be overwritten if they re-record.
-2. **Title** — only filled when Chrome's on-device Prompt API (`window.LanguageModel`, Gemini Nano) is available. The helper at `apps/web/src/lib/ai/generate-prompt-title.ts` summarizes the transcript into a question-style title under 60 chars. On browsers without the Prompt API (Firefox, Safari, older Chrome, missing model download) the title stays blank — we deliberately do **not** fall back to a server-side LLM.
+- **Title** (`apps/web/src/components/features/prompt/CreatePromptForm.tsx`) — filled only when Chrome's on-device Prompt API (`window.LanguageModel`, Gemini Nano) is available. The helper at `apps/web/src/lib/ai/generate-prompt-title.ts` summarizes the transcript into a question-style title under 60 chars. A new take replaces a title that is still the previous suggestion, never one the creator typed. On browsers without the Prompt API (Firefox, Safari, older Chrome, missing model download) the title stays blank — we deliberately do **not** fall back to a server-side LLM.
+- **Description is never touched.** It used to be overwritten with the live transcript on every stop. That conflated the creator's own framing with a fact about the audio, and any take over ~25 seconds overflowed the 200-character field — an edit forced on a flow that has none. Removed 2026-11-07.
+- **The real transcript is Antiphony's.** `POST /api/v1/prompts` opts every prompt into `processing.transcribe` server-side (as `reply-creation.ts` does for replies); it arrives on `embed.transcript`. Anything that wants the prompt's words — captions, the share video, the prompt detail page — reads that, not the browser's.
 
 The STT lifecycle is owned by `apps/web/src/hooks/use-speech-recognition.ts`:
 - `start()` / `stop()` mirror the audio recorder's state via a `useEffect` watching `isRecording`
@@ -322,9 +323,9 @@ The STT lifecycle is owned by `apps/web/src/hooks/use-speech-recognition.ts`:
 Browser support:
 - **Chrome (desktop + Android)**: ✅ uses Google's server-side STT (audio leaves the device)
 - **Safari (desktop + iOS 14.5+)**: ✅ on-device STT
-- **Firefox**: ❌ no support — feature gracefully no-ops, recording still works, user types description by hand
+- **Firefox**: ❌ no support — feature gracefully no-ops, recording still works, user types the title by hand
 
-Not wired for reply recording (`ReplyDot`) — intentional. Replies are typically short and emotional; pre-filling forms doesn't apply.
+Not wired for reply recording (`ReplyDot`) — intentional. A reply has no title to suggest.
 
 ## Audio Playback & MediaSession
 

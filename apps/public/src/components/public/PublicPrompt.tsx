@@ -18,6 +18,7 @@ import { describeAtprotoError, finishAtprotoSignIn, takeAtprotoReturn } from '@/
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
 import { REPLY_MAX_DURATION_MS } from 'shared/types/audio-limits';
+import { PromptCaptionSlot, usePromptCaptions } from './PromptCaption';
 
 import AuthenticatedProviders from '@/components/layout/AuthenticatedProviders';
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
@@ -29,7 +30,6 @@ import {
     MergedDotSuccess,
     DotPair,
     EditorialDisplay,
-    EditorialLede,
     MotionProviderMax,
     PROMPT_CLOSED_MESSAGE,
     type AuthProvider,
@@ -166,6 +166,9 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
         dismissAuth,
     } = useTwoDotsAuth();
     const isMerged = mergeState !== null;
+    // Captions from Antiphony's transcript, shown in the description's slot
+    // while the prompt plays (`./PromptCaption.tsx`).
+    const captions = usePromptCaptions(prompt.transcriptSegments);
 
     // Adapters for ReplyDot's port interfaces (see `./ports.ts`).
     // ReplyDot used to import these dependencies directly; making them
@@ -598,6 +601,8 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                         layoutId="listen-dot"
                                         audioUrl={prompt.record.audioUrl}
                                         peaks={prompt.record.waveformPeaks}
+                                        onProgress={captions.onProgress}
+                                        onEnded={captions.onEnded}
                                         fallback={
                                             <div className="text-sm text-ink-muted text-center px-4">
                                                 Text-only prompt
@@ -669,11 +674,10 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                         >
                                             {prompt.record.title}
                                         </EditorialDisplay>
-                                        {prompt.record.description && (
-                                            <EditorialLede>
-                                                {prompt.record.description}
-                                            </EditorialLede>
-                                        )}
+                                        <PromptCaptionSlot
+                                            captions={captions}
+                                            description={prompt.record.description}
+                                        />
                                     </div>
                                 }
                             />

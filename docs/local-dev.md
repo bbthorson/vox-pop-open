@@ -451,6 +451,13 @@ prompts and replies from memory, because they are Antiphony's and not ours:
 
 - 5 prompts: 3 by devtester (`seed-prompt-*`), 2 by Jane.
 - 3 replies on devtester's "embarrassing" prompt (`seed-reply-1`…`3`: 2 from devtester, 1 from Jane).
+- A prompt you create locally is transcribed on the spot: the stub honours the
+  `processing.transcribe` that `POST /prompts` sends, and returns three timed
+  stub segments across the prompt's duration, so the public page's captions and
+  the share video have something to show. Replies are not transcribed at
+  create (the seeded reply transcripts above stay the local source). Local audio
+  does not play, so to see captions move, serve a stand-in for the
+  `antiphony.invalid` audio URL (Playwright `context.route`).
 
 This makes reply search verifiable locally: search `guitar` → 1 match, `pineapple` → 1 match.
 

@@ -256,8 +256,14 @@ export const PromptViewSchema = z.object({
      * through unchanged — upstream's own `TranscriptSegmentSchema`, not a local
      * copy. `transcription` above is the flat rollup of the same transcript;
      * the segments are what the share video burns in as captions
-     * (`specs/future/social-video-revival.md` § 6.2). Absent until Antiphony's
-     * transcribe stage has produced one. Owner-tier, like `transcription`.
+     * (`specs/future/social-video-revival.md` § 6.2) and what the public prompt
+     * page captions playback from (`apps/public/src/components/public/PromptCaption.tsx`).
+     * Absent until Antiphony's transcribe stage has produced one.
+     *
+     * Not secret: it is the words of audio anyone can already play, and
+     * Antiphony lifts it into every read of the embed. It is left out of
+     * `PromptViewPublicSchema` only because the profile cards that use that
+     * shape have no player to caption, not to hide it.
      */
     transcriptSegments: z.array(TranscriptSegmentSchema).optional(),
     /**

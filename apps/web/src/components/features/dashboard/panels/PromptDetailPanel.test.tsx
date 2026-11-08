@@ -98,7 +98,7 @@ describe('PromptDetailPanel', () => {
     // Post-publish distribute step (tech-debt #4b, archived to
     // docs/archive/tech-debt-resolved-2026H1.md). The callout is the whole
     // reason `/prompts/new` now lands here instead of on the Replies inbox.
-    it('leads with the share callout when the prompt was just published', async () => {
+    it('leads with the link itself, ready to send, when the prompt was just published', () => {
         render(
             <PromptDetailPanel
                 prompt={makePrompt()}
@@ -110,18 +110,67 @@ describe('PromptDetailPanel', () => {
             { wrapper: Wrapper },
         );
 
-        const callout = screen.getByTestId('prompt-published-share-callout');
-        expect(callout).toBeDefined();
-
-        // Inline, NOT auto-opened: the dialog appears only once the creator
-        // asks for it, so it never lands on top of the mobile pane transition.
+        expect(screen.getByTestId('prompt-published-share-callout')).toBeDefined();
+        // The link is on the pane, not behind a dialog.
+        expect(screen.getByTestId('prompt-published-share-url').getAttribute('value')).toContain('/@alice/p-1');
+        // Inline, NOT auto-opened: no dialog lands on the mobile pane transition.
         expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('copies the link in one tap where the browser has no share sheet', async () => {
+        const writeText = vi.fn(() => Promise.resolve());
+        vi.stubGlobal('navigator', { ...navigator, share: undefined, clipboard: { writeText } });
+        render(
+            <PromptDetailPanel
+                prompt={makePrompt()}
+                replies={[]}
+                isLoadingReplies={false}
+                onBack={vi.fn()}
+                justPublished
+            />,
+            { wrapper: Wrapper },
+        );
+
+        const button = screen.getByTestId('prompt-published-share-link');
+        expect(button.textContent).toContain('Copy link');
+        fireEvent.click(button);
+        await waitFor(() => expect(button.textContent).toContain('Copied'));
+        expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/@alice/p-1'));
+    });
+
+    it('keeps the embed code and share video one tap away, in the share dialog', async () => {
+        render(
+            <PromptDetailPanel
+                prompt={makePrompt()}
+                replies={[]}
+                isLoadingReplies={false}
+                onBack={vi.fn()}
+                justPublished
+            />,
+            { wrapper: Wrapper },
+        );
 
         fireEvent.click(screen.getByTestId('prompt-published-share-button'));
         await waitFor(() => expect(screen.getByRole('dialog')).toBeDefined());
-        expect(screen.getByTestId('share-prompt-url').getAttribute('value')).toContain(
-            '/@alice/p-1',
+        expect(screen.getByTestId('share-prompt-url').getAttribute('value')).toContain('/@alice/p-1');
+    });
+
+    it('says what is missing instead of an empty link when the creator has no handle', () => {
+        const prompt = makePrompt();
+        render(
+            <PromptDetailPanel
+                prompt={{ ...prompt, author: { ...prompt.author, handle: undefined } } as unknown as PromptView}
+                replies={[]}
+                isLoadingReplies={false}
+                onBack={vi.fn()}
+                justPublished
+            />,
+            { wrapper: Wrapper },
         );
+
+        expect(screen.getByTestId('prompt-published-share-blocked')).toBeDefined();
+        expect(screen.queryByTestId('prompt-published-share-url')).toBeNull();
+        expect(screen.queryByTestId('prompt-published-share-button')).toBeNull();
     });
 
     it('omits the share callout on an ordinary prompt selection', () => {

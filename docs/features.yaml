@@ -35,6 +35,24 @@
   paid: false
   ties_into: [capture.sms-verification, capture.atproto-sign-in, prompts.authoring]
 
+- id: capture.prompt-captions
+  name: Prompt captions
+  description: The public prompt page captions the creator's question while it plays, and gives screen readers the full transcript.
+  layer: client
+  surfaces:
+    - apps/public/src/components/public/PromptCaption.tsx
+    - packages/shared/utils/captions.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+  status: shipped
+  paid: false
+  ties_into: [enrichment.transcription, prompts.authoring]
+  note: >-
+    The words are Antiphony's transcript (`embed.transcript.segments`), which
+    `POST /prompts` requests for every prompt. Cue timing and splitting live in
+    `packages/shared/utils/captions.ts`, shared with the share video so the two
+    caption a prompt identically. Prompts created before 2026-11-07 were never
+    transcribed and show no captions.
+
 - id: capture.embed-widget
   name: Website widget embed
   description: A drop-in recorder third-party sites can host on their own pages.
@@ -160,16 +178,20 @@
 
 - id: enrichment.transcription
   name: Speech-to-text transcription
-  description: Every voice reply is transcribed automatically, and the text is searchable.
+  description: Every voice reply and every prompt is transcribed automatically, and the text is searchable.
   layer: platform
   surfaces:
     - apps/vox-pop-api/src/lib/reply-enrichment.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
   status: shipped
   paid: false
   ties_into: [enrichment.ai-metadata]
   note: >-
     Runs on Antiphony, not on our compute — which is why it stays free while the
-    scoring built on top of it is intended to be paid.
+    scoring built on top of it is intended to be paid. Prompts opted in
+    2026-11-07 (`POST /prompts` sets `processing.transcribe` server-side); before
+    that, apps/web wrote a browser speech-recognition transcript into the
+    prompt's description instead, and nothing upstream had a prompt transcript.
 
 - id: enrichment.ai-metadata
   name: AI reply scoring
@@ -198,6 +220,24 @@
     Skipped replies land at aiStatus 'gated' — a distinct terminal state, so the
     client can tell "not on your plan" from "still processing" and show an
     upsell where a blank used to be.
+
+- id: audio.silence-trim
+  name: Silence trimming
+  description: Cuts the dead air at the start and end of every prompt recording, so it opens on the question.
+  layer: platform
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+  status: shipped
+  paid: false
+  ties_into: [prompts.authoring, enrichment.transcription, capture.prompt-captions]
+  note: >-
+    Antiphony's `trim` stage, which `POST /prompts` requests for every prompt
+    (2026-11-07). It is the one edit nearly every take needs, in a creation flow
+    that deliberately has no editor. Free upstream, unlike denoise
+    (`audio.voice-isolation`), so it is not gated. Antiphony trims before it
+    transcribes, and the read view resolves the audio URL and duration to the
+    trimmed variant together, so captions stay in step. Prompts only for now;
+    whether replies should be trimmed too is an open product question.
 
 - id: audio.voice-isolation
   name: Noise removal
@@ -280,6 +320,7 @@
   surfaces:
     - packages/shared/types/prompt-share.ts
     - apps/web/src/components/features/dashboard/SharePromptDialog.tsx
+    - apps/web/src/components/features/dashboard/panels/PublishedShareCallout.tsx
     - apps/mobile/src/components/SharePromptSheet.tsx
   status: shipped
   paid: false

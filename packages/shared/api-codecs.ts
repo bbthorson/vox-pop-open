@@ -30,7 +30,11 @@ export const CreateAudioPostRequestSchema = z.object({
    * `denoise` is accepted, because it is the one stage this app exposes and
    * the one it gates (`audio.voice-isolation`, Creator Pro — the BFF refuses a
    * free account with `TierRequiredError`). `.strict()` so an unexposed stage
-   * (`trim`, `waveform`) is a 400 rather than a silently-forwarded spend.
+   * (`waveform`) is a 400 rather than a silently-forwarded spend.
+   *
+   * `transcribe` and `trim` are not here because they are not choices: the
+   * BFF's `POST /prompts` sets both on every prompt, and `reply-creation.ts`
+   * sets `transcribe` on every reply. A client naming them is a 400 too.
    */
   processing: z.object({ denoise: z.boolean().optional() }).strict().optional(),
 })

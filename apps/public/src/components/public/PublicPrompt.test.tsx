@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PublicPrompt } from './PublicPrompt';
 import type { ProfileView, PromptView } from 'shared/types/views';
@@ -20,6 +20,8 @@ type Uploader = {
 const capture = vi.hoisted(() => ({
   replyAuth: undefined as ReplyAuth | undefined,
   uploader: undefined as Uploader | undefined,
+  onProgress: undefined as ((p: number, playing: boolean, ms: number) => void) | undefined,
+  onEnded: undefined as (() => void) | undefined,
 }));
 
 // Mock Next.js navigation
@@ -131,8 +133,16 @@ vi.mock('@vox-pop/brand-ui', () => ({
   // AudioDot = DotMark + ListenDot. Renders the fallback when there's no
   // audio, exactly as the real one does, so the text-only assertions below
   // still exercise that branch.
-  AudioDot: ({ audioUrl, fallback }: { audioUrl?: string | null; fallback?: React.ReactNode }) =>
-    audioUrl ? <div data-testid="listen-dot" data-audio-url={audioUrl} /> : <>{fallback}</>,
+  AudioDot: ({ audioUrl, fallback, onProgress, onEnded }: {
+    audioUrl?: string | null;
+    fallback?: React.ReactNode;
+    onProgress?: (p: number, playing: boolean, ms: number) => void;
+    onEnded?: () => void;
+  }) => {
+    capture.onProgress = onProgress;
+    capture.onEnded = onEnded;
+    return audioUrl ? <div data-testid="listen-dot" data-audio-url={audioUrl} /> : <>{fallback}</>;
+  },
   DOT_SIZE: { panel: '', editorial: '', editorialWide: '' },
   ReplyDot: ({
     promptId,
@@ -169,7 +179,11 @@ vi.mock('@vox-pop/brand-ui', () => ({
   // (Fragments are transparent; a bare text node has no parent element
   // for the text-matcher to bind to.)
   EditorialDisplay: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
-  EditorialLede: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
+  // Keeps `as` and passes props through: the caption slot renders the lede as
+  // a <div> with a test id.
+  EditorialLede: ({ as: As = 'span', children, ...rest }: { as?: React.ElementType; children?: React.ReactNode }) => (
+    <As {...rest}>{children}</As>
+  ),
   EditorialMeta: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
   EditorialTitle: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
 }));
@@ -230,6 +244,58 @@ describe('PublicPrompt', () => {
     render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
     expect(screen.getByText('Test Prompt')).toBeDefined();
     expect(screen.getByText('Test Description')).toBeDefined();
+  });
+
+  describe('captions', () => {
+    const captioned: PromptView = {
+      ...mockPrompt,
+      transcriptSegments: [
+        { startMs: 0, endMs: 1200, text: 'Hi, it’s the show.' },
+        { startMs: 1500, endMs: 3000, text: 'What should we cover next?' },
+      ],
+    };
+    const play = (ms: number, playing = true) =>
+      act(() => {
+        capture.onProgress?.(0, playing, ms);
+      });
+
+    it('shows the description until the prompt plays, then the cue for the playhead', () => {
+      render(<PublicPrompt user={mockUser} prompt={captioned} />);
+      expect(screen.getByText('Test Description')).toBeDefined();
+      expect(screen.queryByTestId('prompt-caption')).toBeNull();
+
+      play(2000);
+      expect(screen.getByTestId('prompt-caption').textContent).toBe('What should we cover next?');
+      expect(screen.queryByText('Test Description')).toBeNull();
+    });
+
+    it('keeps the cue on pause and goes back to the description at the end', () => {
+      render(<PublicPrompt user={mockUser} prompt={captioned} />);
+      play(500);
+      play(500, false);
+      expect(screen.getByTestId('prompt-caption').textContent).toBe('Hi, it’s the show.');
+
+      act(() => capture.onEnded?.());
+      expect(screen.queryByTestId('prompt-caption')).toBeNull();
+      expect(screen.getByText('Test Description')).toBeDefined();
+    });
+
+    it('hides the moving cue from screen readers and gives them the whole transcript once', () => {
+      render(<PublicPrompt user={mockUser} prompt={captioned} />);
+      play(500);
+      expect(screen.getByTestId('prompt-caption').getAttribute('aria-hidden')).toBe('true');
+      expect(screen.getByTestId('prompt-transcript').textContent).toBe(
+        'Transcript: Hi, it’s the show. What should we cover next?',
+      );
+    });
+
+    it('renders exactly the old description for a prompt with no transcript', () => {
+      render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+      play(500);
+      expect(screen.queryByTestId('prompt-caption-slot')).toBeNull();
+      expect(screen.queryByTestId('prompt-transcript')).toBeNull();
+      expect(screen.getByText('Test Description')).toBeDefined();
+    });
   });
 
   it('plays the audio URL as-is, with no proxy hop', () => {

@@ -209,7 +209,8 @@ export default function NewPromptScreen() {
                             {hasRecording && (
                                 <View className="gap-6">
                                     <View className="gap-2">
-                                        <Label>Title *</Label>
+                                        {/* "Your question", as on apps/web: the public page shows this as THE question. */}
+                                        <Label>Your question *</Label>
                                         <Input
                                             value={title}
                                             onChangeText={setTitle}
@@ -219,7 +220,7 @@ export default function NewPromptScreen() {
                                             // The visible <Label> is not read as
                                             // this field's name on native — see
                                             // the note in Label.tsx.
-                                            accessibilityLabel="Prompt title"
+                                            accessibilityLabel="Your question"
                                             className={cn(titleTooShort && 'border-destructive')}
                                             testID="prompt-title-input"
                                         />

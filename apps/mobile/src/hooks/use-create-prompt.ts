@@ -26,8 +26,8 @@ import { clearPromptDraft, loadPromptDraft, savePromptDraft } from '@/services/p
  * pure `lib/create-prompt-flow.ts`, which is where they are tested. This hook is
  * the effects: what to call, in what order, and what to persist.
  *
- * **What is deliberately NOT here: AI title generation.** apps/web fills the
- * title and description from `useSpeechRecognition` + `generatePromptTitle`.
+ * **What is deliberately NOT here: AI title generation.** apps/web offers
+ * a suggested title from `useSpeechRecognition` + `generatePromptTitle`.
  * Both are browser APIs — the Web Speech API and Chrome's on-device Prompt API —
  * with no React Native equivalent short of streaming the audio to a
  * transcription service, which is a new BFF route and a new cost centre rather

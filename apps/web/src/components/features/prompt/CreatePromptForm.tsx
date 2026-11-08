@@ -24,6 +24,17 @@ import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { generatePromptTitle } from "@/lib/ai/generate-prompt-title";
 import { PROMPT_MAX_DURATION_MS } from "shared/types/audio-limits";
 
+/** The take limit, in whole seconds, as the recorder's clock counts it. */
+const LIMIT_SECONDS = Math.round(PROMPT_MAX_DURATION_MS / 1000);
+/** When the clock turns into a countdown. */
+const WARN_SECONDS = 10;
+
+/** `m:ss`. */
+function formatClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 interface CreatePromptFormProps {
   onRecordingStatusChange?: (isRecording: boolean) => void;
   /** Called instead of router.push('/dashboard') when in overlay mode */
@@ -116,21 +127,52 @@ export default function CreatePromptForm({
 
   const [isRecording, setIsRecording] = React.useState(false);
   const [recordPhase, setRecordPhase] = React.useState<RecordPhase>('idle');
+  // --- Time left on a take ---
+  // The recorder stops a take at PROMPT_MAX_DURATION_MS on its own. Without a
+  // clock that came with no warning: a creator mid-sentence at 1:30 was simply
+  // cut off. So the caption shows the clock while recording, turns into a
+  // countdown for the last WARN_SECONDS, and a take that ran to the limit says
+  // so in review. apps/mobile's RecordingPanel already does the same.
+  const [recordingSeconds, setRecordingSeconds] = React.useState(0);
+  const longestSecondsThisTake = React.useRef(0);
+  const [hitLimit, setHitLimit] = React.useState(false);
+  // Stable: the recorder re-emits its count whenever this identity changes.
+  const handleRecordingSeconds = React.useCallback((seconds: number) => {
+    setRecordingSeconds(seconds);
+    if (seconds > longestSecondsThisTake.current) longestSecondsThisTake.current = seconds;
+  }, []);
   // Explicit gate: the detail form only reveals after the user taps Accept
   // in the dot review phase, not automatically on recording stop. This keeps
   // the dot-first flow intentional — record → preview → commit → fill title.
   const [formVisible, setFormVisible] = React.useState(false);
 
-  // --- Speech-to-text autofill ---
-  // Capture the transcript live alongside MediaRecorder. When recording stops,
-  // populate the description (always replace, per product spec) and try the
-  // Chrome on-device Prompt API for a title — gracefully no-ops if unsupported.
+  // --- Title suggestion ---
+  // Capture a live transcript alongside MediaRecorder, only as input for a
+  // suggested title (Chrome's on-device Prompt API; no-ops if unsupported). A
+  // new take replaces a title that is still the previous suggestion, but never
+  // one the creator typed or changed.
+  //
+  // The transcript itself is NOT written anywhere. It used to replace the
+  // description, which conflated two things — the description is the creator's
+  // own framing, the transcript is a fact about the audio — and overflowed the
+  // 200-character field for any take longer than ~25 seconds, forcing an edit
+  // in a flow that has none. The real transcript is Antiphony's: the BFF opts
+  // every prompt into transcription (`POST /api/v1/prompts`).
+  // Latest title for the async suggestion callback to compare against.
+  const titleRef = React.useRef(title);
+  React.useEffect(() => {
+    titleRef.current = title;
+  }, [title]);
+  const lastSuggestedTitle = React.useRef<string | null>(null);
   const { supported: sttSupported, isListening, start: startSTT, stop: stopSTT } =
     useSpeechRecognition({
       onFinal: (transcript) => {
-        setDescription(transcript);
         generatePromptTitle(transcript).then((generated) => {
-          if (generated) setTitle(generated);
+          if (!generated) return;
+          const current = titleRef.current.trim();
+          if (current.length > 0 && current !== lastSuggestedTitle.current) return;
+          lastSuggestedTitle.current = generated;
+          setTitle(generated);
         });
       },
     });
@@ -152,6 +194,7 @@ export default function CreatePromptForm({
   if (promptSubmitted) return null;
 
   const canSubmit = !!audioBlob && title.trim().length >= 3 && !isLoading && !isRecording;
+  const secondsLeft = Math.max(0, LIMIT_SECONDS - recordingSeconds);
 
   // Form reveals only after the user explicitly taps Accept in the dot, or if a
   // draft with both audio and text is restored (the text fields were already
@@ -195,6 +238,18 @@ export default function CreatePromptForm({
           <AlertTitle>Microphone Access Denied</AlertTitle>
           <AlertDescription>
             <span>{permissionError}</span>
+          </AlertDescription>
+        </Alert>
+      )}
+      {hitLimit && recordPhase === 'review' && !recorderNotice && (
+        <Alert data-testid="prompt-limit-notice">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Recording stopped at {formatClock(LIMIT_SECONDS)}</AlertTitle>
+          <AlertDescription>
+            <span>
+              That is the longest a prompt can be. Listen back to check it ends where you
+              want, or re-record a shorter take.
+            </span>
           </AlertDescription>
         </Alert>
       )}
@@ -262,9 +317,12 @@ export default function CreatePromptForm({
             onAccept={() => setFormVisible(true)}
             acceptLabel="Continue to publishing"
             acceptIcon="continue"
+            // A retake is this flow's only edit, so the flank says so.
+            discardStyle="rerecord"
             onDiscard={() => {
               setAudioBlob(null);
               setFormVisible(false);
+              setHitLimit(false);
               // Clear the persisted audio draft so a discarded recording doesn't
               // resurrect on refresh. Done here (explicit user discard) rather
               // than in the audioBlob effect, which would also fire on mount —
@@ -275,19 +333,45 @@ export default function CreatePromptForm({
             audioBlob={audioBlob}
             onRecordingStatusChange={(recording) => {
               setIsRecording(recording);
+              if (recording) {
+                longestSecondsThisTake.current = 0;
+                setHitLimit(false);
+              } else {
+                // The kit reports whole seconds and stops on the tick that
+                // crosses the cap, so the last value seen is LIMIT - 1.
+                setHitLimit(longestSecondsThisTake.current >= LIMIT_SECONDS - 1);
+              }
               onRecordingStatusChange?.(recording);
             }}
+            onRecordingSecondsChange={handleRecordingSeconds}
             onPermissionError={(err) => setPermissionError(err)}
             onNotice={setRecorderNotice}
             onPhaseChange={setRecordPhase}
           />
         </div>
-        <div className="text-center">
-          <EditorialMeta as="p" aria-live="polite">
+        <div className="text-center space-y-1">
+          {recordPhase === 'recording' && (
+            // The clock is visual only (aria-hidden): announced every second
+            // it would talk over the take being recorded. The warning below is
+            // one fixed sentence, so the live caption announces it once.
+            <p
+              aria-hidden="true"
+              data-testid="prompt-recording-clock"
+              className={cn(
+                "font-mono text-sm tabular-nums",
+                secondsLeft <= WARN_SECONDS ? "text-primary" : "text-muted-foreground"
+              )}
+            >
+              {formatClock(recordingSeconds)} / {formatClock(LIMIT_SECONDS)}
+            </p>
+          )}
+          <EditorialMeta as="p" aria-live="polite" data-testid="prompt-record-caption">
             {recordPhase === 'recording'
-              ? 'Speak clearly. Tap to stop.'
+              ? secondsLeft <= WARN_SECONDS
+                ? `Almost out of time. Recording stops at ${formatClock(LIMIT_SECONDS)}.`
+                : 'Speak clearly. Tap to stop.'
               : recordPhase === 'review'
-                ? 'Preview, send, or discard.'
+                ? 'Listen back. Re-record, or continue.'
                 : 'Tap to record.'}
           </EditorialMeta>
         </div>
@@ -295,8 +379,8 @@ export default function CreatePromptForm({
 
       {/* Detail form — revealed only once a recording exists. Field state lives
           in usePromptCreation (not local), so unmounting the inputs during the
-          capture stage doesn't lose anything; speech-to-text has typically
-          pre-filled Title + Description by the time this appears. */}
+          capture stage doesn't lose anything; the on-device model has typically
+          suggested a Title by the time this appears (Chrome only). */}
       <AnimatePresence>
         {showDetails && (
           <motion.div
@@ -308,8 +392,11 @@ export default function CreatePromptForm({
             transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
           >
             {/* Title */}
+            {/* "Your question", not "Title": the public page sets this in
+                display type as THE question, and naming it so steers the
+                creator toward asking one. */}
             <Field
-              label="Title"
+              label="Your question"
               htmlFor="title"
               help={<CharacterCount value={title} max={80} />}
               error={title.length > 0 && title.length < 3 ? 'At least 3 characters' : undefined}

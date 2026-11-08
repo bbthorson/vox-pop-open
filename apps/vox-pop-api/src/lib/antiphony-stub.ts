@@ -291,6 +291,28 @@ export function resetAntiphonyStub(): void {
 // ─── View construction ──────────────────────────────────────────────────────
 
 /**
+ * A timed transcript for a stub post: the same three lines spread across the
+ * post's duration (6 s when it has none), so local dev has segments to caption
+ * the public prompt page and the share video from. Real segments come from
+ * Antiphony's transcription; these only have to be well-formed and sorted.
+ */
+function stubTranscript(p: { postId: string; durationMs?: number }) {
+    const lines = [
+        'This is a stub transcript, timed against the recording.',
+        'Real ones come from Antiphony’s transcription service.',
+        `It belongs to ${p.postId}.`,
+    ];
+    const span = p.durationMs && p.durationMs > 0 ? p.durationMs : 6000;
+    const step = Math.floor(span / lines.length);
+    const segments = lines.map((text, i) => ({
+        startMs: i * step,
+        endMs: i === lines.length - 1 ? span : (i + 1) * step,
+        text,
+    }));
+    return { text: lines.join(' '), segments };
+}
+
+/**
  * Build the flat `AntiphonyPostView` wire shape (see `antiphony-post-view.ts`)
  * from a stored post, stamping the per-viewer `viewer` state the way Antiphony's
  * `computeViewerState` would for the given acting actor.
@@ -334,10 +356,7 @@ function toPostView(p: StubPost, actingActor?: string): unknown {
                       ...(p.transcribe
                           ? {
                                 processing: { transcribe: p.transcribe },
-                                transcript: {
-                                    text: `Stub transcript for ${p.postId}.`,
-                                    segments: [],
-                                },
+                                transcript: stubTranscript(p),
                             }
                           : {}),
                   },
@@ -538,6 +557,7 @@ export function stubUpstream(
             reply?: { root?: { uri?: string }; parent?: { uri?: string } };
             embed?: { durationMs?: number; audio?: { ref?: { $link?: string } } };
             space?: StubSpaceKey;
+            processing?: { transcribe?: boolean };
         };
         const isReply = !!body.reply;
 
@@ -582,6 +602,12 @@ export function stubUpstream(
             parentUri: body.reply?.parent?.uri,
             audioUrl: SEED_AUDIO_URL,
             durationMs: body.embed?.durationMs,
+            // Create-time transcription, as `POST /api/v1/prompts` asks for it.
+            // Prompts only: replies also opt in at create, but local reply
+            // enrichment is built on there being NO Antiphony transcript
+            // (`docs/local-dev.md` § seeded data), and honouring it here would
+            // send every local reply down the Workers AI path instead.
+            ...(!isReply && body.processing?.transcribe ? { transcribe: 'ready' as const } : {}),
             ...(space ? { space } : {}),
             ...(opts.actingActorDid ? { authorDid: opts.actingActorDid } : {}),
         });

@@ -85,7 +85,9 @@ const createRouteDef = createAppRoute({
     summary: 'Create a prompt (root audio post)',
     description:
         'Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. ' +
-        'Use `POST /api/v1/replies` to reply to an existing prompt or reply. Supports `Idempotency-Key`.',
+        'Use `POST /api/v1/replies` to reply to an existing prompt or reply. Every prompt is opted into ' +
+        'Antiphony transcription and silence trimming; `processing.denoise` is the only stage a caller chooses. ' +
+        'Supports `Idempotency-Key`.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: {
         headers: z.object({
@@ -176,8 +178,35 @@ app.openapi(createRouteDef, async (c) => {
 
     // `actingIdentity` rather than a bare `actingActor` — this is a post CREATE,
     // so it also asserts the author's AT Proto DID when they have one linked.
+    // Two stages every prompt gets, set here rather than accepted from the
+    // client: the request codec's `processing` stays `.strict()` to the one
+    // stage a creator chooses (`denoise`), and neither of these is a choice.
+    //
+    //   - `transcribe`, the same way every reply is (`lib/reply-creation.ts`).
+    //     A transcript is a fact about the audio, so Antiphony produces it
+    //     (CLAUDE.md § What belongs to Antiphony), free to the creator
+    //     (`enrichment.transcription`). The public page's captions and the
+    //     share video's subtitles read it.
+    //   - `trim`, which cuts the dead air before the creator starts talking and
+    //     after they stop: the fumble for the stop button, the breath before
+    //     the question. It is the one edit nearly every take needs, and the
+    //     creation flow has no editor (`audio.silence-trim`). Free upstream,
+    //     so not gated like denoise.
+    //
+    // Antiphony orders the stages itself (denoise → trim → transcribe), so the
+    // transcript is timed against the trimmed audio, and the read view resolves
+    // `embed.url` and `embed.durationMs` to the trimmed variant together. That
+    // is what keeps captions on the public page and in the share video (whose
+    // bytes come from `embed.url`, via `GET /{postId}/audio`) in step with what
+    // plays. Neither client sends `embed.waveform`, so there are no client
+    // peaks left describing the untrimmed take.
+    const body = {
+        ...validation.data,
+        processing: { ...validation.data.processing, transcribe: true, trim: true },
+    };
+
     const result = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
-        body: validation.data,
+        body,
         ...(await actingIdentity(uid)),
         idempotencyKey: c.req.header('idempotency-key'),
     });

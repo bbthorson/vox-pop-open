@@ -372,7 +372,7 @@ describe('POST /api/v1/prompts — denoise gate', () => {
             'POST',
             '/api/v1/posts',
             expect.objectContaining({
-                body: expect.objectContaining({ processing: { denoise: true } }),
+                body: expect.objectContaining({ processing: { denoise: true, transcribe: true, trim: true } }),
             }),
         );
     });
@@ -389,10 +389,48 @@ describe('POST /api/v1/prompts — denoise gate', () => {
         expect(loadUserProfile).not.toHaveBeenCalled();
     });
 
+    it('opts every prompt into transcription and silence trimming, with or without denoise', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+
+        const res = await app().request('/api/v1/prompts', jsonInit({ text: 'hi' }));
+
+        expect(res.status).toBe(200);
+        expect(callAntiphonyJson).toHaveBeenCalledWith(
+            expect.anything(),
+            'POST',
+            '/api/v1/posts',
+            expect.objectContaining({
+                body: expect.objectContaining({ processing: { transcribe: true, trim: true } }),
+            }),
+        );
+    });
+
+    it('400s when the client asks for transcription itself — the BFF sets it, the client does not', async () => {
+        const res = await app().request(
+            '/api/v1/prompts',
+            jsonInit({ text: 'hi', processing: { transcribe: false } }),
+        );
+
+        expect(res.status).toBe(400);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
+    it('400s when the client names a stage itself — even one the BFF always sets', async () => {
+        // `trim` is on for every prompt, but as policy: a client asking for it
+        // (or for `trim: false`) is still outside the codec.
+        const res = await app().request(
+            '/api/v1/prompts',
+            jsonInit({ text: 'hi', processing: { trim: false } }),
+        );
+
+        expect(res.status).toBe(400);
+        expect(callAntiphonyJson).not.toHaveBeenCalled();
+    });
+
     it('400s on a processing stage this app does not expose, rather than forwarding the spend', async () => {
         const res = await app().request(
             '/api/v1/prompts',
-            jsonInit({ text: 'hi', processing: { trim: true } }),
+            jsonInit({ text: 'hi', processing: { waveform: true } }),
         );
 
         expect(res.status).toBe(400);
