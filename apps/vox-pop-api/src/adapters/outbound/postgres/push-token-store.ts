@@ -21,6 +21,14 @@ import { parseRows } from '../../../lib/sql-rows.js';
  * encrypt to nothing the browser can read.
  */
 
+
+/**
+ * Most devices one user may have registered. Every reply fans out one outbound
+ * request per row, so an uncapped registry lets one account turn each reply
+ * into as many requests as it cared to register endpoints.
+ */
+export const MAX_PUSH_DEVICES_PER_USER = 20;
+
 export async function registerPushDevice(uid: string, device: PushDevice): Promise<void> {
     if (device.kind === 'expo') {
         await getSql()`
@@ -28,12 +36,27 @@ export async function registerPushDevice(uid: string, device: PushDevice): Promi
             VALUES (${uid}, 'expo', ${device.token})
             ON CONFLICT (uid, kind, token) DO NOTHING
         `;
-        return;
+    } else {
+        await getSql()`
+            INSERT INTO push_tokens (uid, kind, token, keys)
+            VALUES (${uid}, 'web', ${device.token}, ${JSON.stringify(device.keys)}::jsonb)
+            ON CONFLICT (uid, kind, token) DO UPDATE SET keys = EXCLUDED.keys
+        `;
     }
+    // Over the cap, the oldest registrations go. Evicting rather than rejecting
+    // keeps registration the fire-and-forget no-op its callers assume, and the
+    // oldest row is the likeliest to be a browser profile or handset that no
+    // longer exists. The device just registered is never the one evicted.
     await getSql()`
-        INSERT INTO push_tokens (uid, kind, token, keys)
-        VALUES (${uid}, 'web', ${device.token}, ${JSON.stringify(device.keys)}::jsonb)
-        ON CONFLICT (uid, kind, token) DO UPDATE SET keys = EXCLUDED.keys
+        DELETE FROM push_tokens
+        WHERE uid = ${uid}
+          AND NOT (kind = ${device.kind} AND token = ${device.token})
+          AND (kind, token) IN (
+              SELECT kind, token FROM push_tokens
+              WHERE uid = ${uid} AND NOT (kind = ${device.kind} AND token = ${device.token})
+              ORDER BY created_at DESC, kind, token
+              OFFSET ${MAX_PUSH_DEVICES_PER_USER - 1}
+          )
     `;
 }
 
@@ -76,7 +99,15 @@ export async function listPushDevices(uid: string): Promise<PushDevice[]> {
     );
     // Re-validate through the wire schema so a device row is always a legal
     // `PushDevice` (the table CHECK already ties `keys` to `kind = 'web'`).
-    return rows.map((row) => PushDeviceSchema.parse(row.kind === 'web' ? row : { kind: row.kind, token: row.token }));
+    //
+    // A row that fails is dropped, not thrown: the schema is stricter than it
+    // was when some rows were written (web endpoints are now limited to known
+    // push services), and one stale row must neither be sent to nor take the
+    // user's other devices down with it.
+    return rows.flatMap((row) => {
+        const parsed = PushDeviceSchema.safeParse(row.kind === 'web' ? row : { kind: row.kind, token: row.token });
+        return parsed.success ? [parsed.data] : [];
+    });
 }
 
 /**

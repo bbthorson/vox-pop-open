@@ -12,8 +12,8 @@ What problem does this solve?
 **Proposed solution**
 How should it work?
 
-**Tier**
-Does this belong in the open-source core (Tier 1) or the hosted platform (Tier 2/3)? See [FEATURES.md](../../docs/FEATURES.md).
+**Where it belongs**
+Which surface is this for (dashboard, public prompt page, embed widget, mobile app, phone, API)? Changes to audio storage, transcription or the protocol belong in [`bbthorson/antiphony`](https://github.com/bbthorson/antiphony) instead.
 
 **Alternatives considered**
 Any other approaches you've thought about.

@@ -157,6 +157,31 @@ export const UpdateProfileRequestSchema = z.object({
  * the wrong kind is accepted at registration and only fails at send time, per
  * message, where nothing is watching.
  */
+/**
+ * The push services browsers actually hand out endpoints for: FCM (Chrome,
+ * Edge, most Chromium), Mozilla autopush (Firefox), WNS (legacy Edge) and
+ * Apple (Safari).
+ *
+ * An allowlist because the BFF POSTs to whatever endpoint is registered, on
+ * every reply, from its own network position. "Any https URL" made that a
+ * request-forgery primitive any signed-in user could aim at any host.
+ */
+const PUSH_SERVICE_HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'];
+const PUSH_SERVICE_HOST_SUFFIXES = ['.push.services.mozilla.com', '.notify.windows.com', '.push.apple.com'];
+
+/** Is `endpoint` an https URL on a known Web Push service, with no port or credentials? */
+export function isKnownPushServiceEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.port !== '' || url.username !== '' || url.password !== '') return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_SERVICE_HOSTS.includes(host) || PUSH_SERVICE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
+
 export const PushDeviceSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('expo'),
@@ -167,6 +192,8 @@ export const PushDeviceSchema = z.discriminatedUnion('kind', [
     // https only: push services are https, and `httpsUrl()` also lets http through.
     token: httpsUrl().refine((u) => u.startsWith('https://') && u.length <= 2048, {
       message: 'Endpoint must be an https URL of at most 2048 characters',
+    }).refine(isKnownPushServiceEndpoint, {
+      message: 'Endpoint must be on a known Web Push service',
     }),
     keys: z.object({
       p256dh: z.string().min(1).max(256),

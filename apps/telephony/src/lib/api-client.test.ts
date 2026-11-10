@@ -223,6 +223,21 @@ describe('apiRequest', () => {
         expect(init.body).toBeInstanceOf(FormData);
     });
 
+    // Lookups carry the caller's number in the query, and the thrown error's
+    // message is what the error handler logs.
+    it('keeps the query string out of the error it throws on non-2xx', async () => {
+        mockFetch({ status: 500, body: {} });
+
+        const err = await apiRequest('/api/v1/call-forwarding/by-phone?phoneNumber=%2B15551234567', {
+            auth: { mode: 'system' },
+        }).catch((e: unknown) => e);
+
+        expect(err).toBeInstanceOf(ApiClientError);
+        if (!(err instanceof ApiClientError)) return;
+        expect(err.path).toBe('/api/v1/call-forwarding/by-phone');
+        expect(err.message).not.toContain('5551234567');
+    });
+
     it('ApiClientError carries status, path, and message', () => {
         const err = new ApiClientError(503, '/x', 'down');
         expect(err.status).toBe(503);

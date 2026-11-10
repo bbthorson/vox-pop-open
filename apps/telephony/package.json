@@ -1,6 +1,7 @@
 {
   "name": "@vox-pop/telephony",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Vox Pop telephony service (Hono). Tier-2 backend that owns Twilio integration — Carrier Insights line-type lookups, dedicated-number provisioning, SIP webhook routing, IVR verification calls, voicemail-to-reply ingestion. Persists canonical state via the Vox Pop BFF's HTTP surface (connector-config control plane + system routes). See specs/data-separation.md § 5 and apps/telephony/README.md.",
   "type": "module",

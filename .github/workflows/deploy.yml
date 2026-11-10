@@ -34,9 +34,20 @@ concurrency:
 
 jobs:
   changes:
+    # A `workflow_run` deploy must come from a PUSH to THIS repo's master.
+    # `branches: [master]` above is not that guarantee: for `workflow_run` it
+    # matches the triggering run's head branch NAME, and a fork pull request
+    # opened from the fork's own `master` has `head_branch: master`. Its CI run
+    # uses the fork's ci.yml, so "CI succeeded" is the attacker's to grant, and
+    # this workflow would then check out the fork's commit with the production
+    # secrets. All three conditions are needed; the ancestry step below is the
+    # backstop if any of them is ever loosened.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'master' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -51,6 +62,21 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
+
+      # Backstop for the job condition: never deploy a commit that is not on
+      # this repo's master. Runs before anything from the checked-out tree is
+      # executed. Manual dispatch is exempt — it needs write access already and
+      # is how a branch gets deployed deliberately.
+      - name: Refuse a commit that is not on master
+        if: github.event_name == 'workflow_run'
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git fetch --no-tags origin master
+          if ! git merge-base --is-ancestor "$SHA" origin/master; then
+              echo "::error::$SHA is not an ancestor of origin/master — refusing to deploy."
+              exit 1
+          fi
 
       - id: filter
         run: |

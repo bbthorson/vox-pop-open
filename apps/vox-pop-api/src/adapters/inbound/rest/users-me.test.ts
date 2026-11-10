@@ -157,6 +157,22 @@ describe('PATCH /api/v1/users/me', () => {
         expect(res.status).toBe(409);
     });
 
+    // The same rule `POST /me/handle` applies: PATCH used to take the looser
+    // shared pattern, so it was a way around the reserved list and the casing.
+    it.each(['me', 'handles', 'Badges', 'brad-thorson'])('400s on the handle %s', async (handle) => {
+        const res = await app().request('/api/v1/users/me', authed('PATCH', { handle }));
+
+        expect(res.status).toBe(400);
+        expect(updateUserProfile).not.toHaveBeenCalled();
+    });
+
+    it('lowercases the handle', async () => {
+        const res = await app().request('/api/v1/users/me', authed('PATCH', { handle: 'BRAD' }));
+
+        expect(res.status).toBe(200);
+        expect(vi.mocked(updateUserProfile).mock.calls[0][1]).toEqual({ handle: 'brad' });
+    });
+
     it('is a no-op success when every field is absent', async () => {
         const res = await app().request('/api/v1/users/me', authed('PATCH', {}));
 

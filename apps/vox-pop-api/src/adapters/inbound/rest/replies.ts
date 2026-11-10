@@ -428,8 +428,9 @@ const getByIdRoute = createAppRoute({
         'Fronts Antiphony `GET /api/v1/posts/{id}` (visibility enforced by Antiphony via the acting actor — ' +
         'a reply the viewer may not see comes back 404) and returns a `ComposedReplyView`: the post + hydrated ' +
         'replier identity + the viewer\'s app-enrichment. The owner-tier private cluster (notes/sentiment/AI, ' +
-        'author PII) is populated ONLY when the viewer owns the thread root (the prompt); a non-owner gets the ' +
-        'PII-stripped basic shape with no private cluster — same tiering as the thread + inbox reads.',
+        'author PII) is populated ONLY when the viewer owns the thread root (the prompt). A reply is readable by ' +
+        "the prompt's owner and by the person who recorded it, who gets the PII-stripped basic shape with no " +
+        'private cluster; anyone else gets 404.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: { params: ReplyByIdParamSchema },
     responses: {
@@ -499,6 +500,17 @@ app.openapi(getByIdRoute, async (c) => {
     } else {
         // A prompt IS its own root — its own `viewer.isAuthor` is authoritative.
         isRootAuthor = target.data.viewer?.isAuthor === true;
+    }
+
+    // Hearing a reply is the permission (`specs/organizations.md` § Who hears
+    // replies): the prompt's author, and the person who recorded it. Reply
+    // spaces are `managing-app`, so Antiphony answers the BFF's tenant read for
+    // any reply and this is the only place the rule is applied. Before this
+    // check a non-owner got the "stripped" view, which still carried the signed
+    // playback URL and the transcript — i.e. the reply. 404, not 403: a reply
+    // the viewer may not hear is indistinguishable from one that is gone.
+    if (target.data.kind === 'reply' && !isRootAuthor && target.data.viewer?.isAuthor !== true) {
+        return c.json(errorEnvelope(c, 'Reply not found'), 404);
     }
 
     const [composed] = await composeRepliesForView([target.data], { isRootAuthor });

@@ -151,6 +151,11 @@ export async function apiRequest<T = unknown>(path: string, options: ApiRequestO
         headers['idempotency-key'] = options.idempotencyKey;
     }
 
+    // What logs and error messages get: the path with no query string. Lookups
+    // carry a caller's phone number there (`?phone=+1555…`), and both this
+    // module's warn line and the thrown errors' messages end up in logs.
+    const loggedPath = path.split('?')[0];
+
     const controller = new AbortController();
     const timeoutMs = options.formData ? UPLOAD_TIMEOUT_MS : FETCH_TIMEOUT_MS;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -165,7 +170,7 @@ export async function apiRequest<T = unknown>(path: string, options: ApiRequestO
         });
     } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
-            throw new Error(`vox-pop-api request timed out after ${timeoutMs}ms on ${path}`);
+            throw new Error(`vox-pop-api request timed out after ${timeoutMs}ms on ${loggedPath}`);
         }
         throw err;
     } finally {
@@ -181,12 +186,12 @@ export async function apiRequest<T = unknown>(path: string, options: ApiRequestO
             {
                 requestId: options.requestId,
                 method: options.method ?? 'GET',
-                path,
+                path: loggedPath,
                 status: res.status,
             },
             '[api-client] non-2xx response',
         );
-        throw new ApiClientError(res.status, path, bodyPreview);
+        throw new ApiClientError(res.status, loggedPath, bodyPreview);
     }
 
     // 204 No Content — return null cast to T.

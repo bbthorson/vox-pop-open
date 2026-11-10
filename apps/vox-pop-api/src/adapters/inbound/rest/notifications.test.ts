@@ -68,6 +68,10 @@ describe('POST /api/v1/notifications/register-device', () => {
         ['an expo kind with a token that is not an Expo token', { kind: 'expo', token: 'a'.repeat(140) }],
         ['a web subscription with an http endpoint', { ...WEB, token: 'http://push.example/abc' }],
         ['a web subscription with no keys', { kind: 'web', token: WEB.token }],
+        // The BFF POSTs to the endpoint on every reply, so it has to be a push service.
+        ['a web subscription on an arbitrary https host', { ...WEB, token: 'https://attacker.example/hook' }],
+        ['a web subscription on a look-alike host', { ...WEB, token: 'https://fcm.googleapis.com.attacker.example/x' }],
+        ['a web subscription on an internal address', { ...WEB, token: 'https://169.254.169.254/latest/meta-data' }],
     ])('400s on %s', async (_name, body) => {
         const res = await app().request('/api/v1/notifications/register-device', jsonRequest('POST', body, asUser('u-self')));
         expect(res.status).toBe(400);

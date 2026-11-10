@@ -3,36 +3,12 @@ status: active
 last_validated: 2026-10-23
 ---
 
-# Security Policy
+# Security Architecture Notes
 
-## Reporting a Vulnerability
-
-If you discover a security vulnerability in Vox Pop, please report it responsibly. **Do not open a public GitHub issue.**
-
-Email: **security@voxpop.audio**
-
-Please include:
-
-- Description of the vulnerability
-- Steps to reproduce
-- Potential impact
-- Suggested fix (if any)
-
-I'll acknowledge receipt within 48 hours and aim to provide a fix or mitigation plan within 7 days.
-
-## Scope
-
-This policy covers the **Vox Pop application codebase in this repository** — the
-BFF (`apps/vox-pop-api`), the web/public/embed/mobile clients, and the
-telephony adapter (`apps/telephony`). For issues specific to the hosted service
-at voxpop.audio, use the same email address.
-
-Vox Pop is built on the **Antiphony platform** (`api.antiphony.dev`), which
-owns the canonical audio posts, replies, and blobs, and the audio-processing
-pipeline. Vulnerabilities in the platform layer itself — the atproto lexicon,
-audio storage, transcription — belong to the separate
-[`bbthorson/antiphony`](https://github.com/bbthorson/antiphony) repo, not here.
-When in doubt, report to the address above and we'll route it.
+**To report a vulnerability, see the disclosure policy in the root
+[`SECURITY.md`](../SECURITY.md)** (private channel: security@voxpop.audio; do
+not open a public issue). This document holds the architecture notes: the
+controls in place and the design decisions behind them.
 
 ## Platform Security Posture
 
@@ -51,8 +27,13 @@ The controls that protect what ships to production:
 - **Supply chain:** every GitHub Action is pinned to a commit SHA, with
   Dependabot configured to keep those pins current. CI runs with a
   least-privilege (`contents: read`) token declared per workflow.
-- **Input validation:** every API boundary and every database read is validated
-  with Zod (no raw casts, no `any`). Custom ESLint rules enforce the response
+- **Input validation:** every API input and output is validated with Zod, and
+  so are database reads that go through the store adapters. That is the
+  convention rather than a universal guarantee: a few multi-statement
+  transactions read rows from a raw `client.query` and cast the column instead
+  of parsing it (for
+  example `apps/vox-pop-api/src/adapters/outbound/postgres/user-identity-write.ts`).
+  Custom ESLint rules enforce the response
   envelope, ban Firebase data access, and require HTTPS URLs.
 - **Rate limiting** is Postgres-backed with shared presets applied per route
   (`apps/vox-pop-api/src/adapters/outbound/postgres/rate-limit-store.ts`).
@@ -98,7 +79,7 @@ The controls that protect what ships to production:
   and are never committed. The checked-in `wrangler.jsonc` files hold only
   non-secret vars.
 - **The dev-login endpoints** (`/api/auth/dev-login`, `/api/auth/e2e-login`) are
-  gated to `NODE_ENV` development/test *and* emulator mode; they return 404
+  gated to `NODE_ENV` development/test *and* `NEXT_PUBLIC_DEV_LOGIN=true`; they return 404
   otherwise. The BFF enforces the same gate independently, so neither side
   trusts the other's guard, and production's admin allowlist has never heard of
   the synthetic dev identities.

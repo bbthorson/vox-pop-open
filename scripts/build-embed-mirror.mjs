@@ -91,6 +91,10 @@ const EXCLUDE = [
 
 const TEMPLATE_DIR = path.join(repoRoot, 'scripts/embed-mirror/template');
 
+// An unrelated organisation's name that must never ship in the mirror. Built
+// from fragments so this file does not itself contain the string it rejects.
+const UNRELATED_ORG = new RegExp(['htd', 'health'].join(''), 'i');
+
 /**
  * Content patterns that fail the build. Cheap and specific; the workflow also
  * runs gitleaks over the tree. A false positive is fixed by changing the
@@ -104,7 +108,7 @@ const LEAK_PATTERNS = [
     [/\bAIza[0-9A-Za-z_-]{30,}/, 'a Google API key'],
     [/\bgh[pousr]_[0-9A-Za-z]{30,}/, 'a GitHub token'],
     [/\bxox[abpr]-[0-9A-Za-z-]+/, 'a Slack token'],
-    [/REDACTED-ORG/i, 'a non-Vox Pop organisation name'],
+    [UNRELATED_ORG, 'a non-Vox Pop organisation name'],
 ];
 
 function git(...args) {

@@ -49,7 +49,13 @@ import {
 // would be for (decided 2026-10-28; migration 0016 cleared the stored ones).
 // An `email` key in a request body is stripped by the schema like any other
 // unknown key.
-const UpdateUserSchema = UpdateProfileRequestSchema.partial();
+//
+// `handle` is overridden with the one handle rule. The shared schema's own
+// pattern allows mixed case and knows nothing of RESERVED_HANDLES, so this
+// route used to accept `Me` or `handles` — names `POST /me/handle` refuses.
+const UpdateUserSchema = UpdateProfileRequestSchema.partial().extend({
+    handle: HandleValueSchema.optional(),
+});
 
 // Shared with the atproto sign-in derive path — see `lib/handle-validation.ts`
 // for why the rule can only live in one place.

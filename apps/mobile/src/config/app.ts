@@ -43,10 +43,34 @@ export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? '').replace(/\/$/, ''
  * Same physical-device caveat as {@link WEB_URL}: `localhost` on a handset is
  * the phone's own loopback.
  */
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8091').replace(
-    /\/$/,
-    '',
-);
+export const API_URL = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, isDevelopmentBuild());
+
+/**
+ * Is this a development bundle? `__DEV__` is Metro's answer and is `false` in
+ * every release build. Outside Metro (the node test runner) the global does not
+ * exist at all, so fall back to `NODE_ENV`.
+ */
+function isDevelopmentBuild(): boolean {
+    return typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
+}
+
+/**
+ * `EXPO_PUBLIC_API_URL`, with the localhost default **only in development**.
+ *
+ * The default used to apply everywhere, so a release build made without the
+ * variable shipped pointing at `http://localhost:8091`: the phone's own
+ * loopback, over cleartext, where every request (sign-in and session renewal
+ * included) goes to whatever happens to be listening. Failing at startup turns
+ * a build that silently cannot work into one that says why.
+ *
+ * Exported for tests; a function declaration so it is hoisted above its use.
+ */
+export function resolveApiUrl(raw: string | undefined, isDevelopment: boolean): string {
+    const value = raw?.trim();
+    if (value) return value.replace(/\/$/, '');
+    if (isDevelopment) return 'http://localhost:8091';
+    throw new Error('EXPO_PUBLIC_API_URL is not set. A release build has no default API origin.');
+}
 
 /**
  * The public capture surface (apps/public — the voxpop.audio apex), scheme

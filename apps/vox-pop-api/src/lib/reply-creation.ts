@@ -13,6 +13,7 @@ import {
 } from './ports/bindings.js';
 import { enqueueReplyEnrichment } from './enrichment-queue.js';
 import { logger } from './logger.js';
+import { isPromptGoneToPublic } from './public-prompt.js';
 
 /**
  * Shared create-reply orchestration (F3 "write ops"), used by both the
@@ -131,15 +132,19 @@ export async function createReplyOrchestrated(
 
     const reply = resolveReplyRefs(parentView);
 
-    // A prompt an operator has hidden (`/admin/content/:postId/visibility`)
-    // takes no new replies, at any depth, through any channel: the capture
-    // page, the API, and voicemail all create through here. Answered as the
+    // A prompt its owner has archived, or an operator has hidden
+    // (`/admin/content/:postId/visibility`), takes no new replies, at any
+    // depth, through any channel: the capture page, the API, and voicemail all
+    // create through here. Archiving is documented as closing a prompt to new
+    // replies, and the public read's 404 only enforced that for callers who
+    // loaded the page first. No author exemption: closed means closed, and the
+    // owner reopens a prompt by unarchiving it. Answered as the
     // 404 the public read gives, so a hidden prompt looks the same from every
     // side. Fails open, logged: a database blip must not drop a voicemail, and
     // the takedown's main job, hiding the page, does not depend on this check.
     try {
         const rootState = await getPromptAppState(postIdFromUri(reply.root.uri));
-        if (rootState.moderationHidden) {
+        if (isPromptGoneToPublic(rootState)) {
             return {
                 ok: false,
                 status: 404,
@@ -147,7 +152,7 @@ export async function createReplyOrchestrated(
             };
         }
     } catch (err) {
-        logger.error({ err, requestId, parentPostId }, '[reply-creation] moderation check failed; allowing the reply');
+        logger.error({ err, requestId, parentPostId }, '[reply-creation] prompt-state check failed; allowing the reply');
     }
 
     // Opt into Antiphony transcription (tech-debt #8, archived to

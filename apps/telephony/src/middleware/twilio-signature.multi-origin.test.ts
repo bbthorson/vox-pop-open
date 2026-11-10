@@ -10,7 +10,7 @@ import { createHmac } from 'node:crypto';
  * exactly one URL 403s every number on the other side — dropping real inbound
  * calls, with the only symptom being callers hearing a Twilio error.
  *
- * The concrete case these tests were written from: +1 (262) 810-3616 still had
+ * The concrete case these tests were written from: one production number still had
  * `https://vox-pop-telephony.bbthorson.workers.dev/webhooks/sip` stored while
  * the service was being moved to `telephony.voxpop.audio`.
  */

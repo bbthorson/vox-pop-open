@@ -59,7 +59,10 @@ async function sendOne(target: WebPushTarget, message: WebPushMessage, vapid: Va
             subscription,
             vapid,
         );
-        const res = await fetch(target.endpoint, payload);
+        // `redirect: 'error'`: a push service answers directly. Following a
+        // redirect would carry the VAPID-signed request to a host the endpoint
+        // allowlist (`isKnownPushServiceEndpoint`) never approved.
+        const res = await fetch(target.endpoint, { ...payload, redirect: 'error' });
         if (res.ok) return { success: true };
         return { success: false, errorCode: String(res.status), message: `Push service answered ${res.status}` };
     } catch (err) {

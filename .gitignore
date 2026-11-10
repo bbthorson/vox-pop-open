@@ -5,12 +5,6 @@ node_modules/
 .pnp
 .pnp.js
 
-# core-api OpenAPI runner — bundled artifact written + cleaned up by
-# `npm run gen:openapi`. Should never persist on disk; ignored as a
-# safety net in case the script aborts mid-run.
-apps/core-api/.openapi-runner/
-apps/core-api/src/__gen-openapi-runner.ts
-
 # testing
 coverage/
 
@@ -44,7 +38,7 @@ pglite-debug.log*
 # local env files
 .env*
 !.env.example
-# Committed emulator-only dev defaults (no real secrets — see the file header).
+# Committed local-dev defaults (no real secrets — see the file header).
 !apps/web/.env.development
 !apps/public/.env.development
 # Committed build-time public config for apps/public — the Astro app that now
@@ -52,8 +46,8 @@ pglite-debug.log*
 # secrets — inlined into the bundle at build time by astro.config.mjs).
 !apps/public/.env.production
 # Same for apps/web, for the Cloudflare Workers build: all NEXT_PUBLIC_*, no
-# secrets. The Secret Manager-sourced build-time values stay in the Worker's
-# build variables — see the file header and docs/apps-web-cloudflare-cutover.md.
+# secrets. Secret build-time values stay in the Worker's build variables — see
+# the file header.
 !apps/web/.env.production
 .env.local
 .env.development.local
@@ -68,7 +62,6 @@ pglite-debug.log*
 .unimportedrc.json
 components.json
 *.tsbuildinfo
-# apphosting.yaml
 
 # Local environment variables
 .env.local
@@ -88,8 +81,6 @@ apps/web/public/sw.js
 #
 # ⚠️ A new script here is INVISIBLE to git until it is allow-listed below.
 # `git add` will appear to succeed and the file will simply never be committed.
-# Nine entries pruned 2026-08-22 for files that no longer exist (the retired
-# public-core mirror, one-shot Firestore migrations, the Firestore index diff).
 /scripts/*
 !/scripts/preflight.mjs
 !/scripts/check-markdown-links.mjs
@@ -141,14 +132,12 @@ gha-creds-*.json
 # Built package output. Consumed by downstream workspaces via each package's
 # `main`/`types`, and rebuilt by the root `build:packages` script (which
 # `pretypecheck` / `predev:stack` run) so a stale dist can't produce phantom
-# type errors. (`packages/core/dist/` dropped — that package was deleted in
-# Stream 4 E2.)
+# type errors.
 packages/shared/dist/
 packages/design-tokens/dist/
 packages/brand-ui/dist/
 packages/ui/dist/
 packages/hosted/dist/
-functions/scripts/test-output*
 
 # Claude Code agent worktrees — transient scratch directories the
 # subagent tool creates when it needs an isolated copy of the repo.
@@ -157,7 +146,7 @@ functions/scripts/test-output*
 .claude/worktrees/
 
 # Claude Code agent memory. Keyed by the checkout's ABSOLUTE PATH
-# (e.g. `-Users-brad-htd-Code-vox-pop`), so it is per-machine and
+# (e.g. `-Users-you-Code-vox-pop`), so it is per-machine and
 # per-clone by construction — worthless to anyone else and a guaranteed
 # conflict if two people ever tracked it. `.claude/settings.json` and
 # `.claude/skills/` stay tracked on purpose; only this subtree is local.

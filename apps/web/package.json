@@ -1,6 +1,7 @@
 {
   "name": "@vox-pop/web",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "dev": "node src/scripts/generate-sw.js && next dev -H 0.0.0.0",

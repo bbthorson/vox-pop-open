@@ -386,8 +386,9 @@ Before touching `.github/workflows/ci.yml`:
     never store one.
 *   **Admin dashboard:** `specs/admin-dashboard.md` — P0 built (`requireAdmin()`
     on an `ADMIN_DIDS` allowlist, the `(admin)` route group, a live
-    `GET /admin/overview`). Every other `/api/v1/admin/*` route is mounted and
-    gated but answers 501. Not org-admin.
+    `GET /admin/overview`), plus the Users, Content, Ops and Audit routes.
+    The one route still mounted and gated but answering 501 is
+    `POST /admin/users/:uid/reveal` (PII reveal). Not org-admin.
 *   **Prompt reach:** `specs/prompt-reach-analytics.md` — the public beacon
     (`POST /api/v1/reach`) and the reach panel shipped for views; the beacon and
     counters also accept `listen`, and the client-side listen work plus the

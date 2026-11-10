@@ -5,13 +5,16 @@ programmatic login flow that bypasses the UI.
 
 ## Prerequisites
 
-1.  **Environment Variable:** Ensure `E2E_MASTER_ACCOUNT_UID` is set.
-2.  **Emulators + the BFF.** `npm run dev:stack` brings up both. `/api/auth/e2e-login`
-    provisions through the BFF's `POST /api/v1/system/dev/users`, which answers
-    404 unless the BFF is running with `VOXPOP_LOCAL_DEV=true`.
-3.  **`NODE_ENV` must be `development` or `test`** for apps/web to expose the
-    route at all. `next dev` gives you `development`, which is enough — the
-    endpoint no longer requires a `test` build.
+1.  **Environment variable (optional):** `E2E_MASTER_ACCOUNT_UID` names the uid
+    to sign in as. The spec falls back to `vox-pop-master` when it is unset.
+2.  **The local stack.** `npm run dev:stack` brings up the BFF, apps/web and an
+    in-process PGlite database (`docs/local-dev.md`); there are no emulators.
+    `/api/auth/e2e-login` provisions through the BFF's
+    `POST /api/v1/system/dev/users`, which answers 404 unless the BFF is running
+    with `VOXPOP_LOCAL_DEV=true` (`dev:stack` sets it).
+3.  **`NODE_ENV` must be `development` or `test`, and `NEXT_PUBLIC_DEV_LOGIN`
+    must be `true`,** for apps/web to expose the route at all. `next dev` plus
+    the committed `apps/web/.env.development` gives you both.
 
 ## Login Flow
 
@@ -21,16 +24,16 @@ One request:
 POST /api/auth/e2e-login   { "uid": "<E2E_MASTER_ACCOUNT_UID>" }
 ```
 
-It ensures the Firebase Auth record exists, mints a session through
+It ensures a user row exists in Postgres, mints a session through
 `completeServerLogin` — the same path the AT Protocol callback uses — and sets
 the `__session` and `vp_refresh` cookies on the response. The credentials are
 repeated in the JSON body (`accessToken` / `accessExpiresAt` / `refreshToken`)
 for callers that cannot read a per-origin `Set-Cookie`.
 
-It leaves the account **unonboarded** — a `users/{uid}` document whose `handle`
+It leaves the account **unonboarded** — a `users` row whose `handle`
 is empty, which is what the BFF's own signin path writes on first sight of a uid.
 That is deliberate: `(dashboard)/layout` keys its `/onboard` redirect on the empty
-handle, and that redirect is what `e2e/dashboard-protection.spec.ts` asserts. A
+handle, and that redirect is what `apps/web/e2e/dashboard-protection.spec.ts` asserts. A
 spec that needs a complete profile should sign in as a seeded fixture through
 `/api/auth/dev-login` instead.
 
@@ -44,4 +47,4 @@ spec that needs a complete profile should sign in as a seeded fixture through
 
 ## Playwright Implementation
 
-See `e2e/master-account.spec.ts` for a reference implementation.
+See `apps/web/e2e/master-account.spec.ts` for a reference implementation.

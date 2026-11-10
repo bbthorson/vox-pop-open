@@ -1,4 +1,5 @@
 import twilio from 'twilio';
+import { maskPhoneNumber } from 'shared/utils/phone-mask';
 import { logger } from './logger.js';
 import { getTelephonyBaseUrl } from './config.js';
 
@@ -113,6 +114,6 @@ export async function placeVerificationCall(
         method: 'POST',
     });
 
-    logger.info({ callSid: call.sid, to: userPhoneNumber }, '[Twilio] Placed verification call');
+    logger.info({ callSid: call.sid, to: maskPhoneNumber(userPhoneNumber) }, '[Twilio] Placed verification call');
     return call.sid;
 }

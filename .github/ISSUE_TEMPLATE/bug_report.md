@@ -19,7 +19,7 @@ Steps to reproduce the behavior:
 What you expected to happen.
 
 **Environment**
-- Platform: [web / mobile / self-hosted]
+- Surface: [dashboard / public prompt page / embed widget / mobile app / phone / local dev stack]
 - Browser (if web): [e.g. Chrome 120]
 - Node version: [e.g. 22]
 

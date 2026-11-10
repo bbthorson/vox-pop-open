@@ -1,6 +1,7 @@
 {
   "name": "@vox-pop/web-auth",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Vox Pop browser-side auth seam shared by apps/web (inbox) and apps/public (capture): the AuthPort adapter scope (session-token / http-otp / stub adapters), responder phone-OTP flow + PhoneInput, phone formatting. Client-only / browser-safe — NO firebase-admin (banned repo-wide). Depends on @vox-pop/bff-client + @vox-pop/ui.",
   "main": "index.ts",

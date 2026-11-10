@@ -517,9 +517,9 @@ the fault is specifically in crypto.
 > live `wrangler tail` capture minutes after the cutover:
 >
 > ```
-> cf-connecting-ip: 71.246.108.43
+> cf-connecting-ip: 203.0.113.43
 > x-forwarded-for : (absent)
-> x-real-ip       : 71.246.108.43
+> x-real-ip       : 203.0.113.43
 > ```
 >
 > `extractClientIp` returns `'unknown'` with no XFF, and `'unknown'` is a real

@@ -148,6 +148,19 @@ describe('fetchTwilioRecording', () => {
         const result = await run(fetchTwilioRecording('https://api.twilio.com/2010-04-01/Accounts/AC123/Messages/SM1'));
         expect(result.ok).toBe(false);
         expect((result as { e: RecordingFetchError }).e.status).toBe(400);
-        expect((result as { e: RecordingFetchError }).e.message).toContain('recording resource');
+        expect((result as { e: RecordingFetchError }).e.message).toContain('Twilio account');
+    });
+
+    // The request carries this account's credentials. A second, account-less
+    // `includes('/Recordings/')` clause used to let this one through.
+    it("rejects a recording under another account, without sending this account's credentials", async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+
+        const result = await run(fetchTwilioRecording('https://api.twilio.com/2010-04-01/Accounts/AC999/Recordings/RE1'));
+
+        expect(result.ok).toBe(false);
+        expect((result as { e: RecordingFetchError }).e.status).toBe(400);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 });

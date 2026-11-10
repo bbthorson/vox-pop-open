@@ -294,6 +294,42 @@ export function extractClientIp(req: Request): string {
     return idx >= 0 ? sanitizeIp(parts[idx]) : 'unknown';
 }
 
+/**
+ * The rate-limit bucket for a client address: an IPv4 address as it is, an IPv6
+ * address reduced to its /64 prefix (`2001:db8:1:2::`).
+ *
+ * A /64 is the smallest block an IPv6 subscriber is given, and a single host
+ * can use any of its 2^64 addresses. Keyed on the full address, every per-IP
+ * limit is one a v6 client steps around by changing its source address on each
+ * request. The cost is that hosts sharing a /64 share a bucket, which is the
+ * same trade the v4 key already makes for hosts behind one NAT.
+ *
+ * Takes the output of `extractClientIp` (a normalized literal or `'unknown'`).
+ * An IPv6 form that cannot be expanded collapses to `'unknown'`, a real bucket,
+ * never a bypass. The result carries no `/`: store keys have rejected one
+ * before.
+ *
+ * Mirrors `rateLimitIpKey` in `apps/vox-pop-api/src/lib/client-ip.ts`, and must
+ * stay identical to it: both sides build keys for the same store.
+ */
+export function rateLimitIpKey(ip: string): string {
+    if (!ip.includes(':')) return ip;
+
+    const halves = ip.split('::');
+    if (halves.length > 2) return 'unknown';
+    const head = halves[0] ? halves[0].split(':') : [];
+    const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+    const missing = 8 - head.length - tail.length;
+    // Without `::` all eight groups must be present; with it, at least one is elided.
+    if (halves.length === 1 ? missing !== 0 : missing < 1) return 'unknown';
+
+    const groups = [...head, ...Array.from({ length: missing }, () => '0'), ...tail];
+    if (!groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return 'unknown';
+
+    const prefix = groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, ''));
+    return `${prefix.join(':')}::`;
+}
+
 // --- Local HTTP-failure circuit breaker ---
 // Persists across requests within a Cloud Run instance. Trips after
 // CIRCUIT_FAILURE_THRESHOLD consecutive HTTP transport failures (timeout,
@@ -345,7 +381,7 @@ export async function rateLimit(
     // apphosting.web.yaml. Mirrors the BFF's H5 probe.
     //
     // CONFIRMED 2026-08-05 by a real sign-in: the chain is 3 entries
-    // (`208.80.35.66, 35.219.200.205, 192.178.13.x`) and the default 2 hops
+    // (`203.0.113.66, 35.219.200.205, 192.178.13.x`) and the default 2 hops
     // lands exactly on the client — settling the 2-vs-3 entry-count question
     // the `remoteIp` sample couldn't.
     //
@@ -362,7 +398,7 @@ export async function rateLimit(
         },
         '[rate-limit] client-ip diagnostic',
     );
-    const key = `ratelimit_${bucketFor(options)}_${customKey || ip}`;
+    const key = `ratelimit_${bucketFor(options)}_${customKey || rateLimitIpKey(ip)}`;
 
     // Strip a trailing slash so `${base}/api/v1/...` can't produce a
     // double slash (some proxies 404 on it). Matches session-management.ts.

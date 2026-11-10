@@ -18,7 +18,7 @@ function configFixture(overrides: Partial<ForwardingConfig> = {}): ForwardingCon
         lineType: 'mobile',
         carrier: 'Verizon',
         numberKind: 'shared',
-        voxpopNumber: '+12628103616',
+        voxpopNumber: '+15555550100',
         verificationStatus: 'pending',
         verificationAttempts: 0,
         failureReason: null,

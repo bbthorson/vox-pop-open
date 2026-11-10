@@ -21,7 +21,7 @@ function checkPath(linkTarget, sourceFile) {
     return;
   }
 
-  // Normalize absolute file URLs: file:///Users/brad-htd/Code/vp/vox-pop/docs/foo.md
+  // Normalize absolute file URLs: file:///Users/you/Code/vp/vox-pop/docs/foo.md
   // Strip the protocol and replace workspace absolute prefix with local rootDir
   let targetPath = linkTarget;
   if (targetPath.startsWith('file://')) {

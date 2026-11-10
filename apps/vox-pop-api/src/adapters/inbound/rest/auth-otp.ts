@@ -4,6 +4,7 @@ import { isLocalDevStack, isProduction } from '../../../lib/runtime-env.js';
 import { rateLimit, RATE_LIMITS, checkRateLimit } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
+import { phoneOtpRateLimitKey } from '../../../lib/phone-rate-limit-key.js';
 import {
     AccountUnavailableError,
     issueSession,
@@ -275,7 +276,7 @@ authOtpRouter.openapi(
         }
 
         // 2. Per-phone-number rate limit (max 3 dispatches per hour per phone number)
-        const phoneRateLimitKey = `ratelimit_phone_otp_${body.phoneNumber.replace(/[^a-zA-Z0-9]/g, '_')}`;
+        const phoneRateLimitKey = await phoneOtpRateLimitKey(body.phoneNumber);
         const phoneRateCheck = await checkRateLimit(phoneRateLimitKey, {
             bucket: 'phone_otp',
             limit: 3,

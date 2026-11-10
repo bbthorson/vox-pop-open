@@ -17,12 +17,12 @@ describe('toPushDevice', () => {
 
     it('turns a browser subscription into the web device the BFF stores', () => {
         const device = toPushDevice(
-            subscription({ endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } }),
+            subscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } }),
         );
-        expect(device).toEqual({ kind: 'web', token: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } });
+        expect(device).toEqual({ kind: 'web', token: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } });
     });
 
     it('throws for a subscription without the keys encryption needs', () => {
-        expect(() => toPushDevice(subscription({ endpoint: 'https://push.example/abc' }))).toThrow();
+        expect(() => toPushDevice(subscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc' }))).toThrow();
     });
 });

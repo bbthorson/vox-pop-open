@@ -24,7 +24,7 @@ prerequisites** for the two things ops must set before a real call works.
 ## The intended end-to-end flow (shared number — "forward my phone")
 
 This is the model the code targets. The **shared** path uses one Vox Pop Twilio
-number (`TWILIO_PHONE_NUMBER`, currently `+12628103616`) that many creators
+number (the `TWILIO_PHONE_NUMBER` secret, written `<TWILIO_PHONE_NUMBER>` below) that many creators
 forward their personal line to; the caller's original number rides along as
 Twilio's `ForwardedFrom`, and that's how one shared number fans out to the right
 inbox. It sends `tier: 'free'` in the setup body — the record tier, not the plan.
@@ -38,12 +38,12 @@ inbox. It sends `tier: 'free'` in the setup body — the record tier, not the pl
    effect on the next inbox App Hosting build.)*
 
 2. **Creator turns on conditional call forwarding at their carrier** — forward
-   **when busy / unanswered** to `+12628103616`. On most US carriers this is an
+   **when busy / unanswered** to `<TWILIO_PHONE_NUMBER>`. On most US carriers this is an
    MMI code dialed once from the phone (examples below), or a toggle in the
    phone's Call Forwarding settings.
 
 3. **A caller dials the creator's cell, it goes unanswered**, and the carrier
-   forwards the leg to `+12628103616`. The carrier includes the originally
+   forwards the leg to `<TWILIO_PHONE_NUMBER>`. The carrier includes the originally
    dialed number in the SIP diversion header, which Twilio surfaces as
    `ForwardedFrom = <creator's cell>`.
 
@@ -68,9 +68,9 @@ kill-switch, which is off — so it currently 503s even for a paying account.
 Dial once from the creator's phone. These are the common US GSM codes; they vary
 by carrier, so confirm with the specific carrier:
 
-- **Forward on no-answer:** `*61*+12628103616#`
-- **Forward on busy:** `*67*+12628103616#`
-- **Forward when unreachable:** `*62*+12628103616#`
+- **Forward on no-answer:** `*61*<TWILIO_PHONE_NUMBER>#`
+- **Forward on busy:** `*67*<TWILIO_PHONE_NUMBER>#`
+- **Forward when unreachable:** `*62*<TWILIO_PHONE_NUMBER>#`
 - **Cancel all conditional forwarding:** `##002#`
 
 > Caveat: the free tier depends on the carrier passing `ForwardedFrom`. Some
@@ -83,7 +83,7 @@ by carrier, so confirm with the specific carrier:
 
 ## Twilio console configuration
 
-On the `+12628103616` number in the Twilio console → **Voice & Fax**:
+On the `<TWILIO_PHONE_NUMBER>` number in the Twilio console → **Voice & Fax**:
 
 - **A call comes in:** Webhook, **HTTP POST**, pointed at
   `https://telephony.voxpop.audio/webhooks/sip`.

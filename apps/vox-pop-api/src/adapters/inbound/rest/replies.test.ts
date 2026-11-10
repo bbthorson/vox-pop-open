@@ -502,10 +502,45 @@ describe('GET /api/v1/replies/:replyId', () => {
         expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: true });
     });
 
-    it('composes the stripped (non-owner) view when the viewer does not own the thread root', async () => {
+    it('404s for a viewer who neither owns the prompt nor recorded the reply', async () => {
+        // Antiphony answers the BFF's tenant read for any reply in a
+        // `managing-app` space, so a 200 from upstream is not permission. The
+        // "stripped" view this used to return still carried the playback URL
+        // and transcript.
         const foreignRoot = { ...rootPrompt, viewer: { isAuthor: false, canReply: true } };
+        const foreignReply = { ...reply, viewer: { isAuthor: false, canReply: true } };
         vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
-            if (path.includes('/r1')) return antiphonyOk(reply);
+            if (path.includes('/r1')) return antiphonyOk(foreignReply);
+            return antiphonyOk(foreignRoot);
+        });
+
+        const res = await app().request('/api/v1/replies/r1', { headers: asUser('u-1') });
+
+        expect(res.status).toBe(404);
+        const body = await res.json();
+        expect(body.success).toBe(false);
+        expect(composeRepliesForView).not.toHaveBeenCalled();
+    });
+
+    it('404s the same way when the reply carries no viewer state at all', async () => {
+        const foreignRoot = { ...rootPrompt, viewer: { isAuthor: false, canReply: true } };
+        const { viewer: _viewer, ...replyWithoutViewer } = reply;
+        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
+            if (path.includes('/r1')) return antiphonyOk(replyWithoutViewer);
+            return antiphonyOk(foreignRoot);
+        });
+
+        const res = await app().request('/api/v1/replies/r1', { headers: asUser('u-1') });
+
+        expect(res.status).toBe(404);
+        expect(composeRepliesForView).not.toHaveBeenCalled();
+    });
+
+    it('lets the replier read their own reply, as the non-owner view', async () => {
+        const foreignRoot = { ...rootPrompt, viewer: { isAuthor: false, canReply: true } };
+        const ownReply = { ...reply, viewer: { isAuthor: true, canReply: true } };
+        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
+            if (path.includes('/r1')) return antiphonyOk(ownReply);
             return antiphonyOk(foreignRoot);
         });
         vi.mocked(composeRepliesForView).mockImplementation(composeWithoutAppState);
@@ -513,7 +548,7 @@ describe('GET /api/v1/replies/:replyId', () => {
         const res = await app().request('/api/v1/replies/r1', { headers: asUser('u-1') });
 
         expect(res.status).toBe(200);
-        expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: false });
+        expect(composeRepliesForView).toHaveBeenCalledWith([ownReply], { isRootAuthor: false });
     });
 
     it('does NOT grant owner-tier from a reply whose root resolves to itself (malformed self-root)', async () => {

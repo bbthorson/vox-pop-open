@@ -15,8 +15,14 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-const { registerPushDevice, disablePushDevice, deleteAllPushDevices, isPushDeviceRegistered, listPushDevices } =
-    await import('./push-token-store.js');
+const {
+    registerPushDevice,
+    disablePushDevice,
+    deleteAllPushDevices,
+    isPushDeviceRegistered,
+    listPushDevices,
+    MAX_PUSH_DEVICES_PER_USER,
+} = await import('./push-token-store.js');
 
 beforeEach(async () => {
     await harness.reset();
@@ -29,7 +35,7 @@ afterAll(() => harness.close());
 const expo = (token: string) => ({ kind: 'expo' as const, token: `ExponentPushToken[${token}]` });
 const web = (endpoint: string, auth = 'auth-1') => ({
     kind: 'web' as const,
-    token: `https://push.example/${endpoint}`,
+    token: `https://fcm.googleapis.com/fcm/send/${endpoint}`,
     keys: { p256dh: 'p256dh-1', auth },
 });
 
@@ -64,6 +70,39 @@ describe('registerPushDevice', () => {
         await registerPushDevice('u-1', { kind: 'expo', token });
         await disablePushDevice('u-1', 'web', token);
         expect(await listPushDevices('u-1')).toEqual([{ kind: 'expo', token }]);
+    });
+});
+
+describe('the per-user device cap', () => {
+    /** Insert with an explicit age so "oldest" does not depend on clock resolution. */
+    const seedExpo = (uid: string, name: string, minutesAgo: number) =>
+        harness.db.query(
+            `INSERT INTO push_tokens (uid, kind, token, created_at)
+             VALUES ($1, 'expo', $2, now() - make_interval(mins => $3))`,
+            [uid, expo(name).token, minutesAgo],
+        );
+
+    it('evicts the oldest device when a registration goes over the cap', async () => {
+        for (let i = 0; i < MAX_PUSH_DEVICES_PER_USER; i++) await seedExpo('u-1', `d${i}`, i + 1);
+
+        await registerPushDevice('u-1', expo('newest'));
+
+        const devices = await listPushDevices('u-1');
+        expect(devices).toHaveLength(MAX_PUSH_DEVICES_PER_USER);
+        expect(devices).toContainEqual(expo('newest'));
+        // `d19` was seeded as the oldest.
+        expect(devices).not.toContainEqual(expo(`d${MAX_PUSH_DEVICES_PER_USER - 1}`));
+        expect(devices).toContainEqual(expo('d0'));
+    });
+
+    it('evicts nothing at or under the cap, and nothing of another user', async () => {
+        for (let i = 0; i < MAX_PUSH_DEVICES_PER_USER - 1; i++) await seedExpo('u-1', `d${i}`, i + 1);
+        for (let i = 0; i < MAX_PUSH_DEVICES_PER_USER; i++) await seedExpo('u-2', `d${i}`, i + 1);
+
+        await registerPushDevice('u-1', expo('newest'));
+
+        expect(await listPushDevices('u-1')).toHaveLength(MAX_PUSH_DEVICES_PER_USER);
+        expect(await listPushDevices('u-2')).toHaveLength(MAX_PUSH_DEVICES_PER_USER);
     });
 });
 
@@ -108,6 +147,16 @@ describe('isPushDeviceRegistered', () => {
 describe('listPushDevices', () => {
     it('returns an empty array for a user with no devices', async () => {
         expect(await listPushDevices('nobody')).toEqual([]);
+    });
+
+    // Rows written before web endpoints were limited to known push services.
+    it('drops a web row whose endpoint is not on a known push service, keeping the rest', async () => {
+        await registerPushDevice('u-1', expo('phone'));
+        await harness.db.query(
+            `INSERT INTO push_tokens (uid, kind, token, keys)
+             VALUES ('u-1', 'web', 'https://attacker.example/hook', '{"p256dh":"p","auth":"a"}'::jsonb)`,
+        );
+        expect(await listPushDevices('u-1')).toEqual([expo('phone')]);
     });
 
     it('returns a stable order across calls', async () => {

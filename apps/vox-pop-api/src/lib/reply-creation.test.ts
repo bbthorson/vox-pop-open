@@ -302,6 +302,21 @@ describe('createReplyOrchestrated', () => {
         expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
     });
 
+    it('refuses a reply to a prompt its owner archived, before writing anything', async () => {
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 1, status: 'archived' });
+
+        const result = await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'here is my answer',
+        });
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(404);
+        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+    });
+
     it('lets the reply through when the moderation check itself fails', async () => {
         vi.mocked(callAntiphonyJson)
             .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })

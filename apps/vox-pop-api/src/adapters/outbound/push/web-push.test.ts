@@ -44,6 +44,8 @@ describe('sendWebPush', () => {
         expect(results).toEqual([{ success: true }]);
         const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
         expect(url).toBe('https://push.example/abc');
+        // Never followed: a redirect would carry the signed request off the allowlist.
+        expect(init.redirect).toBe('error');
         const headers = new Headers(init.headers);
         expect(headers.get('content-encoding')).toBe('aes128gcm');
         expect(headers.get('authorization')).toMatch(new RegExp(`^vapid t=\\S+, k=${vapid.publicKey}$`));

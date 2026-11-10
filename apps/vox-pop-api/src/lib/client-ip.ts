@@ -151,6 +151,42 @@ function sanitizeIp(raw: string | null | undefined): string {
 }
 
 /**
+ * The rate-limit bucket for a client address: an IPv4 address as it is, an IPv6
+ * address reduced to its /64 prefix (`2001:db8:1:2::`).
+ *
+ * A /64 is the smallest block an IPv6 subscriber is given, and a single host
+ * can use any of its 2^64 addresses. Keyed on the full address, every per-IP
+ * limit is one a v6 client steps around by changing its source address on each
+ * request. The cost is that hosts sharing a /64 share a bucket, which is the
+ * same trade the v4 key already makes for hosts behind one NAT.
+ *
+ * Takes the output of `extractClientIp` (a normalized literal or `'unknown'`).
+ * An IPv6 form that cannot be expanded collapses to `'unknown'`, a real bucket,
+ * never a bypass. The result carries no `/`: store keys have rejected one
+ * before.
+ *
+ * Must stay identical to `rateLimitIpKey` in `packages/bff-client/rate-limit.ts`:
+ * both sides build keys for the same store.
+ */
+export function rateLimitIpKey(ip: string): string {
+    if (!ip.includes(':')) return ip;
+
+    const halves = ip.split('::');
+    if (halves.length > 2) return 'unknown';
+    const head = halves[0] ? halves[0].split(':') : [];
+    const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+    const missing = 8 - head.length - tail.length;
+    // Without `::` all eight groups must be present; with it, at least one is elided.
+    if (halves.length === 1 ? missing !== 0 : missing < 1) return 'unknown';
+
+    const groups = [...head, ...Array.from({ length: missing }, () => '0'), ...tail];
+    if (!groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return 'unknown';
+
+    const prefix = groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, ''));
+    return `${prefix.join(':')}::`;
+}
+
+/**
  * Extract the client IP from the request.
  *
  * On Cloudflare (`CLIENT_IP_SOURCE=cf`) this is `CF-Connecting-IP`, a single

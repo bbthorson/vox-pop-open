@@ -146,12 +146,12 @@ describe('extractClientIp — a Cloudflare-shaped request', () => {
         vi.stubEnv('CLIENT_IP_SOURCE', 'cf');
         // Exactly what a live `wrangler tail` capture showed on 2026-08-10:
         // CF-Connecting-IP present, X-Forwarded-For absent.
-        const cloudflare = req({ 'cf-connecting-ip': '71.246.108.43' });
-        expect(extractClientIp(cloudflare)).toBe('71.246.108.43');
+        const cloudflare = req({ 'cf-connecting-ip': '203.0.113.43' });
+        expect(extractClientIp(cloudflare)).toBe('203.0.113.43');
     });
 
     it('collapses to unknown without the flag — which is why the var is required, not optional', () => {
-        const cloudflare = req({ 'cf-connecting-ip': '71.246.108.43' });
+        const cloudflare = req({ 'cf-connecting-ip': '203.0.113.43' });
         expect(extractClientIp(cloudflare)).toBe('unknown');
     });
 });

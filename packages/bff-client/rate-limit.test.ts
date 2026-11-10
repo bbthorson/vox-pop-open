@@ -137,10 +137,10 @@ describe('extractClientIp — CLIENT_IP_SOURCE=cf', () => {
         // Exactly what the live tail capture showed.
         expect(
             await extractWith(
-                { 'cf-connecting-ip': '71.246.108.43', 'x-real-ip': '71.246.108.43' },
+                { 'cf-connecting-ip': '203.0.113.43', 'x-real-ip': '203.0.113.43' },
                 'cf',
             ),
-        ).toBe('71.246.108.43');
+        ).toBe('203.0.113.43');
     });
 
     it('ignores XFF entirely in cf mode — the edge header wins', async () => {

@@ -1406,7 +1406,7 @@ its own `system-auth`, tests) whose only upstream is the BFF.
 (`COMMIT_SHA=manual-428b27a2`); `/health` and `/` both answer as
 `vox-pop-telephony`. What was still missing on 2026-07-24 was the *deploy
 automation* and the *Twilio wiring* — both now partly closed (see checklist).
-Twilio number acquired 2026-07-24 (`+12628103616`, `TWILIO_PHONE_NUMBER` secret
+Twilio number acquired 2026-07-24 (`<TWILIO_PHONE_NUMBER>`, `TWILIO_PHONE_NUMBER` secret
 v1).
 
 **Own backend confirmed correct (2026-07-20).** Three reasons, not just tidiness:
@@ -1484,7 +1484,7 @@ is close to a copy of `deploy-bff.yml`.
 
 **✅ Closed 2026-08-05.** The service is deployed, *current* (revision built from
 `7ca4d867`, 2026-08-05T02:33Z), all four secrets bound (`SYSTEM_AUTH_TOKEN` + the
-three Twilio values), `TWILIO_PHONE_NUMBER` = `+12628103616`, and verified by real
+three Twilio values), `TWILIO_PHONE_NUMBER` = `<TWILIO_PHONE_NUMBER>`, and verified by real
 traffic. The earlier Twilio error-22300 blocker (account couldn't provision
 long-code numbers) is resolved.
 

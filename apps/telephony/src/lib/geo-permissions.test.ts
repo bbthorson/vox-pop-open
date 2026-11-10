@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { isAllowedDestination, allowedCallingCodes } from './geo-permissions.js';
+import { isAllowedDestination, allowedCallingCodes, destinationForLog } from './geo-permissions.js';
 
 /**
  * Destination allowlisting (launch audit blocker 6).
@@ -12,6 +12,19 @@ import { isAllowedDestination, allowedCallingCodes } from './geo-permissions.js'
  * as designed is the exploit, which is why the defence is an allowlist rather
  * than input validation.
  */
+
+describe('destinationForLog', () => {
+    it('keeps the region and the last four, and never the whole number', () => {
+        const logged = destinationForLog('+882123456789');
+        expect(logged).toEqual({ callingPrefix: '+882', phoneNumber: '···6789' });
+        expect(JSON.stringify(logged)).not.toContain('882123456789');
+    });
+
+    it('gives nothing away for a value that is not a number', () => {
+        expect(destinationForLog('not-a-number')).toEqual({ callingPrefix: '', phoneNumber: '' });
+        expect(destinationForLog(undefined)).toEqual({ callingPrefix: '', phoneNumber: '' });
+    });
+});
 
 describe('allowedCallingCodes', () => {
     it('defaults to NANP rather than to everywhere', async () => {

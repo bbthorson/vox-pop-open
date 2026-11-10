@@ -11,7 +11,7 @@ import {
 } from '../../../lib/forwarding.js';
 import { getForwardingInstructions } from '../../../lib/carrier-codes.js';
 import { placeVerificationCall } from '../../../lib/twilio-numbers.js';
-import { isAllowedDestination } from '../../../lib/geo-permissions.js';
+import { destinationForLog, isAllowedDestination } from '../../../lib/geo-permissions.js';
 import { getTelephonyBaseUrl } from '../../../lib/config.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
@@ -265,7 +265,7 @@ app.post('/verify', requireUserBearer(), requireVerifiedUser(), requireCreatorPr
     // that costs nothing and says why. See `lib/geo-permissions.ts`.
     if (!isAllowedDestination(config.phoneNumber)) {
         logger.warn(
-            { uid, phoneNumber: config.phoneNumber },
+            { uid, ...destinationForLog(config.phoneNumber) },
             '[call-forwarding] refusing a verification call outside the allowed calling codes',
         );
         return c.json(

@@ -146,7 +146,7 @@ npm run test
 
 - **[`CLAUDE.md`](CLAUDE.md)** — Engineering rules + agent navigation guide.
 - **[`docs/FEATURES.md`](docs/FEATURES.md)** — Per-feature openness map (open-core vs hosted).
-- **[`docs/SECURITY.md`](docs/SECURITY.md)** — Security policy and disclosure process.
+- **[`SECURITY.md`](SECURITY.md)** — How to report a vulnerability. Architecture notes are in [`docs/SECURITY.md`](docs/SECURITY.md).
 - **[`docs/roadmap.md`](docs/roadmap.md)** — Forward-looking work.
 
 ---

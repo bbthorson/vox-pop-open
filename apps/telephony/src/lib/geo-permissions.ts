@@ -1,3 +1,4 @@
+import { maskPhoneNumber } from 'shared/utils/phone-mask';
 import { logger } from './logger.js';
 
 /**
@@ -77,6 +78,19 @@ export function isAllowedDestination(phoneNumber: string | undefined): boolean {
 }
 
 /**
+ * A refused destination, as it may appear in a log line: the leading digits
+ * that say which region was tried (what an operator reading an IRSF probe
+ * needs) and the masked tail, never the whole number.
+ */
+export function destinationForLog(phoneNumber: string | undefined): { callingPrefix: string; phoneNumber: string } {
+    const trimmed = (phoneNumber ?? '').trim();
+    return {
+        callingPrefix: /^\+\d{3}/.test(trimmed) ? trimmed.slice(0, 4) : '',
+        phoneNumber: maskPhoneNumber(trimmed),
+    };
+}
+
+/**
  * Refuse and log, or allow. Wraps the check so the two call sites log the same
  * shape — an IRSF probe is only useful to an operator if the destination that
  * was tried is in the line.
@@ -84,7 +98,7 @@ export function isAllowedDestination(phoneNumber: string | undefined): boolean {
 export function assertAllowedDestination(phoneNumber: string, context: string): void {
     if (isAllowedDestination(phoneNumber)) return;
     logger.warn(
-        { phoneNumber, context, allowed: allowedCallingCodes() },
+        { ...destinationForLog(phoneNumber), context, allowed: allowedCallingCodes() },
         '[geo] refusing traffic to a destination outside the allowed calling codes',
     );
     throw new GeoPermissionError(phoneNumber);

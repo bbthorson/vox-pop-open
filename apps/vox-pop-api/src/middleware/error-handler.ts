@@ -11,8 +11,18 @@ import type { ErrorCode } from '../lib/error-codes.js';
  * apps/telephony's handler mirrors this one so the wire shape stays uniform.
  *
  * Mapping priority: (1) `ServiceError` subclasses → their HTTP status;
- * (2) `z.ZodError` → 400; (3) `SyntaxError`/malformed JSON → 400; (4) unknown
- * → 500 (internals hidden in production). Every response carries the
+ * (2) `z.ZodError` → 500, issues logged and never returned;
+ * (3) `SyntaxError`/malformed JSON → 400; (4) unknown → 500 (internals hidden
+ * in production).
+ *
+ * A `ZodError` that reaches this handler is not a request-validation failure.
+ * Request validation never throws: every route declares its schemas through
+ * `createRoute`, and `envelopeValidationHook` (`lib/openapi-envelopes.ts`)
+ * answers a bad request with its own 400 and the issues. What does throw is a
+ * `.parse()` on a database row, an upstream response or a record being
+ * assembled — and those issues name internal columns and upstream fields. This
+ * used to return them to the caller as a 400, which was both a leak and a lie
+ * about whose fault it was. Every response carries the
  * `requestId` correlation id.
  */
 export const errorHandler: ErrorHandler = (error, c) => {
@@ -35,8 +45,8 @@ export const errorHandler: ErrorHandler = (error, c) => {
     }
 
     if (error instanceof z.ZodError) {
-        logger.warn({ ...meta, issues: error.issues }, 'validation error');
-        return c.json(errorEnvelope(c, 'Validation Error', { code: 'validation_failed' satisfies ErrorCode, issues: error.issues }), 400);
+        logger.error({ ...meta, issues: error.issues }, 'internal schema mismatch (ZodError outside request validation)');
+        return c.json(errorEnvelope(c, 'Internal Server Error', { code: 'internal_error' satisfies ErrorCode }), 500);
     }
 
     if (

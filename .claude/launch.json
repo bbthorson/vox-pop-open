@@ -22,13 +22,6 @@
       "autoPort": true
     },
     {
-      "name": "core-api",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "-w", "@antiphony/core-api"],
-      "port": 8080,
-      "autoPort": true
-    },
-    {
       "name": "telephony",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "-w", "@vox-pop/telephony"],

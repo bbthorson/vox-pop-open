@@ -1,8 +1,9 @@
 {
   "name": "@vox-pop/bff-client",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
-  "description": "Vox Pop BFF HTTP client + data layer shared by apps/web (inbox) and apps/public (capture). Server proxy, browser client, response-envelope codecs, rate-limit, jose-based session verification, and pino logger. Firebase-free: authenticated callers pass a token-getter (AuthPort), no Firebase SDK import. Depends on @antiphony/core + @vox-pop/shared. Consumed from SOURCE via tsconfig paths (mirrors @antiphony/core); no dist build needed for Phase 2.",
+  "description": "Vox Pop BFF HTTP client + data layer shared by apps/web (inbox) and apps/public (capture). Server proxy, browser client, response-envelope codecs, rate-limit, jose-based session verification, and pino logger. Authenticated callers pass a token-getter (AuthPort). Depends on @vox-pop/shared. A library, never deployed: consumed from SOURCE via tsconfig paths, with no dist build.",
   "main": "index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",

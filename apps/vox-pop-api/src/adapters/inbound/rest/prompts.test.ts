@@ -919,6 +919,67 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
         expect(getPromptAppState).not.toHaveBeenCalled();
     });
 
+    it('gives a non-owner only the replies they recorded themselves', async () => {
+        // Antiphony returns the whole thread to the BFF's tenant read, whoever
+        // is asking. Someone who does not own the prompt must not get other
+        // listeners' replies back — not even as the "stripped" view, which
+        // still carries the playback URL and transcript.
+        const threadRef = {
+            root: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+            parent: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+        };
+        const someoneElses = fakePost({
+            uri: 'at://responder/dev.antiphony.audio.post/r1',
+            cid: 'cid-r1',
+            kind: 'reply',
+            record: { text: 'not yours', createdAt: '2026-06-26T01:00:00.000Z', reply: threadRef },
+            viewer: { isAuthor: false, canReply: true },
+        });
+        const mine = fakePost({
+            uri: 'at://u-1/dev.antiphony.audio.post/r2',
+            cid: 'cid-r2',
+            kind: 'reply',
+            record: { text: 'mine', createdAt: '2026-06-26T02:00:00.000Z', reply: threadRef },
+            viewer: { isAuthor: true, canReply: true },
+        });
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { items: [someoneElses, mine], nextCursor: null } })
+            // The root-post owner probe: the viewer does not own the prompt.
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { ...someoneElses, viewer: { isAuthor: false, canReply: true } } });
+
+        const res = await app().request('/api/v1/prompts/p1/replies', getInit());
+
+        expect(res.status).toBe(200);
+        expect(composeRepliesForView).toHaveBeenCalledWith([mine], { isRootAuthor: false });
+        const body = await res.json();
+        expect(body.data.items).toHaveLength(1);
+    });
+
+    it('withholds every reply from a non-owner when the owner probe fails', async () => {
+        const reply = fakePost({
+            uri: 'at://responder/dev.antiphony.audio.post/r1',
+            cid: 'cid-r1',
+            kind: 'reply',
+            record: {
+                text: 'not yours',
+                createdAt: '2026-06-26T01:00:00.000Z',
+                reply: {
+                    root: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+                    parent: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+                },
+            },
+            viewer: { isAuthor: false, canReply: true },
+        });
+        vi.mocked(callAntiphonyJson)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: { items: [reply], nextCursor: null } })
+            .mockResolvedValueOnce({ ok: false, status: 503 });
+
+        const res = await app().request('/api/v1/prompts/p1/replies', getInit());
+
+        expect(res.status).toBe(200);
+        expect(composeRepliesForView).toHaveBeenCalledWith([], { isRootAuthor: false });
+    });
+
     it('forwards a caller-supplied limit and cursor', async () => {
         vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items: [], nextCursor: null } });
 

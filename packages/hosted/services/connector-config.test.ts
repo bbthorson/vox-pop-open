@@ -234,6 +234,33 @@ describe('system-owned connector settings', () => {
         ).rejects.toBeInstanceOf(ForbiddenError);
     });
 
+    it('refuses a user PATCH that renames a shared number to dedicated', async () => {
+        // The hijack `numberKind` allowed while it was missing from the list:
+        // the dedicated lookup matches `numberKind = 'dedicated'`, and a shared
+        // config's `voxpopNumber` is the number every shared user forwards to.
+        const seed = await seedConfig(new ConnectorConfigService(fakeDeps().deps));
+        const { deps, store } = fakeDeps([seed]);
+        const svc = new ConnectorConfigService(deps);
+
+        await expect(
+            svc.updateConfig('u-1', 'telephony', { settings: { numberKind: 'dedicated' } }),
+        ).rejects.toThrow(/numberKind/);
+        expect(store.get('u-1:telephony')?.settings.numberKind).toBeUndefined();
+    });
+
+    it('refuses the same write as a PUT', async () => {
+        const { deps } = fakeDeps();
+        const svc = new ConnectorConfigService(deps);
+
+        await expect(
+            svc.saveConfig('u-1', 'telephony', {
+                settings: { numberKind: 'dedicated' },
+                secretRef: null,
+                enabled: true,
+            }),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+    });
+
     it('names the offending fields, so the refusal is actionable', async () => {
         const { deps } = fakeDeps();
         const svc = new ConnectorConfigService(deps);

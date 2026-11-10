@@ -10,8 +10,9 @@ last_validated: 2026-09-26
 > (`apps/vox-pop-api/src/middleware/admin-auth.ts`), the `/api/v1/admin` router
 > with **every § 5 route mounted and gated**, the `(admin)` route group with its
 > server-side gate and warning chrome, and a live `GET /admin/overview` covering
-> § 6.1's health and pipeline bands. What does not: every route body from P1
-> onward answers **501**, there is no `admin_audit` collection yet, and the
+> § 6.1's health and pipeline bands. What did not at that date (the updates
+> below supersede this; today only PII reveal still answers 501): every route
+> body from P1 onward answers **501**, there is no `admin_audit` collection yet, and the
 > console lives at `/admin` on the inbox host rather than `admin.voxpop.audio` —
 > the interim § 4 sanctions, with the shared-origin risk that section names.
 >

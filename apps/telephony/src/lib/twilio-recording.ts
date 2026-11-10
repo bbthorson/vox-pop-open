@@ -83,8 +83,12 @@ export async function fetchTwilioRecording(recordingUrl: string): Promise<Blob> 
         throw new RecordingFetchError(400, `Recording URL must be on api.twilio.com (got ${parsed.hostname})`);
     }
 
-    if (!parsed.pathname.includes(`/Accounts/${accountSid}/Recordings/`) && !parsed.pathname.includes('/Recordings/')) {
-        throw new RecordingFetchError(400, 'Recording URL must point to a Twilio recording resource');
+    // Scoped to OUR account, not just "a recording": the request below carries
+    // this account's basic-auth credentials, and they go to no other account's
+    // resources. (A second `|| includes('/Recordings/')` clause used to make the
+    // account half of this check dead.)
+    if (!parsed.pathname.includes(`/Accounts/${accountSid}/Recordings/`)) {
+        throw new RecordingFetchError(400, "Recording URL must point to a recording on this service's Twilio account");
     }
 
     // Guard against a recording URL that already carries a format suffix.

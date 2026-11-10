@@ -848,7 +848,8 @@ const repliesRoute = createAppRoute({
         'cursor-paginated. Works for any post id, not only prompts — a reply can itself have replies, ' +
         "same as Antiphony's own thread endpoint. Each item is a `ComposedReplyView` (Antiphony post + " +
         'hydrated replier identity + app-enrichment + read-state); the owner-tier private cluster (notes, ' +
-        'sentiment/AI, PII, read-state, inbox status) is populated only when the viewer owns the thread root.',
+        'sentiment/AI, PII, read-state, inbox status) is populated only when the viewer owns the thread root. ' +
+        'A viewer who does not own the thread root gets only the replies they recorded themselves.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: z.object({
@@ -911,7 +912,19 @@ app.openapi(repliesRoute, async (c) => {
         isRootAuthor = rootResult.ok && rootResult.data?.viewer?.isAuthor === true;
     }
 
-    const items = await composeRepliesForView(result.data.items, { isRootAuthor });
+    // Hearing replies is the prompt author's (`specs/organizations.md` § Who
+    // hears replies). Reply spaces are `managing-app`, so Antiphony returns the
+    // whole thread to the BFF's tenant read whoever the viewer is, and this is
+    // the only place the rule is applied. A non-owner keeps the replies they
+    // recorded themselves and nothing else — filtered rather than refused, so a
+    // replier's own thread view still works and an outsider learns only that
+    // the page was empty. Each reply's `viewer.isAuthor` is Antiphony's answer
+    // for the acting actor; a reply without one is withheld.
+    const visible = isRootAuthor
+        ? result.data.items
+        : result.data.items.filter((reply) => reply.viewer?.isAuthor === true);
+
+    const items = await composeRepliesForView(visible, { isRootAuthor });
     return c.json({ success: true as const, data: { items, nextCursor: result.data.nextCursor } }, 200);
 });
 

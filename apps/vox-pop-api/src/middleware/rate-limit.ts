@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from 'hono';
 import { rateLimitStore } from '../lib/ports/bindings.js';
 import { RateLimitContentionError } from '../lib/ports/rate-limit.js';
-import { extractClientIp } from '../lib/client-ip.js';
+import { extractClientIp, rateLimitIpKey } from '../lib/client-ip.js';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 import type { ErrorCode } from '../lib/error-codes.js';
@@ -228,7 +228,7 @@ export const rateLimit = (options: RateLimitOptions, customKey?: string): Middle
                 '[rate-limit] client IP unresolvable — this caller shares one bucket with every other unresolvable caller',
             );
         }
-        const key = `ratelimit_${bucketFor(options)}_${customKey || ip}`;
+        const key = `ratelimit_${bucketFor(options)}_${customKey || rateLimitIpKey(ip)}`;
         const result = await checkRateLimit(key, options, c.get('requestId'));
         if (!result.allowed) {
             return c.json(

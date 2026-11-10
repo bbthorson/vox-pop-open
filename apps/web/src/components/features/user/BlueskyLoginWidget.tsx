@@ -10,6 +10,7 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-messages';
 import type { ProfileView } from 'shared/types/views';
 import { getRedirectPath } from '@/lib/navigation';
+import { isSafeRedirectPath } from '@/lib/safe-redirect';
 import { api, ApiError } from '@vox-pop/bff-client/client';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
@@ -20,17 +21,6 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
  * which serves no such route.
  */
 const ACCOUNT_EXPLAINER_URL = `${APP_CONFIG.PUBLIC_BASE_URL}/help/where-your-account-lives`;
-
-// Validate redirect URLs: only allow relative paths to prevent open redirects.
-// Absolute URLs (even https://) are rejected because an attacker could craft
-// ?redirect=https://evil.com to send users to a malicious site after login.
-// The regex rejects both `//evil.com` (protocol-relative) and `/\evil.com`
-// (which Chrome et al. also treat as protocol-relative) — a single leading
-// slash must be followed by a non-slash, non-backslash char.
-const isValidRedirect = (url: string | null): boolean => {
-  if (!url) return false;
-  return url === '/' || /^\/[^/\\]/.test(url);
-};
 
 /*
  * The `sessionStorage` loop-breaker that used to live here is **gone**, removed
@@ -181,7 +171,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
           const userProfile = await authenticatedApi.getData<ProfileView | null>('/users/me');
           if (userProfile) {
             const returnUrl = paramRedirect;
-            setRedirectPath(isValidRedirect(returnUrl) ? returnUrl : getRedirectPath(userProfile));
+            setRedirectPath(isSafeRedirectPath(returnUrl, window.location.origin) ? returnUrl : getRedirectPath(userProfile));
           } else {
             bounceTo('/onboard');
           }

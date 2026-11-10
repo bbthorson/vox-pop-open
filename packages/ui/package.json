@@ -1,6 +1,7 @@
 {
   "name": "@vox-pop/ui",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Vox Pop shared presentational UI — shadcn/Radix primitives (components/ui/*), the cn/format/json-ld/safe-href utilities, and brand constants used by BOTH apps/web (inbox) and apps/public (capture). Pure presentational: NO Firebase, NO data fetching, NO Next.js imports. Depends on @vox-pop/design-tokens.",
   "main": "dist/index.js",
