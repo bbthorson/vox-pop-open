@@ -20,6 +20,7 @@ const ZERO_COUNTS: ReplyEnrichmentPipelineCounts = {
     retrying: 0,
     errors: 0,
     gated: 0,
+    total: 0,
 };
 
 function fakeDeps(initial: ReplyAppEnrichmentRecord[] = []) {

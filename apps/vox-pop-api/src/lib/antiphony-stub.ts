@@ -1,4 +1,6 @@
 import type { Context } from 'hono';
+import { XRPC_NSID } from 'shared/nsid';
+import type { StatCounts, TenantStats } from 'shared/types/stats';
 import { logger } from './logger.js';
 import { postIdFromUri } from './antiphony-post-view.js';
 
@@ -393,6 +395,66 @@ const errData = (status: number, message: string, code?: string): StubResponse =
     bodyText: JSON.stringify({ success: false, error: { message, ...(code ? { code } : {}) }, requestId: 'stub' }),
 });
 
+// ─── XRPC ────────────────────────────────────────────────────────────────────
+
+/** An XRPC error, in XRPC's own shape: `{ error, message }`, no envelope. */
+const xrpcError = (status: number, error: string, message: string): StubResponse => ({
+    status,
+    bodyText: JSON.stringify({ error, message }),
+});
+
+/** An XRPC success: the bare body. */
+const xrpcOk = (body: unknown): StubResponse => ({ status: 200, bodyText: JSON.stringify(body) });
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Posts, prompts and replies over `rows`. `posts` is `prompts + replies`, as upstream defines it. */
+function countPosts(rows: StubPost[]): StatCounts {
+    const prompts = rows.filter((p) => p.kind === 'prompt').length;
+    const replies = rows.filter((p) => p.kind === 'reply').length;
+    return { posts: prompts + replies, prompts, replies };
+}
+
+/**
+ * `dev.antiphony.tenant.getStats`, computed from the stub's own store so the
+ * numbers agree with what every other stub read serves: deleted posts are
+ * gone from it, created ones are in it. The fixture's dates are months old, so
+ * locally the windows count only what was created since the BFF started.
+ *
+ * `remotePosts` is all zeroes because the stub models no remote posts — the
+ * same answer real Antiphony gives a tenant that registered none.
+ */
+function stubTenantStats(now: number): TenantStats {
+    const all = [...posts.values()];
+    const since = (ms: number) => all.filter((p) => Date.parse(p.createdAt) >= now - ms);
+    const zero = { posts: 0, prompts: 0, replies: 0 };
+    return {
+        posts: {
+            totals: countPosts(all),
+            windows: { last24h: countPosts(since(DAY_MS)), last7d: countPosts(since(7 * DAY_MS)) },
+        },
+        remotePosts: { totals: zero, windows: { last24h: zero, last7d: zero } },
+        asOf: new Date(now).toISOString(),
+    };
+}
+
+/**
+ * Serve one `/xrpc/{nsid}` call. Answers in XRPC's shapes throughout — a bare
+ * body on success, `{ error, message }` on failure — so the XRPC caller's
+ * parsing is exercised locally exactly as against the real platform. An
+ * unmodelled method is `501 MethodNotImplemented`, atproto's name for it,
+ * rather than the REST stub's 404 envelope.
+ */
+function stubXrpc(method: string, nsid: string): StubResponse {
+    if (nsid === XRPC_NSID.GetStats) {
+        if (method !== 'GET') return xrpcError(400, 'InvalidRequest', `${nsid} is a query; use GET`);
+        return xrpcOk(stubTenantStats(Date.now()));
+    }
+
+    logger.warn({ method, nsid }, '[antiphony-stub] unhandled XRPC method — returning 501');
+    return xrpcError(501, 'MethodNotImplemented', `${nsid} is not implemented by the antiphony stub`);
+}
+
 type StubRepliesPolicy = 'delete' | 'keep' | 'keep-with-did';
 
 /**
@@ -452,7 +514,8 @@ interface StubCallOptions {
 
 /**
  * Serve one BFF→Antiphony call from the in-memory fixture. Mirrors the subset of
- * Antiphony's surface the BFF actually calls: `GET/POST /api/v1/posts`,
+ * Antiphony's surface the BFF actually calls: the XRPC methods in `stubXrpc`
+ * (today only `dev.antiphony.tenant.getStats`), `GET/POST /api/v1/posts`,
  * `GET /api/v1/posts/{id}`, `GET /api/v1/posts/{id}/replies`,
  * `POST /api/v1/audio/upload`, `PUT`/`GET`/`DELETE /api/v1/spaces/{type}/{skey}`,
  * and the deletion surface of contract 0.10.0: `DELETE /api/v1/posts/{id}`,
@@ -481,6 +544,12 @@ export function stubUpstream(
     const q = url.searchParams;
     const pathname = url.pathname;
     const actingActor = opts.actingActor;
+
+    // XRPC (`/xrpc/{nsid}`) has its own body shapes; keep it out of the REST
+    // branches below, whose fall-through answers with a REST envelope.
+    if (pathname.startsWith('/xrpc/')) {
+        return stubXrpc(method, decodeURIComponent(pathname.slice('/xrpc/'.length)));
+    }
 
     // PUT /api/v1/spaces/{type}/{skey} → create or replace a space's policies.
     // GET reads one. An omitted policy goes back to `member-list`, as upstream.

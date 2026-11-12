@@ -286,7 +286,7 @@ app.get('/me', ...adminRoute(RATE_LIMITS.read), async (c) => {
 });
 
 /**
- * `GET /api/v1/admin/overview` — health + pipeline (§ 6.1, bands 1 and 2).
+ * `GET /api/v1/admin/overview` — health, pipeline and volume (§ 6.1, bands 1–3).
  *
  * `buildAdminOverview` resolves every probe's failure into a value, so there is
  * no error path here worth writing: an Antiphony outage renders a red dot, not a
@@ -299,7 +299,7 @@ app.get('/me', ...adminRoute(RATE_LIMITS.read), async (c) => {
  * not in a browser as a malformed-envelope error.
  */
 app.get('/overview', ...adminRoute(RATE_LIMITS.read), async (c) => {
-    const overview = await buildAdminOverview();
+    const overview = await buildAdminOverview(c);
     return c.json({ success: true as const, data: AdminOverviewSchema.parse(overview) });
 });
 

@@ -50,6 +50,7 @@ const PipelineCountRowSchema = z.object({
     scored_recently: sqlNumber,
     errors: sqlNumber,
     gated: sqlNumber,
+    total: sqlNumber,
 });
 
 /**
@@ -281,9 +282,9 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
     },
 
     async countPipeline(window: PipelineCountWindow): Promise<ReplyEnrichmentPipelineCounts> {
-        // One statement with FILTER clauses rather than six round trips: the
-        // planner scans `reply_enrichments` once and produces all six counters
-        // from that scan.
+        // One statement with FILTER clauses rather than seven round trips: the
+        // planner scans `reply_enrichments` once and produces every counter
+        // from that scan, the unfiltered `total` included.
         //
         // `::int` because Postgres `count()` is bigint, which the driver hands
         // back as a string — silently turning every tile into `"0"` and
@@ -301,14 +302,15 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
                     WHERE ai_status = 'complete' AND ai_attempted_at >= ${window.scoredSince}
                 )::int AS scored_recently,
                 count(*) FILTER (WHERE ai_status = 'error')::int AS errors,
-                count(*) FILTER (WHERE ai_status = 'gated')::int AS gated
+                count(*) FILTER (WHERE ai_status = 'gated')::int AS gated,
+                count(*)::int AS total
             FROM reply_enrichments
         `);
 
         // An aggregate with no GROUP BY always returns exactly one row, even
         // over an empty table. The guard is for the impossible case rather than
         // an expected one — better a zeroed band than a crashed console.
-        if (!row) return { pending: 0, stuck: 0, retrying: 0, scoredRecently: 0, errors: 0, gated: 0 };
+        if (!row) return { pending: 0, stuck: 0, retrying: 0, scoredRecently: 0, errors: 0, gated: 0, total: 0 };
 
         return {
             pending: row.pending,
@@ -317,6 +319,7 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
             scoredRecently: row.scored_recently,
             errors: row.errors,
             gated: row.gated,
+            total: row.total,
         };
     },
 };

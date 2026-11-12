@@ -3,15 +3,15 @@ import { CheckCircle2, XCircle } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import type { AdminOverview, AdminUpstreamHealth } from 'shared/api-codecs';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
-import { cn } from '@vox-pop/ui/lib/utils';
+import { Tile } from './_tile';
+import { VolumeBand } from './_volume-band';
 
 /**
  * Overview — the console's landing screen (`specs/admin-dashboard.md` § 6.1).
  *
- * Two bands in P0: **upstream health** and **the enrichment pipeline**. The
- * volume band (users/prompts/replies over 24h and 7d) is P3 and deliberately
- * absent — § 6.5 explains why those numbers would be approximate, and an
- * unlabelled approximate number on a health screen is worse than no number.
+ * Three bands: **upstream health**, **the enrichment pipeline**, and
+ * **volume** — Antiphony's own counts (§ 6.6) beside the app layer's reply
+ * count, so the two can be seen to agree or not (`_volume-band.tsx`).
  *
  * The pipeline band is what justifies the whole screen. `examined: 100,
  * scored: 0` on every sweep pass is the shape of a stuck pipeline, and
@@ -58,29 +58,6 @@ function HealthDot({ name, health }: { name: string; health: AdminUpstreamHealth
                 </div>
             </div>
             <span className="sr-only">{health.ok ? 'healthy' : 'unhealthy'}</span>
-        </div>
-    );
-}
-
-/** One pipeline counter. `alarm` renders the number in the destructive tone. */
-function Tile({ label, value, hint, alarm }: {
-    label: string;
-    value: number;
-    hint?: string;
-    alarm?: boolean;
-}) {
-    return (
-        <div className="rounded-md border border-border bg-card px-4 py-3">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-            <div
-                className={cn(
-                    'mt-1 font-heading text-2xl',
-                    alarm && value > 0 ? 'text-destructive' : 'text-foreground',
-                )}
-            >
-                {value}
-            </div>
-            {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
         </div>
     );
 }
@@ -180,10 +157,15 @@ export default async function AdminOverviewPage() {
                 </p>
             </section>
 
+            <section className="space-y-3">
+                <h2 className="font-heading text-sm uppercase tracking-wide text-muted-foreground">
+                    Volume
+                </h2>
+                <VolumeBand volume={overview.volume} />
+            </section>
+
             <p className="text-xs text-muted-foreground">
-                Generated {new Date(overview.generatedAt).toLocaleString()}. The volume band
-                (users, prompts, replies over 24h and 7d) lands in P3 — see § 6.5 for why those
-                numbers need a caveat this screen does not yet have a way to render.
+                Generated {new Date(overview.generatedAt).toLocaleString()}.
             </p>
         </div>
     );

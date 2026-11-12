@@ -130,5 +130,13 @@ export interface ReplyEnrichmentPipelineCounts {
     errors: number;
     /** Skipped because the prompt author is not on `creator_pro`. */
     gated: number;
+    /**
+     * Every enrichment record, whatever its status: the app layer's count of
+     * replies. Effectively exact — every reply gets a record at the create seam
+     * and loses it on deletion — so the Overview's volume band sets it beside
+     * Antiphony's reply count as a drift check (`specs/admin-dashboard.md`
+     * § 6.5). Counted in the same scan as the tiles above, so it costs nothing.
+     */
+    total: number;
 }
 

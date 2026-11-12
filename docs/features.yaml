@@ -732,6 +732,7 @@
     - apps/vox-pop-api/src/adapters/inbound/rest/admin.ts
     - apps/vox-pop-api/src/middleware/admin-auth.ts
     - apps/vox-pop-api/src/lib/admin-overview.ts
+    - apps/vox-pop-api/src/lib/tenant-stats.ts
     - apps/web/src/app/(admin)/layout.tsx
   status: building
   paid: false
@@ -742,5 +743,7 @@
     repo. `paid: false` because it is staff-only: it is never sold, and a tier
     gate on a surface no customer can reach would be theatre. The gate that
     matters is `requireAdmin()`, a DID allowlist from `ADMIN_DIDS`. P0 (auth
-    boundary + Overview) is built; P1–P4 are specified in
-    specs/admin-dashboard.md § 13 and their routes answer 501.
+    boundary + Overview) is built, and the Overview's volume band reads
+    Antiphony's `dev.antiphony.tenant.getStats` over XRPC, cached for 60s. The
+    remaining phases are specified in specs/admin-dashboard.md § 13; of the
+    mounted routes only PII reveal still answers 501.

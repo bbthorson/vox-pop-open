@@ -106,6 +106,7 @@ const {
     screeningService,
 } = await import('../../../lib/ports/bindings.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { resetTenantStatsCacheForTests } = await import('../../../lib/tenant-stats.js');
 const { runEnrichmentSweep } = await import('../../../lib/enrichment-sweep.js');
 const { runReplyEnrichment } = await import('../../../lib/reply-enrichment.js');
 
@@ -147,6 +148,8 @@ beforeEach(() => {
     // The overview's Antiphony probe reports the stub rather than dialling a
     // platform that `dev:stack` (and this suite) never runs.
     vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
+    // The overview's tenant stats are cached in module scope; each test starts cold.
+    resetTenantStatsCacheForTests();
 });
 
 /** Turn a route pattern into a request path. */
@@ -242,6 +245,7 @@ describe('admin surface authorization matrix', () => {
                     scoredRecently: 0,
                     errors: 0,
                     gated: 0,
+                    total: 0,
                 });
 
                 const res = await call(route, asUser('u-admin'));
@@ -373,6 +377,7 @@ describe('GET /api/v1/admin/overview', () => {
             scoredRecently: 40,
             errors: 1,
             gated: 5,
+            total: 61,
         });
 
         const res = await app().request('/api/v1/admin/overview', {
@@ -393,6 +398,81 @@ describe('GET /api/v1/admin/overview', () => {
         expect(data.windows).toEqual({ stuckAfterMinutes: 60, scoredWithinHours: 24 });
     });
 
+    it('reports the volume band: Antiphony stats beside the app-layer reply count', async () => {
+        asAdmin();
+        vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
+            pending: 0,
+            stuck: 0,
+            retrying: 0,
+            scoredRecently: 0,
+            errors: 0,
+            gated: 0,
+            total: 7,
+        });
+
+        const res = await app().request('/api/v1/admin/overview', { headers: asUser('u-admin') });
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        // The stub's fixture: five prompts, three replies, nothing remote.
+        expect(data.volume.antiphony.posts.totals).toEqual({ posts: 8, prompts: 5, replies: 3 });
+        expect(data.volume.antiphony.remotePosts.totals).toEqual({ posts: 0, prompts: 0, replies: 0 });
+        expect(typeof data.volume.antiphony.asOf).toBe('string');
+        expect(data.volume.appLayer).toEqual({ replies: 7 });
+        expect(data.volume.stub).toBe(true);
+        // `total` feeds the volume band only; the pipeline tiles do not carry it.
+        expect(data.pipeline).not.toHaveProperty('total');
+    });
+
+    it('nulls the volume band, without failing the route, when getStats fails', async () => {
+        asAdmin();
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
+        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
+        // Health answers; the stats method is rate limited.
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (url: string) =>
+                url.includes('/xrpc/')
+                    ? new Response(JSON.stringify({ error: 'RateLimitExceeded', message: 'slow down' }), {
+                          status: 429,
+                          headers: { 'content-type': 'application/json' },
+                      })
+                    : new Response('ok', { status: 200 }),
+            ),
+        );
+        vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
+            pending: 1,
+            stuck: 0,
+            retrying: 0,
+            scoredRecently: 0,
+            errors: 0,
+            gated: 0,
+            total: 3,
+        });
+
+        const res = await app().request('/api/v1/admin/overview', { headers: asUser('u-admin') });
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        expect(data.volume).toBeNull();
+        expect(data.health.antiphony.ok).toBe(true);
+        expect(data.pipeline.pending).toBe(1);
+    });
+
+    it('keeps the volume band but nulls its app-layer half when the store cannot answer', async () => {
+        asAdmin();
+        vi.mocked(replyAppEnrichmentService.countPipeline).mockRejectedValue(new Error('store unavailable'));
+
+        const res = await app().request('/api/v1/admin/overview', { headers: asUser('u-admin') });
+
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        expect(data.pipeline).toBeNull();
+        expect(data.volume.antiphony.posts.totals.prompts).toBe(5);
+        expect(data.volume.appLayer).toBeNull();
+    });
+
     it('renders a red dot rather than 500-ing when Antiphony is unreachable', async () => {
         // The design constraint from § 6.1: each band degrades independently. A
         // console that goes blank during an incident is blank exactly when it
@@ -410,6 +490,7 @@ describe('GET /api/v1/admin/overview', () => {
             scoredRecently: 0,
             errors: 0,
             gated: 0,
+            total: 0,
         });
 
         const res = await app().request('/api/v1/admin/overview', {
@@ -420,6 +501,7 @@ describe('GET /api/v1/admin/overview', () => {
         const { data } = await res.json();
         expect(data.health.antiphony.ok).toBe(false);
         expect(data.pipeline).not.toBeNull();
+        expect(data.volume).toBeNull();
 
         vi.unstubAllGlobals();
     });

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Context } from 'hono';
+import { XRPC_NSID } from 'shared/nsid';
+import { TenantStatsSchema } from 'shared/types/stats';
 import { antiphonyStubEnabled, resetAntiphonyStub, stubUpstream } from './antiphony-stub.js';
 
 /**
@@ -388,5 +390,54 @@ describe('stubUpstream — deletion (contract 0.10.0)', () => {
         okBody(stubUpstream(fakeCtx(), 'DELETE', `/api/v1/posts/${postId}`, {}));
         expect(okBody<{ deleted: boolean }>(stubUpstream(fakeCtx(), 'DELETE', SPACE_PATH, {}))).toEqual({ deleted: true });
         expect(okBody<{ deleted: boolean }>(stubUpstream(fakeCtx(), 'DELETE', SPACE_PATH, {}))).toEqual({ deleted: false });
+    });
+});
+
+describe('stubUpstream — XRPC', () => {
+    const STATS_PATH = `/xrpc/${XRPC_NSID.GetStats}`;
+
+    beforeEach(() => resetAntiphonyStub());
+
+    const stats = () => {
+        const res = stubUpstream(fakeCtx(), 'GET', STATS_PATH, {});
+        expect(res.status).toBe(200);
+        // The bare body, as XRPC answers: it must parse as the upstream type
+        // with no envelope around it.
+        return TenantStatsSchema.parse(JSON.parse(res.bodyText));
+    };
+
+    it('answers getStats from its own fixture, with nothing remote and nothing recent', () => {
+        expect(stats()).toMatchObject({
+            posts: {
+                totals: { posts: 8, prompts: 5, replies: 3 },
+                windows: { last24h: { posts: 0 }, last7d: { posts: 0 } },
+            },
+            remotePosts: { totals: { posts: 0, prompts: 0, replies: 0 } },
+        });
+    });
+
+    it('keeps getStats consistent with what it serves: created posts count, deleted ones do not', () => {
+        okBody(stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', { actingActor: DEV_USER, body: { text: '', title: 'New' } }));
+        okBody(stubUpstream(fakeCtx(), 'DELETE', '/api/v1/posts/seed-reply-1', {}));
+
+        const { posts } = stats();
+        expect(posts.totals).toEqual({ posts: 8, prompts: 6, replies: 2 });
+        // The new prompt is today's.
+        expect(posts.windows.last24h).toEqual({ posts: 1, prompts: 1, replies: 0 });
+        expect(posts.windows.last7d).toEqual({ posts: 1, prompts: 1, replies: 0 });
+    });
+
+    it('refuses a POST to a query, in XRPC shape', () => {
+        const res = stubUpstream(fakeCtx(), 'POST', STATS_PATH, { body: {} });
+        expect(res.status).toBe(400);
+        expect(JSON.parse(res.bodyText)).toMatchObject({ error: 'InvalidRequest' });
+    });
+
+    it('answers an unhandled method with an XRPC error rather than a REST envelope', () => {
+        const res = stubUpstream(fakeCtx(), 'POST', `/xrpc/${XRPC_NSID.RegisterPost}`, { body: {} });
+        expect(res.status).toBe(501);
+        const body = JSON.parse(res.bodyText);
+        expect(body).toEqual({ error: 'MethodNotImplemented', message: expect.any(String) });
+        expect(body).not.toHaveProperty('success');
     });
 });

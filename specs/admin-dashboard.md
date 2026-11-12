@@ -27,6 +27,12 @@ last_validated: 2026-09-26
 > replies whose **Antiphony transcription failed**. The sweep claims `pending`
 > only, so those are not retryable from here.
 >
+> **The volume band landed 2026-11-12** (§ 6.1 band 3, § 6.6): the BFF's first
+> XRPC call, `dev.antiphony.tenant.getStats`, through
+> `apps/vox-pop-api/src/lib/antiphony-xrpc.ts`, cached for 60s in
+> `apps/vox-pop-api/src/lib/tenant-stats.ts`, and set beside the app layer's
+> reply count.
+>
 > **Users (search + detail) landed 2026-09-26, read-only.** Search reads the
 > `users` table directly (`apps/vox-pop-api/src/adapters/outbound/postgres/admin-user-directory.ts`),
 > deactivated accounts included, phone numbers masked in the response. The
@@ -715,8 +721,21 @@ reason this screen is worth building. From `enrichments/replies/items`:
 "stuck > 1h" tile is that sentence rendered. It needs a composite index on
 `(enrichmentStatus, enqueuedAt)` in `firestore.indexes.json`.
 
-**Band 3 — volume.** Users, prompts, replies; 24h and 7d. See § 6.5 for why
-these numbers are approximate and must be labeled as such.
+**Band 3 — volume.** *Built 2026-11-12, on § 6.6 rather than on app-layer
+shadows.* Antiphony's `getStats` counts for hosted posts (totals, 24h, 7d), one
+line for registered remote posts, and the `asOf` time; then a comparison: prompts
+and replies at Antiphony (hosted + remote) beside the app layer's reply count
+(every `reply_enrichments` row, counted in the pipeline band's own scan) and
+the gap between them. The BFF caches the stats for 60s per Worker isolate,
+since upstream rate-limits the method; a failed read is not cached and renders
+the band as unavailable, never as zeroes, without failing the screen.
+
+Not in the band, on purpose: an **app-layer prompt count** (`prompt_app_state`
+is created lazily, so it undercounts, § 6.5, and its gap would mean nothing),
+and a **user count** (no existing read counts users; a new one was not worth
+adding for a tile). The *proposal as first written* asked for users, prompts and
+replies over 24h and 7d from those shadows; § 6.5 explains why those numbers
+were approximate.
 
 ### 6.2 Users
 
@@ -852,7 +871,10 @@ honest caveats:
 ### 6.6 The upstream stats endpoint
 
 > **It exists (deployed 2026-11-11, Antiphony contract 0.10.8), and its shape
-> differs from the proposal below.** Nothing in this repo calls it yet.
+> differs from the proposal below.** The BFF calls it for the Overview's volume
+> band (§ 6.1), through `callAntiphonyXrpc` in
+> `apps/vox-pop-api/src/lib/antiphony-xrpc.ts`, cached in
+> `apps/vox-pop-api/src/lib/tenant-stats.ts`.
 >
 > The method is `dev.antiphony.tenant.getStats` on Antiphony's XRPC surface: a
 > query with no parameters, authenticated with the service token and no acting
@@ -1125,7 +1147,7 @@ Each phase is independently shippable and independently useful.
 | **P0.5** *(independent)* | Staff org owned by the master account; `system: true` on `OrganizationRecord`; customer org handlers refuse mutations on system orgs (§ 3.7) | Not a dependency of P0 — and worth shipping even if the console isn't, since the Vox Pop brand org will exist regardless and must not be administrable through a customer endpoint. |
 | **P1** | Audit collection + screen; user search + detail **including canonical posts via the service token (§ 6.5)**; disable | Audit lands *with* the first mutation, never after it. The canonical-posts join is what makes the user screen worth opening. |
 | **P2** | Content list + detail; visibility flag; composition-layer honoring of `moderation.hidden` | The largest phase — it touches the read paths. |
-| **P3** | Ops screen; volume band on Overview; PII reveal | Conveniences over an already-working console. |
+| **P3** | Ops screen ✅; volume band on Overview ✅ *(2026-11-12)*; PII reveal | Conveniences over an already-working console. |
 | **P4** *(code landed 2026-08-22; ops pending)* | ✅ hostname routing, hostname-aware OAuth client identity, `/login` passthrough, BFF CORS entry. ⏳ Custom Domain on the `vox-pop-inbox` Worker + `ADMIN_HOST` set on it; then Cloudflare Access on that host (§ 3.6, § 4) | Neither was a dependency of P0–P3. The Workers cutover gate this row used to name opened when Phase D landed (2026-08-20). What is left is a domain attach and an environment variable — the code is inert until `ADMIN_HOST` is set, so it ships safely ahead of the DNS. |
 
 ## 14. Open questions
@@ -1146,7 +1168,7 @@ Still open:
 
 1. ~~**Should Overview's volume band exist at all in P3?**~~ § 6.6 landed
    upstream on 2026-11-11, so yes: build it on `getStats`, as a drift detector
-   beside the app-layer counts. Not built.
+   beside the app-layer counts. Built 2026-11-12 (§ 6.1).
 2. **Does the enrichment sweep write a result document?** Overview's "last sweep"
    tile needs one; today the counts exist only in the HTTP response and the logs.
    A single `system_state/enrichment_sweep` doc, overwritten each pass, is the

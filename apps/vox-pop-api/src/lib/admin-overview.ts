@@ -1,20 +1,25 @@
+import type { Context } from 'hono';
 import type { AdminOverview, AdminUpstreamHealth } from 'shared/api-codecs';
+import type { TenantStats } from 'shared/types/stats';
+import type { ReplyEnrichmentPipelineCounts } from '@vox-pop/hosted/ports/reply-app-enrichment-dependencies';
 import { antiphonyBaseUrl } from './antiphony-client.js';
 import { antiphonyStubEnabled } from './antiphony-stub.js';
 import { getSql } from './neon.js';
 import { logger } from './logger.js';
 import { replyAppEnrichmentService } from './ports/bindings.js';
+import { getTenantStats } from './tenant-stats.js';
 
 /**
  * The admin console's Overview screen, composed
  * (`specs/admin-dashboard.md` § 6.1).
  *
- * Two bands in P0: **upstream health** (is anything on fire?) and **the
- * enrichment pipeline** (is the one thing that rots silently still moving?).
- * The volume band — users/prompts/replies over 24h and 7d — is P3 and
- * deliberately absent; § 6.5 explains why those numbers would be approximate,
- * and an unlabelled approximate number on a health screen is worse than no
- * number.
+ * Three bands: **upstream health** (is anything on fire?), **the enrichment
+ * pipeline** (is the one thing that rots silently still moving?), and
+ * **volume** — Antiphony's tenancy-wide counts from
+ * `dev.antiphony.tenant.getStats` (§ 6.6), beside the app layer's own reply
+ * count, so the two can be seen to agree or not. Only the reply count has an
+ * app-layer twin: a prompt count from `prompt_app_state` is an undercount
+ * (§ 6.5), and there is no tenancy-wide user read worth adding for a tile.
  *
  * ## Every band degrades on its own
  *
@@ -55,6 +60,14 @@ const SCORED_WINDOW_MS = 24 * 60 * 60 * 1000;
  * opens this screen to look at.
  */
 const PIPELINE_TIMEOUT_MS = 8_000;
+
+/**
+ * How long the volume band waits on Antiphony's stats before rendering as
+ * unavailable. Under the XRPC caller's own 5s budget, so a slow upstream costs
+ * the screen at most this; the call itself keeps running and, if it lands,
+ * fills the cache for the next load (`tenant-stats.ts`).
+ */
+const STATS_TIMEOUT_MS = 3_000;
 
 /**
  * Run `work` with a deadline, returning a rejected promise if it overruns.
@@ -170,7 +183,7 @@ async function probeDatabase(): Promise<AdminUpstreamHealth> {
  * outage — so an unavailable band renders as unavailable and the operator goes
  * looking rather than relaxing.
  */
-async function readPipeline(now: Date): Promise<AdminOverview['pipeline']> {
+async function readPipeline(now: Date): Promise<ReplyEnrichmentPipelineCounts | null> {
     try {
         return await withDeadline('pipeline counts', PIPELINE_TIMEOUT_MS, () =>
             replyAppEnrichmentService.countPipeline({
@@ -185,26 +198,70 @@ async function readPipeline(now: Date): Promise<AdminOverview['pipeline']> {
 }
 
 /**
+ * Antiphony's tenancy stats, or null when they could not be read in time.
+ *
+ * Null, not zeroes, for the reason {@link readPipeline} gives. The stats come
+ * through a ~60s cache (`tenant-stats.ts`), so most loads never leave the
+ * process; a failure is never cached, so the next load tries again.
+ */
+async function readTenantStats(c: Context | null): Promise<TenantStats | null> {
+    try {
+        return await withDeadline('tenant stats', STATS_TIMEOUT_MS, () => getTenantStats(c));
+    } catch (err) {
+        logger.warn({ err }, '[admin/overview] Antiphony tenant stats unavailable');
+        return null;
+    }
+}
+
+/**
  * Compose the Overview payload.
  *
- * The three reads run concurrently — they are independent, and this is a screen
+ * The four reads run concurrently — they are independent, and this is a screen
  * someone is waiting on. `Promise.all` is safe here *because* every branch
  * already resolved its own failures into values above; none of these can
  * reject.
+ *
+ * `c` is only for the request id on the Antiphony stats call.
  */
-export async function buildAdminOverview(): Promise<AdminOverview> {
+export async function buildAdminOverview(c: Context | null = null): Promise<AdminOverview> {
     const now = new Date();
 
-    const [antiphony, database, pipeline] = await Promise.all([
+    const [antiphony, database, counts, stats] = await Promise.all([
         probeAntiphony(),
         probeDatabase(),
         readPipeline(now),
+        readTenantStats(c),
     ]);
+
+    // `total` belongs to the volume band, not the pipeline tiles; picked apart
+    // here so neither band's shape leaks into the other.
+    const pipeline = counts
+        ? {
+              pending: counts.pending,
+              stuck: counts.stuck,
+              retrying: counts.retrying,
+              scoredRecently: counts.scoredRecently,
+              errors: counts.errors,
+              gated: counts.gated,
+          }
+        : null;
+
+    // The band is Antiphony's numbers first: without them there is nothing to
+    // compare against, so a missing stats read nulls the whole band, while a
+    // missing app-layer count only nulls its own half.
+    const volume = stats
+        ? {
+              antiphony: stats,
+              appLayer: counts ? { replies: counts.total } : null,
+              ...(antiphonyStubEnabled() ? { stub: true } : {}),
+          }
+        : null;
 
     return {
         generatedAt: now.toISOString(),
         health: { antiphony, database },
         pipeline,
+        volume,
         // The window the tiles were computed over, echoed so the UI labels them
         // ("stuck > 1h") from the server's definition rather than repeating the
         // constants in a second place that can drift.

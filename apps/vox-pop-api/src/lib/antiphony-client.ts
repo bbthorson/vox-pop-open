@@ -34,6 +34,13 @@ import { antiphonyStubEnabled, stubAudioBytes, stubUpstream } from './antiphony-
  * are now served natively — see `adapters/inbound/rest/organizations.ts`.
  * The client itself is load-bearing everywhere else: it is how the BFF reaches
  * the platform for canonical posts, replies, and audio blobs.
+ *
+ * **REST here, XRPC beside it.** Every helper in this file speaks Antiphony's
+ * REST surface and its `{ success, data }` envelope. New Antiphony calls go
+ * over XRPC instead (decided 2026-11-11) through `callAntiphonyXrpc` in
+ * `antiphony-xrpc.ts`, which shares `fetchUpstream` below so the two surfaces
+ * cannot drift into authenticating or failing differently. The REST calls stay
+ * as they are.
  */
 
 /** Upstream call timeout — matches the convention in apps/web's atproto HTTP clients. */
@@ -163,9 +170,34 @@ export interface AntiphonyResult<T> {
     deleted?: boolean;
 }
 
-type UpstreamOutcome =
+/**
+ * What `fetchUpstream` hands back: the raw body of whatever Antiphony answered,
+ * or a failure decided before any body could be read. Exported for the XRPC
+ * caller (`antiphony-xrpc.ts`), which shares this funnel and only parses the
+ * body differently; nothing else should need it.
+ */
+export type UpstreamOutcome =
     | { ok: true; status: number; bodyText: string }
-    | { ok: false; status: number; message: string };
+    | {
+          ok: false;
+          status: number;
+          message: string;
+          /**
+           * True when the call ran out of its timeout budget, as opposed to
+           * being refused or dropped. The REST helpers report both as a 502;
+           * the XRPC caller surfaces the difference to its callers.
+           */
+          timedOut?: boolean;
+      };
+
+/**
+ * True for the error `AbortSignal.timeout` rejects a `fetch` (or its body read)
+ * with. A `DOMException` named `TimeoutError` in every runtime the BFF runs on
+ * (workerd, Node 22); checked by name so it holds across realms.
+ */
+function isTimeout(err: unknown): boolean {
+    return err instanceof Error && err.name === 'TimeoutError';
+}
 
 /**
  * The credentials every BFF→Antiphony call carries: the service token as the
@@ -232,13 +264,14 @@ export function looksLikePersonalIdentifier(value: string): boolean {
 }
 
 /**
- * Shared fetch + auth + transport-error handling for both
- * `proxyGetToAntiphony` (relays the raw body) and `callAntiphonyJson`
- * (parses it). Fail-closed on a missing service token (503), a network
- * failure (502), or a non-JSON upstream body (502, e.g. a gateway's HTML
- * error page) — identical posture regardless of which caller is asking.
+ * Shared fetch + auth + transport-error handling for
+ * `proxyGetToAntiphony` (relays the raw body), `callAntiphonyJson` (parses the
+ * REST envelope) and `callAntiphonyXrpc` (parses a bare XRPC body). Fail-closed
+ * on a missing service token (503), a network failure (502), or a non-JSON
+ * upstream body (502, e.g. a gateway's HTML error page) — identical posture
+ * regardless of which caller is asking.
  */
-async function fetchUpstream(
+export async function fetchUpstream(
     c: Context | null,
     method: AntiphonyMethod,
     path: string,
@@ -309,7 +342,7 @@ async function fetchUpstream(
         });
     } catch (err) {
         logger.error({ err, url, requestId }, '[antiphony-client] upstream fetch failed');
-        return { ok: false, status: 502, message: 'Upstream service unavailable' };
+        return { ok: false, status: 502, message: 'Upstream service unavailable', timedOut: isTimeout(err) };
     }
 
     const contentType = upstream.headers.get('content-type') ?? '';
@@ -325,7 +358,7 @@ async function fetchUpstream(
         bodyText = await upstream.text();
     } catch (err) {
         logger.error({ err, url, requestId }, '[antiphony-client] failed to read upstream body');
-        return { ok: false, status: 502, message: 'Upstream service unavailable' };
+        return { ok: false, status: 502, message: 'Upstream service unavailable', timedOut: isTimeout(err) };
     }
 
     // Guard against a proxy/gateway returning HTML (e.g. a 502 error page) —

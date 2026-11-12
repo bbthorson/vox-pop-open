@@ -272,6 +272,7 @@ describe('countPipeline', () => {
             scoredRecently: 0,
             errors: 0,
             gated: 1,
+            total: 4,
         });
     });
 

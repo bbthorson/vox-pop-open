@@ -2,8 +2,9 @@
  * Tenancy stats — **re-exported from `@antiphony/shared`** (0.14.0+). The
  * corpus-level counts `dev.antiphony.tenant.getStats` answers for the calling
  * tenant: counts only, no per-author figure, by upstream's own scope guard.
- * Upstream's `specs/tenancy-stats.md` is authoritative. Nothing here calls it
- * yet.
+ * Upstream's `specs/tenancy-stats.md` is authoritative. Called, and cached,
+ * by `apps/vox-pop-api/src/lib/tenant-stats.ts` for the admin Overview's
+ * volume band.
  *
  * A Vox Pop module rather than direct imports for the reason `types/blob.ts`
  * gives: `shared/*` resolves to source through a tsconfig alias, while

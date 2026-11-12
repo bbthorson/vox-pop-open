@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ConnectorConfigRecordSchema, TimestampSchema, httpsUrl } from './types/records';
 import { AudioEmbedSchema, ReplyRefSchema, AudioPostViewSchema } from './types/audio';
 import { ProfileViewSelfSchema } from './types/views';
+import { TenantStatsSchema } from './types/stats';
 
 /**
  * Create-request codec for the new Antiphony `dev.antiphony.audio.post` model
@@ -464,6 +465,36 @@ export const AdminPipelineCountsSchema = z.object({
 export type AdminPipelineCounts = z.infer<typeof AdminPipelineCountsSchema>;
 
 /**
+ * The volume band (`specs/admin-dashboard.md` § 6.1 band 3, § 6.6): Antiphony's
+ * tenancy-wide counts beside what the app layer knows, so a gap between the two
+ * is visible. Drift detection is the point, more than the totals themselves.
+ */
+export const AdminVolumeSchema = z.object({
+  /**
+   * `dev.antiphony.tenant.getStats`, as upstream answered it, unchanged: the
+   * pinned upstream schema, not a restatement. Cached by the BFF for about a
+   * minute (upstream rate-limits the method), so `asOf` can trail
+   * `generatedAt`.
+   */
+  antiphony: TenantStatsSchema,
+  /**
+   * The app layer's own counts, for comparison. Only what an existing read
+   * already produces: `replies` is every `reply_enrichments` row, counted in
+   * the pipeline band's scan. Null when that scan did not answer. There is no
+   * app-layer prompt or user count here; § 6.5 explains why a prompt count
+   * from `prompt_app_state` would be an undercount.
+   */
+  appLayer: z
+    .object({
+      replies: z.number().int().min(0),
+    })
+    .nullable(),
+  /** True when the counts came from the local Antiphony stub (`VOXPOP_ANTIPHONY_STUB`). */
+  stub: z.boolean().optional(),
+});
+export type AdminVolume = z.infer<typeof AdminVolumeSchema>;
+
+/**
  * `GET /api/v1/admin/overview`.
  *
  * **`pipeline` is nullable, and that is the contract, not an oversight.** Null
@@ -484,6 +515,13 @@ export const AdminOverviewSchema = z.object({
     database: AdminUpstreamHealthSchema,
   }),
   pipeline: AdminPipelineCountsSchema.nullable(),
+  /**
+   * Null when Antiphony's stats could not be read, for the same reason
+   * `pipeline` is: unavailable must not read as zero. Optional as well because
+   * the BFF and web deploy separately, and a web build that required it would
+   * fail to parse an older BFF's overview and lose the whole screen.
+   */
+  volume: AdminVolumeSchema.nullable().optional(),
   /**
    * The cutoffs the tiles were computed with, echoed so the UI can label them
    * ("stuck > 1h") from the server's definition rather than repeating the
