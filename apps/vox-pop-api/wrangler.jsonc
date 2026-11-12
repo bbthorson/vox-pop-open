@@ -269,6 +269,7 @@
     //
     //   npx wrangler secret put SYSTEM_AUTH_TOKEN        --name vox-pop-api
     //   npx wrangler secret put ANTIPHONY_SERVICE_TOKEN  --name vox-pop-api
+    //   npx wrangler secret put ANTIPHONY_WEBHOOK_SECRET --name vox-pop-api
     //   npx wrangler secret put SESSION_JWT_PRIVATE_KEY  --name vox-pop-api
     //   npx wrangler secret put DATABASE_URL             --name vox-pop-api
     //   npx wrangler secret put TWILIO_ACCOUNT_SID       --name vox-pop-api
@@ -313,6 +314,12 @@
     //    null and upstream calls authenticate with ANTIPHONY_SERVICE_TOKEN as
     //    they do today, which is what makes the rollout additive rather than a
     //    flag day. A *malformed* value still throws, deliberately.
+    //  - ANTIPHONY_WEBHOOK_SECRET verifies the HMAC on Antiphony's webhooks
+    //    (`POST /api/v1/webhooks/antiphony`, `adapters/inbound/rest/
+    //    antiphony-webhook.ts`). At least 32 characters, and the same value
+    //    Antiphony holds as this tenant's webhook secret. Unset or short is
+    //    fail-closed: the receiver answers 503, which loses latency only — the
+    //    enrichment sweep still scores everything.
     //  - ADMIN_DIDS is the comma-separated DID allowlist for `/admin`
     //    (`middleware/admin-auth.ts`). Unset is fail-closed: every admin route
     //    404s, which looks exactly like the console not existing. Put an

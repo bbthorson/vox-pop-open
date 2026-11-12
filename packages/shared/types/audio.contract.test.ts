@@ -4,9 +4,17 @@ import { dirname, join, resolve, relative } from 'node:path';
 import * as antiphonyAudio from '@antiphony/shared/types/audio';
 import * as antiphonyBlob from '@antiphony/shared/types/blob';
 import * as antiphonyDeletion from '@antiphony/shared/types/deletion';
+import * as antiphonyRemotePosts from '@antiphony/shared/types/remote-posts';
+import * as antiphonyStats from '@antiphony/shared/types/stats';
+import * as antiphonyWebhooks from '@antiphony/shared/types/webhooks';
+import * as antiphonyNsid from '@antiphony/shared/nsid';
 import * as localAudio from './audio';
 import * as localBlob from './blob';
 import * as localDeletion from './deletion';
+import * as localRemotePosts from './remote-posts';
+import * as localStats from './stats';
+import * as localWebhooks from './webhooks';
+import * as localNsid from '../nsid';
 
 /**
  * The guardrail that keeps the fork dead.
@@ -55,22 +63,33 @@ function declaredExports(source: string): string[] {
     return [...source.matchAll(/^export const (\w+)/gm)].map(([, name]) => name);
 }
 
-describe('types/audio.ts, types/blob.ts and types/deletion.ts are re-exports, not copies', () => {
+/**
+ * The pure re-export modules: everything but `types/audio.ts`, which carries the
+ * two overrides above. Each must declare nothing and source from upstream.
+ */
+const PURE_REEXPORTS: Array<[file: string, pkg: string]> = [
+    ['types/blob.ts', '@antiphony/shared/types/blob'],
+    ['types/deletion.ts', '@antiphony/shared/types/deletion'],
+    ['types/remote-posts.ts', '@antiphony/shared/types/remote-posts'],
+    ['types/stats.ts', '@antiphony/shared/types/stats'],
+    ['types/webhooks.ts', '@antiphony/shared/types/webhooks'],
+];
+
+describe('the types/* modules sourced from @antiphony/shared are re-exports, not copies', () => {
     it('declares only the documented url-narrowing overrides', () => {
         expect(declaredExports(read('packages/shared/types/audio.ts'))).toEqual(ALLOWED_LOCAL_SCHEMAS);
     });
 
-    it.each(['types/blob.ts', 'types/deletion.ts'])('declares nothing at all in %s', (file) => {
+    it.each(PURE_REEXPORTS.map(([file]) => file))('declares nothing at all in %s', (file) => {
         expect(declaredExports(read('packages/shared', file))).toEqual([]);
     });
 
-    it.each([
-        ['types/audio.ts', '@antiphony/shared/types/audio'],
-        ['types/blob.ts', '@antiphony/shared/types/blob'],
-        ['types/deletion.ts', '@antiphony/shared/types/deletion'],
-    ])('sources %s from the published contract and nowhere else', (file, pkg) => {
-        expect(read('packages/shared', file)).toContain(`from '${pkg}'`);
-    });
+    it.each([['types/audio.ts', '@antiphony/shared/types/audio'], ...PURE_REEXPORTS])(
+        'sources %s from the published contract and nowhere else',
+        (file, pkg) => {
+            expect(read('packages/shared', file)).toContain(`from '${pkg}'`);
+        },
+    );
 
     /**
      * **The assertion that does the work.** Both modules re-export by NAME, not
@@ -87,9 +106,30 @@ describe('types/audio.ts, types/blob.ts and types/deletion.ts are re-exports, no
         ['audio', antiphonyAudio, localAudio],
         ['blob', antiphonyBlob, localBlob],
         ['deletion', antiphonyDeletion, localDeletion],
+        ['remote-posts', antiphonyRemotePosts, localRemotePosts],
+        ['stats', antiphonyStats, localStats],
+        ['webhooks', antiphonyWebhooks, localWebhooks],
     ])('leaves nothing upstream publishes unreachable (%s)', (_name, upstream, local) => {
         const missing = Object.keys(upstream).filter((k) => !(k in local));
         expect(missing, `published by Antiphony but not reachable from shared: ${missing.join(', ')}`).toEqual([]);
+    });
+
+    /**
+     * `nsid.ts` is NOT a re-export module: its record-type constants are Vox
+     * Pop's own (they include `com.voxpop.*`). Only the XRPC method list is
+     * upstream's, and that one name must keep arriving whole.
+     */
+    it('re-exports upstream XRPC_NSID from nsid.ts, unchanged', () => {
+        expect(localNsid.XRPC_NSID).toBe(antiphonyNsid.XRPC_NSID);
+    });
+
+    /**
+     * The receiver needs the verifier alongside the payload schemas, and must
+     * get upstream's (WebCrypto, constant-time), never a local reimplementation.
+     */
+    it('carries upstream verifyWebhookSignature in types/webhooks.ts', async () => {
+        const upstreamUtils = await import('@antiphony/shared/utils');
+        expect(localWebhooks.verifyWebhookSignature).toBe(upstreamUtils.verifyWebhookSignature);
     });
 });
 

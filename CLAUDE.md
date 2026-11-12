@@ -49,7 +49,7 @@ podcasters. It captures high-quality audio responses from their audience.
 *   **Validation:** Zod. Shared schemas in `packages/shared` (`@vox-pop/shared`)
     — records, views, request codecs. Its `types/audio.ts` and `types/blob.ts`
     re-export the upstream `@antiphony/shared` protocol contract (pinned
-    **exactly**, currently `0.13.0`). The two packages are different things: one
+    **exactly**, currently `0.14.1`). The two packages are different things: one
     is this app's schemas, the other is the platform wire contract.
 
 > **Protocol and platform work does not happen here.** The open-core

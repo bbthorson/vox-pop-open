@@ -72,3 +72,12 @@ export const SPACE_NSID = {
     /** One per prompt, keyed by the prompt's rkey: where its replies live. */
     Replies: 'audio.voxpop.space.replies',
 } as const;
+
+/**
+ * Antiphony's XRPC method NSIDs (`dev.antiphony.audio.*`,
+ * `dev.antiphony.tenant.*`) — **re-exported from `@antiphony/shared`**, not
+ * restated. These name upstream's methods, so the list is upstream's to grow;
+ * the record-type constants above stay local because they mix in Vox Pop's own
+ * `com.voxpop.*` types.
+ */
+export { XRPC_NSID, type XrpcNsidValue } from '@antiphony/shared/nsid';

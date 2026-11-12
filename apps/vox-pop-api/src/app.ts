@@ -51,6 +51,7 @@ import { atprotoRoute } from './adapters/inbound/rest/atproto.js';
 import { authOtpRouter } from './adapters/inbound/rest/auth-otp.js';
 import { authAtprotoResponderRouter } from './adapters/inbound/rest/auth-atproto-responder.js';
 import { authSessionRoute } from './adapters/inbound/rest/auth-session.js';
+import { antiphonyWebhookRoute } from './adapters/inbound/rest/antiphony-webhook.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -384,6 +385,11 @@ export function app(): OpenAPIHono {
     // the pipeline's guarantee: the create-seam trigger sees `pending` almost
     // every time, so without the sweep essentially nothing gets scored.
     a.route('/api/v1/system/enrichment', systemEnrichmentRoute);
+    // Antiphony's signed webhooks (stage settled, post deleted, remote-post
+    // events). Authenticated by the HMAC alone — Antiphony holds no bearer and
+    // no system token — and an accelerator only: each event re-runs the same
+    // pull the create seam and the sweep above run. See the route file.
+    a.route('/api/v1/webhooks/antiphony', antiphonyWebhookRoute);
     a.route('/api/v1/system/ttl', systemTtlRoute);
 
     // Create-prompt (F3, "write ops") — writes the root audio post to Antiphony

@@ -83,11 +83,13 @@ last_validated: 2026-09-26
 > because it has no customers to migrate.
 > **(2) The Antiphony service token gives per-user canonical visibility today,
 > but no tenancy-wide totals** (§ 6.5) — verified against the deployed platform
-> surface, not just its docs.
+> surface, not just its docs. *(Out of date since 2026-11-11: Antiphony now
+> serves tenancy-wide totals, § 6.6.)*
 > **(3) A staff org owned by the master account carries identity and
 > attribution, but not authorization** (§ 3.7) — it supplies an org DID before
 > org DIDs exist generally (decided 2026-10-11: every org gets a minted `did:plc`,
-> `organizations.md` § 5), while the DID allowlist stays the gate
+> `organizations.md` § 5; minted by its group host, not Antiphony, since
+> 2026-11-01), while the DID allowlist stays the gate
 > so that a customer-facing invite endpoint can never grant platform admin.
 > **(4) Admins are individual staff DIDs**, with the master DID retained only as
 > break-glass (§ 3.4).
@@ -347,7 +349,9 @@ This is not a workaround for the allowlist — it earns its place independently:
 
 - **It supplies an org DID before the general mechanism exists.** Decided
   2026-10-11 ([`organizations.md`](organizations.md) § 5): every org gets a
-  `did:plc` minted by Antiphony at its first kept post. Until that ships, the
+  `did:plc` at its first kept post. (This said "minted by Antiphony"; since
+  2026-11-01 the org's group host mints it, and Antiphony cannot hold records
+  under it.) Until that ships, the
   master account **is** the staff org's DID; once it ships, the staff org gets a
   minted DID like any other, and the master account stays its owner. Likewise
   [`drafts/identity-roadmap.md`](drafts/identity-roadmap.md) defers "org as an
@@ -472,9 +476,11 @@ it does not have to hold a repo. Two flavors, and the choice is a real one that
 
 **The tension decision (5) inherited — resolved 2026-10-11:** the org DID is the
 *authority* for the org's records, and a `did:web` on our domain would make org data
-unportable. So org DIDs are **`did:plc`, minted by Antiphony**, with Vox Pop holding
+unportable. So org DIDs are **`did:plc`**, with Vox Pop holding
 the top rotation key until the org claims it ([`organizations.md`](organizations.md)
-§ 5). It
+§ 5). *Corrected 2026-11-11:* this said "minted by Antiphony". The org's group
+host creates the DID (opensocial.fyi for the prototype), and whoever creates it
+keeps the rotation key. It
 does not block the admin console (the staff org can be `did:web` and be
 re-issued later, since nothing depends on its permanence the way post URIs depend
 on the app DID's).
@@ -818,6 +824,11 @@ against the tenancy first.
 
 **❌ Tenancy-wide totals — not available; the key does not help.**
 
+> **Out of date since 2026-11-11.** Antiphony now serves tenancy-wide counts to
+> the service token (§ 6.6). The rest of this subsection is the reasoning from
+> before it existed, and its description of the app-layer shadows is still the
+> right account of what the BFF can count on its own.
+
 `GET /posts` (the list route) runs `requireAuth()` and returns exactly two
 slices: posts authored by the acting actor, or replies whose thread root was
 authored by `rootAuthor`. **There is no "all posts in the tenant" query and no
@@ -838,7 +849,51 @@ honest caveats:
   can be invisible to this counter. Label the tile "prompts with activity", not
   "prompts".
 
-### 6.6 The proposed upstream `GET /api/v1/stats`
+### 6.6 The upstream stats endpoint
+
+> **It exists (deployed 2026-11-11, Antiphony contract 0.10.8), and its shape
+> differs from the proposal below.** Nothing in this repo calls it yet.
+>
+> The method is `dev.antiphony.tenant.getStats` on Antiphony's XRPC surface: a
+> query with no parameters, authenticated with the service token and no acting
+> actor. It answers with the bare body, no envelope:
+>
+> ```jsonc
+> {
+>   "posts": {
+>     "totals":  { "posts": 0, "prompts": 0, "replies": 0 },
+>     "windows": { "last24h": { /* same three */ }, "last7d": { /* same three */ } }
+>   },
+>   "remotePosts": { /* the same structure */ },
+>   "asOf": "2026-11-11T00:00:00Z"
+> }
+> ```
+>
+> What differs from the sketch under "Shape":
+>
+> - **Two blocks, not one.** `posts` counts posts Antiphony holds, `remotePosts`
+>   counts registered remote posts (an org's content on its group host,
+>   [`organizations.md`](organizations.md) § 5). The proposal's top-level `totals`
+>   and `windows` are now inside each. A total across both is the caller's sum.
+> - **A remote post's window uses the record's own `createdAt`**, not when Vox
+>   Pop registered it, so a backfilled registration doesn't show as today's volume.
+> - **It is rate limited to 60 a minute per client IP**, so the BFF caches it
+>   rather than calling it on every Overview load.
+> - A tenant with nothing gets zeros, not an error.
+> - There is a REST twin, `GET /api/v1/stats`, with the same body inside the
+>   envelope. New Antiphony calls go over XRPC (decided 2026-11-11), so use the
+>   XRPC method.
+>
+> `@antiphony/shared` 0.14.0 exports the type as `TenantStatsSchema`. The
+> drift-detector argument below stands, with one change: compare the app
+> layer's prompt count against `posts.totals.prompts` plus
+> `remotePosts.totals.prompts` once any org posts exist.
+>
+> The storage reasoning under "Why it is genuinely small upstream" describes
+> Firestore, which Antiphony's implementation may not match; it is kept as the
+> argument that was made, not as a description of what was built.
+
+*The proposal as written (2026-08-10), kept for its reasoning:*
 
 Sketched here because § 6.5 is the reason to want it, but it is a change to
 `bbthorson/antiphony`, not to this repo.
@@ -1083,15 +1138,15 @@ load-bearing for §§ 3.4, 3.7 and 6.6:
 - ~~Does DID-keyed org membership land for all orgs or only system orgs?~~ →
   **All orgs** (§ 3.7). Resolves `identity-roadmap.md`'s deferred org-identity
   question; propagated 2026-10-11 (`organizations.md` § 5).
-- ~~What would an upstream `GET /stats` do?~~ → Specified in § 6.6. Still needs a
-  yes from `bbthorson/antiphony`; the console ships useful without it.
+- ~~What would an upstream `GET /stats` do?~~ → Specified in § 6.6. **Shipped
+  upstream 2026-11-11** as `dev.antiphony.tenant.getStats`, in a different shape
+  (§ 6.6).
 
 Still open:
 
-1. **Should Overview's volume band exist at all in P3?** If § 6.6 lands, yes —
-   and it becomes a drift detector rather than a vanity tile. If it does not, it
-   may be more honest to ship the band with users + replies only and leave
-   prompts out entirely rather than caveat a number nobody can verify.
+1. ~~**Should Overview's volume band exist at all in P3?**~~ § 6.6 landed
+   upstream on 2026-11-11, so yes: build it on `getStats`, as a drift detector
+   beside the app-layer counts. Not built.
 2. **Does the enrichment sweep write a result document?** Overview's "last sweep"
    tile needs one; today the counts exist only in the HTTP response and the logs.
    A single `system_state/enrichment_sweep` doc, overwritten each pass, is the
@@ -1100,7 +1155,8 @@ Still open:
    Firebase Auth `disabled` flag. Under DID identity it becomes session
    revocation plus a local block, which is a different mechanism with different
    guarantees. Needs re-specifying when identity moves, not now.
-4. **What flavor of DID does an org get — `did:web` or `did:plc`?** (§ 3.8.) The
+4. **What flavor of DID does an org get — `did:web` or `did:plc`?** (§ 3.8;
+   answered `did:plc` on 2026-10-11, created by the org's group host.) The
    sub-decision hiding inside decision (5), and the one place the PDS question
    actually bites. `did:web` is issuance machinery we already run; `did:plc` is
    the portable answer and costs key custody. `future/telecom-identity.md` § 7.1

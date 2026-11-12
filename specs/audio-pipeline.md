@@ -170,6 +170,27 @@ record moves to `aiStatus: 'gated'` and the model is never called. The check sit
 [`docs/features/enrichment-ai-metadata.md`](../docs/features/enrichment-ai-metadata.md).
 Transcription is not gated.
 
+### Triggers: the create seam, the sweep, and Antiphony's webhook
+`runReplyEnrichment` is the whole job, keyed by post id, and three things call it:
+
+1. **The create seam** (`apps/vox-pop-api/src/lib/enrichment-queue.ts`) marks the reply
+   `pending` and takes one optimistic shot, which almost always finds the transcript not ready.
+2. **The sweep** (`apps/vox-pop-api/src/lib/enrichment-sweep.ts`, a Cron Trigger) re-attempts
+   every `pending` record. This is the guarantee.
+3. **Antiphony's webhook**, `POST /api/v1/webhooks/antiphony`
+   (`apps/vox-pop-api/src/adapters/inbound/rest/antiphony-webhook.ts`). When a hosted post's
+   `transcribe` stage settles, the receiver re-runs the pull for that post, so a reply is
+   scored seconds after its transcript lands instead of at the next sweep. It is authenticated
+   by an HMAC over the raw body, keyed by `ANTIPHONY_WEBHOOK_SECRET`, and acknowledges before
+   doing any work. Endpoint details are in `docs/system-api.md`.
+
+**The webhook only accelerates the pull.** Delivery is at most three attempts, unordered and
+never redelivered, and a stage can settle twice, so the receiver never reads the event's
+`status` and keeps no record of events seen: each one causes a re-read of the post view, which
+is the truth. Repeating that is safe because `runReplyEnrichment` short-circuits on a
+`complete` record and otherwise re-derives its outcome from the post. A lost event costs
+latency, not an enrichment; the sweep still runs.
+
 ## 5. Waveform Generation — Antiphony
 
 Waveform peaks are derived by **Antiphony** and arrive on the post at `embed.waveform`.
@@ -250,6 +271,7 @@ Tier-2 derived state owned by Vox Pop, lifted into the reply view for the author
 |--------|---------|--------------|
 | `AI` (binding) | `apps/vox-pop-api` (Worker) | AI scoring via Clef on Workers AI. Declared in `wrangler.jsonc`; no secret needed. Without it, enrichment is skipped, not failed |
 | `CLEF_MODEL` | `apps/vox-pop-api` (Worker) | Optional: `clef-flash` (default) or `clef` |
+| `ANTIPHONY_WEBHOOK_SECRET` | `apps/vox-pop-api` (Worker secret) | Verifying Antiphony's webhooks (§ 4, Triggers). At least 32 characters, and the same value Antiphony has for this tenant. Unset, the receiver answers `503` and enrichment falls back to the sweep alone |
 
 `ELEVENLABS_API_KEY` is **no longer a secret here** — it went with the voice-isolation
 service in 2026-07, and its last scratch script was deleted with `functions/` on 2026-08-15.

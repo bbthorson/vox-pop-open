@@ -71,9 +71,11 @@ export function resetEnsuredReplySpaces(): void {
  * Returns the space on success, null when it could not be had (logged). See
  * the module doc for why callers treat null as "reply flat".
  *
- * `PUT` replaces the space's whole configuration, so anything else a later
- * phase sets on a reply space (a `managingAppEndpoint` for Antiphony's
- * `checkUserAccess` calls) must be sent here too, or this call clears it.
+ * `PUT` replaces the space's whole configuration, so anything else set on a
+ * reply space later must be sent here too, or this call clears it. Antiphony
+ * stores the policies and never enforces or calls them: who may hear a reply
+ * is decided in the BFF before a playback URL is handed out
+ * (`specs/organizations.md` § 8).
  */
 export async function ensureReplySpace(c: Context | null, promptRkey: string): Promise<SpaceKey | null> {
     const space = replySpaceKey(promptRkey);

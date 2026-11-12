@@ -11,11 +11,12 @@ import { activeReplyScorer, type ReplyScorer } from './reply-scorer.js';
  * The Vox Pop reply-enrichment consumer (tech-debt #8, archived to
  * `docs/archive/tech-debt-resolved-2026H1.md`), built PULL-FIRST.
  *
- * ## Why pull, when a webhook is coming
+ * ## Why pull, when there is a webhook
  *
- * Antiphony has a stage-settled webhook spec'd (`specs/enrichment-webhooks.md`
- * in `bbthorson/antiphony`) but NOT built. That doesn't block this, and waiting
- * for it would have been the wrong call anyway — the spec designates the pull
+ * Antiphony sends a stage-settled webhook (`specs/enrichment-webhooks.md` in
+ * `bbthorson/antiphony`), received at `POST /api/v1/webhooks/antiphony`
+ * (`adapters/inbound/rest/antiphony-webhook.ts`). This was built before that
+ * existed, and the webhook does not replace it — the spec designates the pull
  * path permanent:
  *
  *   "The authoritative record of enrichment state is the post's `processing`
@@ -28,11 +29,12 @@ import { activeReplyScorer, type ReplyScorer } from './reply-scorer.js';
  * Delivery is best-effort, so a receiver that trusted the webhook alone would
  * silently drop enrichments. `runReplyEnrichment` below is therefore the whole
  * job, expressed as a function of a post id and nothing else. Every trigger —
- * the create seam today, a sweep, a webhook later — just calls it. **The
- * webhook, when it lands, swaps the trigger, not the logic**: its handler
- * verifies the HMAC, then calls this with the `postId` it carried.
+ * the create seam, the sweep, the webhook — just calls it. **The webhook swaps
+ * the trigger, not the logic**: its handler verifies the HMAC, then calls this
+ * with the `postId` it carried, for a `transcribe` settle on a reply that is
+ * already in the pipeline.
  *
- * This is also why the handler must not consume the webhook's `status` field as
+ * This is also why the handler does not consume the webhook's `status` field as
  * data: it re-reads the post. A payload is a hint that something changed, and a
  * hint that arrives twice, out of order, or never must not produce three
  * different outcomes.

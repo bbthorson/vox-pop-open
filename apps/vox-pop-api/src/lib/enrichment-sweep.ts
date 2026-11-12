@@ -21,9 +21,12 @@ import { runReplyEnrichment, type EnrichmentOutcome, type RunOptions } from './r
  *
  * Antiphony's own webhook spec agrees the sweep is permanent: *"Not a
  * replacement for the reconciliation sweep … They cover different failures;
- * both are wanted."* When the webhook lands it relieves *latency* here — it does
- * not replace this. **Do not tighten the interval to compensate for the absent
- * push path**; that tuning is what the webhook is for.
+ * both are wanted."* The webhook now exists (`POST /api/v1/webhooks/antiphony`,
+ * `adapters/inbound/rest/antiphony-webhook.ts`) and relieves *latency* here —
+ * it does not replace this. Its delivery is at most three attempts with no
+ * redelivery, so an event lost to a deploy or an outage is caught only by this
+ * pass. **Do not tighten the interval to make up for a slow push path**; fix
+ * the push path.
  *
  * ## Trigger
  *

@@ -49,7 +49,7 @@ bans importing `@antiphony/core`, and all platform reads go through
 > **Contract adoption resolved.**
 > `packages/shared` was renamed to `@vox-pop/shared` (`private: true`) to resolve
 > shadowing the npm package. It now imports and re-exports the pinned upstream
-> `@antiphony/shared` package (currently `0.13.0`) in `types/audio.ts` and
+> `@antiphony/shared` package (currently `0.14.1`) in `types/audio.ts` and
 > `types/blob.ts` for the protocol half (see `specs/archive/antiphony-contract-adoption.md`).
 > The app-layer types (`types/views.ts`, prompt/reply/user/org/connector/screening
 > records, `types/channels.ts`) remain defined here in `@vox-pop/shared`.
@@ -154,7 +154,7 @@ Where tier boundaries cross, and what's left:
 | Org-scoped content | **Open — blocked upstream.** The `orgId` post facet exists in the schema but nothing writes it, and Antiphony's `GET /posts` has no `orgId` filter. | Tracked in `docs/tech-debt.md` |
 | Auth tightly Firebase-specific | **Resolved.** Session JWTs are issued by the BFF (jose / Ed25519) and session cookies are managed same-origin. Firebase Auth is completely removed. | BFF ships the verifier; apps/web ships the issuance |
 | Storage Firebase-specific | **Resolved.** Audio blobs are stored in Antiphony and Cloudflare R2; staged audio is stored via `staged-audio-store.ts`. Firebase Storage is completely removed. | `apps/vox-pop-api/src/adapters/outbound/r2/staged-audio-store.ts` |
-| Two copies of the shared contract | **Resolved.** Upstream `@antiphony/shared` (0.13.0) is pinned and re-exported by `@vox-pop/shared` for protocol contracts; app-layer types remain local. | `packages/shared` |
+| Two copies of the shared contract | **Resolved.** Upstream `@antiphony/shared` (0.14.1) is pinned and re-exported by `@vox-pop/shared` for protocol contracts; app-layer types remain local. | `packages/shared` |
 | Logging stack split | **Resolved.** Unified on pino across `apps/vox-pop-api`, `apps/telephony`, and `packages/bff-client`. | All deployed services |
 
 ### Strategy going forward

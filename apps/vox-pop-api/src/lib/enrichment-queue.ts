@@ -9,9 +9,12 @@ import { runReplyEnrichment } from './reply-enrichment.js';
  * Was a deliberate no-op from F3 until 2026-07-20. Two things unblocked it:
  * Antiphony's enrichment service went live (so a transcript can actually
  * exist), and reading Antiphony's webhook spec established that the pull path
- * is authoritative and permanent — so this could be built now rather than
- * waiting on a webhook that is still only a design doc. See
- * `reply-enrichment.ts` for that reasoning in full.
+ * is authoritative and permanent — so this was built without waiting for the
+ * webhook. The webhook now exists (`adapters/inbound/rest/antiphony-webhook.ts`)
+ * and calls the same `runReplyEnrichment` when the transcript settles, which is
+ * what makes the optimistic attempt below cheap to lose. It finds the reply
+ * through the `pending` marker written here. See `reply-enrichment.ts` for the
+ * reasoning in full.
  *
  * **What this does NOT do: wait.** At the create seam the transcript is always
  * `pending` — the post id comes back from Antiphony the instant the post is

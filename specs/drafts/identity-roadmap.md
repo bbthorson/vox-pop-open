@@ -40,7 +40,10 @@ and owns the prompts posted from the org account; the creator stays the author
 ([`organizations.md`](../organizations.md) § 5). Members still authenticate as
 themselves; nobody logs in *as* the org. Publishing as the org needs no delegated
 auth, because Antiphony is the org DID's custody host and Vox Pop writes there on
-the member's behalf. A Bluesky handle for the org (posting to the network from it)
+the member's behalf. **(Wrong since 2026-11-02, corrected 2026-11-11:** the org's
+group host mints the DID and holds its records, Antiphony holds neither, and Vox
+Pop writes there as the org with a session the group host hands over, which *is*
+delegated auth. See `organizations.md` § 5.**)** A Bluesky handle for the org (posting to the network from it)
 would need a PDS account and stays deferred.
 
 The options as they were weighed (kept for the record). Today orgs are a *grouping*, not an

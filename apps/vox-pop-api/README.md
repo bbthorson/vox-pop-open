@@ -24,6 +24,7 @@ The BFF acts as a client composition hub, session authority, and proxy layer:
 | `VOXPOP_LOCAL_DEV` | `true` | When true, enables local dev routes and stubs. |
 | `SYSTEM_AUTH_TOKEN` | `local-dev-system-secret-12345678` | Secret shared with telephony/system connectors to authorize webhook ingress. |
 | `ANTIPHONY_SERVICE_TOKEN` | — | Secret passed to Antiphony in `X-Antiphony-Service-Auth` for service-to-service calls. |
+| `ANTIPHONY_WEBHOOK_SECRET` | — | HMAC key for Antiphony's signed webhooks (`POST /api/v1/webhooks/antiphony`). At least 32 characters; unset, the receiver answers 503. |
 | `ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3002` | CORS-allowlist origin URLs for browser clients. |
 | `SESSION_JWT_PRIVATE_KEY` | *(ephemeral key in dev)* | Ed25519 private JWK used to sign session tokens. |
 

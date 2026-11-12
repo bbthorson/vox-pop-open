@@ -44,11 +44,14 @@ const entry = [
   'types/prompt-share.ts',
   'types/prompts.ts',
   'types/records.ts',
+  'types/remote-posts.ts',
   'types/replies.ts',
   'types/settings.ts',
   'types/spaces.ts',
+  'types/stats.ts',
   'types/views.ts',
   'types/voicemail.ts',
+  'types/webhooks.ts',
 ];
 
 const common: UserConfig = {

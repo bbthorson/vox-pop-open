@@ -27,8 +27,9 @@ subprocessor list and DPA, dedicated numbers, and widget branding. Phased plan:
 
 ### OAuth client for orgs as groups
 
-Not started; nothing to do until orgs become opensocial groups
-([`specs/organizations.md`](../specs/organizations.md) § 5, "Where org records live"). Vox Pop's
+Not started. It is now the first dependency of org prompts: Antiphony's side is deployed
+(2026-11-11), and the group host for the prototype is opensocial.fyi
+([`specs/organizations.md`](../specs/organizations.md) § 5, "Remote posts" and § 9). Vox Pop's
 AT Protocol client (`apps/web/src/lib/atproto/client.ts`, on `@atproto/oauth-client-node`) asks
 for `scope: 'atproto'` as a public client (`token_endpoint_auth_method: 'none'`). Acting for a
 group needs what `@bbthorson/atproto-cf-auth` 0.3.0 added:
@@ -42,7 +43,8 @@ group needs what `@bbthorson/atproto-cf-auth` 0.3.0 added:
 - **A confidential client**, which the handed-over sessions and longer-lived grants need.
 
 Either port these four into Vox Pop's client or adopt `@bbthorson/atproto-cf-auth` in its place.
-Decide when the group host is chosen (organizations.md open question 9).
+The group host is chosen for the prototype (opensocial.fyi, 2026-11-11), so this decision is
+due. Which scopes opensocial.fyi actually asks for is unverified until a first run against it.
 
 ### AI Enrichment
 > **Status (2026-10):** Scoring shipped in the BFF on Cloudflare Workers AI; transcription

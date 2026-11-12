@@ -537,6 +537,48 @@ scored.
 - **Failure:** a thrown pass returns `500` so the caller sees it.
   Swallowing it would make a broken sweep indistinguishable from an idle one.
 
+### Antiphony webhooks (signature-auth, not system-auth)
+
+#### `POST /api/v1/webhooks/antiphony`
+The receiver for Antiphony's signed webhooks (`stage.settled`, `post.deleted`,
+`remote.gone`, `remote.changed`, `remote.recheck_requested`; schemas
+re-exported in `packages/shared/types/webhooks.ts`). Handler:
+`apps/vox-pop-api/src/adapters/inbound/rest/antiphony-webhook.ts`.
+
+**A second exception to the conventions above.** It is not under `/system/`
+and has **no `requireSystemAuth()`**: Antiphony holds no system token. The only
+authentication is the HMAC-SHA256 in `X-Antiphony-Signature: sha256=<hex>`,
+over the raw body bytes, keyed by **`ANTIPHONY_WEBHOOK_SECRET`** (a Worker
+secret, at least 32 characters, the same value configured as this tenant's
+webhook secret on Antiphony). `X-Antiphony-Timestamp` and
+`X-Antiphony-Event-Id` are not signed and decide nothing; staleness is judged
+from `occurredAt` in the signed body.
+
+**Webhooks only accelerate the pull.** Delivery is at most three attempts,
+unordered, never redelivered, so an event is a hint to re-read the post from
+Antiphony, never a record of state. A `transcribe` settle on a hosted reply
+re-runs `runReplyEnrichment` (the same function as the create seam and the
+sweep above); a `post.deleted` runs the idempotent `deletePostAppState`; remote
+events and remote-post settles are acknowledged and ignored until org remote
+posts exist.
+
+| Condition | Status |
+| --- | --- |
+| Secret unset or under 32 characters | `503`, nothing read |
+| Body over 64 KB | `413` |
+| Signature missing or wrong | `401` |
+| Body not JSON | `400` `invalid_json` |
+| `type` not one this build knows | `200`, ignored (event types are additive) |
+| Known `type`, body fails its schema | `400` `validation_failed` |
+| `occurredAt` over 10 minutes old / over 2 minutes ahead | `400` `webhook_stale` / `webhook_future` |
+| Accepted | `202`; the work runs after the response |
+
+- **Rate limit:** none, deliberately. Every request comes from Antiphony, so a
+  per-IP bucket is one bucket for the whole platform, and a 429 is retried.
+  The body cap bounds what an unsigned request can cost.
+- **Failure:** the response has already gone when the work runs, so a failure
+  there is logged, never surfaced; the sweep catches what it dropped.
+
 ### Dev fixtures (emulator only)
 
 #### `POST /api/v1/system/dev/users`
@@ -615,6 +657,7 @@ creates it.
 | `POST` | `/api/v1/system/enrichment/sweep` | — | `ops` (manual; the cron runs it in-process) |
 | `POST` | `/api/v1/system/ttl/sweep` | — | `ops` (manual; the cron runs it in-process) |
 | `PUT` | `/api/v1/system/users/:uid/tier` | `write` | `ops` (`scripts/grant-tier.mjs`) |
+| `POST` | `/api/v1/webhooks/antiphony` | none (see note) | Antiphony (HMAC signature, not system-auth) |
 | `POST` | `/api/v1/system/dev/users` | none (see note) | apps/web (emulator only — 404s otherwise) |
 
 The **Caller** column is not documentation of intent — it is the `callers` list

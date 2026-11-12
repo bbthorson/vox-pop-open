@@ -138,6 +138,9 @@ facet rather than a URI authority, a replier who later links a DID can be attrib
 without rewriting anything. **Revised 2026-10-11:** every reply lives in its prompt's reply
 space, under the prompt's authority: the org's DID for an org prompt, Vox Pop's DID for a
 personal one. Vox Pop holds the id map either way ([`organizations.md`](organizations.md) § 5).
+**Revised 2026-11-11:** only the personal case is held by Antiphony. An org's prompts and
+replies live on the org's group host and reach Antiphony as registered remote posts, which
+carry no `authorId` at all, so for those the id map is keyed by the reply's URI.
 The platform side of this decision is antiphony's
 [`atproto-authority-model.md`](https://github.com/bbthorson/antiphony/blob/master/specs/atproto-authority-model.md)
 § D2 and § D5.
