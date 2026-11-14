@@ -224,15 +224,19 @@ export async function runReplyEnrichment(
     const stage = post.embed?.processing?.transcribe;
     if (stage === undefined) {
         // The post never opted into transcription. True for every reply created
-        // before the opt-in landed in `reply-creation.ts` — those need a
+        // before the opt-in landed in `reply-creation.ts`. Nothing in this repo
+        // backfills them: no job re-requests transcription for replies, so
+        // they stay here. (An author can ask for a PROMPT's transcript with
+        // `POST /api/v1/prompts/{postId}/transcribe`; that route is prompts
+        // only, and replies have no equivalent.) Antiphony's own
         // `PATCH /api/v1/posts/{id}` with `{ processing: { transcribe: true } }`
-        // to backfill, which is the batch job this returns `not-requested` for.
+        // is how a future backfill would do it.
         //
         // Recorded as terminal, NOT left at `pending`. Leaving it pending would
         // park the record in the sweep's queue permanently: every pass would
         // re-read it from Antiphony and rewrite `aiAttemptedAt`, forever, while
-        // consuming a slot in the bounded batch. The backfill re-opens these by
-        // PATCHing the post — and because it also rewrites `aiStatus: 'pending'`,
+        // consuming a slot in the bounded batch. A future backfill would re-open
+        // these by requesting the stage and rewriting `aiStatus: 'pending'`, so
         // marking terminal here does not make the record unrecoverable.
         await replyAppEnrichmentService.update(postId, {
             aiStatus: 'skipped_too_short',

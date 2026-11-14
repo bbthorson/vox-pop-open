@@ -1,6 +1,6 @@
 ---
 status: design
-last_validated: 2026-10-28
+last_validated: 2026-11-13
 ---
 
 # Social video — posting a prompt to Bluesky as something that plays
@@ -14,6 +14,16 @@ last_validated: 2026-10-28
 > — § 8. The `docs/features.yaml` row (`enrichment.social-video`) is
 > `status: shipped`. Phase 3 is not started. The prior implementation was deleted
 > 2026-08-14 — see `docs/tech-debt.md` § Deferred Features.
+>
+> **Reworked 2026-11-13.** A redesigned frame (§ 4), two formats (square 1:1
+> and vertical 9:16, 720 px wide), an in-dialog player so the creator can watch
+> the result before posting, the device share sheet where the browser can share
+> a file, alt text to copy and a WebVTT captions file to download (§ 6.2),
+> captions on request for prompts made before transcription was on by default
+> (`POST /api/v1/prompts/{postId}/transcribe`), and a frame snapshot harness
+> (`apps/web/scripts/share-video-frames.mjs`, see `specs/testing-strategy.md`).
+> Still open: a software AAC fallback for browsers without an AAC encoder
+> (§ 6.1), and a full encode on a real device since the redesign (§ 8).
 >
 > **What changed since that deletion:** nothing about the old code is worth
 > reviving, but the *reason* to want it got sharper, and two of its blockers
@@ -88,37 +98,49 @@ So the video is a **trailer, not a player**. Concretely:
   so rather than letting the reach panel imply the prompt was ignored. This is a
   known gap, listed in § 8.
 
-At a 90-second cap the whole prompt fits comfortably inside Bluesky's ~3-minute
-video ceiling with room for the outro, so "trailer" is about the *ending*, not
+At a 90-second cap the whole prompt fits comfortably inside Bluesky's video
+limits (10 minutes and 300 MB, verified 2026-11-13; § 8) with room for the outro, so "trailer" is about the *ending*, not
 about truncating the question. A prompt is a question; playing all of it is
 correct.
 
 ## 4. What it looks like: one dot
 
-**One circle, not two.** The site's two-dot metaphor is listen → reply. A
-Bluesky video has no reply affordance, so rendering both dots would promise an
-interaction the frame cannot deliver.
+**One listen dot while it plays; the reply dot arrives at the end.** The site's
+two-dot metaphor is listen → reply. A Bluesky video has no reply affordance, so
+the frame never shows both dots at once: the second one appears only on the end
+card, as the invitation.
 
-The composition:
+The composition as built (`apps/web/src/lib/share-video/draw.ts`; geometry in
+`layout.ts`):
 
-- A single filled **listen dot**, centered — the same mark `DotMark` renders and
-  `AudioDot` uses on the public page.
-- Audio-reactive ripple driven by `embed.waveform`, the way `HairlineRipple`
-  drives it live. Peaks arrive 0–100 and every client normalizes to 0–1; the
-  renderer does the same, so the motion in the video and the motion on the page
-  come from one source.
-- Brand ground, type and color from `packages/ui/src/config/brand.ts` —
-  the same constants the OG card composes from, so the video and the card read
-  as one system rather than two takes on it.
-- The creator's `@handle` and the prompt title, set in the editorial voice the
-  public page uses.
-- **Burned-in captions**, tracking the audio (§ 6.2).
-- A final ~3-second **outro frame**: the second dot finally appears, empty and
-  waiting, with `voxpop.audio/@handle/id`. This is where the two-dot metaphor
-  pays off — the reply dot is the invitation, and the viewer has to leave the
-  video to fill it.
+- A header: `@handle asks`, and the voxpop mark, as the OG card's kicker.
+- **The question as the headline.** The prompt title is set in the editorial
+  face as large as its length allows (an adaptive title), because it is what
+  frame 0, the poster every network shows before anything plays, leads with.
+- A single filled **listen dot** holding the avatar, pulsing with a lub-dub
+  heartbeat plus the audio. Ripples are driven by `embed.waveform`, the way
+  `HairlineRipple` drives it live, and are confined to the band between the
+  title and the captions so no ring crosses text. Peaks arrive 0–100 and every
+  client normalizes to 0–1; the renderer does the same.
+- **Burned-in captions as the primary channel**, large and semibold (§ 6.2).
+  With no transcript, a **waveform strip** sits in their place, its played part
+  in brand red, as the progress indicator. The old time readout is gone.
+- Brand ground, type and color from `packages/ui/src/config/brand.ts` and the
+  design tokens, the same source the OG card composes from.
+- A final ~3.5-second **end card**: the listen dot steps aside and the **reply
+  dot** arrives, empty and waiting with a mic in it, over **"Reply with your
+  voice"** and the prompt link. The link is the public URL without its scheme
+  (`voxpop.audio/@handle/id`); **above 44 characters it falls back to the
+  profile form** (`voxpop.audio/@handle`), because a link too small to read
+  leads nowhere (`endCardLink` in `timeline.ts`). The tappable, exact link is in
+  the post text either way (§ 5). This is where the two-dot metaphor pays off:
+  the viewer has to leave the video to fill the dot.
 
-That outro frame and the OG card are the same artwork. Build one and reuse it.
+Two formats share the one composition: **square** (1:1) for feed posts, and
+**vertical** (9:16, 720×1280) for Reels, TikTok, Shorts and Stories
+(`format.ts`). Both are 720 px wide, so type means the same in either.
+
+The end card and the OG card share a vocabulary (filled dot, question, empty ring with a mic), so the video and the card read as one piece of artwork.
 
 ## 5. The post: a two-post thread
 
@@ -127,7 +149,7 @@ Post 1 — the video, with the link inline in the text as a facet:
 ```
 <prompt title, or the creator's own copy>
 
-Answer with your voice: voxpop.audio/@handle/abc123
+Reply with your voice: voxpop.audio/@handle/abc123
 ```
 
 Post 2 — reply to post 1, carrying `app.bsky.embed.external` so the link card
@@ -162,10 +184,28 @@ Client-side rendering also fits the vibe limit: the feature costs nothing when
 nobody uses it, and the only thing it can break is one creator's tab.
 
 **The risk to test first** is codec support, not performance. We need
-`VideoEncoder` (h264) *and* `AudioEncoder` (`mp4a.40.2` — Bluesky wants AAC, and
-our recordings are typically Opus in WebM, so this is a real transcode rather
-than a remux). Chromium is fine; Safari and Firefox need measuring before this
-is promised in the UI. Phase 1 exists to answer exactly that.
+`VideoEncoder` (h264) *and* `AudioEncoder` (`mp4a.40.2`). We choose H.264 + AAC in mp4 because it is the one
+combination every network takes. It is not because Bluesky needs it: Bluesky also
+accepts WebM, and its own web composer falls back to VP9 + Opus when it cannot
+make mp4. Instagram, TikTok and X are the reason to keep one common file. Our
+recordings are typically Opus in WebM, so this is a real transcode rather than a
+remux.
+
+Browser reach, from MDN's compatibility data and codec-selection page (read
+2026-11-13): Chrome and Edge (desktop and Android) and Safari have the encoders,
+but **Firefox on any platform and any browser on desktop Linux have no AAC
+encoder** (Safari needs 26 for `AudioEncoder`), and Firefox Android has no
+encoders at all. Those browsers get the action disabled with a sentence today.
+
+> **Open decision, not built:** a software AAC fallback, lazily loaded only when
+> the browser cannot encode AAC, via `@mediabunny/aac-encoder` (FFmpeg AAC-LC in
+> WASM, about 294 KB gzipped, MPL-2.0 plus LGPL notice for FFmpeg). It was
+> researched and would unlock Firefox desktop and Linux Chrome, but it requires
+> moving `render.ts` onto Mediabunny's higher-level `CanvasSource` and
+> `AudioBufferSource` (a registered custom encoder is only used by those) and a
+> rewrite of the probes in `support.ts`. A WebM fallback was rejected: it would
+> break Instagram, TikTok and X uploads. Safari 26's native AAC has reported
+> bugs that are unconfirmed here.
 
 ### 6.2 Captions
 
@@ -175,16 +215,18 @@ draw captions on the canvas frame-by-frame with no extra work and no second
 transcription. Per CLAUDE.md's boundary rule, we ask Antiphony and consume the
 result; we never recompute it.
 
-Burn them into the frame rather than shipping a `captions` file. Bluesky
+Burn them into the frame as well as offering a `captions` file. Bluesky
 supports WebVTT on the video record, but **muted autoplay means the captions are
 the primary channel** — most viewers read the audiogram before they ever hear
 it. Burned-in text is legible in every client, in the feed preview, and in a
-screenshot of the post. Attaching WebVTT *as well* is nearly free and should
-also happen, for screen readers.
+screenshot of the post. The dialog also offers the WebVTT file to download
+(`segmentsToWebVtt` in `share-text.ts`) for screen readers; Bluesky takes up to
+20 WebVTT files of 20,000 bytes each (verified 2026-11-13), and
+`WEBVTT_MAX_BYTES` plus a test on a dense 90 s transcript keep ours under it.
 
 A segment is a stretch of speech, often longer than the two caption lines the
 frame holds, so the render cuts each long segment into cues that fit whole
-(`chunkCaptions` in `apps/web/src/lib/share-video/timeline.ts`). The cut points
+(`chunkCaptions` in `packages/shared/utils/captions.ts`, shared with the public page). The cut points
 balance the cues' lengths, so no single word is left to flash by on its own,
 and prefer the end of a sentence or clause. Each cue gets a share of the
 segment's time in proportion to its length. Upstream's segment timing is never
@@ -193,24 +235,38 @@ changed, only divided.
 Because captions carry the muted video, the dialog waits while Antiphony's
 transcribe stage is `pending` (`embed.processing.transcribe`, carried as
 `PromptView.transcriptStatus`): the action is disabled with a reason, and the
-dialog re-reads the prompt every few seconds until the stage settles. A
-`failed` or `skipped` transcript still allows a video without captions, and the
-dialog says so.
+dialog re-reads the prompt every few seconds until the stage settles. The
+wait times out (`TRANSCRIPT_WAIT_TIMEOUT_MS`, two minutes) and can be skipped, so
+a stuck stage never locks a creator out of their own video. A `failed` or
+`skipped` transcript still allows a video without captions, and the dialog says
+so.
 
-Alt text comes from the same place: title plus the transcript's flat `text`.
+**Captions for an older prompt.** Prompts made before transcription was on by
+default have no transcript. The dialog's "Add captions" calls
+`POST /api/v1/prompts/{postId}/transcribe`, which asks Antiphony to transcribe
+the existing post (transcribe stage only, so the audio that already plays is not
+trimmed or changed), then waits on the same pending path as a new prompt.
+
+**Alt text** comes from the same place: title plus the transcript's flat `text`,
+offered as a copy button (`shareVideoAltText`; 2000 characters, Bluesky's app
+limit, verified 2026-11-13).
 
 ### 6.3 Inputs, all of which already exist
 
 | Input | Source |
 |---|---|
-| Audio bytes | `embed.url` — already a signed, playable URL |
+| Audio bytes | The BFF's author-only `GET /api/v1/prompts/{postId}/audio` (§ 8); `embed.url` itself is not readable cross-origin |
 | Duration | `embed.durationMs` |
 | Waveform peaks | `embed.waveform` (0–100) |
 | Captions | `embed.transcript.segments` |
 | Title, handle | `PromptView.record.title`, `author.handle` |
 | Brand tokens | `packages/ui/src/config/brand.ts` |
 
-Nothing new needs to be persisted to render one.
+Nothing new needs to be persisted to render one. The file stays small on
+purpose: Bluesky's web composer re-encodes files of 25 MB or more, which would
+soften the burned-in captions, so the video bitrates (1.5 Mbps square, 1.8 Mbps
+vertical, plus 96 kbps AAC) keep a 90 s prompt with its end card near 19 MB and
+22 MB (`format.ts`, pinned by `format.test.ts`).
 
 ## 7. Phasing
 
@@ -245,11 +301,12 @@ most of the risk for a small fraction of the value lost.
 > carried through the adapter) and motion from `record.waveformPeaks`, with
 > decoded-audio RMS as the fallback when no waveform exists. Mediabunny is the
 > muxer, loaded by dynamic import on the first render. Prompts over the 90 s
-> cap get a caution, and anything past `SOCIAL_VIDEO_MAX_SECONDS_UNVERIFIED`
-> (`apps/web/src/lib/share-video/timeline.ts`, an unverified assumption about
-> Bluesky's ceiling) is refused with an explanation. The audio comes from the
+> cap get a caution, and anything past `SHARE_VIDEO_MAX_SECONDS`
+> (`apps/web/src/lib/share-video/timeline.ts`, 180 s, YouTube Shorts' ceiling;
+> see § 8) is refused with an explanation. The audio comes from the
 > BFF (`GET /api/v1/prompts/{postId}/audio`, author-only), which fetches it from
-> Antiphony server-side — see § 8 for why not from the browser.
+> Antiphony server-side — see § 8 for why not from the browser. This is the
+> first cut; the 2026-11-13 rework is described at the top.
 
 **Phase 3 — post it for them.** One-click "Share to Bluesky", composing the
 two-post thread. The session plumbing is closer than it looks: long-lived DPoP
@@ -267,10 +324,25 @@ is the real cost here, not the code.
   that mattered most. Phase 4 of that spec (unfurls) is related but does not
   cover it. Whatever the panel says about a prompt distributed this way, it must
   not imply the prompt was ignored.
-- **Bluesky's video limits are unverified here.** Size, duration and a per-account
-  daily upload quota all apply, and uploads route through the video service with
-  service auth. Check the current numbers against Bluesky's docs before Phase 2
-  hardens; this document should not be the source of truth for them.
+- **Network limits: Bluesky verified, the rest not.** Read 2026-11-13 from
+  Bluesky's lexicon and app constants: video up to **10 minutes and 300 MB**
+  (the lexicon's `maxSize` is 300,000,000); its web composer re-encodes files of
+  25 MB or more; alt text up to 2000 characters in the app (the lexicon sets
+  none); WebVTT files up to 20,000 bytes. A per-account daily quota also applies
+  (25 videos / 10 GB at launch, from Bluesky's September 2024 post, which said
+  it might change; the live values come from `app.bsky.video.getUploadLimits`).
+  `SHARE_VIDEO_MAX_SECONDS = 180` is kept because it is YouTube Shorts' ceiling,
+  the tightest limit that could be checked (from Google's help page, seen via a
+  search snippet and not fetched). **Instagram, TikTok, X and Threads figures
+  were not confirmed from primary sources**; secondary sources conflict, so do
+  not read any number for them from this document. Re-read the networks before
+  relying on a figure.
+- **No full encode since the redesign.** The frame snapshot harness checks the
+  drawing, but no complete encode (video + AAC audio → mp4) has been run on a
+  real device since the 2026-11-13 redesign. The vertical format sits exactly at
+  H.264 level 3.1's limit (3,600 macroblocks per frame, 108,000 per second at
+  30 fps), so any change to its size or frame rate moves it to level 3.2 and
+  needs the probe and codec string rechecked.
 - **Org-owned prompts.** The share URL composes the creator's handle, not the
   org slug. Not broken — `GET /api/v1/resolve/:handle` matches both — but the
   attribution is arguably wrong, and a branded org audiogram makes that more
@@ -295,8 +367,8 @@ is the real cost here, not the code.
   Cost: each render moves the audio through the Worker once — at most a few MB
   for a 90 s prompt.
 - **Legacy over-length prompts.** The 90s cap applies at capture time, so
-  prompts recorded before it can exceed Bluesky's video ceiling. The share
-  affordance has to explain itself on those rather than fail.
+  prompts recorded before it can exceed what a social network will take. The
+  share affordance has to explain itself on those rather than fail.
 
 ## 9. What this deliberately does not do
 

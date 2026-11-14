@@ -236,6 +236,19 @@ for a named uid) and fail, never skip, when that route is missing.
 
 CI runs the suite in the `e2e` job of `ci.yml`. It is **not** a required check.
 
+### Share video frame snapshots
+
+```bash
+node apps/web/scripts/share-video-frames.mjs --out <dir>
+```
+
+Bundles the real `draw.ts` with esbuild and renders a fixed set of scenarios in
+headless Chromium, in both formats, to one PNG per scenario plus a contact sheet
+per format. Not part of CI or `npm run test`: it is how you look at the share
+video's frame (layout, captions, end card) after changing it, since no unit test
+can. It encodes nothing, so it does not replace trying a real render on a
+device. Without `--out` it writes to the OS temp dir.
+
 ## CI/CD
 All in `.github/workflows/ci.yml`, on every push and pull request:
 -   **Linting**: `npm run lint` (which includes `npm run lint:docs`).

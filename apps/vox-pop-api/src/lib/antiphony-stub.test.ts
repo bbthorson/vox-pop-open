@@ -433,6 +433,45 @@ describe('stubUpstream — XRPC', () => {
         expect(JSON.parse(res.bodyText)).toMatchObject({ error: 'InvalidRequest' });
     });
 
+    describe('reprocessPost', () => {
+        const REPROCESS = `/xrpc/${XRPC_NSID.ReprocessPost}`;
+        const reprocess = (actingActor: string | undefined, body: unknown, method: 'POST' | 'GET' = 'POST') =>
+            stubUpstream(fakeCtx(), method, REPROCESS, { actingActor, body });
+        const transcribeOf = (res: { bodyText: string }) =>
+            (JSON.parse(res.bodyText) as { embed?: { processing?: { transcribe?: string } } }).embed?.processing?.transcribe;
+
+        it('settles transcribe to ready for the author and answers with the post view', () => {
+            const res = reprocess(DEV_USER, { id: 'seed-prompt-replies', processing: { transcribe: true } });
+            expect(res.status).toBe(200);
+            expect(transcribeOf(res)).toBe('ready');
+            expect(JSON.parse(res.bodyText)).not.toHaveProperty('success');
+            // And the REST read agrees afterwards.
+            const read = okBody<{ embed?: { processing?: { transcribe?: string } } }>(
+                stubUpstream(fakeCtx(), 'GET', '/api/v1/posts/seed-prompt-replies', { actingActor: DEV_USER }),
+            );
+            expect(read.embed?.processing?.transcribe).toBe('ready');
+        });
+
+        it('refuses anyone but the author with Forbidden', () => {
+            const res = reprocess(JANE, { id: 'seed-prompt-replies', processing: { transcribe: true } });
+            expect(res.status).toBe(403);
+            expect(JSON.parse(res.bodyText)).toMatchObject({ error: 'Forbidden' });
+        });
+
+        it('answers RecordNotFound for an unknown id and InvalidRequest for a malformed input', () => {
+            const missing = reprocess(DEV_USER, { id: 'nope', processing: { transcribe: true } });
+            expect(missing.status).toBe(404);
+            expect(JSON.parse(missing.bodyText)).toMatchObject({ error: 'RecordNotFound' });
+            const bad = reprocess(DEV_USER, {});
+            expect(bad.status).toBe(400);
+            expect(JSON.parse(bad.bodyText)).toMatchObject({ error: 'InvalidRequest' });
+        });
+
+        it('is a procedure: a GET is refused', () => {
+            expect(reprocess(DEV_USER, undefined, 'GET').status).toBe(400);
+        });
+    });
+
     it('answers an unhandled method with an XRPC error rather than a REST envelope', () => {
         const res = stubUpstream(fakeCtx(), 'POST', `/xrpc/${XRPC_NSID.RegisterPost}`, { body: {} });
         expect(res.status).toBe(501);

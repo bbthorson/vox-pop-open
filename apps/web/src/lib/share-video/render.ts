@@ -1,13 +1,22 @@
 import { FONT_ARVO_VAR, FONT_RUBIK_VAR } from '@vox-pop/design-tokens/fonts';
 import { ApiError } from '@vox-pop/bff-client/client';
 import type { TranscriptSegment } from 'shared/types/audio';
-import { drawShareVideoFrame, layoutCaptions, type ShareVideoFonts, type ShareVideoFrameMeta } from './draw';
+import {
+    drawShareVideoFrame,
+    layoutCaptions,
+    shareVideoFontFaces,
+    type ShareVideoFonts,
+    type ShareVideoFrameMeta,
+} from './draw';
+import { DEFAULT_SHARE_VIDEO_FORMAT, shareVideoFormat, type ShareVideoFormatId } from './format';
+import { formatMetrics } from './layout';
 import { audioEncoderConfig, videoEncoderConfig } from './support';
 import {
     SHARE_VIDEO,
     amplitudeFromSamples,
     amplitudeFromWaveform,
     classifyLength,
+    waveformBars,
 } from './timeline';
 
 /**
@@ -76,6 +85,11 @@ export interface RenderOptions {
     canvas: HTMLCanvasElement;
     signal: AbortSignal;
     onProgress?: (p: ShareVideoProgress) => void;
+    /**
+     * Frame shape (`SHARE_FORMATS`); square when omitted. The canvas is resized
+     * to it, so a preview element should take its aspect ratio from the format.
+     */
+    format?: ShareVideoFormatId;
 }
 
 const CANCELLED = () => new ShareVideoError('cancelled', 'Stopped.');
@@ -124,11 +138,7 @@ export function resolveFonts(): ShareVideoFonts {
 async function loadFonts(fonts: ShareVideoFonts): Promise<void> {
     if (typeof document === 'undefined' || !document.fonts) return;
     try {
-        await Promise.all([
-            document.fonts.load(`700 23px ${fonts.heading}`),
-            document.fonts.load(`500 17px ${fonts.body}`),
-            document.fonts.load(`25px ${fonts.body}`),
-        ]);
+        await Promise.all(shareVideoFontFaces(fonts).map((face) => document.fonts.load(face)));
         await document.fonts.ready;
     } catch {
         // A font that will not load is a cosmetic loss, not a failed render.
@@ -209,8 +219,12 @@ async function loadAudio(
     }
 }
 
-/** Download name: `voxpop-<handle>-<title words>.mp4`, filesystem-safe. */
-export function shareVideoFilename(handle: string, title: string): string {
+/**
+ * Download name: `voxpop-<handle>-<title words>.mp4`, filesystem-safe. A
+ * non-default format is named in it (`…-vertical.mp4`), so a creator who
+ * downloads both can tell them apart; square keeps the plain name.
+ */
+export function shareVideoFilename(handle: string, title: string, format?: ShareVideoFormatId): string {
     const slug = (s: string) =>
         s
             .normalize('NFKD')
@@ -220,15 +234,18 @@ export function shareVideoFilename(handle: string, title: string): string {
             .replace(/[\s_-]+/g, '-')
             .slice(0, 40)
             .replace(/-+$/, '');
-    const parts = ['voxpop', slug(handle.replace(/^@/, '')), slug(title)].filter(Boolean);
+    const suffix = format && format !== DEFAULT_SHARE_VIDEO_FORMAT ? slug(shareVideoFormat(format).label) : '';
+    const parts = ['voxpop', slug(handle.replace(/^@/, '')), slug(title), suffix].filter(Boolean);
     return `${parts.join('-')}.mp4`;
 }
 
 export async function renderShareVideo(
     input: ShareVideoInput,
-    { canvas, signal, onProgress }: RenderOptions,
+    { canvas, signal, onProgress, format: formatId }: RenderOptions,
 ): Promise<Blob> {
-    const { width, height, fps, outroSeconds, sampleRate, keyframeIntervalSeconds } = SHARE_VIDEO;
+    const { fps, outroSeconds, sampleRate, keyframeIntervalSeconds } = SHARE_VIDEO;
+    const format = shareVideoFormat(formatId);
+    const { width, height } = format;
     const report = (phase: ShareVideoPhase, fraction: number) =>
         onProgress?.({ phase, fraction: Math.max(0, Math.min(1, fraction)) });
 
@@ -265,9 +282,11 @@ export async function renderShareVideo(
         title: input.title,
         avatar,
         avatarSize: avatar ? { width: avatar.naturalWidth, height: avatar.naturalHeight } : null,
-        segments: layoutCaptions(ctx, input.segments ?? [], fonts),
+        segments: layoutCaptions(ctx, input.segments ?? [], fonts, format.id),
         link: input.link,
         fonts,
+        format: format.id,
+        waveform: waveformBars(amps, formatMetrics(format).waveformBars),
     };
 
     // --- Muxer -------------------------------------------------------------
@@ -355,7 +374,7 @@ export async function renderShareVideo(
         throwIfFailed();
 
         // --- Video -----------------------------------------------------------
-        videoEncoder.configure(videoEncoderConfig());
+        videoEncoder.configure(videoEncoderConfig(format.id));
         const totalSeconds = audio.seconds + outroSeconds;
         const frames = Math.ceil(totalSeconds * fps);
         const keyEvery = fps * keyframeIntervalSeconds;

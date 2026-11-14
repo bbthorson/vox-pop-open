@@ -445,10 +445,27 @@ function stubTenantStats(now: number): TenantStats {
  * unmodelled method is `501 MethodNotImplemented`, atproto's name for it,
  * rather than the REST stub's 404 envelope.
  */
-function stubXrpc(method: string, nsid: string): StubResponse {
+function stubXrpc(method: string, nsid: string, opts: StubCallOptions): StubResponse {
     if (nsid === XRPC_NSID.GetStats) {
         if (method !== 'GET') return xrpcError(400, 'InvalidRequest', `${nsid} is a query; use GET`);
         return xrpcOk(stubTenantStats(Date.now()));
+    }
+
+    // `reprocessPost`: input `{ id, processing }`, author only, answers with the
+    // post view. Modelled as the REST PATCH below is: `transcribe` settles to
+    // `ready` at once (see `StubPost.transcribe`), the other stages are accepted
+    // and ignored. Upstream's error names, so the BFF's mapping is exercised.
+    if (nsid === XRPC_NSID.ReprocessPost) {
+        if (method !== 'POST') return xrpcError(400, 'InvalidRequest', `${nsid} is a procedure; use POST`);
+        const input = (opts.body ?? {}) as { id?: unknown; processing?: { transcribe?: boolean } };
+        if (typeof input.id !== 'string' || !input.processing) {
+            return xrpcError(400, 'InvalidRequest', 'Input must be { id, processing }');
+        }
+        const p = posts.get(input.id);
+        if (!p) return xrpcError(404, 'RecordNotFound', 'Post not found');
+        if (opts.actingActor !== p.authorId) return xrpcError(403, 'Forbidden', 'Only the author may reprocess a post');
+        if (input.processing.transcribe) p.transcribe = 'ready';
+        return xrpcOk(toPostView(p, opts.actingActor));
     }
 
     logger.warn({ method, nsid }, '[antiphony-stub] unhandled XRPC method — returning 501');
@@ -515,7 +532,7 @@ interface StubCallOptions {
 /**
  * Serve one BFF→Antiphony call from the in-memory fixture. Mirrors the subset of
  * Antiphony's surface the BFF actually calls: the XRPC methods in `stubXrpc`
- * (today only `dev.antiphony.tenant.getStats`), `GET/POST /api/v1/posts`,
+ * (`dev.antiphony.tenant.getStats` and `dev.antiphony.audio.reprocessPost`), `GET/POST /api/v1/posts`,
  * `GET /api/v1/posts/{id}`, `GET /api/v1/posts/{id}/replies`,
  * `POST /api/v1/audio/upload`, `PUT`/`GET`/`DELETE /api/v1/spaces/{type}/{skey}`,
  * and the deletion surface of contract 0.10.0: `DELETE /api/v1/posts/{id}`,
@@ -548,7 +565,7 @@ export function stubUpstream(
     // XRPC (`/xrpc/{nsid}`) has its own body shapes; keep it out of the REST
     // branches below, whose fall-through answers with a REST envelope.
     if (pathname.startsWith('/xrpc/')) {
-        return stubXrpc(method, decodeURIComponent(pathname.slice('/xrpc/'.length)));
+        return stubXrpc(method, decodeURIComponent(pathname.slice('/xrpc/'.length)), opts);
     }
 
     // PUT /api/v1/spaces/{type}/{skey} → create or replace a space's policies.
@@ -704,11 +721,6 @@ export function stubUpstream(
         return okData(toPostView(p, actingActor));
     }
 
-    // PATCH /api/v1/posts/{id} → request processing stages (tech-debt #8, in
-    // the same archive as #10 above).
-    // Only `transcribe` is modelled; the other stages (denoise/trim/waveform/
-    // reprocess) parse fine and are accepted as no-ops, so a caller exercising
-    // them locally sees a success rather than a confusing 404.
     // DELETE /api/v1/posts/{id}?replies= → the post and its subtree.
     if (method === 'DELETE' && postMatch) {
         const id = decodeURIComponent(postMatch[1]);
@@ -720,6 +732,11 @@ export function stubUpstream(
         return okData({ status: 'deleted', complete: true, ...deletePostsWithPolicy([p], policy) });
     }
 
+    // PATCH /api/v1/posts/{id} → request processing stages (tech-debt #8, in
+    // the same archive as #10 above).
+    // Only `transcribe` is modelled; the other stages (denoise/trim/waveform/
+    // reprocess) parse fine and are accepted as no-ops, so a caller exercising
+    // them locally sees a success rather than a confusing 404.
     if (method === 'PATCH' && postMatch) {
         const p = posts.get(decodeURIComponent(postMatch[1]));
         if (!p) return errData(404, 'Post not found');

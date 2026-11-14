@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     detectShareVideoSupport,
     unsupportedMessage,
+    videoEncoderConfig,
     type CodecEnvironment,
 } from './support';
 
@@ -66,9 +67,34 @@ describe('detectShareVideoSupport', () => {
         expect(audio.seen).toEqual(['mp4a.40.2']);
     });
 
+    it('probes the config actually used for the chosen format', async () => {
+        const seen: VideoEncoderConfig[] = [];
+        const video = {
+            async isConfigSupported(config: VideoEncoderConfig) {
+                seen.push(config);
+                // A browser that takes the square frame but not the tall one.
+                return { supported: config.height <= 720 };
+            },
+        };
+        const base = { ...env({}, { 'mp4a.40.2': true }), VideoEncoder: video };
+        await expect(detectShareVideoSupport(base)).resolves.toEqual({ ok: true });
+        await expect(detectShareVideoSupport(base, 'portrait')).resolves.toEqual({ ok: false, reason: 'no-h264' });
+        expect(seen.map((c) => [c.width, c.height])).toEqual([
+            [720, 720],
+            [720, 1280],
+        ]);
+    });
+
+    it('keeps the spike config for square and fits portrait in the same level', () => {
+        expect(videoEncoderConfig()).toMatchObject({ codec: 'avc1.42001f', width: 720, height: 720 });
+        expect(videoEncoderConfig('portrait')).toMatchObject({ codec: 'avc1.42001f', width: 720, height: 1280 });
+    });
+
     it('has a sentence for every reason', () => {
         for (const reason of ['no-webcodecs', 'no-h264', 'no-aac'] as const) {
             expect(unsupportedMessage(reason).length).toBeGreaterThan(10);
+            // Bluesky also takes WebM; the reason for H.264 + AAC is every network.
+            expect(unsupportedMessage(reason)).not.toMatch(/Bluesky/);
         }
     });
 });

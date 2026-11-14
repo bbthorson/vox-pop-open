@@ -51,7 +51,9 @@
     `POST /prompts` requests for every prompt. Cue timing and splitting live in
     `packages/shared/utils/captions.ts`, shared with the share video so the two
     caption a prompt identically. Prompts created before 2026-11-07 were never
-    transcribed and show no captions.
+    transcribed and show no captions, until their author asks for one with
+    `POST /api/v1/prompts/{postId}/transcribe` (the share video dialog's "Add
+    captions").
 
 - id: capture.embed-widget
   name: Website widget embed
@@ -192,6 +194,10 @@
     2026-11-07 (`POST /prompts` sets `processing.transcribe` server-side); before
     that, apps/web wrote a browser speech-recognition transcript into the
     prompt's description instead, and nothing upstream had a prompt transcript.
+    An older prompt's author can ask Antiphony for one with
+    `POST /api/v1/prompts/{postId}/transcribe`: author-only, idempotent, and it
+    requests the transcribe stage alone (never `trim`, which would change the
+    audio shared links already play). Replies have no equivalent.
 
 - id: enrichment.ai-metadata
   name: AI reply scoring
@@ -267,11 +273,13 @@
 
 - id: enrichment.social-video
   name: Share video
-  description: Download a prompt as a square, captioned video to post on social networks yourself.
+  description: Download a prompt as a captioned square or vertical video to post on social networks yourself.
   layer: client
   surfaces:
     - apps/web/src/components/features/dashboard/ShareVideoSection.tsx
     - apps/web/src/lib/share-video/render.ts
+    - apps/web/src/lib/share-video/draw.ts
+    - apps/web/src/lib/share-video/format.ts
     - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
   status: shipped
   paid: false
@@ -286,12 +294,25 @@
     transcribed or re-analyzed here. Browsers that cannot encode H.264 + AAC
     get the action disabled with a sentence, never an Opus fallback.
 
+    Two formats (square 1:1 and vertical 9:16, `format.ts`), with bitrates
+    sized so a 90 s prompt stays under Bluesky web's 25 MB re-encode
+    threshold. The dialog plays the result, opens the device share sheet where
+    it can share a file, and offers alt text to copy and a WebVTT file to
+    download. Frames are checked with
+    `node apps/web/scripts/share-video-frames.mjs --out <dir>`
+    (`specs/testing-strategy.md`).
+
     The one server piece is the audio. Antiphony's audio proxy
     (`GET /api/v1/audio`) deliberately sends no CORS headers, so the browser
     cannot read it; the BFF's `GET /api/v1/prompts/{postId}/audio` fetches it
     from Antiphony with the app's own credentials and streams it to the
     prompt's author only. It takes the prompt id and nothing else — the blob
     comes from the prompt record — so it is not a general audio proxy.
+
+    Prompts recorded before 2026-11-07 have no transcript, so no captions. The
+    dialog's "Add captions" calls `POST /api/v1/prompts/{postId}/transcribe`,
+    which asks Antiphony to transcribe the existing post (free, author-only,
+    transcribe stage only), then waits on the same pending path as a new prompt.
 
     History: the first implementation (a Cloud Functions ffmpeg callable
     rendering reply videos) was deleted 2026-08-14 after it had silently

@@ -3,12 +3,19 @@ import {
     HEARTBEAT_CYCLE_MS,
     HEARTBEAT_DUB_OFFSET_MS,
     SHARE_VIDEO,
-    SOCIAL_VIDEO_MAX_SECONDS_UNVERIFIED,
+    SHARE_VIDEO_MAX_SECONDS,
     amplitudeFromSamples,
     amplitudeFromWaveform,
     audioFrameCount,
+    END_CARD_LINK_MAX_CHARS,
+    OUTRO_MOVE_SECONDS,
+    OUTRO_TEXT_TO_SECONDS,
+    POSTER_CAPTION_LEAD_MS,
+    captionForFrame,
     classifyLength,
     endCardLink,
+    outroState,
+    waveformBars,
     formatClock,
     heartbeat,
     initialsFor,
@@ -86,15 +93,108 @@ describe('labels', () => {
         expect(initialsFor('')).toBe('VP');
     });
 
-    it('builds the end-card link from the public host', () => {
-        expect(endCardLink('https://voxpop.audio/@sam/abc', 'sam')).toBe('voxpop.audio/@sam');
-        expect(endCardLink('not a url', '@sam')).toBe('@sam');
-    });
-
     it('names the download safely', () => {
         expect(shareVideoFilename('@Sam.Studio', 'What’s one tip? / for guests')).toBe(
             'voxpop-samstudio-whats-one-tip-for-guests.mp4',
         );
+    });
+
+    it('names a non-default format in the download, and leaves square plain', () => {
+        expect(shareVideoFilename('sam', 'One tip', 'square')).toBe('voxpop-sam-one-tip.mp4');
+        expect(shareVideoFilename('sam', 'One tip', 'portrait')).toBe('voxpop-sam-one-tip-vertical.mp4');
+    });
+});
+
+describe('endCardLink', () => {
+    it('prints the prompt link without its scheme', () => {
+        expect(endCardLink('https://voxpop.audio/@samplestudio/3lbx2kq7zcs2a', 'samplestudio')).toBe(
+            'voxpop.audio/@samplestudio/3lbx2kq7zcs2a',
+        );
+        // Query, fragment and a trailing slash are not part of what we print.
+        expect(endCardLink('https://voxpop.audio/@sam/abc/?utm=x#y', 'sam')).toBe('voxpop.audio/@sam/abc');
+    });
+
+    it('falls back to the profile form when the prompt link is too long to read', () => {
+        const handle = 'alexandra-producer.bsky.social';
+        const url = `https://voxpop.audio/@${handle}/3lbx2kq7zcs2a`;
+        expect(`voxpop.audio/@${handle}/3lbx2kq7zcs2a`.length).toBeGreaterThan(END_CARD_LINK_MAX_CHARS);
+        expect(endCardLink(url, `@${handle}`)).toBe(`voxpop.audio/@${handle}`);
+    });
+
+    it('keeps a full link exactly at the limit', () => {
+        const path = `/@${'a'.repeat(END_CARD_LINK_MAX_CHARS - 'voxpop.audio/@/x'.length)}/x`;
+        const link = endCardLink(`https://voxpop.audio${path}`, 'a');
+        expect(link.length).toBe(END_CARD_LINK_MAX_CHARS);
+        expect(link.endsWith('/x')).toBe(true);
+    });
+
+    it('survives a bad or bare URL', () => {
+        expect(endCardLink('not a url', '@sam')).toBe('@sam');
+        expect(endCardLink('https://voxpop.audio/', 'sam')).toBe('voxpop.audio/@sam');
+    });
+});
+
+describe('captionForFrame', () => {
+    const segs = [
+        { startMs: 400, endMs: 2000, text: 'Hello there.' },
+        { startMs: 2000, endMs: 4000, text: 'Second cue.' },
+    ];
+
+    it('shows the opening words on the poster frame when speech starts soon', () => {
+        expect(captionForFrame(segs, 0)).toBe('Hello there.');
+        expect(captionForFrame(segs, 2500)).toBe('Second cue.');
+    });
+
+    it('does not pull forward a first cue that starts late', () => {
+        const late = [{ startMs: POSTER_CAPTION_LEAD_MS + 1, endMs: 5000, text: 'Late.' }];
+        expect(captionForFrame(late, 0)).toBeNull();
+        expect(captionForFrame(late, POSTER_CAPTION_LEAD_MS + 10)).toBe('Late.');
+        expect(captionForFrame([], 0)).toBeNull();
+    });
+});
+
+describe('waveformBars', () => {
+    it('bins to the loudest frame per bar, normalized to 1', () => {
+        const bars = waveformBars([0.1, 0.2, 0.4, 0.1, 0.05, 0.05], 3);
+        expect(bars).toEqual([0.5, 1, 0.125]);
+    });
+
+    it('handles more bars than frames, silence and bad values', () => {
+        expect(waveformBars([1], 3)).toHaveLength(3);
+        expect(waveformBars([], 4)).toEqual([0, 0, 0, 0]);
+        expect(waveformBars([Number.NaN, 0], 2)).toEqual([0, 0]);
+    });
+});
+
+describe('outroState', () => {
+    it('is the plain audio frame until the audio ends', () => {
+        expect(outroState(3, 10)).toEqual({ move: 0, text: 0, audio: 1, since: 0 });
+        expect(outroState(10, 10)).toMatchObject({ move: 0, text: 0, audio: 1 });
+    });
+
+    it('settles well before the end card ends', () => {
+        const s = outroState(10 + OUTRO_TEXT_TO_SECONDS, 10);
+        expect(s.move).toBe(1);
+        expect(s.text).toBe(1);
+        expect(s.audio).toBe(0);
+        expect(OUTRO_TEXT_TO_SECONDS).toBeLessThan(SHARE_VIDEO.outroSeconds - 2);
+        expect(OUTRO_MOVE_SECONDS).toBeLessThan(OUTRO_TEXT_TO_SECONDS);
+    });
+
+    // A flash is a near-full swing in one frame; the eased fades peak at
+    // about 0.14 of their range per frame at 30 fps.
+    it('moves monotonically with no frame-to-frame jump big enough to read as a flash', () => {
+        let prev = outroState(10, 10);
+        for (let f = 1; f <= SHARE_VIDEO.outroSeconds * SHARE_VIDEO.fps; f++) {
+            const s = outroState(10 + f / SHARE_VIDEO.fps, 10);
+            for (const k of ['move', 'text'] as const) {
+                expect(s[k]).toBeGreaterThanOrEqual(prev[k]);
+                expect(s[k] - prev[k]).toBeLessThan(0.2);
+            }
+            expect(s.audio).toBeLessThanOrEqual(prev.audio);
+            expect(prev.audio - s.audio).toBeLessThan(0.2);
+            prev = s;
+        }
     });
 });
 
@@ -108,8 +208,8 @@ describe('classifyLength', () => {
         expect(classifyLength(120_000).kind).toBe('long');
     });
 
-    it('refuses anything past the assumed ceiling, counting the end card', () => {
-        const ceilingMs = SOCIAL_VIDEO_MAX_SECONDS_UNVERIFIED * 1000;
+    it('refuses anything past the ceiling, counting the end card', () => {
+        const ceilingMs = SHARE_VIDEO_MAX_SECONDS * 1000;
         expect(classifyLength(ceilingMs - SHARE_VIDEO.outroSeconds * 1000).kind).toBe('long');
         expect(classifyLength(ceilingMs).kind).toBe('too-long');
     });
