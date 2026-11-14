@@ -1,28 +1,20 @@
 ---
 status: draft
-last_validated: 2026-11-11
+last_validated: 2026-11-14
 ---
 
 # Organizations
 
-> **Status:** design, decided 2026-10-11. The org *container* (CRUD, members, roles,
-> invites, context switching) ships and works; nothing it contains is scoped by it yet. The
-> first slice of phase 5 is built: **reply spaces for personal prompts** (§ 5, § 6).
-> **Revised 2026-11-01** (Antiphony's [`specs/audio-service-and-groups.md`](https://github.com/bbthorson/antiphony/blob/master/specs/audio-service-and-groups.md)):
-> an org is an **atmospheric group**, so its identity, profile, members and roles follow the
-> opensocial.group model (§ 5, "The org as a group"). Reply access, the CRM and billing stay Vox
-> Pop's. Antiphony becomes an audio service, so it no longer mints the org's DID.
-> **Revised 2026-11-02:** an opensocial group's host *is* its PDS, so Antiphony can't hold an
-> org's prompts and reply spaces under the org's DID (§ 5, "Where org records live"). Org-owned
-> prompts and reply spaces wait on Antiphony's audio-service mode and a group host. Personal
-> prompts and their reply spaces are unaffected. What is unblocked and what is blocked: § 9.
-> **Revised 2026-11-11:** two things the 2026-11-02 text got wrong, and one decision. Antiphony's
-> audio-service mode for space records is **shipped** (in `@antiphony/shared` 0.13.0), so an org
-> prompt and its private replies can live on a group host and be processed by Antiphony as
-> **remote posts** today (§ 5, "Remote posts"). Antiphony will **never call Vox Pop** to ask who
-> may read a space: there is no `checkUserAccess` callback, and Vox Pop decides access before it
-> hands out a playback URL (§ 8). And the group host is chosen for the prototype:
-> **opensocial.fyi**. What is left is Vox Pop's own work and unknowns on the group host (§ 9).
+> **Status:** design, decided 2026-10-11 and revised four times since (the log is § 12). The
+> org *container* (CRUD, members, roles, invites, context switching) ships and works; nothing it
+> contains is scoped by it yet. The first slice of phase 5 is built: **reply spaces for personal
+> prompts** (§ 5, § 6).
+> **Where it stands (2026-11-14):** an org is an **atmospheric group** (opensocial.group), and a
+> group's host is its PDS, so an org's prompts and reply spaces live on the group host
+> (**opensocial.fyi** for the prototype) and reach Antiphony as **remote posts** (§ 5). Antiphony
+> never calls Vox Pop to ask who may read a space; Vox Pop decides before it hands out a playback
+> URL (§ 8). The **Spaces public beta starts 2026-12-01**; what it changes here is § 5, "Spaces
+> public beta". What is unblocked and what is blocked: § 9.
 > **Owner:** Brad. **Companions:** [`data-separation.md`](data-separation.md) (which tier owns
 > what), [`archive/people-enrichment-split.md`](archive/people-enrichment-split.md) (the CRM
 > storage this builds on), and Antiphony's
@@ -189,10 +181,9 @@ same group, members and roles work in any other atproto app that supports groups
   `UserRecord.orgMemberships` become an index built from it, so another app's view of the team
   can't drift from Vox Pop's.
 - **Reply access stays Vox Pop's.** Flat roles can't say "private to the author", "open on this
-  prompt" or "people the author approved". Whether an opensocial host accepts a `managing-app`
-  read policy or only flat roles is unverified (2026-11-11), so the rule may have to live
-  entirely in Vox Pop's own access check (§ 8), with the space on the host readable only by the
-  role Vox Pop writes as.
+  prompt" or "people the author approved". An opensocial host offers only flat roles
+  (the proposal, checked 2026-11-14), so the rule lives entirely in Vox Pop's own access check
+  (§ 8), with the space on the host readable only by the role Vox Pop writes as.
 - **Not in the group:** the people database, notes, tags, rollups and billing. They're about
   phone-number people and covered by Vox Pop's privacy promises, so they stay in Postgres. A group
   space would expose them to every app the group uses.
@@ -325,6 +316,72 @@ reply:        at://{authority}/space/audio.voxpop.space.replies/{promptRkey}/{au
   `com.voxpop` root, which names a domain Vox Pop doesn't control.
 - Spaces are access control, not encryption: Antiphony can read replies, as it can today.
 
+### Spaces public beta (checked 2026-11-14)
+
+The Spaces public beta starts **2026-12-01**. That day the reference PDS and Bluesky's PDS fleet
+switch to the 2026-11-12 alpha protocol, and earlier alphas stop working with them
+([announcement](https://atproto.com/blog/getting-ready-for-the-spaces-public-beta); Antiphony's
+side is [antiphony#252](https://github.com/bbthorson/antiphony/pull/252) and its
+`specs/spaces-beta-readiness.md`). Checked against this repo:
+
+| Concern | Vox Pop today | Action |
+| :--- | :--- | :--- |
+| Spaces SDK packages (`@atproto/*` alpha builds) | None. `apps/web` uses stable `@atproto/oauth-client-node` and `@atproto-labs/handle-resolver`, which aren't Spaces packages | None |
+| OAuth scopes | `atproto` only, for creators and repliers | None now; see "When this is built" below |
+| `audio.voxpop.space.replies` lexicon | Not published or vendored: a constant in `packages/shared/nsid.ts` | Publish it with `title` (not `name`) if it is ever published |
+| Personal reply spaces | Antiphony's `PUT` / `DELETE /api/v1/spaces`, both policies `managing-app` | None: those policy names are Antiphony's own and never reach another host. Antiphony's REST contract is unchanged (0.10.9) |
+| Org reply spaces, remote posts, delegation, rechecks | Not built. The webhook receiver logs `remote.*` events and does nothing | None |
+| Managing-app endpoint | None served, none planned (§ 8) | None |
+| Alpha PDS (`pds-spaces-alpha`, `spaces-alpha.host.bsky.network`) | Not used | None |
+| Space URIs | Nothing stores one (Postgres keys by post id). The BFF builds and parses them only in `apps/vox-pop-api/src/lib/space-uri.ts` | Change that one file if the format changes |
+
+**The space URI format may change before the beta.** The protocol team expects
+`at:space/<authority>/<type>/<skey>/<author>/<collection>/<rkey>` in place of
+`at://<authority>/space/…` (about 75% likely, decided after the IETF meeting the week of
+2026-11-16; [discussion](https://discourse.atmosphere.community/t/combined-uri-syntax-proposal-at-public-and-at-space/1393)).
+Public URIs keep `at://`. Personal reply spaces have held replies since 2026-10-11, so replies
+under the old form already exist on Antiphony. Moving them is Antiphony's job (one contract
+minor, per its readiness spec). Vox Pop reads only the post id, the last segment in both forms,
+so nothing here moves. **Put no org reply in a space until the format is announced.**
+
+**What opensocial.fyi accepts (checked 2026-11-14).** The opensocial.group proposal models
+access as **flat RBAC**: each space has an `access` record granting roles scopes on it, "no
+deny rules or caveats", and no managed-space or managing-app policy. The proposal still calls
+itself "a peer of the simplespace implementation", which the 2026-11-12 alpha removed, and the
+host's `describeServer` reports `spacesAlpha: true`. So it hasn't visibly been updated for the
+beta, and Antiphony's readiness spec expects it may lag and plans a live check after
+2026-12-01. This settles the plan: **flat roles on the host, the finer rule in Vox Pop's own
+access check** (§ 8). Re-check before building phase 6.
+
+Nothing found blocks the later move of org membership into the group's members space, with
+Postgres as an index of it (§ 5, "The org as a group"; Antiphony's `audio-service-and-groups.md`
+step 5). The proposal's flat roles hold `owner` / `admin` / `member` as they are. It waits on the
+host moving to the beta protocol, not on anything in this repo.
+
+**When this is built, use the beta names**, not the alpha ones:
+
+- **Scopes.** A named space scope's parameter is `spaceType`, not `type`:
+  `space?spaceType=audio.voxpop.space.replies&authority=*`. The positional form
+  `space:audio.voxpop.space.replies?authority=*` is unchanged. A replier who signs in only to
+  hear their own reply needs `read_self`. A session that mints delegation tokens for Antiphony
+  needs `read`.
+- **Spaces on a protocol host** take one policy: `com.atproto.personalspace.policy`,
+  `com.atproto.memberspace.policy` (`publicRead`, `publicWrite`, `allowedApps` as URIs,
+  `publishPolicy`, `publishMembers`) or `com.atproto.managedspace.policy` (`managingApp` as a
+  `did#serviceId`, never a bare DID). Calls are `com.atproto.space.createSpace` / `updateSpace`
+  / `deleteSpace` (outputs say `space`, not `uri`). Members are set with
+  `com.atproto.memberspace.putMembers` / `removeMembers`, up to 100 per call.
+- **Delegation.** `com.atproto.space.getDelegationToken` is unchanged. A token is single use and
+  lives 60 s, so mint it right before the Antiphony call that spends it. Until a writer's PDS
+  publishes an `#atproto_kem` key, a delegated registration answers `422 REMOTE_RECORD_INVALID`.
+  Fall back to the pushed path for that case rather than failing.
+- **Antiphony errors:** `403 REMOTE_DELEGATION_REFUSED` means the token was refused or spent,
+  never that the space is gone. `404 REMOTE_RECORD_NOT_FOUND` means deleted, `503` means retry,
+  and `422` is the case above. `remote.recheck_requested` is answered with
+  `POST /api/v1/remote-posts/recheck` and `{ space, delegationToken }`.
+- **Space reads**, if Vox Pop ever reads space records itself: consider `@atproto/lex-space`
+  (Antiphony moved onto it) over hand-written `authorizeSpaceSync` and RFC 9421 MAC code.
+
 ## 6. Write paths
 
 ### Prompt create
@@ -384,8 +441,17 @@ thread's root author and updates the personal rollup. Add:
 - **Reply content:** the prompt's reply access, answered by one function in the BFF, called
   before any signed playback URL or transcript leaves it. Antiphony does not call Vox Pop for
   this and is not planned to (corrected 2026-11-11: there is no `checkUserAccess` callback, so
-  Vox Pop serves no Antiphony-facing access endpoint). If a group host supports managed spaces,
-  that host would be the caller; that is unverified and a separate question.
+  Vox Pop serves no Antiphony-facing access endpoint). opensocial.fyi offers flat roles only
+  (§ 5, "Spaces public beta"), so no host calls Vox Pop either.
+- **If Vox Pop ever becomes a managing app** for spaces on a protocol host, build it to the beta
+  names: serve `GET /xrpc/com.atproto.managedspace.checkAccess?space=…&repo=…&clientId=…` →
+  `{ "read": bool, "write": bool }`. With no `repo`, answer `read: true` only for a publicly
+  readable space, which a reply space never is. The caller is the space's host. Verify its
+  service auth with `lxm=com.atproto.managedspace.checkAccess` and the space authority's key.
+  Publish the endpoint as a service entry in `infra/did-web/` and name it as `managingApp` by
+  `did#serviceId`, leaving the `#atproto_space_host` and `#atproto` entries Antiphony relies on
+  alone. Keep the answer cheap: the host turns an error or a reply slower than 10 s into
+  `UpstreamFailure`.
 
 ## 9. Phasing
 
@@ -452,7 +518,8 @@ opensocial.fyi.
 
 - How opensocial.fyi issues space credentials. Antiphony has had no conformance run against a
   real opensocial host; the push path is chosen because it doesn't depend on this.
-- Whether the host accepts a `managing-app` read policy or only flat roles (§ 5).
+- Whether the live host matches the proposal's flat roles (answered from the proposal on
+  2026-11-14, § 5, "Spaces public beta"), and when it moves to the beta protocol.
 - Whether a member's acceptance record must be written from their own PDS. The proposal text
   implies yes, and that acceptance controls roster listing, not access. Unconfirmed.
 
@@ -509,3 +576,25 @@ Decided 2026-10-28.
   invite UI is built, invites address a handle or DID instead. The org's `billingEmail` is a
   different thing (an org contact for billing) and is unaffected.
 
+## 12. Revision log
+
+The status notes that used to head this spec, kept for the argument behind each change.
+
+- **2026-11-01** (Antiphony's [`specs/audio-service-and-groups.md`](https://github.com/bbthorson/antiphony/blob/master/specs/audio-service-and-groups.md)):
+  an org is an **atmospheric group**, so its identity, profile, members and roles follow the
+  opensocial.group model (§ 5, "The org as a group"). Reply access, the CRM and billing stay Vox
+  Pop's. Antiphony becomes an audio service, so it no longer mints the org's DID.
+- **2026-11-02:** an opensocial group's host *is* its PDS, so Antiphony can't hold an org's
+  prompts and reply spaces under the org's DID (§ 5, "Where org records live"). Org-owned prompts
+  and reply spaces wait on Antiphony's audio-service mode and a group host. Personal prompts and
+  their reply spaces are unaffected.
+- **2026-11-11:** two things the 2026-11-02 text got wrong, and one decision. Antiphony's
+  audio-service mode for space records is **shipped** (in `@antiphony/shared` 0.13.0), so an org
+  prompt and its private replies can live on a group host and be processed by Antiphony as
+  **remote posts** (§ 5, "Remote posts"). Antiphony will **never call Vox Pop** to ask who may
+  read a space: there is no `checkUserAccess` callback (§ 8). And the group host is chosen for
+  the prototype: **opensocial.fyi**.
+- **2026-11-14:** the Spaces public beta (2026-12-01) checked against this spec (§ 5, "Spaces
+  public beta"). Nothing Vox Pop runs needed a protocol change. opensocial.fyi's model is flat
+  roles, answering the § 9 unknown. Space URIs in the BFF now go through one module, ahead of a
+  possible format change.

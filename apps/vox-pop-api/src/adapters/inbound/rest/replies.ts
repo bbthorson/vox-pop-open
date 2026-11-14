@@ -477,7 +477,7 @@ app.openapi(getByIdRoute, async (c) => {
                 502,
             );
         }
-        const rootId = rootUri.slice(rootUri.lastIndexOf('/') + 1);
+        const rootId = postIdFromUri(rootUri);
         if (rootId === replyId) {
             // A reply whose root resolves to itself is malformed — never let the
             // replier's own `isAuthor` grant owner-tier. Fall back to non-owner.

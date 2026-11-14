@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-24
+last_validated: 2026-11-14
 ---
 
 # Noise removal
@@ -56,9 +56,12 @@ it and nothing writes them.
 
 ## Next
 
-This tier is also meant to carry the "own your DID" upgrade: accounts get an
-Antiphony-minted DID by default and claiming it as their own is paid. That part
-waits on Antiphony's DID minting.
+This tier was also meant to carry an "own your DID" upgrade, on the assumption
+that Antiphony would mint a DID per account. It won't (2026-11-01): creators sign
+in with their own AT Protocol accounts, personal prompts sit under Vox Pop's app
+DID, and an org's DID is minted by its group host. What survives is claiming an
+**org's** DID as a paid upgrade, still undecided
+([`specs/organizations.md`](../../specs/organizations.md) § 5 and § 10, question 3).
 
 ## Ties into
 

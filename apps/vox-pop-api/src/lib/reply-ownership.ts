@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { callAntiphonyJson } from './antiphony-client.js';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
+import { postIdFromUri } from './space-uri.js';
 import { errorEnvelope } from './error-envelope.js';
 
 /**
@@ -41,10 +42,6 @@ export type OwnershipResult = { ok: true } | { ok: false; status: number; errorB
 export type ThreadContextResult =
     | { ok: true; target: AntiphonyPostView; root: AntiphonyPostView }
     | { ok: false; status: number; errorBody: ErrorEnvelope };
-
-function postIdFromUri(uri: string): string {
-    return uri.slice(uri.lastIndexOf('/') + 1);
-}
 
 export async function assertViewerOwnsThreadRoot(
     c: Context,

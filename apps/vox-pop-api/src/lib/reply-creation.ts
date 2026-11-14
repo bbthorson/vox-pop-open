@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { AudioEmbed, ReplyRef, StrongRef } from 'shared/types/audio';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
+import { postIdFromUri } from './space-uri.js';
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
 import { actingIdentity } from './acting-identity.js';
 import { ensureReplySpace } from './reply-space.js';
@@ -50,15 +51,6 @@ export function resolveReplyRefs(parentView: AntiphonyPostView): ReplyRef {
     const root: StrongRef =
         parentView.kind === 'reply' && parentView.record.reply ? parentView.record.reply.root : parent;
     return { root, parent };
-}
-
-/**
- * Recover a post id from its `at://` uri (the id is the last path segment) —
- * matches Antiphony's own `postIdFromUri` in `posts.ts`. Used to key the
- * BFF's `prompt_app_state` counter, which is stored by post id, not full uri.
- */
-function postIdFromUri(uri: string): string {
-    return uri.slice(uri.lastIndexOf('/') + 1);
 }
 
 /** `error.code` when the parent is a reply rather than a prompt. */

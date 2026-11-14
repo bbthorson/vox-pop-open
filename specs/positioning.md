@@ -48,7 +48,7 @@ buyers instead of being four products sharing a logo.
 
 ### Why "space" is the right word and still needs care
 
-`atproto spaces` is real and shipped an alpha on 2026-08-21 (Proposal 0016;
+`atproto spaces` is real: an alpha on 2026-08-21, public beta from 2026-12-01 (Proposal 0016;
 the research trail is in [`archive/organizations-2026-09.md`](./archive/organizations-2026-09.md)
 § 11). So the vocabulary is grounded rather than invented.
 

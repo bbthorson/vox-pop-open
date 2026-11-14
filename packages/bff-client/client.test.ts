@@ -128,7 +128,12 @@ describe('isSameOriginPath', () => {
         expect(isSameOriginPath('/atproto/authorize-login')).toBe(true);
         expect(isSameOriginPath('/atproto/callback')).toBe(true);
         expect(isSameOriginPath('/atproto/client-metadata.json')).toBe(true);
-        expect(isSameOriginPath('/atproto/consume-token')).toBe(true);
+    });
+
+    it('no longer carves out /atproto/consume-token — the route is gone', () => {
+        // The browser login sets its cookie in the callback now, so the token
+        // swap was removed from apps/web. Its entry outlived it until 2026-11-14.
+        expect(isSameOriginPath('/atproto/consume-token')).toBe(false);
     });
 
     it('no longer carves out /atproto/authorize — the connect ceremony is gone', () => {

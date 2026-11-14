@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
-import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { getVoicemailRouting } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
@@ -53,11 +53,6 @@ interface VoicemailTarget {
 }
 
 const app = new Hono();
-
-/** Recover a post id from its `at://` uri — the id is the last path segment. */
-function postIdFromUri(uri: string): string {
-    return uri.slice(uri.lastIndexOf('/') + 1);
-}
 
 /**
  * Antiphony's post → the channel-facing target shape. `title` falls back to the

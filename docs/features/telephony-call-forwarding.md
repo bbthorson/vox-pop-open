@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-28
+last_validated: 2026-11-14
 ---
 
 # Call forwarding
@@ -41,8 +41,8 @@ has a live carrier redirect pointed at Vox Pop, and only Vox Pop can release it.
 Locking them out of the delete path would strand a real phone line.
 
 The tier comes from the BFF's `GET /users/me` on the caller's bearer
-(`resolveViewer`), never from the request. Telephony has no `firebase-admin` and
-cannot verify a token itself, so asking the BFF is the only trustworthy source. A
+(`resolveViewer`), never from the request. Telephony doesn't verify session
+tokens itself, so asking the BFF is the only trustworthy source. A
 profile with no `tier` normalises to `free`, so it **fails closed** — an
 unparseable or legacy user doc is refused rather than waved through.
 
@@ -74,8 +74,9 @@ willingness-to-pay lever and was dropped in favour of this one.
 Sending `tier: 'paid'` in the body does not claim a plan and cannot get past the
 gate; there's a regression test for exactly that. The collision is real and
 confusing enough that it produced a bad PR in August 2026 — renaming the record
-field to `numberKind: 'shared' | 'dedicated'` is the fix, deferred because it
-needs a dual-read window and a Firestore index change (see `docs/tech-debt.md`).
+field to `numberKind: 'shared' | 'dedicated'` is the fix. Its old blocker, a
+Firestore index change, is gone: the config is jsonb in Postgres now, so the
+rename is one migration (see `docs/tech-debt.md`, § `CallForwardingConfig.tier`).
 
 ## Ties into
 

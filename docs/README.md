@@ -20,6 +20,7 @@ agent/contributor working guide see [`../CLAUDE.md`](../CLAUDE.md).
 | [`archive/apps-web-cloudflare-cutover.md`](archive/apps-web-cloudflare-cutover.md) | Executed cutover runbook for migrating `apps/web` to Cloudflare Workers (completed 2026-08-15). |
 | [`archive/mobile-identity-cutover.md`](archive/mobile-identity-cutover.md) | Executed memo removing Firebase client SDK from `apps/mobile` (completed 2026-08-09). |
 | [`archive/tech-debt-resolved-2026H2.md`](archive/tech-debt-resolved-2026H2.md) | Tech-debt entries resolved in 2026-H2 (Drift #7–#10, Next 16, Astro 7, the Gemini → Clef move, …) with their narratives. |
+| [`archive/security-audit-2026-08.md`](archive/security-audit-2026-08.md) | The August 2026 dependency (`npm audit`) triage, re-triaged in September and superseded by [`security-log.md`](security-log.md) on 2026-10-10. |
 | [`archive/url-migration.md`](archive/url-migration.md) | Archived registry of hardcoded prod URLs from the `voxpop.audio` cutover (finished). Current hosts: `beta-smoke-test.md` § Hosts. |
 | [`local-dev.md`](local-dev.md) | Running the full stack locally (`npm run dev:stack` — PGlite + web + public + seed) and troubleshooting. |
 | [`beta-smoke-test.md`](beta-smoke-test.md) | ~10-min manual post-deploy pass over the core journeys — catches domain/config drift. Also holds the current production **hosts** table. |
@@ -32,7 +33,6 @@ agent/contributor working guide see [`../CLAUDE.md`](../CLAUDE.md).
 | [`manual-bff-deploy.md`](manual-bff-deploy.md) | Emergency runbook for manual BFF deployments when GitHub Actions is unavailable. |
 | [`voice.md`](voice.md) | Brand tone of voice and editorial register for marketing and UI copy. |
 | [`SECURITY.md`](SECURITY.md) / [`security-log.md`](security-log.md) | Security architecture notes (the disclosure policy is the root [`SECURITY.md`](../SECURITY.md)) and the running log of security-relevant changes. |
-| [`security-audit-2026-08.md`](security-audit-2026-08.md) | August 2026 security audit findings, threat model, and posture evaluation. |
 | [`creator-onboarding.md`](creator-onboarding.md) | User onboarding flow for creators (account registration, handle reservation). |
 | [`listener-reply-flow.md`](listener-reply-flow.md) | Frictionless voice response and phone verification flow for listeners. |
 | [`decisions/`](decisions/) | Architecture decision records (e.g. `client-caller-split.md`). |

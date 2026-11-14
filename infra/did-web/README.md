@@ -86,8 +86,8 @@ reported.
 
 ### What replaced it
 
-`#atproto_space_host` — from atproto's permissioned-data work ("spaces", now in
-alpha) — names the host serving a space authority's repos. That describes what
+`#atproto_space_host` — from atproto's permissioned-data work ("spaces": alpha
+since 2026-08-21, public beta from 2026-12-01) — names the host serving a space authority's repos. That describes what
 Antiphony is: custody and processing, no public sync surface. Antiphony's custody
 check now accepts it and *prefers* it, mirroring the protocol's own rule that
 `#atproto_pds` is the fallback when no space host is published. See

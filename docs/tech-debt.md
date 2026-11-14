@@ -932,6 +932,12 @@ moot** now that there's no publish path at all.
 > [`bbthorson/antiphony`](https://github.com/bbthorson/antiphony) decision, not
 > one taken here. Re-check when spaces leave alpha **and** a product need (gated
 > or subscriber-only audio) actually wants a non-public data plane.
+>
+> **2026-11-14:** spaces enter public beta on 2026-12-01, which retires reason (b)
+> in part: the protocol is meant to be stable enough to build on, though alpha data
+> doesn't migrate cleanly into it. Reasons (a) and (c) are unchanged, so this entry
+> stays parked. The beta check for this repo is in
+> [`specs/organizations.md`](../specs/organizations.md) § 5, "Spaces public beta".
 
 ### Dot playback dropped seek, speed, and elapsed time — parked on clip length — `[doc-only]`
 

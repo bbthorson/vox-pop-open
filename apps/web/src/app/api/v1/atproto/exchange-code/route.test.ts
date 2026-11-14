@@ -3,8 +3,8 @@ import { NextResponse } from 'next/server';
 import { createTestRequest, MOCK_RATE_LIMITS } from '@/test/api-helpers';
 
 /**
- * Tests for `POST /api/v1/atproto/exchange-code` — the mobile counterpart of
- * `consume-token`, redeeming a one-time handoff code for the session JWT pair.
+ * Tests for `POST /api/v1/atproto/exchange-code` — apps/mobile's end of the
+ * login, redeeming a one-time handoff code for the session JWT pair.
  *
  * This route is unauthenticated by necessity (the caller has no session yet),
  * so the tests lean on the two things that stand in for auth: the rate limit,

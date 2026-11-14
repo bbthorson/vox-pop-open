@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-28
+last_validated: 2026-11-14
 ---
 
 # CLAUDE.md
@@ -383,7 +383,9 @@ Before touching `.github/workflows/ci.yml`:
     hears them. Decided 2026-10-11; the container ships, nothing is scoped by it yet.
     Reply spaces for personal prompts are built (`apps/vox-pop-api/src/lib/reply-space.ts`):
     reply audio uploads name their parent, and reply playback URLs are signed and expire —
-    never store one.
+    never store one. The Spaces public beta (2026-12-01) is checked in its § 5; the BFF builds
+    and parses `at://` URIs only in `apps/vox-pop-api/src/lib/space-uri.ts`, since the space
+    URI format may change.
 *   **Admin dashboard:** `specs/admin-dashboard.md` — P0 built (`requireAdmin()`
     on an `ADMIN_DIDS` allowlist, the `(admin)` route group, a live
     `GET /admin/overview`), plus the Users, Content, Ops and Audit routes.
@@ -417,8 +419,8 @@ read them as descriptions of the tree.**
 *   **Feature catalog:** `docs/features.yaml`, plus `docs/features/<id>.md` for
     any gated one · **Gate policy:** `docs/feature-gates.md`
 *   **Roadmap:** `docs/roadmap.md` · **Tech debt & drift:** `docs/tech-debt.md`
-*   **Security:** `docs/SECURITY.md`, `docs/security-audit-2026-08.md`,
-    `docs/security-log.md`
+*   **Security:** `docs/SECURITY.md`, `docs/security-log.md` (the live record; the
+    August dependency audit is archived at `docs/archive/security-audit-2026-08.md`)
 *   **Open audit findings:** `docs/ux-audit-2026-07.md` (apps/web inbox),
     `docs/ux-audit-apps-public-2026-07.md` (capture surface)
 *   **Decisions:** `docs/decisions/` · **Test accounts:** `docs/testing/`

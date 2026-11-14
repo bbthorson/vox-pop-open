@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { toProfileViewBasic, type ProfileView } from 'shared/types/views';
 import { ReplierForOwner as ReplierForOwnerComponent } from './openapi-components.js';
 import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
-import { AntiphonyPostViewSchema, type AntiphonyPostView } from './antiphony-post-view.js';
+import { AntiphonyPostViewSchema, postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
 import { resolveReplierIdentities } from './reply-identity.js';
 import { replyAppEnrichmentService } from './ports/bindings.js';
 import { toReplierForOwner } from './contact-pii.js';
@@ -49,12 +49,6 @@ export const ComposedReplyViewSchema = AntiphonyPostViewSchema.extend({
     aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short', 'gated']).optional(),
 }).openapi('ComposedReplyView');
 export type ComposedReplyView = z.infer<typeof ComposedReplyViewSchema>;
-
-/** Recover a post id from its `at://` uri (last path segment) — matches
- *  Antiphony's own `postIdFromUri` and the enrichment doc key. */
-function postIdFromUri(uri: string): string {
-    return uri.slice(uri.lastIndexOf('/') + 1);
-}
 
 interface ComposeContext {
     identities: Map<string, ProfileView>;

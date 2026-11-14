@@ -1,8 +1,8 @@
 import type { Context } from 'hono';
-import { XRPC_NSID } from 'shared/nsid';
+import { NSID, XRPC_NSID } from 'shared/nsid';
 import type { StatCounts, TenantStats } from 'shared/types/stats';
 import { logger } from './logger.js';
-import { postIdFromUri } from './antiphony-post-view.js';
+import { postIdFromUri, publicRecordUri, spaceRecordUri, spaceUri } from './space-uri.js';
 
 /**
  * Local-dev in-memory fake for the Antiphony platform.
@@ -157,14 +157,14 @@ const cidFor = (postId: string) => `stub-cid-${postId}`;
  */
 const uriFor = (p: StubPost) =>
     p.space
-        ? `at://${STUB_APP_DID}/space/${p.space.type}/${p.space.skey}/${STUB_APP_DID}/dev.antiphony.audio.post/${p.postId}`
-        : `at://${p.authorId}/dev.antiphony.audio.post/${p.postId}`;
+        ? spaceRecordUri(STUB_APP_DID, p.space, STUB_APP_DID, NSID.AudioPost, p.postId)
+        : publicRecordUri(p.authorId, NSID.AudioPost, p.postId);
 
 // ─── Fixture (mirrors scripts/seed-dev.ts) ──────────────────────────────────
 
 const DEV_USER = 'dev-test-user-001';
 const JANE = 'seed-user-jane';
-const THREAD_ROOT_URI = `at://${DEV_USER}/dev.antiphony.audio.post/seed-prompt-replies`;
+const THREAD_ROOT_URI = publicRecordUri(DEV_USER, NSID.AudioPost, 'seed-prompt-replies');
 
 const FIXTURE: StubPost[] = [
     {
@@ -574,7 +574,7 @@ export function stubUpstream(
     if (spaceMatch) {
         const space = { type: decodeURIComponent(spaceMatch[1]), skey: decodeURIComponent(spaceMatch[2]) };
         const view = (policies: { readPolicy: string; writePolicy: string }) => ({
-            uri: `at://${STUB_APP_DID}/space/${space.type}/${space.skey}`,
+            uri: spaceUri(STUB_APP_DID, space),
             type: space.type,
             skey: space.skey,
             ...policies,

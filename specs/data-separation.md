@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-11
+last_validated: 2026-11-14
 ---
 
 # Data Separation: A Three-Tier Hub-and-Spoke Architecture
@@ -69,7 +69,8 @@ The canonical records (posts, profiles) are stored in Antiphony's central databa
 
 ```
 Antiphony Database (api.antiphony.dev)
-└── dev.antiphony.audio.post                     ← canonical posts (prompts + replies)
+├── dev.antiphony.audio.post                     ← canonical posts (prompts + replies)
+└── space audio.voxpop.space.replies/{rkey}      ← one per personal prompt, holding its replies
 
 Vox Pop Postgres (Neon / local PGlite)
 ├── users                                        ← accounts & credentials
@@ -141,6 +142,10 @@ personal one. Vox Pop holds the id map either way ([`organizations.md`](organiza
 **Revised 2026-11-11:** only the personal case is held by Antiphony. An org's prompts and
 replies live on the org's group host and reach Antiphony as registered remote posts, which
 carry no `authorId` at all, so for those the id map is keyed by the reply's URI.
+**Vox Pop stores post ids, never `at://` URIs** (2026-11-14). Postgres keys every row by the
+post's rkey, and the BFF builds and parses URIs only in
+`apps/vox-pop-api/src/lib/space-uri.ts`, because the space URI format may change before the
+Spaces public beta ([`organizations.md`](organizations.md) § 5, "Spaces public beta").
 The platform side of this decision is antiphony's
 [`atproto-authority-model.md`](https://github.com/bbthorson/antiphony/blob/master/specs/atproto-authority-model.md)
 § D2 and § D5.
@@ -156,3 +161,4 @@ The platform side of this decision is antiphony's
 - **2026-08-19** — Migrated telephony and web deployables to Cloudflare Workers. Migrated app data from Firestore to Neon Postgres. Deleted `apps/audio-rendition`.
 - **2026-09-24** — Recorded in § 7 that Vox Pop owns audience replies and holds the phone↔user layer, with a guard so only opaque uids reach Antiphony.
 - **2026-10-11** — Amended § 7: replies to org prompts are held under the org's DID, in the prompt's reply space ([`organizations.md`](organizations.md) § 5).
+- **2026-11-14** — Revalidated against the tree. § 4 shows the per-prompt reply spaces Antiphony holds; § 7 records that Vox Pop stores post ids rather than URIs, and that URI handling lives in one BFF module ahead of a possible space URI format change.

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-28
+last_validated: 2026-11-14
 ---
 
 # Feature gates
@@ -30,10 +30,10 @@ The catalog records this as `rationale` on every paid entry:
 | :--- | :--- | :--- |
 | `recurring_cost` | A real invoice arrives whether or not the feature is used | Phone lines: ~$1.15/mo per dedicated number, plus per-minute PSTN and per-call Lookup |
 | `compute_cost` | Variable cost that scales with usage | Per-reply LLM inference, audio denoising |
-| `willingness_to_pay` | No cost story — priced because it's valuable | **None left.** Both instances were dropped rather than built |
+| `willingness_to_pay` | No cost story — priced because it's valuable | **One left, unbuilt:** `organizations.create` (`status: planned`). The two before it were dropped rather than built |
 
-Both `willingness_to_pay` entries the catalog ever held were dropped rather than
-built, which is the pattern this column exists to make visible:
+The first two `willingness_to_pay` entries the catalog held were dropped rather
+than built, which is the pattern this column exists to make visible:
 
 - **`prompts.live-limit`** — capping free accounts at one live prompt. Proposed
   twice, built never; a second live prompt costs nothing to serve. Superseded by
@@ -45,7 +45,10 @@ built, which is the pattern this column exists to make visible:
   by `compute_cost`. Splitting it that way left counts free for everyone and
   removed the last gate with no invoice behind it.
 
-Every paid entry in the catalog now has a real bill.
+Every **shipped** paid entry now has a real bill. The one exception in the
+catalog is planned, not shipped: `organizations.create`, whose paid tier is
+still undecided ([`specs/organizations.md`](../specs/organizations.md) § 10,
+question 3). Expect it to go the same way unless a cost appears.
 
 **Free by policy, regardless of tier:** web recording, prompt creation, the embed
 widget, speech-to-text transcription (it runs on Antiphony, not our compute), and

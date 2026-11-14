@@ -1,16 +1,20 @@
 ---
-status: active
+status: archived
 last_validated: 2026-09-23
 ---
 
 # Dependency Audit — August 2026, re-triaged September 2026
+
+> **Archived 2026-11-14.** Superseded by [`docs/security-log.md`](../security-log.md)
+> (§ 2026-10-10 onward), which tracks the open alerts. Kept as the record of the
+> August and September trees; read it for the reasoning, not for current state.
 
 Triage of the 51 findings `npm audit` reported at the repo root on 2026-08-08
 (2 critical, 26 high, 21 moderate, 2 low), **re-triaged against the tree on
 2026-09-23** (36 findings — see the next section). Scope is **supply chain
 only** — this is not an application security review. For the last code-level
 review see
-[`docs/archive/security-audit-2026-06.md`](archive/security-audit-2026-06.md).
+[`docs/archive/security-audit-2026-06.md`](security-audit-2026-06.md).
 
 **Note:** `docs/` is not part of the public-mirror sync set, so this report stays
 private.
@@ -20,7 +24,7 @@ private.
 ## Re-triage — 2026-09-23 (read this first)
 
 > **Superseded on 2026-10-10** by the Dependabot triage in
-> [`docs/security-log.md`](security-log.md) (§ 2026-10-10). That pass applied
+> [`docs/security-log.md`](../security-log.md) (§ 2026-10-10). That pass applied
 > next actions 1–3 below (it removed `google-auth-library`, took the in-range
 > fixes and moved wrangler to 4.149.0, not 4.136.3) and lists the 12 alerts
 > still open, with recommended dismissal reasons. This section stays as the
@@ -138,7 +142,7 @@ here — see their rows.
 **The one deferred item that is genuinely reachable** is `sharp` 0.34.5 in
 `apps/web`. It is in the deployed standalone output and Next's Image
 Optimization API runs it at request time against remote images. It needs
-Next 16, and is filed in [`docs/tech-debt.md`](tech-debt.md) accordingly.
+Next 16, and is filed in [`docs/tech-debt.md`](../tech-debt.md) accordingly.
 
 #### What "production dependency" does not mean
 
@@ -340,7 +344,7 @@ clean: Node 22.22.3, Java 25, ports free):
 
 `npm audit` reports **38** after this change (0 critical, 19 high, 18 moderate,
 1 low). That number will not reach zero without the two migrations filed in
-[`docs/tech-debt.md`](tech-debt.md), and even then `apps/mobile` keeps the
+[`docs/tech-debt.md`](../tech-debt.md), and even then `apps/mobile` keeps the
 count in the twenties until the Expo tree moves. **Do not treat a non-zero
 `npm audit` here as a regression signal** — re-triage against this document
 instead. The rows to re-check when anything moves are the five in

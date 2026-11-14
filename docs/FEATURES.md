@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-09-28
+last_validated: 2026-11-14
 ---
 
 # Vox Pop Feature Tiers
@@ -15,7 +15,7 @@ file actually serves it.
 > tiers in terms of `apps/core-api/` and `packages/core/` — both **deleted** in
 > Stream 4 E2 (2026-07-14) — and pointed at a `vox-pop-core` repo that became
 > `bbthorson/antiphony`. Every path in the tables below was re-verified against
-> the tree on 2026-09-28.
+> the tree on 2026-09-28, and again on 2026-11-14.
 
 | Tier | What it owns | Open source? |
 |---|---|---|
@@ -113,7 +113,7 @@ credentials or talks to Antiphony directly.
 | Creator dashboard | `apps/web/` | Next.js App Router on Cloudflare Workers; RSC via `serverProxy`, browser via `authenticatedApi` |
 | Public capture surface | `apps/public/` | Astro 7 on Cloudflare Pages/Workers; anonymous-readable profiles, reply capture, RSS, oEmbed (absorbed former `apps/marketing`) |
 | Embed widget | `apps/embed/` | Vite SPA recorder for third-party sites |
-| Mobile app | `apps/mobile/` | Expo; **Phase-0 greenfield scaffold** (see `specs/future/mobile-app.md`) |
+| Mobile app | `apps/mobile/` | Expo call-app on a local-first op-sqlite core; sync, the three tabs, recording, playback and push are wired (open items: `apps/mobile/README.md` § What is built vs. TODO) |
 
 Client-side features that are origin-coupled and therefore stay in `apps/web`
 rather than moving to the BFF:
@@ -124,8 +124,10 @@ rather than moving to the BFF:
 | AT Protocol OAuth cluster | `apps/web/src/app/api/v1/atproto/` | The redirect URI is registered with the user's PDS and can't move |
 | CSP violation reports | `apps/web/src/app/api/v1/csp-report/` | Browser posts to the reporting origin |
 
-These three are the *entire* remaining same-origin `/api/v1/*` surface — see
-`SAME_ORIGIN_PATHS` in `packages/bff-client/client.ts`.
+These three are the *entire* remaining same-origin `/api/v1/*` surface. The
+browser client's routing list for it is `SAME_ORIGIN_PATHS` in
+`packages/bff-client/client.ts`; the CSP endpoint isn't in that list because the
+browser posts to it directly, not through the client.
 
 ---
 
@@ -133,8 +135,8 @@ These three are the *entire* remaining same-origin `/api/v1/*` surface — see
 
 The root `LICENSE` is MIT and currently governs the whole tree. `lexicons/`
 carries its own MIT `LICENSE` so the license travels with the directory if it
-moves. Every workspace except `packages/shared` is `private: true`, so nothing
-else can be published by accident.
+moves. Every workspace, `packages/shared` included, is `private: true`, so
+nothing can be published by accident.
 
 The Tier-2 and Tier-3 directories are commercial *in intent* while still sitting
 under the root MIT license; applying restrictive licensing to them is an open
@@ -151,7 +153,7 @@ Where tier boundaries cross, and what's left:
 |---|---|---|
 | Canonical records vs. app data | **Resolved by extraction.** Antiphony is a separate service in a separate repo, reached only over HTTP. | `apps/vox-pop-api/src/lib/antiphony-client.ts` |
 | Enrichment coupled to Firestore triggers | **Resolved.** Enrichment is a pull-first BFF consumer with a reconciliation sweep, not an `onWrite` trigger. | `apps/vox-pop-api/src/lib/reply-enrichment.ts` |
-| Org-scoped content | **Open — blocked upstream.** The `orgId` post facet exists in the schema but nothing writes it, and Antiphony's `GET /posts` has no `orgId` filter. | Tracked in `docs/tech-debt.md` |
+| Org-scoped content | **Open, not blocked upstream** (since 2026-11-11). By design Antiphony never learns what an org is (no `orgId` filter, ever): org scoping is an app-tier Postgres index, and org content will live on the org's group host as remote posts. | `specs/organizations.md` § 5 and § 9 |
 | Auth tightly Firebase-specific | **Resolved.** Session JWTs are issued by the BFF (jose / Ed25519) and session cookies are managed same-origin. Firebase Auth is completely removed. | BFF ships the verifier; apps/web ships the issuance |
 | Storage Firebase-specific | **Resolved.** Audio blobs are stored in Antiphony and Cloudflare R2; staged audio is stored via `staged-audio-store.ts`. Firebase Storage is completely removed. | `apps/vox-pop-api/src/adapters/outbound/r2/staged-audio-store.ts` |
 | Two copies of the shared contract | **Resolved.** Upstream `@antiphony/shared` (0.14.1) is pinned and re-exported by `@vox-pop/shared` for protocol contracts; app-layer types remain local. | `packages/shared` |

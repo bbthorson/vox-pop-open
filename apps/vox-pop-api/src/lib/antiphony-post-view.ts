@@ -7,14 +7,12 @@ import { AudioPostViewSchema } from 'shared/types/audio';
 import { TimestampSchema } from 'shared/types/records';
 
 /**
- * Recover a post id from its `at://` uri — the id is the last path segment.
- * Matches Antiphony's own `postIdFromUri` and bff-client's copy in the view
- * adapter. Lives here because both `prompts.ts` and `replies.ts` need it and a
- * third private copy is how the three quietly drift apart.
+ * Recover a post id from its `at://` uri. Defined in `space-uri.ts`, the one
+ * module that builds and parses URIs (the space URI format may change before
+ * the Spaces beta), and re-exported here for the many callers that already
+ * import it alongside the post view.
  */
-export function postIdFromUri(uri: string): string {
-    return uri.slice(uri.lastIndexOf('/') + 1);
-}
+export { postIdFromUri } from './space-uri.js';
 
 /**
  * The wire shape Antiphony (`api.antiphony.dev`) returns for a hydrated post

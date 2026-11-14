@@ -12,8 +12,8 @@ import {
  *
  *   POST /disconnect — unlink the viewer's AT Proto identity.
  *
- * The rest of the AT Proto cluster (`authorize`, `callback`,
- * `client-metadata.json`, `consume-token`) stays on **apps/web**, and must: those
+ * The rest of the AT Proto cluster (`authorize-login`, `callback`,
+ * `client-metadata.json`) stays on **apps/web**, and must: those
  * are a DPoP-bound OAuth handshake held by the `@atproto/oauth-client-node` agent
  * on that origin, with a callback URL registered per-PDS. They're in the browser
  * client's `SAME_ORIGIN_PATHS` carve-out for exactly that reason.

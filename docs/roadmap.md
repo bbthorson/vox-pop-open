@@ -35,7 +35,11 @@ for `scope: 'atproto'` as a public client (`token_endpoint_auth_method: 'none'`)
 group needs what `@bbthorson/atproto-cf-auth` 0.3.0 added:
 
 - **Scopes requested per PDS.** Space scopes fail sign-in on a PDS without spaces, so the scope
-  set has to follow what the user's PDS supports instead of being one constant.
+  set has to follow what the user's PDS supports instead of being one constant. Write them in
+  the Spaces beta form (from 2026-12-01): the named parameter is `spaceType`, not `type`
+  (`space?spaceType=audio.voxpop.space.replies&authority=*`), and a replier who only hears their
+  own reply needs `read_self`, not `read`. `@atproto/oauth-scopes` can parse and check them. See
+  [`specs/organizations.md`](../specs/organizations.md) § 5, "Spaces public beta".
 - **`rpc:fyi.opensocial.*?aud=*` scopes**, to call the opensocial group XRPC methods on a group
   host.
 - **Accepting a session a group host hands over** (`obtainSession`), so Vox Pop can write as the
@@ -44,7 +48,9 @@ group needs what `@bbthorson/atproto-cf-auth` 0.3.0 added:
 
 Either port these four into Vox Pop's client or adopt `@bbthorson/atproto-cf-auth` in its place.
 The group host is chosen for the prototype (opensocial.fyi, 2026-11-11), so this decision is
-due. Which scopes opensocial.fyi actually asks for is unverified until a first run against it.
+due. Which scopes opensocial.fyi actually asks for is unverified until a first run against it,
+and the host still runs the spaces alpha (`describeServer` reports `spacesAlpha: true`,
+2026-11-14), so that run waits until it moves to the beta protocol.
 
 ### AI Enrichment
 > **Status (2026-10):** Scoring shipped in the BFF on Cloudflare Workers AI; transcription

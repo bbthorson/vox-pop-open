@@ -591,7 +591,7 @@ optional tidy-up earlier the same day and done immediately after; write-up in
 
 
 Opened 2026-08-08 by the dependency triage in
-[`docs/security-audit-2026-08.md`](../security-audit-2026-08.md). Two `npm audit`
+[`docs/archive/security-audit-2026-08.md`](security-audit-2026-08.md). Two `npm audit`
 findings against `apps/web` have **no in-range fix**, and `next@16.3.0` is the
 first release that clears both:
 
