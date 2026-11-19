@@ -19,6 +19,15 @@ import { postIdFromUri, toEpochMs } from './reply-wire';
  * offline-capable.
  */
 
+/**
+ * Where Antiphony's transcribe stage stands for one recording
+ * (`embed.processing.transcribe`). Absent means it was never asked for — true
+ * of every prompt recorded before 2026-11-07, when `POST /prompts` started
+ * requesting a transcript for each new one.
+ */
+export const TranscriptStatusSchema = z.enum(['pending', 'ready', 'failed', 'skipped']);
+export type TranscriptStatus = z.infer<typeof TranscriptStatusSchema>;
+
 /** One item from `GET /api/v1/prompts`. */
 export const PromptWireSchema = z.object({
     uri: z.string(),
@@ -33,6 +42,7 @@ export const PromptWireSchema = z.object({
         .object({
             url: z.string(),
             durationMs: z.number().int().min(0).optional(),
+            processing: z.object({ transcribe: TranscriptStatusSchema.optional() }).optional(),
         })
         .optional(),
     replyCount: z.number().int().min(0).default(0),
@@ -84,6 +94,8 @@ export interface PromptItem {
     status: 'live' | 'archived';
     createdAt: number;
     lastReplyAt: number | null;
+    /** The transcribe stage, or null when it was never requested. */
+    transcriptStatus: TranscriptStatus | null;
     /**
      * Same shape as web's `PromptView['analytics']`, so the shared helpers in
      * `@vox-pop/shared/types/prompt-performance` (`summarizeReach`,
@@ -110,6 +122,7 @@ export function toPromptItem(wire: PromptWire): PromptItem {
         status: wire.status,
         createdAt: toEpochMs(wire.record.createdAt),
         lastReplyAt: wire.lastReplyAt != null ? toEpochMs(wire.lastReplyAt) : null,
+        transcriptStatus: wire.embed?.processing?.transcribe ?? null,
         analytics: promptAnalyticsFromWire(wire),
     };
 }
@@ -137,3 +150,32 @@ export function toPromptItems(items: readonly PromptWire[]): PromptItem[] {
 export function findLivePrompt(items: readonly PromptItem[]): PromptItem | null {
     return newestLivePrompt(items);
 }
+
+/**
+ * What the prompt detail screen offers for captions.
+ *
+ * Captions are the transcript the public prompt page shows while the question
+ * plays (`capture.prompt-captions`). A prompt recorded before transcription was
+ * requested at creation has none until its author asks, which is what
+ * `POST /prompts/{postId}/transcribe` is for — apps/web offers it as "Add
+ * captions" inside the share video dialog.
+ *
+ * - `none`    — no audio, so nothing to caption; show nothing.
+ * - `ready`   — captioned already.
+ * - `pending` — being made; the screen polls until it settles.
+ * - `offer`   — never asked for, or a previous try failed or was skipped.
+ *   Asking again is safe: the route is idempotent.
+ */
+export type CaptionsState = 'none' | 'ready' | 'pending' | 'offer';
+
+export function captionsState(prompt: Pick<PromptItem, 'audioUrl' | 'transcriptStatus'>): CaptionsState {
+    if (prompt.audioUrl == null) return 'none';
+    if (prompt.transcriptStatus === 'ready') return 'ready';
+    if (prompt.transcriptStatus === 'pending') return 'pending';
+    return 'offer';
+}
+
+/** The `data` payload of `POST /api/v1/prompts/{postId}/transcribe`. */
+export const TranscribeResponseSchema = z.object({
+    transcriptStatus: TranscriptStatusSchema,
+});

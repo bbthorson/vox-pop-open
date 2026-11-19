@@ -28,6 +28,12 @@ export interface CreatePromptInput {
      * what makes retrying an ambiguous failure safe.
      */
     idempotencyKey: string;
+    /**
+     * Ask Antiphony to strip background noise (`audio.voice-isolation`,
+     * Creator Pro). The BFF refuses it for a free account with a 403
+     * `TIER_REQUIRED`; the toggle that sets this is copy, not the gate.
+     */
+    denoise?: boolean;
 }
 
 /**
@@ -55,6 +61,9 @@ export async function createPrompt(input: CreatePromptInput): Promise<string> {
                     ? { durationMs: Math.round(input.durationMs) }
                     : {}),
             },
+            // Only sent when asked for, exactly as apps/web sends it — an
+            // explicit `false` would be a no-op the server still has to parse.
+            ...(input.denoise ? { processing: { denoise: true } } : {}),
         },
         { 'Idempotency-Key': input.idempotencyKey },
     );

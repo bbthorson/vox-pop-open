@@ -13,7 +13,19 @@ import * as prompts from '@/services/prompts';
  * renders a skeleton. React Query's in-memory cache covers warm opens.
  */
 
-/** Every prompt the viewer owns, newest first. */
+/**
+ * How often the list is re-read while a transcript it shows is being made.
+ * Antiphony usually finishes in well under a minute; web polls at a similar pace.
+ */
+const TRANSCRIPT_POLL_MS = 5_000;
+
+/**
+ * Every prompt the viewer owns, newest first.
+ *
+ * Re-reads itself while any prompt's transcript is `pending`, and stops once
+ * none is — so "Making captions…" turns into "Captions on" without a pull to
+ * refresh, and an idle list costs nothing.
+ */
 export function usePrompts() {
     // Same auth gate as the inbox feed — see the note in `use-inbox.ts`.
     const { user } = useAuth();
@@ -22,6 +34,34 @@ export function usePrompts() {
         queryKey: queryKeys.prompts.list(),
         queryFn: () => prompts.listPrompts(),
         enabled: user != null,
+        refetchInterval: (query) =>
+            query.state.data?.some((p) => p.transcriptStatus === 'pending') ? TRANSCRIPT_POLL_MS : false,
+    });
+}
+
+/**
+ * Ask for captions on a prompt that has none.
+ *
+ * On success the cached prompt is marked `pending` straight away rather than
+ * waiting for the next read, which is what starts `usePrompts`' polling; that
+ * read then reports the real status. A `ready` answer (a transcript existed
+ * that this list had not seen) is written as-is.
+ */
+export function useRequestCaptions() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (promptId: string) => prompts.requestTranscript(promptId),
+        onSuccess: (status, promptId) => {
+            queryClient.setQueryData<PromptItem[]>(queryKeys.prompts.list(), (items) =>
+                items?.map((p) =>
+                    p.id === promptId
+                        ? { ...p, transcriptStatus: status === 'ready' ? 'ready' : 'pending' }
+                        : p,
+                ),
+            );
+            void queryClient.invalidateQueries({ queryKey: queryKeys.prompts.all });
+        },
     });
 }
 

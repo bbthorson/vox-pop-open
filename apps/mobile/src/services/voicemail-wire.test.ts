@@ -29,6 +29,7 @@ function prompt(over: Partial<PromptItem> = {}): PromptItem {
         status: 'live',
         createdAt: 1_000,
         lastReplyAt: null,
+        transcriptStatus: null,
         ...over,
     };
 }

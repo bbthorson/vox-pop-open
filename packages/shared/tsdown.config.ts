@@ -38,6 +38,7 @@ const entry = [
   'types/channels.ts',
   'types/deletion.ts',
   'types/envelope.ts',
+  'types/feature-upsell.ts',
   'types/features.ts',
   'types/people.ts',
   'types/prompt-performance.ts',

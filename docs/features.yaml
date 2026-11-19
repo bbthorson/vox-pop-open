@@ -43,6 +43,7 @@
     - apps/public/src/components/public/PromptCaption.tsx
     - packages/shared/utils/captions.ts
     - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+    - apps/mobile/app/prompts/[id].tsx
   status: shipped
   paid: false
   ties_into: [enrichment.transcription, prompts.authoring]
@@ -52,8 +53,8 @@
     `packages/shared/utils/captions.ts`, shared with the share video so the two
     caption a prompt identically. Prompts created before 2026-11-07 were never
     transcribed and show no captions, until their author asks for one with
-    `POST /api/v1/prompts/{postId}/transcribe` (the share video dialog's "Add
-    captions").
+    `POST /api/v1/prompts/{postId}/transcribe`: the share video dialog's "Add
+    captions" on web, and the Captions section of the prompt screen on mobile.
 
 - id: capture.embed-widget
   name: Website widget embed
@@ -107,6 +108,7 @@
     - apps/telephony/src/lib/forwarding.ts
     - apps/web/src/components/features/user/CallForwardingSetup.tsx
     - packages/hosted/services/call-forwarding.ts
+    - apps/mobile/src/components/settings/CallForwardingSetup.tsx
   status: shipped
   paid: true
   tier: creator_pro
@@ -254,6 +256,7 @@
     - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
     - apps/web/src/components/features/prompt/CreatePromptForm.tsx
     - apps/vox-pop-api/src/lib/reply-creation.ts
+    - apps/mobile/app/prompts/new.tsx
   status: shipped
   paid: true
   tier: creator_pro
@@ -319,6 +322,8 @@
     stopped working against Antiphony posts, and every marketing claim was
     dropped in #919/#920. Re-adding copy to apps/public is a product decision,
     not part of this row.
+    Mobile has no share video yet. Decided 2026-11-19 that apps/mobile will
+    render it server-side rather than on the device (spec § 6.1); not built.
 
 # ---------------------------------------------------------------------------
 # Creator dashboard
@@ -331,6 +336,8 @@
   surfaces:
     - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
     - apps/web/src/components/features/dashboard/PromptsTab.tsx
+    - apps/mobile/app/(tabs)/prompts.tsx
+    - apps/mobile/app/prompts/new.tsx
   status: shipped
   paid: false
   ties_into: [capture.web-recording]
@@ -378,6 +385,8 @@
     - apps/vox-pop-api/src/adapters/inbound/rest/media.ts
     - apps/vox-pop-api/src/lib/composed-reply-view.ts
     - apps/web/src/components/features/dashboard/RepliesTab.tsx
+    - apps/mobile/app/(tabs)/inbox.tsx
+    - apps/mobile/app/replies/[id].tsx
   status: shipped
   paid: false
   ties_into: [enrichment.ai-metadata, crm.people]
@@ -448,6 +457,7 @@
   surfaces:
     - apps/web/src/components/features/dashboard/PromptsTab.tsx
     - apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx
+    - apps/mobile/src/components/PromptPerformance.tsx
   status: shipped
   paid: false
   ties_into: [prompts.authoring, enrichment.ai-metadata]
@@ -470,6 +480,7 @@
     - apps/public/src/lib/reach.ts
     - packages/shared/types/prompt-performance.ts
     - apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx
+    - apps/mobile/src/components/PromptPerformance.tsx
   status: shipped
   paid: false
   ties_into: [dashboard.prompt-analytics, capture.web-recording, prompts.authoring]
@@ -494,6 +505,8 @@
     - apps/vox-pop-api/src/adapters/inbound/rest/people.ts
     - packages/hosted/services/person-enrichments.ts
     - apps/web/src/components/features/dashboard/PeopleClient.tsx
+    - apps/mobile/app/(tabs)/relationships.tsx
+    - apps/mobile/app/people/[uid].tsx
   status: shipped
   paid: false
   ties_into: [inbox.replies]
@@ -546,6 +559,7 @@
   surfaces:
     - apps/vox-pop-api/src/adapters/inbound/rest/atproto.ts
     - apps/web/src/app/api/v1/atproto
+    - apps/mobile/src/auth/atproto-login.ts
   status: shipped
   paid: false
   ties_into: []
@@ -560,6 +574,7 @@
     - apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts
     - apps/vox-pop-api/src/adapters/inbound/rest/users-me.ts
     - apps/web/src/components/features/user/settings/AccountSettings.tsx
+    - apps/mobile/src/components/settings/AccountSettingsScreen.tsx
   status: shipped
   paid: false
   ties_into: [identity.atproto]
@@ -600,6 +615,7 @@
     - apps/vox-pop-api/src/adapters/inbound/rest/users-me.ts
     - apps/vox-pop-api/src/lib/account-deactivation.ts
     - apps/web/src/components/features/user/settings/AccountSettings.tsx
+    - apps/mobile/src/components/settings/AccountSettingsScreen.tsx
   status: shipped
   paid: false
   ties_into: [identity.atproto, identity.phone-number, prompts.authoring]

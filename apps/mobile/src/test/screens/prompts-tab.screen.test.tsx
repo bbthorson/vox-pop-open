@@ -56,6 +56,7 @@ function prompt(overrides: Partial<PromptItem> = {}): PromptItem {
         status: 'live',
         createdAt: 1,
         lastReplyAt: null,
+        transcriptStatus: null,
         ...overrides,
     };
 }

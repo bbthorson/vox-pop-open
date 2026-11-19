@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
     PromptListSchema,
     PromptWireSchema,
+    TranscribeResponseSchema,
+    captionsState,
     findLivePrompt,
     toPromptItem,
     toPromptItems,
@@ -37,6 +39,7 @@ function item(over: Partial<PromptItem> = {}): PromptItem {
         status: 'live',
         createdAt: 0,
         lastReplyAt: null,
+        transcriptStatus: null,
         ...over,
     };
 }
@@ -101,6 +104,7 @@ describe('toPromptItem', () => {
             status: 'live',
             createdAt: Date.parse('2026-08-01T09:00:00.000Z'),
             lastReplyAt: null,
+            transcriptStatus: null,
             analytics: undefined,
         });
     });
@@ -163,5 +167,50 @@ describe('findLivePrompt', () => {
             item({ id: 'middle', createdAt: 2 }),
         ]);
         expect(found?.id).toBe('newest');
+    });
+});
+
+describe('transcript status', () => {
+    it('reads embed.processing.transcribe onto the item', () => {
+        const p = toPromptItem(
+            PromptWireSchema.parse(
+                wireFixture({
+                    embed: {
+                        url: 'https://cdn.example/p.m4a',
+                        processing: { transcribe: 'pending', trim: 'ready' },
+                    },
+                }),
+            ),
+        );
+        expect(p.transcriptStatus).toBe('pending');
+    });
+
+    it('is null for a prompt that never asked for one', () => {
+        expect(toPromptItem(PromptWireSchema.parse(wireFixture())).transcriptStatus).toBeNull();
+    });
+
+    it('parses the transcribe response', () => {
+        expect(TranscribeResponseSchema.parse({ transcriptStatus: 'ready' }).transcriptStatus).toBe('ready');
+        expect(() => TranscribeResponseSchema.parse({ transcriptStatus: 'done' })).toThrow();
+    });
+});
+
+describe('captionsState', () => {
+    const audio = 'https://cdn.example/p.m4a';
+
+    it('offers nothing for a prompt with no audio', () => {
+        expect(captionsState({ audioUrl: null, transcriptStatus: null })).toBe('none');
+        expect(captionsState({ audioUrl: null, transcriptStatus: 'ready' })).toBe('none');
+    });
+
+    it('reports ready and pending as they are', () => {
+        expect(captionsState({ audioUrl: audio, transcriptStatus: 'ready' })).toBe('ready');
+        expect(captionsState({ audioUrl: audio, transcriptStatus: 'pending' })).toBe('pending');
+    });
+
+    it('offers captions when never asked, failed or skipped — asking again is safe', () => {
+        expect(captionsState({ audioUrl: audio, transcriptStatus: null })).toBe('offer');
+        expect(captionsState({ audioUrl: audio, transcriptStatus: 'failed' })).toBe('offer');
+        expect(captionsState({ audioUrl: audio, transcriptStatus: 'skipped' })).toBe('offer');
     });
 });

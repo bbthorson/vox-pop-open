@@ -2,6 +2,7 @@
 
 import { Lock } from 'lucide-react';
 import type { FeatureId } from 'shared/types/features';
+import { FEATURE_UPSELL_COPY } from 'shared/types/feature-upsell';
 import { cn } from '@vox-pop/ui/lib/utils';
 import { MetaLabel } from '@vox-pop/ui/components/ui/meta-label';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
@@ -31,54 +32,11 @@ const PRICING_URL = `${APP_CONFIG.PUBLIC_BASE_URL}/pricing`;
  * idiom here is lifted from `ChannelsOverview`, which had already invented it
  * independently. This makes that the shared one instead of the second one.
  *
- * ## Copy lives here, not on the server
- *
- * The 403 body carries a `message`, and a client *could* just echo it. It
- * shouldn't: the server's copy is a fallback for `curl` and for clients that
- * haven't implemented the branch. `TierRequiredError` carries a `feature` id
- * precisely so the client can render something better than a sentence written
- * for a log — a heading, a reason, and a link to buy.
- *
- * Keyed by `FeatureId`, so a new gated feature that reaches a client without
- * copy is a type error rather than an empty card.
+ * The words come from `FEATURE_UPSELL_COPY` in `@vox-pop/shared`, which
+ * apps/mobile's `FeatureUpsell` reads too — so a gate pitches the same feature
+ * the same way on both. That module explains why the copy is the client's
+ * rather than the server's.
  */
-
-interface UpsellCopy {
-    title: string;
-    /** One sentence on what the feature does — the reason to want it. */
-    body: string;
-}
-
-const COPY: Record<FeatureId, UpsellCopy> = {
-    'telephony.call-forwarding': {
-        title: 'Take calls in your inbox',
-        body: 'Route your phone into Vox Pop so missed calls arrive as voice replies, transcribed and ready to triage.',
-    },
-    'telephony.dedicated-numbers': {
-        title: 'Get your own hotline',
-        body: 'A dedicated number listeners dial directly, instead of sharing the common forwarding line.',
-    },
-    'enrichment.ai-metadata': {
-        title: 'AI summaries & insights',
-        body: 'Sentiment, energy, engagement scoring, and a summary on every reply — so you can find the good ones without listening to all of them.',
-    },
-    'audio.voice-isolation': {
-        title: 'Noise removal',
-        body: 'Strip background noise and room echo from your prompt recordings.',
-    },
-    'organizations.create': {
-        title: 'Share an inbox with your team',
-        body: 'Add editors, moderators, and producers, each with their own role.',
-    },
-    'mobile.capture-all-calling': {
-        title: 'Never miss a call',
-        body: 'Unconditional forwarding turns every unanswered call into a screened voicemail.',
-    },
-    'mobile.scheduled-callbacks': {
-        title: 'Schedule a callback',
-        body: 'Propose a time and let Vox Pop bridge the call between you and the caller.',
-    },
-};
 
 interface FeatureUpsellProps {
     feature: FeatureId;
@@ -91,7 +49,7 @@ interface FeatureUpsellProps {
 }
 
 export function FeatureUpsell({ feature, variant = 'card', className }: FeatureUpsellProps) {
-    const copy = COPY[feature];
+    const copy = FEATURE_UPSELL_COPY[feature];
 
     if (variant === 'inline') {
         return (

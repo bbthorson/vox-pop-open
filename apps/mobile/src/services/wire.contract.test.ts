@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { mirrorIssues } from '../../../../vitest-config/wire-contract';
 import { OrganizationListSchema } from './account-wire';
 import { MergeMapSchema, PeopleListSchema, PersonNotesSchema } from './people-wire';
-import { PromptListSchema } from './prompt-wire';
+import { PromptListSchema, TranscribeResponseSchema } from './prompt-wire';
 import { ReplyDownloadSchema, ReplyFeedSchema, ReplySearchSchema } from './reply-wire';
 import { VoicemailDefaultSchema, VoicemailExtensionSchema, VoicemailRoutingSchema } from './voicemail-wire';
 
@@ -27,6 +27,7 @@ const MIRRORS: Array<[name: string, schema: z.ZodType, method: string, route: st
     ['ReplySearchSchema', ReplySearchSchema, 'get', '/api/v1/replies/search'],
     ['ReplyDownloadSchema', ReplyDownloadSchema, 'get', '/api/v1/replies/{postId}/download'],
     ['PromptListSchema', PromptListSchema, 'get', '/api/v1/prompts'],
+    ['TranscribeResponseSchema', TranscribeResponseSchema, 'post', '/api/v1/prompts/{postId}/transcribe'],
     ['PeopleListSchema', PeopleListSchema, 'get', '/api/v1/people'],
     ['MergeMapSchema', MergeMapSchema, 'get', '/api/v1/people/merge-map'],
     ['PersonNotesSchema', PersonNotesSchema, 'get', '/api/v1/people/{targetUid}/notes'],

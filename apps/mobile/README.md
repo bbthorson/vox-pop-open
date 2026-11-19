@@ -314,6 +314,20 @@ telling the truth — the edit is durable, and delivery is the queue's problem.
 **Push notifications are wired** — permission, registration, foreground and tap
 handling, and the Account toggle. See [Push notifications](#push-notifications).
 
+**Noise removal and captions.** The composer offers *Remove background noise*
+(`audio.voice-isolation`, Creator Pro) to accounts whose profile says
+`creator_pro`, and `FeatureUpsell` in its place to everyone else; the copy is
+`FEATURE_UPSELL_COPY` in `@vox-pop/shared`, the same strings web renders. The
+tier read is copy, not the gate — `POST /prompts` refuses `processing.denoise`
+with `TIER_REQUIRED`, which the composer turns back into the upsell and lets the
+next press publish without it (`isDenoiseRefusal` in `lib/create-prompt-flow.ts`).
+The upsell has no link to buy: store rules restrict steering to outside
+purchases, and there is no in-app purchase yet. The prompt screen's Captions
+section asks for a transcript on prompts recorded before transcription was
+automatic (`POST /prompts/{postId}/transcribe`), and `usePrompts` re-reads the
+list while one is pending. The share video itself is not on mobile; it is to be
+rendered server-side (`specs/future/social-video-revival.md` § 6.1).
+
 **Prompt sharing.** `SharePromptSheet` is the port of apps/web's
 `SharePromptDialog`: the same three affordances (share link, copy link, copy
 embed snippet) arriving as an `ActionSheet` rather than a modal with a readonly

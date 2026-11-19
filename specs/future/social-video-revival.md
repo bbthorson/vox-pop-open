@@ -1,6 +1,6 @@
 ---
 status: design
-last_validated: 2026-11-13
+last_validated: 2026-11-19
 ---
 
 # Social video — posting a prompt to Bluesky as something that plays
@@ -206,6 +206,26 @@ encoders at all. Those browsers get the action disabled with a sentence today.
 > rewrite of the probes in `support.ts`. A WebM fallback was rejected: it would
 > break Instagram, TikTok and X uploads. Safari 26's native AAC has reported
 > bugs that are unconfirmed here.
+
+> **Decided 2026-11-19: the mobile app renders server-side.** apps/mobile has
+> no canvas or WebCodecs, so the browser path above cannot be ported; rather
+> than build a second on-device encoder in React Native, the phone will ask the
+> server for the mp4. Nothing is built yet. What the decision commits to, and
+> leaves open:
+>
+> - **Where it runs is the open question.** The table above still holds: not a
+>   Worker (no ffmpeg on workerd), and not upstream (Antiphony stays
+>   waveform-only). That leaves a container-backed renderer, the row the table
+>   ranks last, now chosen for mobile rather than as a fallback.
+> - **One frame, two renderers is the risk.** The drawing code in
+>   `apps/web/src/lib/share-video/draw.ts` and the cue timing in
+>   `packages/shared/utils/captions.ts` must drive the server render too, or the
+>   phone and the browser make different videos of the same prompt. The frame
+>   snapshot harness is how to check they agree.
+> - **§ 9's gate question reopens.** A server render spends per unit, which the
+>   client-side path deliberately did not.
+> - **Web keeps rendering in the browser** unless the server path proves cheaper
+>   to keep than two renderers.
 
 ### 6.2 Captions
 

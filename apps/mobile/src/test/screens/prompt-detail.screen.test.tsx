@@ -21,11 +21,19 @@ const state = vi.hoisted(() => ({
     handle: 'brendan' as string | null,
     profileLoaded: true,
     setStatus: vi.fn(),
+    requestCaptions: vi.fn(),
+    captionsError: null as unknown,
 }));
 
 vi.mock('@/hooks/use-prompts', () => ({
     usePrompts: () => ({ data: state.prompts, isLoading: state.isLoading }),
     useSetPromptStatus: () => ({ mutate: state.setStatus, isPending: false }),
+    useRequestCaptions: () => ({
+        mutate: state.requestCaptions,
+        isPending: false,
+        isError: state.captionsError != null,
+        error: state.captionsError,
+    }),
 }));
 vi.mock('@/hooks/use-inbox', () => ({
     useInboxFeed: () => ({ rows: state.rows, isLoading: false }),
@@ -53,6 +61,7 @@ function prompt(overrides: Partial<PromptItem> = {}): PromptItem {
         status: 'live',
         createdAt: 0,
         lastReplyAt: null,
+        transcriptStatus: null,
         ...overrides,
     };
 }
@@ -84,6 +93,8 @@ beforeEach(() => {
     state.handle = 'brendan';
     state.profileLoaded = true;
     state.setStatus.mockClear();
+    state.requestCaptions.mockClear();
+    state.captionsError = null;
     setParams({ id: 'p1' });
 });
 
@@ -185,6 +196,52 @@ describe('prompt detail screen', () => {
     it('does not show the handle notice when a handle exists', () => {
         render(<PromptDetailScreen />);
         expect(screen.queryByTestId('share-needs-handle')).toBeNull();
+    });
+
+    describe('captions', () => {
+        const audioUrl = 'https://cdn.example/p.m4a';
+
+        it('shows nothing for a prompt with no audio', () => {
+            render(<PromptDetailScreen />);
+            expect(screen.queryByTestId('prompt-captions')).toBeNull();
+        });
+
+        it('offers captions on a prompt that never had them, and asks on tap', () => {
+            state.prompts = [prompt({ audioUrl })];
+            render(<PromptDetailScreen />);
+            expect(screen.getByTestId('prompt-captions-missing').textContent).toMatch(/no captions yet/);
+            fireEvent.click(screen.getByTestId('prompt-captions-add'));
+            expect(state.requestCaptions).toHaveBeenCalledWith('p1');
+        });
+
+        it('offers a retry after a failed transcript', () => {
+            state.prompts = [prompt({ audioUrl, transcriptStatus: 'failed' })];
+            render(<PromptDetailScreen />);
+            expect(screen.getByTestId('prompt-captions-missing').textContent).toMatch(/couldn.t be made/);
+            expect(screen.getByTestId('prompt-captions-add')).toBeTruthy();
+        });
+
+        it('shows progress, not the button, while captions are being made', () => {
+            state.prompts = [prompt({ audioUrl, transcriptStatus: 'pending' })];
+            render(<PromptDetailScreen />);
+            expect(screen.getByTestId('prompt-captions-pending')).toBeTruthy();
+            expect(screen.queryByTestId('prompt-captions-add')).toBeNull();
+        });
+
+        it('says captions are on once ready', () => {
+            state.prompts = [prompt({ audioUrl, transcriptStatus: 'ready' })];
+            render(<PromptDetailScreen />);
+            expect(screen.getByTestId('prompt-captions-ready')).toBeTruthy();
+            expect(screen.queryByTestId('prompt-captions-add')).toBeNull();
+        });
+
+        it('explains a rate-limited request', async () => {
+            const { ApiError } = await import('@/lib/api-error');
+            state.prompts = [prompt({ audioUrl })];
+            state.captionsError = new ApiError('slow down', 429);
+            render(<PromptDetailScreen />);
+            expect(screen.getByText(/Too many tries/)).toBeTruthy();
+        });
     });
 
     it('says so when the prompt id is unknown', () => {

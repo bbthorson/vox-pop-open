@@ -56,6 +56,7 @@ async function handleResponse<T>(response: Response): Promise<T> {
     if (!response.ok) {
         const body = await response.text();
         let message: string;
+        let code: string | undefined;
         try {
             const json = JSON.parse(body);
             // Error envelope: `{ success: false, error: { message }, requestId }`.
@@ -72,10 +73,15 @@ async function handleResponse<T>(response: Response): Promise<T> {
                     ? json.error.message
                     : undefined;
             message = enveloped || `Request failed: ${response.status}`;
+            // Same string guard as the message: only a real `error.code`
+            // reaches callers that branch on it.
+            if (json && typeof json === 'object' && json.error && typeof json.error.code === 'string') {
+                code = json.error.code;
+            }
         } catch {
             message = body || `Request failed: ${response.status}`;
         }
-        throw new ApiError(message, response.status);
+        throw new ApiError(message, response.status, code);
     }
     return response.json();
 }

@@ -1,5 +1,11 @@
 import { apiClient } from '@/lib/api-client';
-import { PromptListSchema, toPromptItems, type PromptItem } from './prompt-wire';
+import {
+    PromptListSchema,
+    TranscribeResponseSchema,
+    toPromptItems,
+    type PromptItem,
+    type TranscriptStatus,
+} from './prompt-wire';
 
 /**
  * Prompts service — the owner's own audio prompts.
@@ -36,4 +42,18 @@ export async function setPromptStatus(
     status: 'live' | 'archived',
 ): Promise<void> {
     await apiClient.patch(`/prompts/${encodeURIComponent(promptId)}/status`, { status });
+}
+
+/**
+ * Ask Antiphony (through the BFF) to transcribe one of the viewer's own
+ * prompts, so the public page can caption it.
+ *
+ * Author-only and idempotent: a prompt already `pending` or `ready` answers
+ * with that status and starts nothing. The BFF asks for the transcribe stage
+ * alone, never trim, so a link already shared keeps playing the same audio.
+ * A prompt with no audio is a 404 `NO_AUDIO`.
+ */
+export async function requestTranscript(promptId: string): Promise<TranscriptStatus> {
+    const raw = await apiClient.postData<unknown>(`/prompts/${encodeURIComponent(promptId)}/transcribe`);
+    return TranscribeResponseSchema.parse(raw).transcriptStatus;
 }

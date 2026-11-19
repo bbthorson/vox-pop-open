@@ -121,6 +121,28 @@ describe('apiClient', () => {
         await expect(apiClient.postData('/replies', {})).rejects.toThrow('Prompt is archived');
     });
 
+    it('carries the envelope error code, so a caller can branch on it', async () => {
+        fetchMock.mockResolvedValueOnce(
+            jsonResponse(
+                { success: false, error: { message: 'Creator Pro required', code: 'TIER_REQUIRED' } },
+                403,
+            ),
+        );
+
+        await expect(apiClient.postData('/prompts', {})).rejects.toMatchObject({
+            status: 403,
+            code: 'TIER_REQUIRED',
+            message: 'Creator Pro required',
+        });
+    });
+
+    it('leaves code unset when the envelope has none, or a non-string one', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ success: false, error: { message: 'Nope', code: 7 } }, 400));
+        const err = await apiClient.postData('/prompts', {}).catch((e: unknown) => e);
+        expect(err).toMatchObject({ status: 400, message: 'Nope' });
+        expect((err as { code?: unknown }).code).toBeUndefined();
+    });
+
     it('does not let a caller override the Authorization header', async () => {
         // `postData`'s `headers` exists for `Idempotency-Key`. The spread order
         // in `request` puts caller headers last, so this asserts the one thing

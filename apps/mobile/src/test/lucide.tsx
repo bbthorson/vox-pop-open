@@ -43,6 +43,7 @@ export const Inbox = icon('Inbox');
 export const Info = icon('Info');
 export const KeyRound = icon('KeyRound');
 export const Link = icon('Link');
+export const Lock = icon('Lock');
 export const LogOut = icon('LogOut');
 export const Mail = icon('Mail');
 export const MailOpen = icon('MailOpen');

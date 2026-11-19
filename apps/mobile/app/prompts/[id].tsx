@@ -3,6 +3,7 @@ import { describePromptPerformance } from '@vox-pop/shared/types/prompt-performa
 import { formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
+import { ActivityIndicator } from 'react-native';
 import { AudioPlayer } from '@/components/AudioPlayer';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
@@ -14,10 +15,12 @@ import { Skeleton } from '@/components/Skeleton';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useInboxFeed } from '@/hooks/use-inbox';
 import { useProfile } from '@/hooks/use-profile';
-import { usePrompts, useSetPromptStatus } from '@/hooks/use-prompts';
+import { usePrompts, useRequestCaptions, useSetPromptStatus } from '@/hooks/use-prompts';
 import { useThemeColors } from '@/hooks/use-theme-colors';
+import { ApiError } from '@/lib/api-error';
 import { formatDuration } from '@/lib/format';
 import { promptShareTarget } from '@/lib/prompt-share';
+import { captionsState, type PromptItem } from '@/services/prompt-wire';
 import { ScrollView, Text, View } from '@/tw';
 
 /**
@@ -130,6 +133,8 @@ export default function PromptDetailScreen() {
 
                     {needsHandle ? <ShareNeedsHandleNotice /> : null}
 
+                    <CaptionsSection prompt={prompt} />
+
                     <PromptPerformance performance={performance} />
 
                     <View className="gap-2">
@@ -184,6 +189,73 @@ export default function PromptDetailScreen() {
                 </View>
             </ScrollView>
             <SharePromptSheet target={shareTarget} onClose={() => setShareTarget(null)} />
+        </View>
+    );
+}
+
+/** Says why asking for captions failed, in a sentence a creator can act on. Web's wording. */
+function captionRequestError(err: unknown): string {
+    if (err instanceof ApiError && err.status === 429) return 'Too many tries. Wait a few minutes, then try again.';
+    return "Couldn't ask for captions. Try again in a minute.";
+}
+
+/**
+ * Captions — the transcript the public prompt page shows while the question
+ * plays (`capture.prompt-captions`).
+ *
+ * New prompts get one automatically. Ones recorded before that started have
+ * none until their author asks, which is what "Add captions" does
+ * (`POST /prompts/{postId}/transcribe`, the same call apps/web makes from its
+ * share video dialog). While it runs, `usePrompts` re-reads the list until the
+ * status settles, so this section updates by itself.
+ */
+function CaptionsSection({ prompt }: { prompt: PromptItem }) {
+    const colors = useThemeColors();
+    const request = useRequestCaptions();
+    const state = captionsState(prompt);
+
+    if (state === 'none') return null;
+
+    return (
+        <View className="gap-2" testID="prompt-captions">
+            <Text className="text-sm font-semibold text-foreground">Captions</Text>
+            {state === 'ready' ? (
+                <Text className="text-sm text-muted-foreground" testID="prompt-captions-ready">
+                    On. Your prompt page shows the words as the question plays.
+                </Text>
+            ) : state === 'pending' ? (
+                <View className="flex-row items-center gap-2" testID="prompt-captions-pending">
+                    <ActivityIndicator size="small" color={colors.mutedForeground} />
+                    <Text className="flex-1 text-sm text-muted-foreground">
+                        Making captions from your recording. This usually takes under a minute.
+                    </Text>
+                </View>
+            ) : (
+                <>
+                    <Text className="text-sm text-muted-foreground" testID="prompt-captions-missing">
+                        {prompt.transcriptStatus === 'failed'
+                            ? "This prompt's captions couldn't be made. You can try again."
+                            : 'This prompt has no captions yet. Add them and your prompt page shows the words as the question plays.'}
+                    </Text>
+                    <View className="flex-row">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            isLoading={request.isPending}
+                            disabled={request.isPending}
+                            onPress={() => request.mutate(prompt.id)}
+                            testID="prompt-captions-add"
+                        >
+                            Add captions
+                        </Button>
+                    </View>
+                    {request.isError ? (
+                        <Text accessibilityRole="alert" className="text-sm text-destructive">
+                            {captionRequestError(request.error)}
+                        </Text>
+                    ) : null}
+                </>
+            )}
         </View>
     );
 }

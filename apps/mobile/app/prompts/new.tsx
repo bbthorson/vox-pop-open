@@ -1,9 +1,10 @@
 import { Stack, useRouter } from 'expo-router';
 import { AlertCircle } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Switch } from 'react-native';
 import { Button } from '@/components/Button';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { FeatureUpsell } from '@/components/FeatureUpsell';
 import { Input } from '@/components/Input';
 import { Label } from '@/components/Label';
 import { RecordingPanel } from '@/components/RecordingPanel';
@@ -40,6 +41,11 @@ import { ScrollView, Text, View } from '@/tw';
  * surface whatever the server rejects with as prose the user can act on, rather
  * than as "something went wrong" — see `describeCreatePromptError`. Whichever
  * gate lands, no change is needed here.
+ *
+ * The one gate it does know is noise removal, because that is a choice on this
+ * form rather than a limit on it: Creator Pro gets the switch, everyone else
+ * the upsell in its place, as on web's `CreatePromptForm`. Still copy — the BFF
+ * is what refuses it.
  */
 export default function NewPromptScreen() {
     const router = useRouter();
@@ -59,6 +65,9 @@ export default function NewPromptScreen() {
         discard,
         isRestoring,
         restoredFromDraft,
+        denoise,
+        setDenoise,
+        denoiseOffer,
     } = useCreatePrompt();
 
     /**
@@ -256,6 +265,37 @@ export default function NewPromptScreen() {
                                             {description.length}/{MAX_DESCRIPTION_LENGTH}
                                         </Text>
                                     </View>
+
+                                    {/* Noise removal (`audio.voice-isolation`). Nothing
+                                        while the tier is unknown, so a Creator Pro
+                                        account never flashes the upsell. */}
+                                    {denoiseOffer === 'toggle' ? (
+                                        <View className="flex-row items-start gap-3">
+                                            <Switch
+                                                accessibilityLabel="Remove background noise"
+                                                value={denoise}
+                                                onValueChange={setDenoise}
+                                                disabled={isLocked}
+                                                trackColor={{ false: colors.muted, true: colors.primary }}
+                                                testID="prompt-denoise-input"
+                                            />
+                                            <View className="flex-1 gap-1">
+                                                <Text className="text-sm font-medium text-foreground">
+                                                    Remove background noise
+                                                </Text>
+                                                <Text className="text-xs text-muted-foreground">
+                                                    Strips room echo and background noise from your
+                                                    recording after it is published.
+                                                </Text>
+                                            </View>
+                                        </View>
+                                    ) : denoiseOffer === 'upsell' ? (
+                                        <FeatureUpsell
+                                            feature="audio.voice-isolation"
+                                            variant="inline"
+                                            testID="prompt-denoise-upsell"
+                                        />
+                                    ) : null}
 
                                     <Button
                                         disabled={!canSubmit}
