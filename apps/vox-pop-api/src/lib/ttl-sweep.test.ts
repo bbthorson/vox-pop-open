@@ -4,12 +4,8 @@ import { createPgHarness } from '../adapters/outbound/postgres/testing/harness.j
 /**
  * The Wave 3 TTL sweep.
  *
- * Two things earn tests here beyond "it deletes rows":
+ * One thing earns a test here beyond "it deletes rows":
  *
- *  - **`atproto_oauth_sessions` must never be touched.** It has no TTL, and a
- *    sweep that collected it "for symmetry" would sign every Bluesky user out
- *    on a schedule. That is an absence, and absences rot silently unless
- *    something asserts them.
  *  - **One table's failure must not stop the others.** The sweep exists to
  *    bound growth; one that aborts on the first error bounds nothing on a bad
  *    day.

@@ -10,7 +10,6 @@ import {
     deletePostAppState,
     deleteUserRows,
     detachKeptReplies,
-    readErasureSubject,
     type UserRowCounts,
 } from './ports/bindings.js';
 
@@ -158,9 +157,6 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
         }
     }
 
-    // Read what the user row holds before anything removes it.
-    const subject = await readErasureSubject(uid);
-
     // The prompts, before erasing them: see "Retrying" above.
     const knownPrompts = await withRetry('listing prompts', async () => {
         const listed = await listOwnedPromptIds(null, uid);
@@ -217,7 +213,7 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
     });
 
     // 5. Every row keyed to the user, the `users` row last.
-    const rows = await deleteUserRows(uid, subject?.did ?? null);
+    const rows = await deleteUserRows(uid);
 
     const report: ErasureReport = {
         auditId,

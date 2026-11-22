@@ -15,7 +15,6 @@ import { logger } from '../../../lib/logger.js';
  * | Table | TTL | Key |
  * |---|---|---|
  * | `atproto_oauth_states` | 10 minutes | the OAuth state token |
- * | `atproto_oauth_sessions` | — (no longer written; see below) | the user's DID |
  * | `atproto_handoff_codes` | 120 seconds, single-use | the one-time code |
  * | `atproto_responder_handoffs` | 120 seconds, single-use | the one-time code |
  *
@@ -128,16 +127,10 @@ export async function deleteExpiredOAuthStates(): Promise<number> {
     return rows.length;
 }
 
-// ---------------------------------------------------------------------------
-// `atproto_oauth_sessions` — no longer written.
-// ---------------------------------------------------------------------------
-//
-// It held the long-lived DPoP sessions `@atproto/oauth-client-node` kept for
-// apps/web. Sign-in moved to `@bbthorson/atproto-cf-auth` in identity mode
-// (2026-11-22), which keeps no session past the callback, so nothing reads or
-// writes this table. The rows already in it are encrypted with apps/web's
-// `SESSION_ENCRYPTION_KEY`; account erasure still deletes a user's row
-// (`erasure-store.ts`). Dropping the table is a migration of its own.
+// There is no session store. `atproto_oauth_sessions` held the long-lived DPoP
+// sessions `@atproto/oauth-client-node` kept for apps/web; sign-in now runs
+// `@bbthorson/atproto-cf-auth` in identity mode, which keeps none, and migration
+// 0019 dropped the table.
 
 // ---------------------------------------------------------------------------
 // Mobile handoff store — `atproto_handoff_codes`.

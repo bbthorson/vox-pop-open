@@ -127,7 +127,6 @@ describe('the DDL', () => {
                 'admin_audit',
                 'api_keys',
                 'atproto_handoff_codes',
-                'atproto_oauth_sessions',
                 'atproto_oauth_states',
                 'atproto_responder_handoffs',
                 'connector_configs',

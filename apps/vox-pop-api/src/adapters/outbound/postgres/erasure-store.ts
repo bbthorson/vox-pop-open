@@ -111,12 +111,12 @@ const CountSchema = z.object({ n: sqlNumber });
  * - organizations they own (cascading to members and invites) and invites they
  *   sent. Orgs are a container nothing is scoped by yet
  *   (`specs/organizations.md`), so an owned org has no other content;
- * - idempotency records, and the atproto OAuth session stored under their DID.
+ * - idempotency records.
  *
  * Kept deliberately: `admin_audit` (an operator record that names an opaque
  * uid and no content) and `rate_limits` (counters that expire on their own).
  */
-export async function deleteUserRows(uid: string, did: string | null): Promise<UserRowCounts> {
+export async function deleteUserRows(uid: string): Promise<UserRowCounts> {
     const sql = getSql();
     const counts: UserRowCounts = {};
     const counted = async (table: string, rows: Promise<Record<string, unknown>[]>) => {
@@ -144,27 +144,8 @@ export async function deleteUserRows(uid: string, did: string | null): Promise<U
     await counted('idempotency_keys', sql`
         WITH d AS (DELETE FROM idempotency_keys WHERE uid = ${uid} RETURNING 1) SELECT count(*)::int AS n FROM d
     `);
-    if (did) {
-        await counted('atproto_oauth_sessions', sql`
-            WITH d AS (DELETE FROM atproto_oauth_sessions WHERE key = ${did} RETURNING 1)
-            SELECT count(*)::int AS n FROM d
-        `);
-    }
     await counted('users', sql`
         WITH d AS (DELETE FROM users WHERE uid = ${uid} RETURNING 1) SELECT count(*)::int AS n FROM d
     `);
     return counts;
-}
-
-/**
- * What the job needs from the user row before it is gone: their AT Protocol
- * DID, to drop the OAuth session stored under it. Null when there is no such
- * user, which on a re-run means the rows were already removed.
- */
-export async function readErasureSubject(uid: string): Promise<{ did: string | null } | null> {
-    const [row] = parseRows(
-        z.object({ bluesky_did: z.string().nullable() }),
-        await getSql()`SELECT bluesky_did FROM users WHERE uid = ${uid}`,
-    );
-    return row ? { did: row.bluesky_did } : null;
 }

@@ -933,8 +933,5 @@ export const detachKeptReplies = (replyIds: readonly string[]): Promise<void> =>
 export const forgetReplyCounters = (input: { rootPostId: string; ownerUid?: string; replierUid: string }): Promise<void> =>
     postgresErasure.forgetReplyCounters(input);
 
-export const deleteUserRows = (uid: string, did: string | null): Promise<UserRowCounts> =>
-    postgresErasure.deleteUserRows(uid, did);
-
-export const readErasureSubject = (uid: string): Promise<{ did: string | null } | null> =>
-    postgresErasure.readErasureSubject(uid);
+export const deleteUserRows = (uid: string): Promise<UserRowCounts> =>
+    postgresErasure.deleteUserRows(uid);

@@ -10,7 +10,7 @@ import { createPgHarness } from './testing/harness.js';
 const harness = await createPgHarness();
 vi.mock('../../../lib/neon.js', () => harness.neonModule());
 
-const { deletePostAppState, detachKeptReplies, forgetReplyCounters, deleteUserRows, readErasureSubject } =
+const { deletePostAppState, detachKeptReplies, forgetReplyCounters, deleteUserRows } =
     await import('./erasure-store.js');
 
 const q = async (text: string, params: unknown[] = []) => (await harness.db.query(text, params)).rows;
@@ -94,15 +94,11 @@ describe('deleteUserRows', () => {
         await q(`INSERT INTO push_tokens (uid, kind, token) VALUES ('erased', 'expo', 't1'), ('other', 'expo', 't2')`);
         await q(`INSERT INTO connector_configs (owner_id, connector_type, created_at, updated_at) VALUES ('erased', 'telephony', now(), now())`);
         await q(`INSERT INTO screening_rules (id, owner_id, e164, action, source, created_at) VALUES ('s1', 'erased', '+15550000000', 'allow', 'manual', now())`);
-        await q(`INSERT INTO atproto_oauth_sessions (key, ciphertext) VALUES ('did:plc:erased', 'x'), ('did:plc:other', 'y')`);
         await q(`INSERT INTO idempotency_keys (uid, key_hash, status, expires_at) VALUES ('erased', 'k', 'done', now() + interval '1 day')`);
     });
 
     it('removes every row keyed to the user, on either side of a CRM, and leaves everyone else', async () => {
-        const subject = await readErasureSubject('erased');
-        expect(subject).toEqual({ did: 'did:plc:erased' });
-
-        const counts = await deleteUserRows('erased', subject!.did);
+        const counts = await deleteUserRows('erased');
 
         expect(counts).toMatchObject({ users: 1, 'people.as_contact': 1, 'person_enrichments.as_contact': 1, handles: 1, organizations: 1 });
         expect(await q('SELECT uid FROM users ORDER BY uid')).toEqual([{ uid: 'listener' }, { uid: 'other' }]);
@@ -116,14 +112,13 @@ describe('deleteUserRows', () => {
         expect(await q('SELECT uid FROM push_tokens')).toEqual([{ uid: 'other' }]);
         expect(await count('connector_configs')).toBe(0);
         expect(await count('screening_rules')).toBe(0);
-        expect(await q('SELECT key FROM atproto_oauth_sessions')).toEqual([{ key: 'did:plc:other' }]);
         expect(await count('idempotency_keys')).toBe(0);
     });
 
-    it('is idempotent: a second run finds nothing and the subject is gone', async () => {
-        await deleteUserRows('erased', 'did:plc:erased');
-        expect(await readErasureSubject('erased')).toBeNull();
-        const again = await deleteUserRows('erased', null);
+    it('is idempotent: a second run finds nothing', async () => {
+        await deleteUserRows('erased');
+        expect(await q(`SELECT uid FROM users WHERE uid = 'erased'`)).toEqual([]);
+        const again = await deleteUserRows('erased');
         expect(Object.values(again).every((n) => n === 0)).toBe(true);
     });
 });

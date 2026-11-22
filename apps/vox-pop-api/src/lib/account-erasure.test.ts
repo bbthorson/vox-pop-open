@@ -15,7 +15,6 @@ vi.mock('./ports/bindings.js', () => ({
     deletePostAppState: vi.fn(async () => undefined),
     detachKeptReplies: vi.fn(async () => undefined),
     deleteUserRows: vi.fn(async () => ({ users: 1 })),
-    readErasureSubject: vi.fn(async () => ({ did: 'did:plc:erased' })),
     beginAdminAudit: vi.fn(async () => '42'),
     completeAdminAudit: vi.fn(async () => undefined),
 }));
@@ -68,7 +67,7 @@ describe('eraseAccount', () => {
         expect(store.deletePostAppState).toHaveBeenLastCalledWith(['p1', 'p2']);
         expect(deleteReplySpace).toHaveBeenCalledTimes(2);
         expect(avatarStore.deleteByPrefix).toHaveBeenCalledWith(`avatars/${UID}_`);
-        expect(store.deleteUserRows).toHaveBeenCalledWith(UID, 'did:plc:erased');
+        expect(store.deleteUserRows).toHaveBeenCalledWith(UID);
         expect(report).toMatchObject({
             auditId: '42',
             deletedPosts: 3,
@@ -126,8 +125,5 @@ describe('eraseAccount', () => {
         );
         const [, result] = vi.mocked(audit.completeAdminAudit).mock.calls[0]!;
         expect(result).toMatchObject({ complete: true, deletedUris: [uri('p1')] });
-        // The subject's DID was read to clean up their OAuth session; it must
-        // not land in the record.
-        expect(JSON.stringify(result)).not.toContain('did:plc:erased');
     });
 });

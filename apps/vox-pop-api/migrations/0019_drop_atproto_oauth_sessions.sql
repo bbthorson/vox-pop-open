@@ -1,0 +1,24 @@
+-- ---------------------------------------------------------------------------
+-- Drop atproto_oauth_sessions.
+-- ---------------------------------------------------------------------------
+--
+-- The table (0003) held the long-lived DPoP sessions `@atproto/oauth-client-node`
+-- kept for apps/web: per DID, the DPoP key pair and the refresh token, sealed
+-- with apps/web's SESSION_ENCRYPTION_KEY. Nothing ever used them past sign-in:
+-- no code path called a user's PDS.
+--
+-- Sign-in moved to `@bbthorson/atproto-cf-auth` in identity mode (2026-11-22,
+-- #1139 and #1140), which revokes the OAuth tokens as soon as the DID is proved
+-- and keeps no session. The BFF route that read and wrote this table went with
+-- #1140. What is left is a store of refresh tokens nobody reads, each one still
+-- able to act on its owner's PDS for whoever holds the key: a liability with no
+-- use, so it goes rather than waiting to be forgotten.
+--
+-- Not revoked at each PDS first: that would need the key and a client per
+-- issuer, for tokens that expire at their authorization servers on their own.
+-- Account erasure no longer touches this table (erasure-store.ts).
+--
+-- If acting on users' PDSes is ever built (posting for them, say), it keeps its
+-- sessions through the library's session mode, not here.
+
+DROP TABLE IF EXISTS atproto_oauth_sessions;
