@@ -3,6 +3,7 @@
 import { AuthAdapterScope } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { getSessionTokenAdapter } from '@vox-pop/web-auth/lib/auth/session-token-adapter';
 import NotificationManager from '../notifications/NotificationManager';
+import RememberSignedInAccount from '../features/user/RememberSignedInAccount';
 
 /**
  * Provider wrapper for routes that require an authenticated viewer — the
@@ -29,6 +30,9 @@ export default function AuthenticatedProviders({ children }: { children: React.R
                 where `useAuthState()` resolves to the real adapter, not the
                 root stub. */}
             <NotificationManager />
+            {/* Stores the account an AT Protocol sign-in just completed for, as
+                a one-tap card on /login. Reads a cookie, not auth state. */}
+            <RememberSignedInAccount />
             {children}
         </AuthAdapterScope>
     );

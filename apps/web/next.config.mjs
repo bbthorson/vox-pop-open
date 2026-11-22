@@ -217,6 +217,11 @@ const nextConfig = {
       // request, not a page `fetch`.
       voxPopApiBaseUrl,
       telephonyBaseUrl,
+      // Bluesky's public AppView, for the /login handle typeahead and the
+      // profile lookup behind its remembered-account cards
+      // (`@bbthorson/atproto-cf-auth/client`). Disclosed on apps/public's
+      // subprocessors page.
+      'https://public.api.bsky.app',
     ].filter(Boolean).join(' ');
 
     const sharedHeaders = [
@@ -254,7 +259,10 @@ const nextConfig = {
           // rewriting `users.avatar_url`: a row pointing at a blocked host
           // still validates, so nothing errors and the images just stop
           // (§ 8.3's first trap).
-          "img-src 'self' data: blob: https://avatars.voxpop.audio https://picsum.photos",
+          //
+          // `cdn.bsky.app` serves the Bluesky avatars on /login's typeahead and
+          // remembered-account cards.
+          "img-src 'self' data: blob: https://avatars.voxpop.audio https://picsum.photos https://cdn.bsky.app",
           "font-src 'self'",
           `connect-src ${connectSrc}`,
           // reCAPTCHA's iframe was the only third-party frame. It's gone.

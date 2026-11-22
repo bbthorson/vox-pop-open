@@ -1,9 +1,19 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useId, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
+import {
+  AuthError,
+  createSignInController,
+  type HandleSuggestion,
+  type RecentAccount,
+  type SignInController,
+  type SignInState,
+} from '@bbthorson/atproto-cf-auth/client';
 import { Button } from '@vox-pop/ui/components/ui/button';
-import { Loader2, AtSign } from 'lucide-react';
+import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
+import { cn } from '@vox-pop/ui/lib/utils';
+import { Loader2, AtSign, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
@@ -13,6 +23,7 @@ import { getRedirectPath } from '@/lib/navigation';
 import { isSafeRedirectPath } from '@/lib/safe-redirect';
 import { api, ApiError } from '@vox-pop/bff-client/client';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { getRecentAccounts } from '@/lib/atproto/recent-accounts';
 
 /**
  * The "where does my account live" explainer, served by apps/public on the
@@ -74,6 +85,70 @@ const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
     `This account was deactivated. Email ${APP_CONFIG.SUPPORT_EMAIL} if you want it restored.`,
 };
 
+/** What the widget shows before the controller exists (SSR and the first paint). */
+const INITIAL_SIGN_IN_STATE: SignInState = {
+  query: '',
+  suggestions: [],
+  activeIndex: -1,
+  accounts: [],
+  status: 'idle',
+  error: null,
+  pending: null,
+};
+const noSubscribe = () => () => {};
+const initialSnapshot = () => INITIAL_SIGN_IN_STATE;
+
+/**
+ * The library's headless sign-in controller (typeahead, remembered accounts,
+ * validation, one sign-in at a time), read through `useSyncExternalStore`.
+ *
+ * Created in an effect rather than during render: it registers a `pageshow`
+ * listener and subscribes to the accounts store, and Strict Mode's mount →
+ * unmount → mount would otherwise leave the second mount holding a destroyed
+ * controller. `signIn` reads the latest callback through a ref, so the
+ * controller never needs recreating.
+ */
+function useSignInController(
+  signIn: (identifier: string) => Promise<void>,
+): [SignInState, SignInController | null] {
+  const signInRef = useRef(signIn);
+  useEffect(() => {
+    signInRef.current = signIn;
+  }, [signIn]);
+  const [controller, setController] = useState<SignInController | null>(null);
+  useEffect(() => {
+    const created = createSignInController({
+      signIn: (identifier) => signInRef.current(identifier),
+      accounts: getRecentAccounts(),
+      // Bluesky's public AppView sees what's typed into this field, as Bluesky's
+      // own sign-in does. Disclosed on apps/public's subprocessors page.
+      typeahead: true,
+      toError: (error) =>
+        error instanceof AuthError ? error : new AuthError('authorize_failed', 'Could not start sign-in. Please try again.'),
+    });
+    setController(created);
+    return () => created.destroy();
+  }, []);
+  const state = useSyncExternalStore(
+    controller?.subscribe ?? noSubscribe,
+    controller?.getState ?? initialSnapshot,
+    initialSnapshot,
+  );
+  return [state, controller];
+}
+
+/**
+ * The library's default copy names Bluesky; this app names the network. Every
+ * other code's message is already host-neutral or is ours (thrown from
+ * `signIn` below with `describeAuthError`'s copy).
+ */
+function errorMessage(error: AuthError): string {
+  if (error.code === 'invalid_handle') {
+    return "That doesn't look like a handle. Try something like you.bsky.social.";
+  }
+  return error.message;
+}
+
 /**
  * Inbox (creator dashboard) sign-in widget — AT Protocol only.
  *
@@ -99,7 +174,7 @@ const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
  * So the visible strings name the network (ATmosphere) and keep Bluesky as the
  * worked example — it is what nearly every account is on, and the placeholder
  * `you.bsky.social` does more for a first-time reader than a generic one would.
- * The identifiers here (`blueskyHandle`, this component's name) are untouched on
+ * The identifiers here (this component's name) are untouched on
  * purpose: renaming them is a mechanical sweep across settings, mobile and the
  * auth adapters, and folding it into a copy change would bury the copy change.
  */
@@ -108,10 +183,8 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
     headingRef?.current?.focus();
   }, [headingRef]);
 
-  const [blueskyHandle, setBlueskyHandle] = useState('');
-  const [isBlueskyLoading, setIsBlueskyLoading] = useState(false);
   const [isDevLoading, setIsDevLoading] = useState(false);
-  const [globalError, setGlobalError] = useState<string | null>(null);
+  const [devError, setDevError] = useState<string | null>(null);
   const [redirectPath, setRedirectPath] = useState<string | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(false);
   const isRedirectingRef = useRef(false);
@@ -125,17 +198,33 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
   const user = authState.status === 'signed-in' ? authState.user : null;
   const authenticatedApi = useAuthenticatedApi();
 
-  // Surface errors bounced back from the AT Proto callback. Set during render
-  // when `?error=` changes, React's pattern for adjusting state to a prop, so
-  // the message paints with the page rather than one render late. Later
-  // `setGlobalError` calls (a new attempt) still replace it.
-  const [shownParamError, setShownParamError] = useState<string | null>(null);
-  if (paramError !== shownParamError) {
-    setShownParamError(paramError);
-    if (paramError) {
-      setGlobalError(CALLBACK_ERROR_MESSAGES[paramError] ?? 'Sign-in error. Please try again.');
+  // Hands the handle to the AT Proto OAuth redirect. The controller has already
+  // normalised and checked it, and stays "loading" while the browser leaves.
+  const signIn = useCallback(async (handle: string) => {
+    const result = await authAdapter.signIn({ method: 'did-oauth', handle });
+    if (!result.ok) {
+      // Use the catalog copy rather than one flat string. Every failure here
+      // used to read "Could not start Bluesky sign-in. Please try again." —
+      // including a mistyped handle and a rate-limit, neither of which retrying
+      // fixes. That opacity is what made a typo look like a Bluesky outage.
+      throw new AuthError('authorize_failed', describeAuthError(result.error).message);
     }
-  }
+    if (result.value.method !== 'did-oauth') throw new AuthError('authorize_failed', 'Could not start sign-in. Please try again.');
+    // Leaves the app for the PDS; the callback signs the user in and returns to /.
+    window.location.href = result.value.redirectUrl;
+  }, [authAdapter]);
+  const [signInState, controller] = useSignInController(signIn);
+  const isBlueskyLoading = signInState.status === 'loading';
+
+  // Surface errors bounced back from the AT Proto callback, once the controller
+  // exists. A later attempt (typing, or signing in again) replaces it.
+  useEffect(() => {
+    if (controller && paramError) {
+      controller.setError(
+        new AuthError('callback_failed', CALLBACK_ERROR_MESSAGES[paramError] ?? 'Sign-in error. Please try again.'),
+      );
+    }
+  }, [controller, paramError]);
 
   // Send a signed-in creator onward.
   //
@@ -185,39 +274,11 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
     }
   }, [redirectPath, user, isBlueskyLoading, isCheckingAuth, authAdapter, authenticatedApi, paramRedirect, bounceTo]);
 
-  const handleBlueskySignIn = useCallback(async () => {
-    const handle = blueskyHandle.trim().replace(/^@/, '');
-    if (!handle) {
-      setGlobalError('Enter your handle (e.g. you.bsky.social)');
-      return;
-    }
-    setIsBlueskyLoading(true);
-    setGlobalError(null);
-    try {
-      const result = await authAdapter.signIn({ method: 'did-oauth', handle });
-      if (!result.ok) {
-        // Use the catalog copy rather than one flat string. Every failure here
-        // used to read "Could not start Bluesky sign-in. Please try again." —
-        // including a mistyped handle and a rate-limit, neither of which retrying
-        // fixes. That opacity is what made a typo look like a Bluesky outage.
-        setGlobalError(describeAuthError(result.error).message);
-        return;
-      }
-      // Leaves the app for the PDS; the callback signs the user in and returns to /.
-      if (result.value.method !== 'did-oauth') return;
-      window.location.href = result.value.redirectUrl;
-    } catch {
-      setGlobalError('Could not start sign-in. Please try again.');
-    } finally {
-      setIsBlueskyLoading(false);
-    }
-  }, [authAdapter, blueskyHandle]);
-
   // Development convenience: bypass Bluesky OAuth via the emulator dev-login.
   const handleDevLogin = useCallback(async () => {
     if (process.env.NODE_ENV !== 'development') return;
     setIsDevLoading(true);
-    setGlobalError(null);
+    setDevError(null);
     try {
       await api.internal.post('/auth/dev-login');
       toast.success('Dev login successful!');
@@ -229,10 +290,10 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
       if (error instanceof ApiError && error.status === 404) {
         // The route only exists outside production. A 404 means the dashboard
         // is running without the rest of the stack behind it.
-        setGlobalError('Dev login is unavailable. Run the full stack: npm run dev:stack');
+        setDevError('Dev login is unavailable. Run the full stack: npm run dev:stack');
         toast.error('Dev login route not found');
       } else {
-        setGlobalError('Dev login failed. Is the BFF running on :8091?');
+        setDevError('Dev login failed. Is the BFF running on :8091?');
         toast.error('Dev login failed');
       }
     } finally {
@@ -253,30 +314,10 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
 
   return (
     <div className={`w-full space-y-4 ${className || ''}`}>
-      <div className="space-y-2">
-        <input
-          type="text"
-          placeholder="you.bsky.social"
-          value={blueskyHandle}
-          onChange={(e) => setBlueskyHandle(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') void handleBlueskySignIn(); }}
-          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          aria-label="Handle"
-          autoFocus
-        />
-        {globalError && <p className="text-sm text-destructive">{globalError}</p>}
-        <Button
-          type="button"
-          className="w-full"
-          disabled={isBlueskyLoading || !blueskyHandle.trim()}
-          onClick={() => void handleBlueskySignIn()}
-        >
-          {isBlueskyLoading
-            ? <Loader2 className="animate-spin h-4 w-4 mr-2" />
-            : <AtSign className="h-4 w-4 mr-2" />}
-          Sign in
-        </Button>
-      </div>
+      {/* Before the controller mounts (SSR, first paint) the form renders inert,
+          so the layout doesn't jump when it arrives. */}
+      <SignInForm state={signInState} controller={controller} />
+      {devError && <p className="text-sm text-destructive">{devError}</p>}
 
       {process.env.NODE_ENV === 'development' && (
         <Button
@@ -313,5 +354,179 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
     </div>
   );
 };
+
+const LABEL = 'Your Bluesky or ATmosphere handle';
+
+/**
+ * The handle form: remembered accounts as one-tap cards, an "or" divider, and
+ * a handle field whose typeahead suggests accounts with their avatars. All the
+ * behaviour is the controller's; this is markup and keyboard wiring.
+ */
+function SignInForm({ state, controller }: { state: SignInState; controller: SignInController | null }) {
+  const id = useId();
+  const inputId = `${id}-handle`;
+  const listId = `${id}-suggestions`;
+  const errorId = `${id}-error`;
+  const loading = state.status === 'loading';
+  const open = state.suggestions.length > 0;
+  const optionId = (index: number) => `${id}-option-${index}`;
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!controller || !open) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      controller.moveActive(event.key === 'ArrowDown' ? 1 : -1);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      controller.closeSuggestions();
+    }
+  };
+
+  return (
+    <form
+      noValidate
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void controller?.submit();
+      }}
+    >
+      {state.accounts.length > 0 && (
+        <>
+          <ul aria-label="Recent accounts" className="space-y-2">
+            {state.accounts.map((account) => (
+              <li key={account.did} className="flex items-center rounded-xl border border-border bg-card">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void controller?.choose(account)}
+                  aria-label={`Continue as ${describeAccount(account)}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-l-xl px-3 py-2.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-progress"
+                >
+                  <AccountAvatar account={account} />
+                  <AccountIdentity account={account} />
+                  {loading && state.pending === account.handle && (
+                    <Loader2 className="ml-auto h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void controller?.forget(account.did)}
+                  aria-label={`Forget @${account.handle} on this device`}
+                  className="mr-1.5 grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-center gap-3 text-sm text-muted-foreground" aria-hidden>
+            <span className="h-px flex-1 bg-border" />
+            or
+            <span className="h-px flex-1 bg-border" />
+          </div>
+        </>
+      )}
+
+      <div className="space-y-2">
+        <label htmlFor={inputId} className="text-sm font-medium text-muted-foreground">
+          {LABEL}
+        </label>
+        <div className="relative">
+          <input
+            id={inputId}
+            name="handle"
+            type="text"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-activedescendant={open && state.activeIndex >= 0 ? optionId(state.activeIndex) : undefined}
+            aria-invalid={state.status === 'error' || undefined}
+            aria-describedby={state.error ? errorId : undefined}
+            placeholder="you.bsky.social"
+            // The browser's autofill list would sit on top of the suggestions.
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            inputMode="url"
+            enterKeyHint="go"
+            autoFocus
+            readOnly={loading || !controller}
+            value={state.query}
+            onChange={(event) => controller?.setQuery(event.target.value)}
+            onKeyDown={onKeyDown}
+            onBlur={() => controller?.closeSuggestions()}
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm"
+          />
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label="Suggested accounts"
+            hidden={!open}
+            className="absolute inset-x-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-md border border-border bg-popover py-1 text-popover-foreground shadow-md"
+          >
+            {state.suggestions.map((suggestion, index) => (
+              <li
+                key={suggestion.did}
+                id={optionId(index)}
+                role="option"
+                aria-selected={index === state.activeIndex}
+                // Keep focus in the field, so choosing doesn't blur (and close) the list first.
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => controller?.setActive(index)}
+                onClick={() => void controller?.choose(suggestion)}
+                className={cn(
+                  'flex cursor-pointer items-center gap-3 px-3 py-2',
+                  index === state.activeIndex && 'bg-muted',
+                )}
+              >
+                <AccountAvatar account={suggestion} />
+                <AccountIdentity account={suggestion} />
+              </li>
+            ))}
+          </ul>
+        </div>
+        {state.error && (
+          <p id={errorId} role="alert" className="text-sm text-destructive">
+            {errorMessage(state.error)}
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={loading || !controller || !state.query.trim()}>
+          {loading
+            ? <Loader2 className="animate-spin h-4 w-4 mr-2" />
+            : <AtSign className="h-4 w-4 mr-2" />}
+          Sign in
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function describeAccount(account: { handle: string; displayName?: string }): string {
+  return account.displayName ? `${account.displayName} (@${account.handle})` : `@${account.handle}`;
+}
+
+function AccountAvatar({ account }: { account: HandleSuggestion | RecentAccount }) {
+  return (
+    <Avatar className="h-10 w-10">
+      {account.avatar && <AvatarImage src={account.avatar} alt="" referrerPolicy="no-referrer" />}
+      <AvatarFallback className="text-sm font-medium text-muted-foreground">
+        {(account.displayName || account.handle).charAt(0).toUpperCase()}
+      </AvatarFallback>
+    </Avatar>
+  );
+}
+
+function AccountIdentity({ account }: { account: HandleSuggestion | RecentAccount }) {
+  return (
+    <span className="min-w-0">
+      {account.displayName && <span className="block truncate font-medium">{account.displayName}</span>}
+      <span className="block truncate text-sm text-muted-foreground">@{account.handle}</span>
+    </span>
+  );
+}
 
 export default BlueskyLoginWidget;

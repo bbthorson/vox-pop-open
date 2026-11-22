@@ -18,6 +18,11 @@ import {
     readOAuthNonce,
 } from '@/lib/atproto/oauth-nonce';
 import { responderRedirect, storeResponderHandoff } from '@/lib/atproto/responder-handoff';
+import {
+    SIGNED_IN_ACCOUNT_COOKIE,
+    SIGNED_IN_ACCOUNT_MAX_AGE_SECONDS,
+    encodeSignedInAccount,
+} from '@/lib/atproto/recent-accounts';
 
 export const dynamic = 'force-dynamic';
 
@@ -234,6 +239,15 @@ export async function GET(req: NextRequest) {
                 attachLoginCookies(response, credentials, isSecure);
                 // The ceremony is over; the nonce has nothing left to prove.
                 clearOAuthNonce(response, isSecure);
+                // Tell the next page which account just signed in, so /login can
+                // offer it as a one-tap card next time. The DID is the one the
+                // authorization server vouched for; the handle is what was typed
+                // (the browser looks the canonical one up). Not a credential.
+                response.cookies.set(
+                    SIGNED_IN_ACCOUNT_COOKIE,
+                    encodeSignedInAccount({ did, ...(handle && !handle.startsWith('did:') ? { handle } : {}) }),
+                    { maxAge: SIGNED_IN_ACCOUNT_MAX_AGE_SECONDS, path: '/', sameSite: 'lax', secure: isSecure, httpOnly: false },
+                );
 
                 logger.info({ did, uid: result.uid }, '[AT Proto] login completed server-side');
                 return response;

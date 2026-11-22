@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
+import { SIGNED_IN_ACCOUNT_COOKIE, decodeSignedInAccount } from '@/lib/atproto/recent-accounts';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@vox-pop/bff-client/config/app', () => ({
@@ -456,6 +457,30 @@ describe('GET /api/v1/atproto/callback', () => {
             expect(refresh?.httpOnly).toBe(true);
 
             expect(res.cookies.get('vp_browser_token')).toBeUndefined();
+        });
+
+        it('names the account that signed in, for /login to remember, and nothing more', async () => {
+            happyPath();
+
+            const res = await callWithState(loginState());
+
+            const marker = res.cookies.get(SIGNED_IN_ACCOUNT_COOKIE);
+            expect(marker?.httpOnly).toBe(false);
+            expect(marker?.maxAge).toBe(300);
+            // The DID the authorization server vouched for and the handle typed;
+            // no credential, so a cookie script can read is fine.
+            expect(decodeSignedInAccount(marker?.value ?? '')).toEqual({
+                did: 'did:plc:abc',
+                handle: 'brad.bsky.social',
+            });
+        });
+
+        it('names no account when the sign-in fails', async () => {
+            fetchMock.mockResolvedValueOnce(signinOk()).mockResolvedValueOnce(sessionMissingRefreshToken());
+
+            const res = await callWithState(loginState());
+
+            expect(res.cookies.get(SIGNED_IN_ACCOUNT_COOKIE)).toBeUndefined();
         });
 
         it('asks the BFF for a session from the uid, with no custom token anywhere', async () => {
