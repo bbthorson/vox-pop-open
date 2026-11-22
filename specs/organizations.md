@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-11-14
+last_validated: 2026-11-22
 ---
 
 # Organizations
@@ -316,7 +316,7 @@ reply:        at://{authority}/space/audio.voxpop.space.replies/{promptRkey}/{au
   `com.voxpop` root, which names a domain Vox Pop doesn't control.
 - Spaces are access control, not encryption: Antiphony can read replies, as it can today.
 
-### Spaces public beta (checked 2026-11-14)
+### Spaces public beta (checked 2026-11-14, re-checked 2026-11-22)
 
 The Spaces public beta starts **2026-12-01**. That day the reference PDS and Bluesky's PDS fleet
 switch to the 2026-11-12 alpha protocol, and earlier alphas stop working with them
@@ -334,6 +334,8 @@ side is [antiphony#252](https://github.com/bbthorson/antiphony/pull/252) and its
 | Managing-app endpoint | None served, none planned (§ 8) | None |
 | Alpha PDS (`pds-spaces-alpha`, `spaces-alpha.host.bsky.network`) | Not used | None |
 | Space URIs | Nothing stores one (Postgres keys by post id). The BFF builds and parses them only in `apps/vox-pop-api/src/lib/space-uri.ts` | Change that one file if the format changes |
+| Clients holding URIs | apps/mobile's `inbox_cache` keys replies by post id and keeps a URI only for prompts, which are public. `PromptRecord.atprotoUri` (`at://` regex) is filled only for prompts | None |
+| Remote-post registration (delegation or push) | Neither is built, so there is no delegated registration to fall back from | When it is built, fall back to push on `422 REMOTE_RECORD_INVALID` (below) |
 
 **The space URI format may change before the beta.** The protocol team expects
 `at:space/<authority>/<type>/<skey>/<author>/<collection>/<rkey>` in place of
@@ -343,6 +345,14 @@ Public URIs keep `at://`. Personal reply spaces have held replies since 2026-10-
 under the old form already exist on Antiphony. Moving them is Antiphony's job (one contract
 minor, per its readiness spec). Vox Pop reads only the post id, the last segment in both forms,
 so nothing here moves. **Put no org reply in a space until the format is announced.**
+
+*Re-checked 2026-11-22*, against Antiphony's contract 0.10.9, `@antiphony/shared` 0.14.1 and its
+pin of `0.0.0-spaces-alpha-20261117141222`: the code still uses none of the alpha names, and the
+table above stands. The URI decision is still open after IETF 127. If it lands on `at:space/`,
+**Antiphony switches outright in contract 0.11, with no window that accepts both forms**. For
+Vox Pop that means raising the `@antiphony/shared` pin and changing the builders in
+`space-uri.ts`, which only the dev stub uses. Production code reads only the last segment, so
+nothing else changes.
 
 **What opensocial.fyi accepts (checked 2026-11-14).** The opensocial.group proposal models
 access as **flat RBAC**: each space has an `access` record granting roles scopes on it, "no
