@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
+    OAuthCallbackError,
     createAtprotoAuth,
     type AtprotoAuth,
     type AuthStore,
@@ -10,7 +11,6 @@ import {
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import logger from '@vox-pop/bff-client/logger';
 import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
-import { OAuthCallbackError } from '@atproto/oauth-client';
 import { adminOrigin, isAdminHostRequest } from '@/lib/admin-host';
 import { attachLoginCookies, completeServerLogin, ServerLoginError } from '@/lib/auth/server-login';
 import { deepLinkRedirect, mintMobileSession, signInWithAtprotoDid, storeHandoffCode } from './mobile-handoff';
