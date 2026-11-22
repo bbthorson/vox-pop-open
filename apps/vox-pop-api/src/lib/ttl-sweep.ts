@@ -32,10 +32,9 @@ import { logger } from './logger.js';
  *
  * ## What is deliberately NOT swept
  *
- * `atproto_oauth_sessions` has no TTL. Those are long-lived DPoP sessions that
- * the OAuth client refreshes on demand, and a row leaves when the user
- * disconnects their identity. Adding it here "for symmetry" would sign every
- * Bluesky user out on a schedule. The absence is the feature.
+ * `atproto_oauth_sessions` is no longer written (sign-in keeps no OAuth
+ * session since 2026-11-22; see `atproto-oauth-store.ts`), so there is
+ * nothing to sweep there, and its old rows go with a migration, not a TTL.
  *
  * The other three TTL'd stores in § 5 — `pending_uploads`, `idempotency_keys`
  * and `rate_limits` — **are** here as of Phase 4. That contradicts what this

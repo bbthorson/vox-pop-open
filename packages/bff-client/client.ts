@@ -138,9 +138,10 @@ const TELEPHONY_BASE = resolveTelephonyBase();
  *     it. So the cookie mint stays same-origin, and the Next.js route behind it
  *     calls the BFF server-to-server (`ensureSessionCookie`, F7 G1).
  *   - the `/atproto/*` OAuth cluster (`authorize-login`, `callback`,
- *     `client-metadata.json`): a DPoP-bound handshake held by the
- *     `@atproto/oauth-client-node` agent on THIS origin, with a callback URL
- *     registered per-PDS. There is no version of these that can live elsewhere.
+ *     `client-metadata.json`): the OAuth client *is* this origin (its id is the
+ *     metadata URL, its redirect URIs are here), and the nonce cookie binding a
+ *     sign-in to the browser is set on it (`apps/web/src/lib/atproto/auth.ts`).
+ *     There is no version of these that can live elsewhere.
  *
  *     `consume-token` used to be listed too. The browser login now finishes with
  *     `Set-Cookie` in the callback itself, so the route was removed, and its

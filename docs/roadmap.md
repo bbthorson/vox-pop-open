@@ -30,15 +30,16 @@ subprocessor list and DPA, dedicated numbers, and widget branding. Phased plan:
 Not started. It is now the first dependency of org prompts: Antiphony's side is deployed
 (2026-11-11), and the group host for the prototype is opensocial.fyi
 ([`specs/organizations.md`](../specs/organizations.md) § 5, "Remote posts" and § 9). Vox Pop's
-AT Protocol client (`apps/web/src/lib/atproto/client.ts`, on `@atproto/oauth-client-node`) asks
-for `scope: 'atproto'` as a public client (`token_endpoint_auth_method: 'none'`). Acting for a
-group needs what `@bbthorson/atproto-cf-auth` 0.3.0 added:
+AT Protocol sign-in runs on `@bbthorson/atproto-cf-auth` (`apps/web/src/lib/atproto/auth.ts`,
+since 2026-11-22) in identity mode: `scope: 'atproto'`, a public client, and no session kept
+past the callback. Acting for a group needs what the library added in 0.3.0:
 
 - **Scopes requested per PDS.** Space scopes fail sign-in on a PDS without spaces, so the scope
   set has to follow what the user's PDS supports instead of being one constant. Write them in
   the Spaces beta form (from 2026-12-01): the named parameter is `spaceType`, not `type`
   (`space?spaceType=audio.voxpop.space.replies&authority=*`), and a replier who only hears their
-  own reply needs `read_self`, not `read`. `@atproto/oauth-scopes` can parse and check them. See
+  own reply needs `read_self`, not `read`. `@atproto/oauth-scopes` cannot parse them yet: its
+0.5.16 (2026-11-20) has no `space:` permission. See
   [`specs/organizations.md`](../specs/organizations.md) § 5, "Spaces public beta".
 - **`rpc:fyi.opensocial.*?aud=*` scopes**, to call the opensocial group XRPC methods on a group
   host.
@@ -46,9 +47,10 @@ group needs what `@bbthorson/atproto-cf-auth` 0.3.0 added:
   org into its repo on the group host.
 - **A confidential client**, which the handed-over sessions and longer-lived grants need.
 
-Either port these four into Vox Pop's client or adopt `@bbthorson/atproto-cf-auth` in its place.
-The group host is chosen for the prototype (opensocial.fyi, 2026-11-11), so this decision is
-due. Which scopes opensocial.fyi actually asks for is unverified until a first run against it,
+The library is adopted, so what is left is using these four, which identity mode does not:
+acting for an org means keeping its session, so it needs the library's session mode (or
+`obtainSession` and `restore`) alongside sign-in's identity mode. The group host is chosen for
+the prototype (opensocial.fyi, 2026-11-11). Which scopes opensocial.fyi actually asks for is unverified until a first run against it,
 and the host still runs the spaces alpha (`describeServer` reports `spacesAlpha: true`,
 2026-11-14), so that run waits until it moves to the beta protocol.
 

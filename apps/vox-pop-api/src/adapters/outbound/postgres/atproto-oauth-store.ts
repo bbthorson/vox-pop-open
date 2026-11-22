@@ -15,7 +15,7 @@ import { logger } from '../../../lib/logger.js';
  * | Table | TTL | Key |
  * |---|---|---|
  * | `atproto_oauth_states` | 10 minutes | the OAuth state token |
- * | `atproto_oauth_sessions` | **none** | the user's DID |
+ * | `atproto_oauth_sessions` | — (no longer written; see below) | the user's DID |
  * | `atproto_handoff_codes` | 120 seconds, single-use | the one-time code |
  * | `atproto_responder_handoffs` | 120 seconds, single-use | the one-time code |
  *
@@ -129,46 +129,15 @@ export async function deleteExpiredOAuthStates(): Promise<number> {
 }
 
 // ---------------------------------------------------------------------------
-// Session store — `atproto_oauth_sessions`. NO TTL.
+// `atproto_oauth_sessions` — no longer written.
 // ---------------------------------------------------------------------------
 //
-// Long-lived DPoP sessions; the OAuth client refreshes them on demand. A row
-// goes away when the user disconnects their identity, and only then — which is
-// why there is deliberately no `deleteExpired…` function here to pair with the
-// two that surround it. Sweeping this table would sign every Bluesky user out
-// on a schedule.
-//
-// The ciphertext is opaque by design: apps/web encrypts with
-// `SESSION_ENCRYPTION_KEY` (AES-256-GCM) before writing, so this store never
-// sees plaintext and never holds the key.
-
-/** Fetch a session ciphertext, or null if absent. */
-export async function readOAuthSession(key: string): Promise<string | null> {
-    const rows = parseRows(z.object({ ciphertext: z.string() }), await getSql()`
-        SELECT ciphertext FROM atproto_oauth_sessions WHERE key = ${key}
-    `);
-
-    // The Firestore version also evicted a row that existed but carried no
-    // usable ciphertext, because the client reads null as "not found" and would
-    // never issue the DELETE that cleans it up. `ciphertext` is `NOT NULL` here,
-    // so that state cannot be stored and the eviction branch has nothing to do.
-    return rows[0]?.ciphertext ?? null;
-}
-
-/** Store a session ciphertext. */
-export async function writeOAuthSession(key: string, ciphertext: string): Promise<void> {
-    await getSql()`
-        INSERT INTO atproto_oauth_sessions (key, ciphertext, updated_at)
-        VALUES (${key}, ${ciphertext}, now())
-        ON CONFLICT (key) DO UPDATE
-            SET ciphertext = EXCLUDED.ciphertext, updated_at = now()
-    `;
-}
-
-/** Remove a session row. Idempotent. */
-export async function deleteOAuthSession(key: string): Promise<void> {
-    await getSql()`DELETE FROM atproto_oauth_sessions WHERE key = ${key}`;
-}
+// It held the long-lived DPoP sessions `@atproto/oauth-client-node` kept for
+// apps/web. Sign-in moved to `@bbthorson/atproto-cf-auth` in identity mode
+// (2026-11-22), which keeps no session past the callback, so nothing reads or
+// writes this table. The rows already in it are encrypted with apps/web's
+// `SESSION_ENCRYPTION_KEY`; account erasure still deletes a user's row
+// (`erasure-store.ts`). Dropping the table is a migration of its own.
 
 // ---------------------------------------------------------------------------
 // Mobile handoff store — `atproto_handoff_codes`.

@@ -159,11 +159,12 @@ starts the OAuth redirect (`/api/v1/atproto/authorize-login` → PDS →
 (`apps/web/src/lib/atproto/auth.ts`, since 2026-11-22): the library proves which
 DID signed in, revokes the OAuth tokens at once (nothing here calls a user's
 PDS), and hands the DID to `onSignIn`, which issues Vox Pop's own session. It
-serves `client-metadata.json` and the `/callback` path for both browser flows,
-creator and replier, and keeps in-flight sign-ins, sealed, in the BFF's
-`/api/v1/system/atproto-state/:key`. apps/mobile's flow still runs on
-`@atproto/oauth-client-node` (`apps/web/src/lib/atproto/client.ts`) and returns
-to `/callback/mobile`, which the library's metadata names too.
+serves `client-metadata.json` and both callback paths: `/callback` for the
+browser flows, creator and replier, and `/callback/mobile` for apps/mobile, which
+always answers with a `voxpop://` deep link. In-flight sign-ins are kept, sealed,
+in the BFF's `/api/v1/system/atproto-state/:key`. `@atproto/oauth-client-node`,
+its session store and the workerd `redirect: 'error'` shim it needed are gone
+(2026-11-22).
 
 **Redirect validation:** the `?redirect=` query parameter only accepts relative paths.
 Absolute URLs are rejected to prevent open redirects.

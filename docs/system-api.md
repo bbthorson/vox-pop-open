@@ -398,28 +398,17 @@ exactly (same collection, circuit breaker, fail-open/closed semantics).
 ### AT Protocol OAuth — state store
 
 #### `GET|PUT|DELETE /api/v1/system/atproto-state/:key`
-Backs apps/web's `@atproto/oauth-client-node` **stateStore** adapter, letting
-apps/web drop `firebase-admin`. Postgres table `atproto_oauth_states`,
-one row per in-flight OAuth flow.
+Backs the store apps/web's `@bbthorson/atproto-cf-auth` keeps in-flight
+sign-ins in (`apps/web/src/lib/atproto/auth.ts`). Postgres table
+`atproto_oauth_states`, one row per key: an in-flight OAuth flow, and, in
+identity mode, its session for the moment between token exchange and revocation.
 
 - **`GET`** — fetch state; `404` if missing or expired. **TTL enforced on read**
   (~10 min): an expired row is deleted as a side effect, then `404`.
-- **`PUT`** — `{ state: <opaque JSON> }`, stamps `createdAt`. The state shape is
-  owned by `@atproto/oauth-client-node` and treated as opaque server-side.
+- **`PUT`** — `{ state: <opaque JSON> }`, stamps `createdAt`. apps/web sends a
+  string sealed with AES-GCM under a key derived from its `SESSION_ENCRYPTION_KEY`:
+  **the BFF never sees an OAuth secret in the clear and never holds the key.**
 - **`DELETE`** — idempotent (`200` even if the key is missing).
-
-### AT Protocol OAuth — session store
-
-#### `GET|PUT|DELETE /api/v1/system/atproto-session/:key`
-Backs apps/web's `@atproto/oauth-client-node` **sessionStore** adapter.
-Postgres table `atproto_oauth_sessions`, keyed by the user's AT Proto DID.
-**No TTL** — DPoP sessions are long-lived and refreshed on demand; a user
-disconnecting their identity `DELETE`s the row.
-
-- **Encryption boundary:** the payload (DPoP keypairs + refresh tokens) is
-  encrypted client-side by apps/web with `SESSION_ENCRYPTION_KEY` (AES-256-GCM)
-  before `PUT`. **The BFF never sees plaintext and never holds the key.**
-- **`PUT`** — `{ ciphertext: string }` (presence + string only; format opaque).
 
 ### AT Protocol OAuth — replier handoff
 
@@ -650,7 +639,6 @@ creates it.
 | `POST` | `/api/v1/system/connectors/:connectorType/status` | `write` | connector services |
 | `POST` | `/api/v1/system/rate-limit/check` | — | apps/web, apps/public, apps/telephony |
 | `GET·PUT·DELETE` | `/api/v1/system/atproto-state/:key` | — | apps/web |
-| `GET·PUT·DELETE` | `/api/v1/system/atproto-session/:key` | — | apps/web |
 | `POST` | `/api/v1/system/auth/mint-session-cookie` | — | apps/web |
 | `PUT` | `/api/v1/system/users/:uid/bluesky-identity` | — | apps/web |
 | `POST` | `/api/v1/system/atproto/signin` | — | apps/web |

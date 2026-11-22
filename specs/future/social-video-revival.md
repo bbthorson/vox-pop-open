@@ -329,11 +329,13 @@ most of the risk for a small fraction of the value lost.
 > first cut; the 2026-11-13 rework is described at the top.
 
 **Phase 3 — post it for them.** One-click "Share to Bluesky", composing the
-two-post thread. The session plumbing is closer than it looks: long-lived DPoP
-sessions are already persisted in `atproto_oauth_sessions` and deliberately
-exempted from the TTL sweep (`apps/vox-pop-api/src/lib/ttl-sweep.ts`). The gap
-is scope — `apps/web/src/lib/atproto/client.ts` requests bare `atproto`, which
-grants no repo writes. Posting needs a post-creation scope plus a blob scope,
+two-post thread. The session plumbing has gone backwards: since 2026-11-22
+sign-in runs `@bbthorson/atproto-cf-auth` in identity mode
+(`apps/web/src/lib/atproto/auth.ts`), which revokes the OAuth tokens once the DID
+is proved, and `atproto_oauth_sessions` is no longer written. Posting would need
+the library's session mode (it keeps and refreshes sessions) for the users who
+opt in. The other gap is scope — sign-in requests bare `atproto`, which grants
+no repo writes. Posting needs a post-creation scope plus a blob scope,
 and **that means re-consent for every already-connected user**. The re-consent
 is the real cost here, not the code.
 

@@ -102,20 +102,6 @@ describe('runTtlSweep', () => {
         expect(await atproto.readOAuthState('state-1')).toMatchObject({ status: 'found' });
     });
 
-    it('NEVER touches atproto_oauth_sessions', async () => {
-        // The absence that matters. Sessions are long-lived DPoP credentials
-        // the OAuth client refreshes on demand; collecting them on a schedule
-        // would be a recurring, self-inflicted sign-out for every Bluesky user.
-        await atproto.writeOAuthSession('did:plc:abc', 'ENCRYPTED');
-        await harness.db.query(
-            `UPDATE atproto_oauth_sessions SET updated_at = now() - interval '400 days'`,
-        );
-
-        await runTtlSweep();
-
-        expect(await atproto.readOAuthSession('did:plc:abc')).toBe('ENCRYPTED');
-    });
-
     it('keeps going when one table fails, and names it', async () => {
         await seedExpiredEverything();
         // Break exactly one table's delete.

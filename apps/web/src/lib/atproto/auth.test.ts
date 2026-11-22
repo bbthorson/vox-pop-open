@@ -9,7 +9,7 @@ vi.mock('@vox-pop/bff-client/logger', () => ({
     default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
-import { bffAuthStore, canonicalRequest, getAtprotoAuth, onSignIn } from './auth';
+import { bffAuthStore, canonicalRequest, getAtprotoAuth, onSignIn, resolveAtprotoBaseUrl } from './auth';
 
 beforeEach(() => {
     vi.stubEnv('VOXPOP_API_BASE_URL', 'http://bff.test/');
@@ -46,6 +46,29 @@ describe('bffAuthStore', () => {
             vi.fn(async () => new Response(JSON.stringify({ success: true, data: { state: { not: 'sealed' } } }))),
         );
         expect(await bffAuthStore().get('state:x')).toBeUndefined();
+    });
+});
+
+describe('resolveAtprotoBaseUrl', () => {
+    const req = (host: string) => ({ headers: new Headers({ host }) });
+
+    it('falls back to the dashboard origin while ADMIN_HOST is unset', () => {
+        // One origin, whatever Host claims.
+        expect(resolveAtprotoBaseUrl(req('admin.voxpop.audio'))).toBe('https://voxpop.app');
+    });
+
+    it('resolves the console origin on the admin host, and every other host to the dashboard', () => {
+        vi.stubEnv('ADMIN_HOST', 'admin.voxpop.audio');
+        expect(resolveAtprotoBaseUrl(req('admin.voxpop.audio'))).toBe('https://admin.voxpop.audio');
+        expect(resolveAtprotoBaseUrl(req('inbox.voxpop.audio'))).toBe('https://voxpop.app');
+    });
+
+    it('ignores the port and case in Host, and not a lookalike', () => {
+        // `Host` carries a port in local dev and arbitrary case on the wire;
+        // neither should decide which OAuth client authorizes.
+        vi.stubEnv('ADMIN_HOST', 'admin.voxpop.audio');
+        expect(resolveAtprotoBaseUrl(req('ADMIN.VoxPop.Audio:443'))).toBe('https://admin.voxpop.audio');
+        expect(resolveAtprotoBaseUrl(req('admin.voxpop.audio.evil.test'))).toBe('https://voxpop.app');
     });
 });
 

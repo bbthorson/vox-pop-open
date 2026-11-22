@@ -609,15 +609,6 @@ export const writeOAuthState = (key: string, state: unknown): Promise<void> =>
 export const deleteOAuthState = (key: string): Promise<void> =>
     postgresAtproto.deleteOAuthState(key);
 
-export const readOAuthSession = (key: string): Promise<string | null> =>
-    postgresAtproto.readOAuthSession(key);
-
-export const writeOAuthSession = (key: string, ciphertext: string): Promise<void> =>
-    postgresAtproto.writeOAuthSession(key, ciphertext);
-
-export const deleteOAuthSession = (key: string): Promise<void> =>
-    postgresAtproto.deleteOAuthSession(key);
-
 export const writeHandoffCode = (
     ...args: Parameters<typeof postgresAtproto.writeHandoffCode>
 ): Promise<void> => postgresAtproto.writeHandoffCode(...args);

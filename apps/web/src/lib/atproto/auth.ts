@@ -10,10 +10,10 @@ import {
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import logger from '@vox-pop/bff-client/logger';
 import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
-import { adminOrigin } from '@/lib/admin-host';
-import { resolveAtprotoBaseUrl } from './client';
+import { OAuthCallbackError } from '@atproto/oauth-client';
+import { adminOrigin, isAdminHostRequest } from '@/lib/admin-host';
 import { attachLoginCookies, completeServerLogin, ServerLoginError } from '@/lib/auth/server-login';
-import { signInWithAtprotoDid } from './mobile-handoff';
+import { deepLinkRedirect, mintMobileSession, signInWithAtprotoDid, storeHandoffCode } from './mobile-handoff';
 import {
     SIGNED_IN_ACCOUNT_COOKIE,
     SIGNED_IN_ACCOUNT_MAX_AGE_SECONDS,
@@ -22,7 +22,7 @@ import {
 import { isResponderReturnPath, responderRedirect, storeResponderHandoff } from './responder-handoff';
 
 /**
- * AT Protocol sign-in for the browser flows, on `@bbthorson/atproto-cf-auth`.
+ * AT Protocol sign-in, on `@bbthorson/atproto-cf-auth`, for every flow.
  *
  * ## What it owns, and what it doesn't
  *
@@ -32,15 +32,22 @@ import { isResponderReturnPath, responderRedirect, storeResponderHandoff } from 
  * and revokes the OAuth tokens as soon as the DID is verified: nothing here
  * calls a user's PDS, so there is nothing worth keeping.
  *
- * It serves `client-metadata.json` and the `/callback` path for both browser
- * flows: a creator signing in to the inbox (`mode: 'login'`), and a replier
- * signing in on the capture surface (`mode: 'login-responder'`).
+ * It serves `client-metadata.json` and both callback paths, for three flows,
+ * told apart by the flow's context:
  *
- * **apps/mobile is not on it yet.** Its flow still runs on
- * `@atproto/oauth-client-node` (`client.ts`) and returns to `/callback/mobile`,
- * which is why that path is listed in `callbackPaths` here: the client metadata
- * this library serves is the one document every flow is checked against, so it
- * must name the mobile redirect URI too.
+ *   - `mode: 'login'`: a creator signing in to the inbox, in a browser. Returns
+ *     to `/callback`, bound to the browser by the library's nonce cookie.
+ *   - `mode: 'login-responder'`: a replier on the capture surface. Returns to
+ *     `/callback`, bound by its `verifier` (redeemed on apps/public's origin).
+ *   - `mode: 'login-mobile'`: apps/mobile, through an in-app browser. Returns to
+ *     its own `/callback/mobile`, bound by its `verifier`, and ends in a
+ *     `voxpop://auth/callback` deep link carrying a one-time code.
+ *
+ * **Why mobile has its own redirect URI:** a failure before the flow's state
+ * can be read (an expired or replayed code) has no context to dispatch on, and
+ * an in-app browser shown a web page hangs: `openAuthSessionAsync` resolves only
+ * on the deep link. The path alone says "answer with a deep link", whatever
+ * failed.
  *
  * ## Storage
  *
@@ -55,14 +62,21 @@ import { isResponderReturnPath, responderRedirect, storeResponderHandoff } from 
 const STATE_ENDPOINT_PATH = '/api/v1/system/atproto-state';
 const STORE_TIMEOUT_MS = 5_000;
 
-/** The flows that start in a browser and come back to `/callback`. */
+/** apps/mobile's redirect URI, under the library's base path. */
+export const MOBILE_CALLBACK_PATH = '/callback/mobile';
+
+/** A handoff verifier: 32 random bytes base64url is 43 chars. */
+const VerifierSchema = z.string().min(32).max(512);
+
+/** Each flow's context, as `authorize` was given it. */
 const FlowContextSchema = z.discriminatedUnion('mode', [
     z.object({ mode: z.literal('login') }),
     z.object({
         mode: z.literal('login-responder'),
-        verifier: z.string().min(32).max(512),
+        verifier: VerifierSchema,
         returnTo: z.string().refine(isResponderReturnPath),
     }),
+    z.object({ mode: z.literal('login-mobile'), verifier: VerifierSchema }),
 ]);
 export type AtprotoFlowContext = z.infer<typeof FlowContextSchema>;
 
@@ -134,6 +148,8 @@ export async function onSignIn({ user, request, flow }: SignInEvent): Promise<Re
     }
     const handle = user.handle ?? '';
 
+    if (context.data.mode === 'login-mobile') return completeMobileSignIn(user.did, handle, context.data.verifier);
+
     if (context.data.mode === 'login-responder') {
         const { verifier, returnTo } = context.data;
         try {
@@ -178,6 +194,41 @@ export async function onSignIn({ user, request, flow }: SignInEvent): Promise<Re
 }
 
 /**
+ * apps/mobile: find or create the user, mint the session JWT pair, park it under
+ * a one-time code only the app's `verifier` redeems (`/exchange-code`), and
+ * deep-link the code back. Neither the credentials nor the verifier ever go to
+ * the app over the deep link. Every failure is a deep link too.
+ */
+async function completeMobileSignIn(did: string, handle: string, verifier: string): Promise<Response> {
+    try {
+        const result = await signInWithAtprotoDid(did, handle);
+        if (!result.ok || !result.uid) return deepLinkRedirect({ error: result.reason ?? 'signin_failed' });
+
+        const minted = await mintMobileSession(result.uid);
+        if (!minted.ok) return deepLinkRedirect({ error: minted.reason });
+
+        const stored = await storeHandoffCode(
+            {
+                uid: result.uid,
+                accessToken: minted.accessToken,
+                accessExpiresAt: minted.accessExpiresAt,
+                refreshToken: minted.refreshToken,
+                refreshExpiresAt: minted.refreshExpiresAt,
+            },
+            verifier,
+        );
+        if (!stored.ok || !stored.code) return deepLinkRedirect({ error: stored.reason ?? 'handoff_failed' });
+
+        logger.info({ did }, '[AT Proto] mobile login: handoff code stored, deep-linking');
+        return deepLinkRedirect({ code: stored.code });
+    } catch (err) {
+        // The message stays in the logs: the app shows its own copy.
+        logger.error({ err }, '[AT Proto] mobile sign-in failed unexpectedly');
+        return deepLinkRedirect({ error: 'invalid_session' });
+    }
+}
+
+/**
  * The library's error codes, in the `?error=atproto_*` vocabulary /login
  * already speaks (`BlueskyLoginWidget`'s `CALLBACK_ERROR_MESSAGES`).
  */
@@ -190,6 +241,13 @@ const LOGIN_ERROR_REASONS: Partial<Record<SignInErrorEvent['code'], string>> = {
 /** A callback that failed before {@link onSignIn}: send each flow back where it started. */
 export function onSignInError({ code, cause, request, flow }: SignInErrorEvent): Response {
     if (cause) logger.warn({ err: cause, code }, '[AT Proto] callback failed');
+    // apps/mobile, by path: the one thing known even when the state couldn't be
+    // read. The app's vocabulary: `cancelled`, `pds_error`, `invalid_session`.
+    if (flow?.callbackPath === MOBILE_CALLBACK_PATH || new URL(request.url).pathname.endsWith(MOBILE_CALLBACK_PATH)) {
+        if (code === 'access_denied') return deepLinkRedirect({ error: 'cancelled' });
+        const pdsError = cause instanceof OAuthCallbackError && cause.params.get('error') !== null;
+        return deepLinkRedirect({ error: pdsError ? 'pds_error' : 'invalid_session' });
+    }
     const context = FlowContextSchema.safeParse(flow?.context);
     if (context.success && context.data.mode === 'login-responder') {
         return responderRedirect(context.data.returnTo, {
@@ -197,6 +255,25 @@ export function onSignInError({ code, cause, request, flow }: SignInErrorEvent):
         });
     }
     return loginError(request, LOGIN_ERROR_REASONS[code] ?? 'callback_failed');
+}
+
+/**
+ * Which origin is this request's OAuth ceremony being run as?
+ *
+ * `vox-pop-inbox` answers on two hostnames, the creator dashboard and the
+ * operator console (`specs/admin-dashboard.md` § 4), and in AT Protocol OAuth
+ * the client id is the metadata URL, so those are two OAuth clients. Every leg
+ * of a flow (authorize, the metadata the PDS fetches, the callback) has to agree
+ * on one, and deriving it from the request's `Host` is what makes them agree:
+ * the PDS redirects to a URI on the admin host, so the callback arrives there.
+ *
+ * Any other host, and every host while `ADMIN_HOST` is unset, is the dashboard:
+ * `APP_CONFIG.BASE_URL`.
+ */
+export function resolveAtprotoBaseUrl(req: { headers: Headers }): string {
+    const admin = adminOrigin();
+    if (admin && isAdminHostRequest(req.headers.get('host'))) return admin;
+    return APP_CONFIG.BASE_URL;
 }
 
 /** The origin the loopback development client registers its redirects on. */
@@ -237,13 +314,13 @@ export function getAtprotoAuth(): AtprotoAuth {
         // metadata URL), and says so on the consent screen.
         appName: (origin) => (origin === adminOrigin() ? `${APP_CONFIG.NAME} Admin` : APP_CONFIG.NAME),
         store: bffAuthStore(),
-        // Domain-separated from session-crypto's use of the same key, and long
-        // enough for the library's 32-character floor whatever the key's length.
+        // Prefixed, so the key derived from it differs from any other use of
+        // SESSION_ENCRYPTION_KEY, and long enough for the library's 32-character
+        // floor whatever the key's length.
         secret: `atproto-cf-auth:${key}`,
         basePath: '/api/v1/atproto',
         mode: 'identity',
-        // apps/mobile's redirect URI, still served by its own route; see above.
-        callbackPaths: ['/callback/mobile'],
+        callbackPaths: [MOBILE_CALLBACK_PATH],
         signUpServers: [],
         onSignIn,
         onSignInError,

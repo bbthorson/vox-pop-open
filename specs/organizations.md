@@ -326,7 +326,7 @@ side is [antiphony#252](https://github.com/bbthorson/antiphony/pull/252) and its
 
 | Concern | Vox Pop today | Action |
 | :--- | :--- | :--- |
-| Spaces SDK packages (`@atproto/*` alpha builds) | None. `apps/web` uses stable `@atproto/oauth-client-node` and `@atproto-labs/handle-resolver`, which aren't Spaces packages | None |
+| Spaces SDK packages (`@atproto/*` alpha builds) | None. `apps/web` signs in with `@bbthorson/atproto-cf-auth` on the stable `@atproto/oauth-client`, which isn't a Spaces package | None |
 | OAuth scopes | `atproto` only, for creators and repliers | None now; see "When this is built" below |
 | `audio.voxpop.space.replies` lexicon | Not published or vendored: a constant in `packages/shared/nsid.ts` | Publish it with `title` (not `name`) if it is ever published |
 | Personal reply spaces | Antiphony's `PUT` / `DELETE /api/v1/spaces`, both policies `managing-app` | None: those policy names are Antiphony's own and never reach another host. Antiphony's REST contract is unchanged (0.10.9) |

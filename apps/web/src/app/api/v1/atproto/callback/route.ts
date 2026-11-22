@@ -27,8 +27,8 @@ export const dynamic = 'force-dynamic';
  * consent, an expired or replayed code, another browser's callback) go through
  * `onSignInError`, back to `/login` or the prompt page.
  *
- * apps/mobile comes back to `/callback/mobile`, its own route, still on
- * `@atproto/oauth-client-node`.
+ * apps/mobile comes back to `/callback/mobile`, its own route, which always
+ * answers with a deep link.
  */
 export async function GET(req: NextRequest) {
     const response = await getAtprotoAuth().handle(canonicalRequest(req));

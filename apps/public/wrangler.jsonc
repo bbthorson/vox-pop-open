@@ -39,7 +39,7 @@
   //
   // SESSION_ENCRYPTION_KEY is deliberately NOT listed: nothing in this app
   // reads it. It belongs to apps/web's AT Proto OAuth cluster
-  // (apps/web/src/lib/atproto/session-crypto.ts), which lives on the inbox
+  // (apps/web/src/lib/atproto/auth.ts), which lives on the inbox
   // origin. Earlier notes here told you to set it on this project; that was
   // carried over from the Pages config and was never true.
   //

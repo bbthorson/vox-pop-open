@@ -97,43 +97,6 @@ describe('oauth state', () => {
     });
 });
 
-describe('oauth session', () => {
-    it('returns null for an unknown key', async () => {
-        expect(await store.readOAuthSession('did:plc:nobody')).toBeNull();
-    });
-
-    it('round-trips a ciphertext', async () => {
-        await store.writeOAuthSession('did:plc:abc', 'ENCRYPTED');
-        expect(await store.readOAuthSession('did:plc:abc')).toBe('ENCRYPTED');
-    });
-
-    it('overwrites on rewrite', async () => {
-        await store.writeOAuthSession('did:plc:abc', 'ONE');
-        await store.writeOAuthSession('did:plc:abc', 'TWO');
-        expect(await store.readOAuthSession('did:plc:abc')).toBe('TWO');
-    });
-
-    it('deletes idempotently', async () => {
-        await store.writeOAuthSession('did:plc:abc', 'ENCRYPTED');
-        await store.deleteOAuthSession('did:plc:abc');
-        await expect(store.deleteOAuthSession('did:plc:abc')).resolves.toBeUndefined();
-        expect(await store.readOAuthSession('did:plc:abc')).toBeNull();
-    });
-
-    it('has no expiry — an old session is still readable', async () => {
-        // Sessions are long-lived and the OAuth client refreshes them on
-        // demand. Anything that expired them on a schedule would sign every
-        // Bluesky user out, which is why this table has no `expires_at` and no
-        // sweep function to pair with the other two.
-        await store.writeOAuthSession('did:plc:abc', 'ENCRYPTED');
-        await harness.db.query(
-            `UPDATE atproto_oauth_sessions SET updated_at = now() - interval '400 days'`,
-        );
-
-        expect(await store.readOAuthSession('did:plc:abc')).toBe('ENCRYPTED');
-    });
-});
-
 describe('handoff codes', () => {
     const entry = {
         uid: 'u-1',

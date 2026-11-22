@@ -1,10 +1,9 @@
 import { NextRequest } from 'next/server';
-import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
-import { atprotoMobileRedirectUri, getAtprotoOAuthClient } from '@/lib/atproto/client';
 import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { jsonData, jsonError } from '@vox-pop/bff-client/route-envelope';
 import { z } from 'zod';
-import { canonicalRequest, getAtprotoAuth } from '@/lib/atproto/auth';
+import type { AuthorizeResult } from '@bbthorson/atproto-cf-auth/server';
+import { MOBILE_CALLBACK_PATH, canonicalRequest, getAtprotoAuth } from '@/lib/atproto/auth';
 import logger from '@vox-pop/bff-client/logger';
 
 export const dynamic = 'force-dynamic';
@@ -46,10 +45,9 @@ const BodySchema = z.object({
  * `mode: 'login-mobile'`, which hands the app a one-time code over the
  * `voxpop://auth/callback` deep link instead.
  *
- * **The verifier is safe to carry in `state`.** `@atproto/oauth-client` stores
- * `options.state` server-side as `appState` in the stateStore (our BFF's
- * `atproto_oauth_states` collection) and puts only a random nonce on the wire,
- * so it never reaches the PDS.
+ * **The verifier is safe in the flow's context.** The library keeps it sealed
+ * beside the OAuth state in the BFF's `atproto_oauth_states`, and only a random
+ * key goes on the wire, so it never reaches the PDS or the browser.
  */
 export async function POST(req: NextRequest) {
     const rateLimitResult = await rateLimit(req, RATE_LIMITS.auth);
@@ -69,42 +67,24 @@ export async function POST(req: NextRequest) {
 
     const { handle, client: callerClient, verifier } = validation.data;
 
+    if (callerClient !== 'mobile') return authorizeBrowser(req, handle);
     // A mobile flow without a verifier can't complete the handoff — the
     // exchange would have nothing to authenticate against. Reject here rather
     // than let it fail three hops later at `exchange-code`.
-    if (callerClient === 'mobile' && !verifier) {
-        return jsonError('verifier is required for the mobile flow', 400);
-    }
+    if (!verifier) return jsonError('verifier is required for the mobile flow', 400);
 
-    if (callerClient !== 'mobile') return authorizeBrowser(req, handle);
-
-    try {
-        // apps/mobile, still on `@atproto/oauth-client-node` until it moves to
-        // the library too. It authorizes against the dashboard origin
-        // unconditionally: its deep-link handoff is registered there, and no
-        // mobile client signs into the operator console. Its binding is the
-        // `verifier` (it authorizes from the app's fetch client and completes in
-        // an in-app browser, two cookie jars, so a nonce cookie can't work), and
-        // it returns to its own redirect URI, ATPROTO_MOBILE_CALLBACK_PATH.
-        const client = getAtprotoOAuthClient(APP_CONFIG.BASE_URL);
-        const state = Buffer.from(JSON.stringify({ mode: 'login-mobile', handle, verifier })).toString('base64url');
-        const url = await client.authorize(handle, {
-            scope: 'atproto',
-            state,
-            redirect_uri: atprotoMobileRedirectUri(),
-        });
-        return jsonData({ url: url.toString() });
-    } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to initiate Bluesky login';
-        // `@atproto/oauth-client-node` throws the same shape for a typo and an
-        // upstream failure, so split on the message (see `handleNotFound`).
-        if (/resolve identity|resolve handle/i.test(message)) return handleNotFound(handle);
-        // Log before answering: this route catches everything, so without this
-        // line a failed sign-in leaves no trace in Workers Logs and the only
-        // copy of the reason is a response body nobody sees on a phone.
-        logger.error({ err: error, handle }, '[AT Proto] authorize-login failed');
-        return jsonError(message, 502);
-    }
+    // apps/mobile authorizes from its own fetch client and completes in an
+    // in-app browser: two cookie jars, so a nonce cookie can't bind it. Its
+    // binding is the `verifier`, kept in the flow's sealed context and
+    // presented again at `/exchange-code`. It returns to its own redirect URI,
+    // so even a failure the callback can't read the state of ends in a deep link.
+    const result = await getAtprotoAuth().authorize(canonicalRequest(req), {
+        handle,
+        callbackPath: MOBILE_CALLBACK_PATH,
+        bindToBrowser: false,
+        context: { mode: 'login-mobile', verifier },
+    });
+    return authorizeResponse(result, handle);
 }
 
 /**
@@ -117,6 +97,11 @@ async function authorizeBrowser(req: NextRequest, handle: string) {
         handle,
         context: { mode: 'login' },
     });
+    return authorizeResponse(result, handle);
+}
+
+/** The route's answer for either flow: the URL (and any cookie), or an error. */
+function authorizeResponse(result: AuthorizeResult, handle: string) {
     if (result.ok) {
         const res = jsonData({ url: result.url });
         for (const cookie of result.cookies) res.headers.append('Set-Cookie', cookie);

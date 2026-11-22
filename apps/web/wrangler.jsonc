@@ -48,11 +48,10 @@
     "binding": "ASSETS"
   },
 
-  // REQUIRED, not optional. The AT Proto OAuth dependency tree imports
-  // `node:crypto` (@atproto/oauth-client-node), plus `node:dns/promises` and
-  // `node:net` (@atproto-labs/handle-resolver-node). All three resolve under
-  // this flag — verified against workerd — but without it the Worker fails at
-  // startup, before any request is served.
+  // REQUIRED, not optional: OpenNext's Next.js runtime needs Node built-ins.
+  // The AT Proto sign-in no longer does — `@bbthorson/atproto-cf-auth` runs on
+  // Web Crypto and `fetch` alone; `@atproto/oauth-client-node`, which pulled in
+  // `node:crypto`, `node:dns/promises` and `node:net`, is gone (2026-11-22).
   //
   // The compatibility_date also has to be >= 2025-04-01 for Workers to
   // auto-populate `process.env` from vars + secrets, which is what lets the
@@ -158,13 +157,11 @@
   // still accepted as a fallback, so the two can be rotated one Worker at a
   // time. docs/system-api.md § Per-caller secrets has the sequence.
   //
-  // SESSION_ENCRYPTION_KEY must match the App Hosting value BYTE-IDENTICALLY.
-  // It is the AES-256-GCM key for AT Proto DPoP session blobs; a different
-  // value does not error, it silently fails to decrypt, and the session store
-  // reads that as corruption and deletes the record — re-linking every
-  // creator's Bluesky account. Copy it without printing it:
-  //   gcloud secrets versions access latest --secret=SESSION_ENCRYPTION_KEY \
-  //     --project=vox-pop-simple | npx wrangler secret put SESSION_ENCRYPTION_KEY --name vox-pop-inbox
+  // SESSION_ENCRYPTION_KEY seals the AT Proto sign-ins in flight
+  // (apps/web/src/lib/atproto/auth.ts derives the library's key from it).
+  // Nothing long-lived is encrypted with it any more: rotating it fails only
+  // the sign-ins started in the ten minutes before, which start again. Use
+  // 32+ random characters.
   //
   // ADMIN_SERVICE_ACCOUNT_JSON is deliberately NOT carried over. Nothing in
   // apps/web uses a service account — `firebase-admin` is not a dependency and

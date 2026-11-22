@@ -20,10 +20,8 @@ const SYSTEM_CALL_TIMEOUT_MS = 5_000;
  * 32 bytes of CSPRNG entropy, base64url-encoded.
  *
  * WebCrypto + `btoa` rather than `node:crypto`'s `randomBytes(…).toString(
- * 'base64url')`, matching `session-crypto.ts`: these two modules were the only
- * `node:crypto` importers left in apps/web's server path, and keeping the AT
- * Proto OAuth cluster on web-standard primitives means it carries no runtime
- * assumption beyond "has WebCrypto".
+ * 'base64url')`: keeping the AT Proto OAuth cluster on web-standard primitives
+ * means it carries no runtime assumption beyond "has WebCrypto".
  */
 function randomBase64Url(byteLength: number): string {
     const bytes = crypto.getRandomValues(new Uint8Array(byteLength));

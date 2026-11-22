@@ -11,8 +11,7 @@ export const dynamic = 'force-dynamic';
  * The body comes from `@bbthorson/atproto-cf-auth` (`lib/atproto/auth.ts`), the
  * same instance that authorizes, so what the PDS validates here cannot drift
  * from what we actually authorize with. It names both redirect URIs: the
- * browser's `/callback`, and apps/mobile's `/callback/mobile`, which still runs
- * on its own client (`lib/atproto/client.ts`) against this same document.
+ * browser's `/callback`, and apps/mobile's `/callback/mobile`.
  *
  * ## Why the body depends on the request's `Host`
  *

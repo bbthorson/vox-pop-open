@@ -83,7 +83,8 @@ export function fakeBff(
         }
         if (url.endsWith('/api/v1/system/atproto/signin')) return (routes.signin ?? signinOk)();
         if (url.includes('/api/v1/system/auth/session')) return (routes.session ?? sessionOk)();
-        if (url.includes('/api/v1/system/atproto-handoff/responder/')) {
+        // Both handoff stores: mobile's `/atproto-handoff/:code` and the replier's `/responder/:code`.
+        if (url.includes('/api/v1/system/atproto-handoff/')) {
             return (routes.handoff ?? (() => json({ success: true, data: null })))();
         }
         throw new Error(`fakeBff: unexpected fetch ${method} ${url}`);

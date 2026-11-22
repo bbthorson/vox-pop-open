@@ -308,8 +308,8 @@ export class SessionTokenAuthAdapter implements AuthPort {
      * the starting gun, and that is a browser call. `POST
      * /api/v1/atproto/authorize-login` is unauthenticated by design (the whole
      * point is that there is no session yet) and same-origin by necessity: the
-     * DPoP handshake is held by the `@atproto/oauth-client-node` agent on this
-     * origin, with a per-PDS callback URL registered against it. See
+     * OAuth client is this origin (its metadata URL and redirect URIs), and the
+     * nonce cookie binding the sign-in to this browser is set on it. See
      * `SAME_ORIGIN_PATHS` in `@vox-pop/bff-client/client`, which routes this path
      * to our own origin rather than the BFF.
      *

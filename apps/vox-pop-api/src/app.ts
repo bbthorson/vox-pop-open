@@ -32,7 +32,6 @@ import { mediaRoute } from './adapters/inbound/rest/media.js';
 import { repliesSystemRoute } from './adapters/inbound/rest/replies-system.js';
 import { peopleRoute } from './adapters/inbound/rest/people.js';
 import { systemAtprotoStateRoute } from './adapters/inbound/rest/system-atproto-state.js';
-import { systemAtprotoSessionRoute } from './adapters/inbound/rest/system-atproto-session.js';
 import { systemBlueskyIdentityRoute } from './adapters/inbound/rest/system-bluesky-identity.js';
 import { systemAtprotoSigninRoute } from './adapters/inbound/rest/system-atproto-signin.js';
 import { systemAtprotoHandoffRoute } from './adapters/inbound/rest/system-atproto-handoff.js';
@@ -422,12 +421,12 @@ export function app(): OpenAPIHono {
     // `/users/me/audience`, which recomputed it from every prompt and reply.
     a.route('/api/v1/people', peopleRoute);
 
-    // AT Proto OAuth stores (Stream 4 F7) — system-auth KV for the
-    // `@atproto/oauth-client-node` state/session adapters in apps/web.
-    // Ported off the retiring core-api so it can be decommissioned; same
-    // contract, so apps/web only swaps its base URL.
+    // AT Proto OAuth state (Stream 4 F7) — system-auth KV for the store
+    // `@bbthorson/atproto-cf-auth` keeps in-flight sign-ins in, from apps/web
+    // (`apps/web/src/lib/atproto/auth.ts`). Values are sealed before they
+    // arrive. The session store beside it went with `@atproto/oauth-client-node`:
+    // identity mode keeps no session.
     a.route('/api/v1/system/atproto-state', systemAtprotoStateRoute);
-    a.route('/api/v1/system/atproto-session', systemAtprotoSessionRoute);
 
     // AT Proto identity write path (Stream 4 F7 A2) — the connect + login
     // flows behind apps/web's `/api/v1/atproto/callback`. System-auth; same
