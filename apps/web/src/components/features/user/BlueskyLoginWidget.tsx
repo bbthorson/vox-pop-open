@@ -70,6 +70,11 @@ const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
   atproto_token_missing: 'Sign-in timed out. Please try again.',
   atproto_signin_failed: 'Sign-in failed. Please try again.',
   atproto_invalid_state: 'Sign-in could not be verified. Please try again.',
+  // From `onSignInError` (`lib/atproto/auth.ts`), the library's failures before
+  // a session is issued.
+  atproto_access_denied: 'Sign-in was cancelled.',
+  atproto_state_mismatch: 'Sign-in was started in a different browser or tab. Please start again here.',
+  atproto_callback_failed: "Sign-in didn't finish. Please try again.",
   // Bluesky authenticated you fine; issuing the session afterwards did not.
   // Named separately because the recovery is different — retrying the same
   // second will fail the same way, and the cause is server-side (typically
@@ -94,6 +99,7 @@ const INITIAL_SIGN_IN_STATE: SignInState = {
   status: 'idle',
   error: null,
   pending: null,
+  action: null,
 };
 const noSubscribe = () => () => {};
 const initialSnapshot = () => INITIAL_SIGN_IN_STATE;
@@ -135,18 +141,6 @@ function useSignInController(
     initialSnapshot,
   );
   return [state, controller];
-}
-
-/**
- * The library's default copy names Bluesky; this app names the network. Every
- * other code's message is already host-neutral or is ours (thrown from
- * `signIn` below with `describeAuthError`'s copy).
- */
-function errorMessage(error: AuthError): string {
-  if (error.code === 'invalid_handle') {
-    return "That doesn't look like a handle. Try something like you.bsky.social.";
-  }
-  return error.message;
 }
 
 /**
@@ -491,7 +485,7 @@ function SignInForm({ state, controller }: { state: SignInState; controller: Sig
         </div>
         {state.error && (
           <p id={errorId} role="alert" className="text-sm text-destructive">
-            {errorMessage(state.error)}
+            {state.error.message}
           </p>
         )}
         <Button type="submit" className="w-full" disabled={loading || !controller || !state.query.trim()}>

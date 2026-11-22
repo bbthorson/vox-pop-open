@@ -1,29 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 import { MOCK_RATE_LIMITS } from '@/test/api-helpers';
+import { fakeBff, fakePds, PDS_AUTHORIZE_URL } from '@/test/atproto-flow';
 
 /**
  * `POST /api/v1/atproto/authorize-responder`: a form POST from the capture
  * surface that answers with a redirect, either to the replier's PDS or back to
- * the prompt page with `#atproto_error=`.
+ * the prompt page with `#atproto_error=`. Runs on the real
+ * `@bbthorson/atproto-cf-auth`; the callback's half is in
+ * `../callback/route.test.ts`.
  */
 
 vi.mock('server-only', () => ({}));
 vi.mock('@vox-pop/bff-client/config/app', () => ({
-    APP_CONFIG: { BASE_URL: 'https://inbox.voxpop.audio', PUBLIC_BASE_URL: 'https://voxpop.audio' },
+    APP_CONFIG: { BASE_URL: 'https://inbox.voxpop.audio', PUBLIC_BASE_URL: 'https://voxpop.audio', NAME: 'VoxPop' },
 }));
 vi.mock('@vox-pop/bff-client/rate-limit', () => ({
     rateLimit: vi.fn(),
     RATE_LIMITS: MOCK_RATE_LIMITS,
-}));
-
-const mockAuthorize = vi.fn();
-const clientBases: (string | undefined)[] = [];
-vi.mock('@/lib/atproto/client', () => ({
-    getAtprotoOAuthClient: (base?: string) => {
-        clientBases.push(base);
-        return { authorize: mockAuthorize };
-    },
 }));
 
 import { rateLimit } from '@vox-pop/bff-client/rate-limit';
@@ -40,33 +34,34 @@ function formRequest(fields: Record<string, string>): NextRequest {
     });
 }
 
-function capturedState(): Record<string, unknown> {
-    const [, options] = mockAuthorize.mock.calls[0];
-    return JSON.parse(Buffer.from((options as { state: string }).state, 'base64url').toString());
-}
-
 describe('POST /api/v1/atproto/authorize-responder', () => {
+    let pds: ReturnType<typeof fakePds>;
     beforeEach(() => {
-        clientBases.length = 0;
+        vi.stubEnv('VOXPOP_API_BASE_URL', 'http://bff.test');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'test-system-token');
+        vi.stubEnv('SESSION_ENCRYPTION_KEY', 'test-session-encryption-key-of-some-length');
         vi.mocked(rateLimit).mockResolvedValue(null);
-        mockAuthorize.mockResolvedValue(new URL('https://bsky.social/oauth/authorize?x=1'));
+        pds = fakePds();
+        fakeBff();
     });
 
-    it('303s to the PDS, carrying mode, verifier and returnTo in the appState', async () => {
+    it('303s to the PDS, keeping mode, verifier and returnTo in the flow, server-side', async () => {
         const res = await POST(formRequest({ handle: 'r.bsky.social', verifier: VERIFIER, returnTo: RETURN_TO }));
 
         expect(res.status).toBe(303);
-        expect(res.headers.get('location')).toBe('https://bsky.social/oauth/authorize?x=1');
-        expect(capturedState()).toEqual({
-            mode: 'login-responder',
-            handle: 'r.bsky.social',
-            verifier: VERIFIER,
-            returnTo: RETURN_TO,
+        expect(res.headers.get('location')).toBe(PDS_AUTHORIZE_URL);
+        const options = pds.authorize.mock.calls[0]?.[1] as { state: string; scope: string; redirect_uri: string };
+        expect(JSON.parse(options.state)).toMatchObject({
+            c: { mode: 'login-responder', verifier: VERIFIER, returnTo: RETURN_TO },
         });
+        // Unbound: the verifier is this flow's binding, so no nonce in the flow
+        // and no cookie on the response.
+        expect(JSON.parse(options.state)).not.toHaveProperty('n');
+        expect(res.headers.getSetCookie()).toEqual([]);
         // The registered callback, whatever origin posted the form.
-        expect(clientBases).toEqual(['https://inbox.voxpop.audio']);
+        expect(options.redirect_uri).toBe('https://inbox.voxpop.audio/api/v1/atproto/callback');
         // Identity only: nothing is asked of the replier's account.
-        expect(mockAuthorize.mock.calls[0][1]).toMatchObject({ scope: 'atproto' });
+        expect(options.scope).toBe('atproto');
     });
 
     it.each([
@@ -77,7 +72,7 @@ describe('POST /api/v1/atproto/authorize-responder', () => {
     ])('refuses %s as returnTo, and goes back to the capture surface root', async (_, returnTo) => {
         const res = await POST(formRequest({ handle: 'r.bsky.social', verifier: VERIFIER, returnTo }));
 
-        expect(mockAuthorize).not.toHaveBeenCalled();
+        expect(pds.authorize).not.toHaveBeenCalled();
         expect(res.headers.get('location')).toBe('https://voxpop.audio/#atproto_error=invalid_request');
     });
 
@@ -94,8 +89,14 @@ describe('POST /api/v1/atproto/authorize-responder', () => {
     });
 
     it('names an unresolvable handle', async () => {
-        mockAuthorize.mockRejectedValue(new Error('Failed to resolve identity: nobody.example'));
+        pds.authorize.mockRejectedValue(new Error('Failed to resolve identity: nobody.example'));
         const res = await POST(formRequest({ handle: 'nobody.example', verifier: VERIFIER, returnTo: RETURN_TO }));
         expect(res.headers.get('location')).toBe(`https://voxpop.audio${RETURN_TO}#atproto_error=handle_not_found`);
+    });
+
+    it('sends an upstream failure back as authorize_failed', async () => {
+        pds.authorize.mockRejectedValue(new Error('PAR failed: 503'));
+        const res = await POST(formRequest({ handle: 'r.bsky.social', verifier: VERIFIER, returnTo: RETURN_TO }));
+        expect(res.headers.get('location')).toBe(`https://voxpop.audio${RETURN_TO}#atproto_error=authorize_failed`);
     });
 });

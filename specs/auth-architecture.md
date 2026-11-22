@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-02
+last_validated: 2026-11-22
 ---
 
 # Authentication Architecture
@@ -154,6 +154,16 @@ starts the OAuth redirect (`/api/v1/atproto/authorize-login` → PDS →
 `/api/v1/atproto/callback`), and the callback completes the login server-side
 (`apps/web/src/lib/auth/server-login.ts`), setting the `__session` cookie. The phone-first
 `LoginWidget` it replaced was deleted with Firebase phone auth.
+
+**The OAuth half runs on `@bbthorson/atproto-cf-auth`** in identity mode
+(`apps/web/src/lib/atproto/auth.ts`, since 2026-11-22): the library proves which
+DID signed in, revokes the OAuth tokens at once (nothing here calls a user's
+PDS), and hands the DID to `onSignIn`, which issues Vox Pop's own session. It
+serves `client-metadata.json` and the `/callback` path for both browser flows,
+creator and replier, and keeps in-flight sign-ins, sealed, in the BFF's
+`/api/v1/system/atproto-state/:key`. apps/mobile's flow still runs on
+`@atproto/oauth-client-node` (`apps/web/src/lib/atproto/client.ts`) and returns
+to `/callback/mobile`, which the library's metadata names too.
 
 **Redirect validation:** the `?redirect=` query parameter only accepts relative paths.
 Absolute URLs are rejected to prevent open redirects.
@@ -418,10 +428,10 @@ Run instance serves them.
   → `lib/auth/server-login.ts`), entirely server-side. A uid goes in; two
   cookies come out. There is no browser step and no `POST /auth/session`.
 
-  **Bound to the initiating browser by a nonce** (`lib/atproto/oauth-nonce.ts`,
-  added 2026-09-05). Authorize mints a random value, puts it in the appState and
-  sets it as a short-lived HttpOnly `SameSite=Lax` cookie; the callback requires
-  the two to match. Without that, any browser reaching a valid callback URL
+  **Bound to the initiating browser by a nonce** (added 2026-09-05; since
+  2026-11-22 the library's own, the `bsky_auth_nonce` cookie). Authorize mints a
+  random value, keeps it with the flow's state and sets it as a short-lived
+  HttpOnly `SameSite=Lax` cookie; the callback requires the two to match. Without that, any browser reaching a valid callback URL
   finished the ceremony and took the cookies — login CSRF (RFC 6749 § 10.12),
   where a victim ends up signed in as the attacker and everything they record
   lands in the attacker's inbox. The `connect` mode carries a second,
@@ -900,7 +910,9 @@ replier signs in one way or the other.
    `/auth/otp/verify` does, and the page's `?pending=` flow submits the reply.
 
 The verifier binds the code to the browser that started (the nonce cookie can't:
-it lives on apps/web's origin). The reply's `authorDid` comes from the uid's
+it lives on apps/web's origin). The flow is started unbound
+(`bindToBrowser: false`) with the verifier in its sealed context
+(`apps/web/src/lib/atproto/auth.ts`). The reply's `authorDid` comes from the uid's
 linked DID, as it always has (`apps/vox-pop-api/src/lib/acting-identity.ts`).
 The reply is still kept by the prompt's authority. The responder session carries
 no `did` claim, so this door never satisfies an admin gate.

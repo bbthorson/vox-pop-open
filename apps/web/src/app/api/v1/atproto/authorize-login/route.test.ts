@@ -1,26 +1,33 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextResponse } from 'next/server';
 import { createTestRequest, MOCK_RATE_LIMITS } from '@/test/api-helpers';
+import { fakeBff, fakePds, PDS_AUTHORIZE_URL, setCookies } from '@/test/atproto-flow';
 
 /**
  * Tests for `POST /api/v1/atproto/authorize-login`.
  *
- * The focus is the `state` payload, because that is the only thing this route
- * decides: it is what the callback later dispatches on, and for the mobile flow
- * it is what carries the handoff verifier.
+ * The browser flow runs on the real `@bbthorson/atproto-cf-auth`, with the
+ * user's authorization server and the BFF stood in for (`test/atproto-flow.ts`);
+ * the callback's half is tested end to end in `../callback/route.test.ts`.
+ * apps/mobile's flow is still on `@atproto/oauth-client-node`, whose client is
+ * mocked here: what this route decides for it is the `state` payload, which
+ * carries the handoff verifier.
  */
 
 vi.mock('server-only', () => ({}));
+vi.mock('@vox-pop/bff-client/config/app', () => ({
+    APP_CONFIG: { BASE_URL: 'https://voxpop.app', PUBLIC_BASE_URL: 'https://voxpop.audio', NAME: 'VoxPop' },
+}));
 vi.mock('@vox-pop/bff-client/rate-limit', () => ({
     rateLimit: vi.fn(),
     RATE_LIMITS: MOCK_RATE_LIMITS,
 }));
 
-const MOBILE_REDIRECT_URI = 'http://127.0.0.1:3000/api/v1/atproto/callback/mobile';
+const MOBILE_REDIRECT_URI = 'https://voxpop.app/api/v1/atproto/callback/mobile';
 
-const mockAuthorize = vi.fn();
+const mockMobileAuthorize = vi.fn();
 vi.mock('@/lib/atproto/client', () => ({
-    getAtprotoOAuthClient: () => ({ authorize: mockAuthorize }),
+    getAtprotoOAuthClient: () => ({ authorize: mockMobileAuthorize }),
     atprotoMobileRedirectUri: () => MOBILE_REDIRECT_URI,
     resolveAtprotoBaseUrl: () => 'https://voxpop.app',
 }));
@@ -31,150 +38,102 @@ import { POST } from './route';
 const VERIFIER = 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f';
 
 function request(body: unknown) {
-    return createTestRequest('/api/v1/atproto/authorize-login', { method: 'POST', body });
+    return createTestRequest('https://voxpop.app/api/v1/atproto/authorize-login', { method: 'POST', body });
 }
 
-/** The options object the route handed to `client.authorize`. */
-function capturedOptions(): Record<string, unknown> {
-    const [, options] = mockAuthorize.mock.calls[0];
-    return options as Record<string, unknown>;
-}
+beforeEach(() => {
+    vi.stubEnv('VOXPOP_API_BASE_URL', 'http://bff.test');
+    vi.stubEnv('SYSTEM_AUTH_TOKEN', 'test-system-token');
+    vi.stubEnv('SESSION_ENCRYPTION_KEY', 'test-session-encryption-key-of-some-length');
+    vi.mocked(rateLimit).mockResolvedValue(null);
+    mockMobileAuthorize.mockResolvedValue(new URL('https://bsky.social/oauth/authorize?mobile=1'));
+});
 
-/** Decode the `state` the route handed to `client.authorize`. */
-function capturedState(): Record<string, unknown> {
-    return JSON.parse(Buffer.from(capturedOptions().state as string, 'base64url').toString());
-}
-
-describe('POST /api/v1/atproto/authorize-login', () => {
-    beforeEach(() => {
-        vi.mocked(rateLimit).mockResolvedValue(null);
-        mockAuthorize.mockResolvedValue(new URL('https://bsky.social/oauth/authorize?x=1'));
-    });
-
+describe('POST /api/v1/atproto/authorize-login — browser', () => {
     it('applies RATE_LIMITS.auth', async () => {
+        fakePds();
+        fakeBff();
         const req = request({ handle: 'brad.bsky.social' });
         await POST(req);
         expect(rateLimit).toHaveBeenCalledWith(req, RATE_LIMITS.auth);
     });
 
-    it('returns the authorization URL', async () => {
-        const res = await POST(request({ handle: 'brad.bsky.social' }));
+    it('returns the authorization URL, for the normalised handle', async () => {
+        const { authorize } = fakePds();
+        fakeBff();
+        const res = await POST(request({ handle: '@Brad.bsky.social' }));
 
         expect(res.status).toBe(200);
-        expect(await res.json()).toMatchObject({
-            data: { url: 'https://bsky.social/oauth/authorize?x=1' },
-        });
+        expect(await res.json()).toMatchObject({ data: { url: PDS_AUTHORIZE_URL } });
+        expect(authorize).toHaveBeenCalledWith('brad.bsky.social', expect.objectContaining({ scope: 'atproto' }));
     });
 
-    it("encodes mode 'login' for the web flow, with a nonce", async () => {
+    it('ties the callback to this browser with an HttpOnly, SameSite=Lax nonce cookie', async () => {
+        fakePds();
+        fakeBff();
         const res = await POST(request({ handle: 'brad.bsky.social' }));
 
-        const state = capturedState() as { mode: string; handle: string; nonce: string };
-        expect(state.mode).toBe('login');
-        expect(state.handle).toBe('brad.bsky.social');
-
-        // The nonce binds the callback to this browser. It has to be in BOTH
-        // places — the appState the callback reads back, and an HttpOnly cookie
-        // only the initiating browser holds — or there is no binding at all.
-        // Asserted off the wire rather than through `NextResponse.cookies`,
-        // because the flag values are what the browser actually acts on.
-        const setCookie = res.headers.get('set-cookie') ?? '';
-        expect(setCookie).toContain(`vp_atproto_nonce=${state.nonce}`);
-        expect(state.nonce.length).toBeGreaterThanOrEqual(32);
-        expect(setCookie).toMatch(/HttpOnly/i);
+        const nonce = setCookies(res)['bsky_auth_nonce'];
+        expect(nonce?.value.length).toBeGreaterThanOrEqual(32);
+        expect(nonce?.attributes).toContain('httponly');
         // `Lax`, never `Strict`: the callback arrives as a top-level cross-site
         // redirect from the user's PDS, which `Strict` would withhold it on.
-        expect(setCookie).toMatch(/SameSite=Lax/i);
+        expect(nonce?.attributes).toContain('samesite=lax');
+        expect(nonce?.attributes).toContain('path=/api/v1/atproto');
     });
 
     it('mints a different nonce every time', async () => {
-        const first = await POST(request({ handle: 'brad.bsky.social' }));
-        const second = await POST(request({ handle: 'brad.bsky.social' }));
-
-        expect(first.headers.get('set-cookie')).not.toBe(second.headers.get('set-cookie'));
+        fakePds();
+        fakeBff();
+        const first = setCookies(await POST(request({ handle: 'brad.bsky.social' })))['bsky_auth_nonce'];
+        const second = setCookies(await POST(request({ handle: 'brad.bsky.social' })))['bsky_auth_nonce'];
+        expect(first?.value).not.toBe(second?.value);
     });
 
-    it('sets no nonce for the mobile flow, which is bound by its verifier instead', async () => {
-        // The app authorizes from its own fetch client and completes in an
-        // in-app browser — two cookie jars, so a cookie written here would
-        // simply not be present at the callback. `verifier` is that flow's
-        // binding, and it has to be presented again to redeem the handoff code.
-        const res = await POST(
-            request({ handle: 'brad.bsky.social', client: 'mobile', verifier: VERIFIER }),
-        );
-
-        expect(res.headers.get('set-cookie') ?? '').not.toContain('vp_atproto_nonce');
-    });
-
-    it("encodes mode 'login-mobile' with the verifier when client is mobile", async () => {
-        await POST(request({ handle: 'brad.bsky.social', client: 'mobile', verifier: VERIFIER }));
-
-        expect(capturedState()).toEqual({
-            mode: 'login-mobile',
-            handle: 'brad.bsky.social',
-            verifier: VERIFIER,
-        });
-    });
-
-    it('authorizes the mobile flow against the mobile redirect URI', async () => {
-        await POST(request({ handle: 'brad.bsky.social', client: 'mobile', verifier: VERIFIER }));
-
-        expect(capturedOptions().redirect_uri).toBe(MOBILE_REDIRECT_URI);
-    });
-
-    it('leaves redirect_uri unset for the web flow', async () => {
-        // Unset, not merely different: the library falls back to
-        // `redirect_uris[0]`, so passing nothing is what keeps the browser flow
-        // on the path it already shipped with.
-        await POST(request({ handle: 'brad.bsky.social' }));
-
-        expect(capturedOptions()).not.toHaveProperty('redirect_uri');
-    });
-
-    it('never leaks the verifier into the web flow state', async () => {
-        // A caller can pass a verifier without `client: 'mobile'`; it must be
-        // ignored rather than silently ride along into a cookie-based login.
+    it('sends the PDS only a random state key: the flow and its nonce stay server-side', async () => {
+        const { authorize } = fakePds();
+        fakeBff();
         await POST(request({ handle: 'brad.bsky.social', verifier: VERIFIER }));
 
-        expect(capturedState()).not.toHaveProperty('verifier');
+        // The library hands the PDS client its own appState; what travels is a
+        // random key. The verifier a caller passes without `client: 'mobile'`
+        // is ignored rather than ridden along.
+        const options = authorize.mock.calls[0]?.[1] as { state: string };
+        const appState: unknown = JSON.parse(options.state);
+        expect(appState).toMatchObject({ c: { mode: 'login' } });
+        expect(JSON.stringify(appState)).not.toContain(VERIFIER);
     });
 
-    it('400s a mobile flow with no verifier — the exchange could never complete', async () => {
-        const res = await POST(request({ handle: 'brad.bsky.social', client: 'mobile' }));
-
-        expect(res.status).toBe(400);
-        expect(mockAuthorize).not.toHaveBeenCalled();
-    });
-
-    it('400s a short verifier', async () => {
-        const res = await POST(
-            request({ handle: 'brad.bsky.social', client: 'mobile', verifier: 'short' }),
+    it('authorizes against the browser redirect URI', async () => {
+        const { authorize } = fakePds();
+        fakeBff();
+        await POST(request({ handle: 'brad.bsky.social' }));
+        expect(authorize).toHaveBeenCalledWith(
+            'brad.bsky.social',
+            expect.objectContaining({ redirect_uri: 'https://voxpop.app/api/v1/atproto/callback' }),
         );
-
-        expect(res.status).toBe(400);
-        expect(mockAuthorize).not.toHaveBeenCalled();
     });
 
-    it('400s a missing handle', async () => {
-        const res = await POST(request({}));
-        expect(res.status).toBe(400);
+    it('400s a missing or malformed handle', async () => {
+        fakePds();
+        fakeBff();
+        expect((await POST(request({}))).status).toBe(400);
+        expect((await POST(request({ handle: 'not a handle' }))).status).toBe(400);
     });
 
-    it('502s when the PDS lookup fails', async () => {
-        mockAuthorize.mockRejectedValue(new Error('state store PUT failed: 503'));
-
-        const res = await POST(request({ handle: 'nope.bsky.social' }));
-
-        expect(res.status).toBe(502);
+    it('502s when the authorization server will not start the flow', async () => {
+        const { authorize } = fakePds();
+        fakeBff();
+        authorize.mockRejectedValue(new Error('PAR failed: 503'));
+        expect((await POST(request({ handle: 'nope.bsky.social' }))).status).toBe(502);
     });
 
-    // An unresolvable handle is a typo, not an upstream outage. It used to
-    // share the 502 above, so the browser console read like Bluesky was down
-    // and the widget told the user to retry the exact thing that just failed.
+    // An unresolvable handle is a typo, not an upstream outage: answering 502
+    // made the browser console read like Bluesky was down.
     it('400s an unresolvable handle, and names it', async () => {
-        mockAuthorize.mockRejectedValue(
-            new Error('Failed to resolve identity: nope.bsky.social'),
-        );
+        const { authorize } = fakePds();
+        fakeBff();
+        authorize.mockRejectedValue(new Error('Failed to resolve identity: nope.bsky.social'));
 
         const res = await POST(request({ handle: 'nope.bsky.social' }));
 
@@ -184,30 +143,60 @@ describe('POST /api/v1/atproto/authorize-login', () => {
         expect(body.error.message).toContain('nope.bsky.social');
     });
 
-    // The real-world case: `bsky.app` is the website you visit, `bsky.social`
-    // is what handles end in. Typing the former is the most common way to fail
-    // this call, so the response names the correction rather than saying
-    // "check the spelling" about a handle that looks perfectly well-formed.
+    // `bsky.app` is the website you visit, `bsky.social` is what handles end in.
     it('suggests .bsky.social when the handle ends in .bsky.app', async () => {
-        mockAuthorize.mockRejectedValue(
-            new Error('Failed to resolve identity: bbthorson.bsky.app'),
-        );
+        const { authorize } = fakePds();
+        fakeBff();
+        authorize.mockRejectedValue(new Error('Failed to resolve identity: bbthorson.bsky.app'));
 
-        const res = await POST(request({ handle: 'bbthorson.bsky.app' }));
-
-        expect(res.status).toBe(400);
-        const body = await res.json();
+        const body = await (await POST(request({ handle: 'bbthorson.bsky.app' }))).json();
         expect(body.error.message).toContain('bbthorson.bsky.social');
     });
 
     it('returns the rate-limit response without starting a flow', async () => {
-        vi.mocked(rateLimit).mockResolvedValue(
-            NextResponse.json({ error: 'Too many requests' }, { status: 429 }),
-        );
+        const { authorize } = fakePds();
+        vi.mocked(rateLimit).mockResolvedValue(NextResponse.json({ error: 'Too many requests' }, { status: 429 }));
 
         const res = await POST(request({ handle: 'brad.bsky.social' }));
 
         expect(res.status).toBe(429);
-        expect(mockAuthorize).not.toHaveBeenCalled();
+        expect(authorize).not.toHaveBeenCalled();
+    });
+});
+
+describe('POST /api/v1/atproto/authorize-login — apps/mobile', () => {
+    /** Decode the `state` the route handed to the mobile client. */
+    function capturedState(): Record<string, unknown> {
+        const [, options] = mockMobileAuthorize.mock.calls[0];
+        return JSON.parse(Buffer.from((options as { state: string }).state, 'base64url').toString());
+    }
+
+    it("encodes mode 'login-mobile' with the verifier, against the mobile redirect URI", async () => {
+        const res = await POST(request({ handle: 'brad.bsky.social', client: 'mobile', verifier: VERIFIER }));
+
+        expect(await res.json()).toMatchObject({ data: { url: 'https://bsky.social/oauth/authorize?mobile=1' } });
+        expect(capturedState()).toEqual({ mode: 'login-mobile', handle: 'brad.bsky.social', verifier: VERIFIER });
+        expect(mockMobileAuthorize.mock.calls[0]?.[1]).toMatchObject({ redirect_uri: MOBILE_REDIRECT_URI });
+    });
+
+    it('sets no nonce cookie: the flow is bound by its verifier instead', async () => {
+        // The app authorizes from its own fetch client and completes in an
+        // in-app browser: two cookie jars, so a cookie written here would not be
+        // present at the callback.
+        const res = await POST(request({ handle: 'brad.bsky.social', client: 'mobile', verifier: VERIFIER }));
+        expect(res.headers.getSetCookie()).toEqual([]);
+    });
+
+    it('400s a mobile flow with no verifier, or a short one — the exchange could never complete', async () => {
+        expect((await POST(request({ handle: 'brad.bsky.social', client: 'mobile' }))).status).toBe(400);
+        expect((await POST(request({ handle: 'brad.bsky.social', client: 'mobile', verifier: 'short' }))).status).toBe(400);
+        expect(mockMobileAuthorize).not.toHaveBeenCalled();
+    });
+
+    it('400s an unresolvable handle, and names it', async () => {
+        mockMobileAuthorize.mockRejectedValue(new Error('Failed to resolve identity: nope.bsky.social'));
+        const res = await POST(request({ handle: 'nope.bsky.social', client: 'mobile', verifier: VERIFIER }));
+        expect(res.status).toBe(400);
+        expect((await res.json()).error.code).toBe('handle-not-found');
     });
 });

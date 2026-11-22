@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 vi.mock('server-only', () => ({}));
@@ -19,6 +19,10 @@ const req = (host = 'voxpop.app') =>
   });
 
 describe('GET /api/v1/atproto/client-metadata.json', () => {
+  beforeEach(() => {
+    vi.stubEnv('SESSION_ENCRYPTION_KEY', 'test-session-encryption-key-of-some-length');
+  });
+
   it('returns AT Proto client metadata', async () => {
     const res = await GET(req());
     expect(res.status).toBe(200);

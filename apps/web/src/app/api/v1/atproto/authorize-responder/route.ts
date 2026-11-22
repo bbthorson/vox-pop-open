@@ -1,9 +1,8 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import logger from '@vox-pop/bff-client/logger';
-import { getAtprotoOAuthClient } from '@/lib/atproto/client';
+import { canonicalRequest, getAtprotoAuth } from '@/lib/atproto/auth';
 import { isResponderReturnPath, responderRedirect } from '@/lib/atproto/responder-handoff';
 
 export const dynamic = 'force-dynamic';
@@ -33,8 +32,10 @@ const FormSchema = z.object({
  * Every failure goes back to the prompt page as `#atproto_error=…`, never to
  * the dashboard's `/login`: a replier never meant to be here.
  *
- * The verifier is carried in `state`, which `@atproto/oauth-client` keeps
- * server-side as appState (see `authorize-login`), so it never reaches the PDS.
+ * The verifier is carried in the flow's `context`, which
+ * `@bbthorson/atproto-cf-auth` keeps sealed in its store beside the OAuth state
+ * (`lib/atproto/auth.ts`), so it never reaches the PDS or the browser. The
+ * callback hands it to `onSignIn`, which parks the uid under a one-time code.
  */
 export async function POST(req: NextRequest) {
     let form: FormData;
@@ -62,21 +63,18 @@ export async function POST(req: NextRequest) {
     }
 
     const { handle, verifier } = parsed.data;
-    try {
-        // `APP_CONFIG.BASE_URL`, not the request's host: the callback has to be
-        // the one registered in the client metadata, whatever origin posted.
-        const client = getAtprotoOAuthClient(APP_CONFIG.BASE_URL);
-        const state = Buffer.from(
-            JSON.stringify({ mode: 'login-responder', handle, verifier, returnTo: parsed.data.returnTo }),
-        ).toString('base64url');
-        const url = await client.authorize(handle, { scope: 'atproto', state });
-        return Response.redirect(url.toString(), 303);
-    } catch (error) {
-        const message = error instanceof Error ? error.message : '';
-        if (/resolve identity|resolve handle/i.test(message)) {
-            return responderRedirect(returnTo, { atproto_error: 'handle_not_found' });
-        }
-        logger.error({ err: error, handle }, '[AT Proto] authorize-responder failed');
-        return responderRedirect(returnTo, { atproto_error: 'authorize_failed' });
+    // Unbound: the nonce cookie would live on this origin while the code is
+    // redeemed on apps/public's, so the binding to the starting browser is the
+    // verifier, carried in the flow's context and checked at redemption.
+    const result = await getAtprotoAuth().authorize(canonicalRequest(req), {
+        handle,
+        bindToBrowser: false,
+        context: { mode: 'login-responder', verifier, returnTo: parsed.data.returnTo },
+    });
+    if (result.ok) return Response.redirect(result.url, 303);
+    if (result.error === 'handle_not_found' || result.error === 'invalid_handle') {
+        return responderRedirect(returnTo, { atproto_error: 'handle_not_found' });
     }
+    logger.error({ err: result.cause, error: result.error, handle }, '[AT Proto] authorize-responder failed');
+    return responderRedirect(returnTo, { atproto_error: 'authorize_failed' });
 }
