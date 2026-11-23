@@ -37,6 +37,7 @@ The live registry is still the single source of truth for what's left.
 | — | Orphaned `otp_sessions` collection | 2026-08-31 (database deleted) | — |
 | — | Local dev identity vs. seed data | 2026-10-04 | — |
 | — | Code and config that assert a retired architecture | 2026-09-13 | — |
+| — | Drop the emptied `users.email_*` columns (`0020_drop_users_email_columns.sql` + `PiiField`) | 2026-11-23 | — |
 
 ## Architecture Drift (Code ≠ Theory)
 

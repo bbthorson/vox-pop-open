@@ -8,7 +8,11 @@ import {
     normalizePii,
     openPii,
     sealPii,
+    type PiiField,
 } from './pii-crypto.js';
+
+/** Second field identifier used only to verify cross-field domain separation. */
+const OTHER_FIELD = 'other.field' as PiiField;
 
 /**
  * The at-rest scheme for phone numbers and emails. The primitives are Web
@@ -31,21 +35,21 @@ describe('encryptPii / decryptPii', () => {
     it('will not open a ciphertext for another row or another column', async () => {
         const stored = await encryptPii('users.phone', 'u-1', '+15551234567');
         await expect(decryptPii('users.phone', 'u-2', stored)).rejects.toThrow();
-        await expect(decryptPii('users.email', 'u-1', stored)).rejects.toThrow();
+        await expect(decryptPii(OTHER_FIELD, 'u-1', stored)).rejects.toThrow();
     });
 
     it('rejects a tampered ciphertext', async () => {
-        const stored = await encryptPii('users.email', 'u-1', 'a@b.test');
+        const stored = await encryptPii('users.phone', 'u-1', '+15551234567');
         const parts = stored.split('.');
         const body = parts[3]!;
         parts[3] = (body[0] === 'A' ? 'B' : 'A') + body.slice(1);
-        await expect(decryptPii('users.email', 'u-1', parts.join('.'))).rejects.toThrow();
-        await expect(decryptPii('users.email', 'u-1', 'not-a-ciphertext')).rejects.toThrow('format');
+        await expect(decryptPii('users.phone', 'u-1', parts.join('.'))).rejects.toThrow();
+        await expect(decryptPii('users.phone', 'u-1', 'not-a-ciphertext')).rejects.toThrow('format');
     });
 
-    it('stores emails normalised', async () => {
-        const stored = await encryptPii('users.email', 'u-1', '  Brad@Example.TEST ');
-        expect(await decryptPii('users.email', 'u-1', stored)).toBe('brad@example.test');
+    it('trims values before storing', async () => {
+        const stored = await encryptPii('users.phone', 'u-1', '  +15551234567  ');
+        expect(await decryptPii('users.phone', 'u-1', stored)).toBe('+15551234567');
         expect(normalizePii('users.phone', ' +15551234567 ')).toBe('+15551234567');
     });
 });
@@ -68,10 +72,10 @@ describe('key rotation', () => {
 });
 
 describe('blindIndex', () => {
-    it('is deterministic, separates fields, and normalises emails', async () => {
+    it('is deterministic, separates fields, and trims inputs', async () => {
         expect(await blindIndex('users.phone', '+15551234567')).toBe(await blindIndex('users.phone', '+15551234567'));
-        expect(await blindIndex('users.phone', 'x')).not.toBe(await blindIndex('users.email', 'x'));
-        expect(await blindIndex('users.email', 'A@B.test')).toBe(await blindIndex('users.email', ' a@b.test'));
+        expect(await blindIndex('users.phone', 'x')).not.toBe(await blindIndex(OTHER_FIELD, 'x'));
+        expect(await blindIndex('users.phone', '+15551234567')).toBe(await blindIndex('users.phone', ' +15551234567 '));
     });
 
     it('is keyed: a different index key gives a different hash', async () => {
@@ -83,9 +87,9 @@ describe('blindIndex', () => {
 
 describe('sealPii / openPii', () => {
     it('treats absent and blank values as no value', async () => {
-        expect(await sealPii('users.email', 'u-1', undefined)).toEqual({ hash: null, ciphertext: null });
-        expect(await sealPii('users.email', 'u-1', '   ')).toEqual({ hash: null, ciphertext: null });
-        expect(await openPii('users.email', 'u-1', null)).toBeNull();
+        expect(await sealPii('users.phone', 'u-1', undefined)).toEqual({ hash: null, ciphertext: null });
+        expect(await sealPii('users.phone', 'u-1', '   ')).toEqual({ hash: null, ciphertext: null });
+        expect(await openPii('users.phone', 'u-1', null)).toBeNull();
     });
 
     it('returns a matching pair', async () => {

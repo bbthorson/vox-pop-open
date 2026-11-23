@@ -48,7 +48,7 @@
  * database and the secrets. See § 11.2 of the spec.
  */
 
-export type PiiField = 'users.phone' | 'users.email';
+export type PiiField = 'users.phone';
 
 const FORMAT_VERSION = 'v1';
 const IV_BYTES = 12;
@@ -175,9 +175,8 @@ function associatedData(field: PiiField, ownerId: string): Uint8Array<ArrayBuffe
 }
 
 /** The form a value is indexed and stored in, so equal inputs hash equally. */
-export function normalizePii(field: PiiField, value: string): string {
-    const trimmed = value.trim();
-    return field === 'users.email' ? trimmed.toLowerCase() : trimmed;
+export function normalizePii(_field: PiiField, value: string): string {
+    return value.trim();
 }
 
 /** Keyed, deterministic lookup value for `field`. Base64url, 43 characters. */

@@ -94,16 +94,15 @@ describe('loadUserProfile', () => {
         expect(profile.domain).toBeUndefined();
     });
 
-    it('never surfaces an email address, even one left in the columns', async () => {
-        // Sign-in is AT Protocol only (2026-10-28) and migration 0016 cleared
-        // the stored addresses; the columns stay until a later drop. A value
-        // written there by anything must still not reach a caller.
-        const email = await sealPii('users.email', 'u-1', 'brad@x.test');
-        await setColumns('u-1', { email_hash: email.hash, email_ciphertext: email.ciphertext });
+    it('has no users.email_* columns after migration 0020', async () => {
+        const { rows } = await harness.db.query<{ column_name: string }>(
+            `SELECT column_name FROM information_schema.columns
+             WHERE table_name = 'users' AND column_name IN ('email_hash', 'email_ciphertext')`,
+        );
+        expect(rows).toEqual([]);
 
         const profile = (await read.loadUserProfile('u-1')) as Record<string, unknown>;
         expect(profile.email).toBeUndefined();
-        expect(JSON.stringify(profile)).not.toContain('brad@x.test');
     });
 
     it('keeps a cleared field as null and an unset one as undefined', async () => {

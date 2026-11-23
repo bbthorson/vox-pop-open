@@ -37,7 +37,7 @@ in place (it was ~2,900 lines again before the 2026-10-09 pass).
 > **Audited against the tree 2026-11-23.** Re-verified open rows against `HEAD`:
 > - **§ Data export:** bulk **audio** export shipped via `GET /api/v1/exports/replies` (`apps/vox-pop-api/src/adapters/inbound/rest/exports.ts`) with personal API keys (#1037). The remaining open scope is **listener-CRM / contact-list export** (`apps/public/src/copy/helpCopy.ts` accurately states it is planned for Creator Pro).
 > - **§ `CallForwardingConfig.tier` → `numberKind`:** migration `apps/vox-pop-api/migrations/0018_telephony_dedicated_number_kind_uniqueness.sql` closed the unique-index gap for `numberKind`. Part 2 (rewriting legacy `settings.tier` rows and dropping legacy `tier` reads/writes) remains open.
-> - **Confirmed still open:** `users.email_*` column drop (columns cleared in `0016_users_clear_email.sql`, drop migration pending), reply-root production backfill, org-scoped prompts (`orgId` facet), mobile Dot playback (`apps/mobile/src/components/AudioPlayer.tsx`), `creator_pro` purchase/Stripe, Workers Builds watch-path apply, and Expo SDK 55 / React 19.3 alignment.
+> - **Confirmed still open:** reply-root production backfill, org-scoped prompts (`orgId` facet), mobile Dot playback (`apps/mobile/src/components/AudioPlayer.tsx`), `creator_pro` purchase/Stripe, Workers Builds watch-path apply, and Expo SDK 55 / React 19.3 alignment.
 
 > ✅ **The GitHub Actions outage is over (closed 2026-09-13).** This banner used
 > to say Actions was failing repo-wide on an exhausted monthly allowance, with
@@ -273,20 +273,6 @@ real call that plays the recording.
 ---
 
 ## Deferred Migrations
-
-### Drop the emptied `users.email_*` columns — `[issue]`
-
-Sign-in is AT Protocol only, so Vox Pop keeps no user email (2026-10-28).
-Migration `0016_users_clear_email.sql` nulled every `email_hash` /
-`email_ciphertext`, and the code shipped with it no longer reads or writes them.
-The columns themselves stay one deploy longer, because deploys migrate before
-the new code ships and the old code still SELECTs them. **Next:** once that
-deploy is out, a migration dropping `email_hash`, `email_ciphertext`, the
-`users_email_hash_idx` index and the `users_email_sealed_pair` constraint, and
-`'users.email'` from `PiiField` in `apps/vox-pop-api/src/lib/pii-crypto.ts`
-(its tests use it as the second field that proves domain separation, so give
-them another). Org invite addresses (`OrgInviteRecord.email`) are a separate
-question, recorded in `specs/organizations.md` § 11.
 
 ### People enrichment split — `[doc-only]`
 
