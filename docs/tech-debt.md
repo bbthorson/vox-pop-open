@@ -1175,12 +1175,12 @@ outlive the pre-beta window.
 
 - **Real purchase.** Restore price/period/CTA on the plan and wire Stripe. The
   actual fix; blocked on `billing.subscriptions`.
-- **Honest interim.** Have the upsell say so — "Creator Pro isn't on sale yet"
-  with a waitlist or a mailto — rather than implying a purchase page exists.
-
-The second is a few hours and removes the broken promise. Worth doing *now* if
-Stripe is more than a couple of weeks out, because the current copy makes the
-product look like it takes money and then doesn't.
+- **Honest interim — shipped 2026-11-23.** Both `apps/web` and `apps/mobile`
+  `FeatureUpsell` components now state clearly that Creator Pro is coming soon
+  ("Creator Pro isn't on sale yet. See what's included →" on web; "Creator Pro ·
+  Coming soon" on mobile), and `enrichment.ai-metadata` copy in
+  `packages/shared/types/feature-upsell.ts` no longer promises summaries. Only
+  the real Stripe checkout remains open.
 
 ### Passkeys — `[doc-only]`
 

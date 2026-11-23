@@ -56,11 +56,11 @@ export function FeatureUpsell({ feature, variant = 'card', className }: FeatureU
             <p className={cn('inline-flex items-center gap-1.5 text-xs text-muted-foreground', className)}>
                 <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>
-                    {copy.title} is a{' '}
+                    {copy.title} is part of{' '}
                     <a href={PRICING_URL} className="font-medium text-primary hover:underline">
                         Creator Pro
                     </a>{' '}
-                    feature.
+                    (coming soon).
                 </span>
             </p>
         );
@@ -75,16 +75,19 @@ export function FeatureUpsell({ feature, variant = 'card', className }: FeatureU
         >
             <MetaLabel as="p" className="inline-flex items-center gap-1.5">
                 <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                Creator Pro
+                Creator Pro · Coming soon
             </MetaLabel>
             <h4 className="text-sm font-semibold">{copy.title}</h4>
             <p className="text-sm text-muted-foreground leading-relaxed">{copy.body}</p>
-            <a
-                href={PRICING_URL}
-                className="inline-block text-sm font-medium text-primary hover:underline"
-            >
-                See plans →
-            </a>
+            <p className="text-xs text-muted-foreground">
+                Creator Pro isn’t on sale yet.{' '}
+                <a
+                    href={PRICING_URL}
+                    className="font-medium text-primary hover:underline"
+                >
+                    See what’s included →
+                </a>
+            </p>
         </div>
     );
 }

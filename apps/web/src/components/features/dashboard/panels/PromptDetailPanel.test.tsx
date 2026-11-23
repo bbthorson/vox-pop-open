@@ -291,7 +291,7 @@ describe('PromptDetailPanel — engagement rollup', () => {
         });
 
         expect(screen.getByText('Not included in your plan')).toBeDefined();
-        expect(screen.getByText('See plans →')).toBeDefined();
+        expect(screen.getByText('See what’s included →')).toBeDefined();
         expect(screen.queryByText(/scored when AI enrichment completes/)).toBeNull();
     });
 
@@ -304,7 +304,7 @@ describe('PromptDetailPanel — engagement rollup', () => {
 
         expect(screen.getByText('Scoring replies…')).toBeDefined();
         expect(screen.getByText(/scored when AI enrichment completes/)).toBeDefined();
-        expect(screen.queryByText('See plans →')).toBeNull();
+        expect(screen.queryByText('See what’s included →')).toBeNull();
     });
 
     it('makes no promise when there is no rollup at all', () => {

@@ -39,8 +39,8 @@ export function FeatureUpsell({
                 {/* lucide takes a colour string, not a className. */}
                 <Lock color={colors.mutedForeground} size={12} />
                 <Text className="flex-1 text-xs text-muted-foreground">
-                    {copy.title} is a <Text className="font-medium text-foreground">Creator Pro</Text>{' '}
-                    feature.
+                    {copy.title} is part of <Text className="font-medium text-foreground">Creator Pro</Text>{' '}
+                    (coming soon).
                 </Text>
             </View>
         );
@@ -54,7 +54,7 @@ export function FeatureUpsell({
             <View className="flex-row items-center gap-1.5">
                 <Lock color={colors.mutedForeground} size={12} />
                 <Text className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    Creator Pro
+                    Creator Pro · Coming soon
                 </Text>
             </View>
             <Text className="text-sm font-semibold text-foreground">{copy.title}</Text>

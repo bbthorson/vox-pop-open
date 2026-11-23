@@ -40,8 +40,8 @@ export const FEATURE_UPSELL_COPY: Record<FeatureId, FeatureUpsellCopy> = {
         body: 'A dedicated number listeners dial directly, instead of sharing the common forwarding line.',
     },
     'enrichment.ai-metadata': {
-        title: 'AI summaries & insights',
-        body: 'Sentiment, energy, engagement scoring, and a summary on every reply — so you can find the good ones without listening to all of them.',
+        title: 'AI insights',
+        body: 'Sentiment, energy, and engagement scoring on every reply — so you can find the good ones without listening to all of them.',
     },
     'audio.voice-isolation': {
         title: 'Noise removal',
