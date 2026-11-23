@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "license": "MIT",
   "private": true,
-  "description": "Vox Pop API / BFF (Hono). App-layer composition service: owns Vox Pop app data (connectors, organizations, screening, notifications, channels, app-enrichment) AND calls api.antiphony.dev over HTTP for canonical posts/audio. Single origin for apps/web. Closed source — NEVER imports @antiphony/core. See specs/archive/vox-pop-bff.md.",
+  "description": "Vox Pop API / BFF (Hono). App-layer composition service: owns Vox Pop app data (connectors, organizations, screening, notifications, channels, app-enrichment) AND calls api.antiphony.dev over HTTP for canonical posts/audio. Single origin for apps/web. NEVER imports @antiphony/core. See specs/archive/vox-pop-bff.md.",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",

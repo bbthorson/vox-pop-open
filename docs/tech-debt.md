@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-06
+last_validated: 2026-11-23
 ---
 
 # Tech Debt and Architecture Drift
@@ -33,6 +33,11 @@ in place (it was ~2,900 lines again before the 2026-10-09 pass).
 ---
 
 ## What's open
+
+> **Audited against the tree 2026-11-23.** Re-verified open rows against `HEAD`:
+> - **§ Data export:** bulk **audio** export shipped via `GET /api/v1/exports/replies` (`apps/vox-pop-api/src/adapters/inbound/rest/exports.ts`) with personal API keys (#1037). The remaining open scope is **listener-CRM / contact-list export** (`apps/public/src/copy/helpCopy.ts` accurately states it is planned for Creator Pro).
+> - **§ `CallForwardingConfig.tier` → `numberKind`:** migration `apps/vox-pop-api/migrations/0018_telephony_dedicated_number_kind_uniqueness.sql` closed the unique-index gap for `numberKind`. Part 2 (rewriting legacy `settings.tier` rows and dropping legacy `tier` reads/writes) remains open.
+> - **Confirmed still open:** `users.email_*` column drop (columns cleared in `0016_users_clear_email.sql`, drop migration pending), reply-root production backfill, org-scoped prompts (`orgId` facet), mobile Dot playback (`apps/mobile/src/components/AudioPlayer.tsx`), `creator_pro` purchase/Stripe, Workers Builds watch-path apply, and Expo SDK 55 / React 19.3 alignment.
 
 > ✅ **The GitHub Actions outage is over (closed 2026-09-13).** This banner used
 > to say Actions was failing repo-wide on an exhausted monthly allowance, with
@@ -207,12 +212,9 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
    against the tree; the Cloudflare migration closed or cheapened most of what
    used to be here.
 
-   - **§ Data export → bulk export** is the one substantial piece of product work
-     left. Step 1 is fully done (#898 put `Content-Disposition` on the BFF), and
-     step 3 is down to a single copy edit. **No bulk-export code exists in this
-     repo** — re-confirmed 2026-08-31, no BFF route and no settings UI — despite
-     the "in progress" note of 2026-07-28, so confirm where that work lives
-     before starting.
+   - **§ Data export → CRM/contact-list export:** Step 1 (per-reply download, #898)
+     and bulk **audio** export (`GET /api/v1/exports/replies`, #1037) are shipped.
+     What remains open is listener-CRM / contact-list export.
    - **§ `CallForwardingConfig.tier` → `numberKind` is now cheap**, and is the
      best value here. Its stated blocker (a Firestore composite-index change plus
      a dual-read window) does not exist any more: it is jsonb in Postgres, so the
@@ -361,7 +363,8 @@ strands, and as of 2026-08-06 two are done:
 |--------|-------|
 | The per-reply download was raw browser output | **Fixed 2026-08-06** (see below) |
 | The copy promised data access the product couldn't honor | **Fixed by the copy pass** — no live false claim remains |
-| No bulk export exists | **Open.** The only remaining work |
+| Bulk audio export | **Shipped (#1037)** — `GET /api/v1/exports/replies` (`apps/vox-pop-api/src/adapters/inbound/rest/exports.ts`) with personal API keys |
+| Listener-CRM / contact-list export | **Open.** The only remaining work |
 
 The title above is now half-wrong and kept only because the archive links to its
 anchor: *export* does not exist, but *download* does, and the privacy policy no
@@ -1114,10 +1117,11 @@ customer is also the first person to notice.
 > either, and web and mobile send and render `numberKind`. Both names are kept
 > because the BFF and telephony Workers deploy as separate jobs.
 >
-> **Part 2, still open:** a migration that rewrites every telephony row's
-> `settings` (`paid` → `dedicated`, anything else → `shared`, `tier` dropped)
-> and re-scopes `connector_configs_telephony_voxpop_key` to `numberKind =
-> 'dedicated'`, in one transaction; then delete the legacy reads and writes,
+> **Part 2, still open:** migration `apps/vox-pop-api/migrations/0018_telephony_dedicated_number_kind_uniqueness.sql`
+> already updated `connector_configs_telephony_voxpop_key` to cover `numberKind = 'dedicated'`
+> alongside legacy `tier = 'paid'`. What remains is a migration that rewrites every
+> telephony row's `settings` (`paid` → `dedicated`, anything else → `shared`, `tier` dropped)
+> and narrows the index to `numberKind = 'dedicated'` only, in one transaction; then delete the legacy reads and writes,
 > `grant-tier.mjs`'s `--tier paid` rejection, and the `system-users.test.ts`
 > case. Rehearse it on a Neon branch first: record the per-`tier` row counts,
 > migrate, confirm the counts and that each verified dedicated number still

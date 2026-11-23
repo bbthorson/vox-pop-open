@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-02
+last_validated: 2026-11-23
 ---
 
 # Voice

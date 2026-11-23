@@ -1,0 +1,300 @@
+import { describe, it, expect } from 'vitest';
+import { OrganizationService } from './organizations';
+import type { OrganizationDependencies } from '../ports/organizations-dependencies';
+import type {
+    OrganizationRecord,
+    OrganizationMemberRecord,
+    OrgInviteRecord,
+} from 'shared/types/records';
+import type { ProfileView } from 'shared/types/views';
+import { NotFoundError } from 'shared/errors';
+
+const NOW = new Date('2026-11-23T12:00:00.000Z');
+
+function makeProfile(id: string, overrides: Partial<ProfileView> = {}): ProfileView {
+    return {
+        id,
+        handle: `user_${id}`,
+        displayName: `User ${id}`,
+        unreadReplyCount: 0,
+        newReplierCount: 0,
+        tier: 'free',
+        ...overrides,
+    };
+}
+
+function fakeDeps(options: { now?: Date; users?: ProfileView[] } = {}) {
+    let currentNow = options.now ?? NOW;
+    let orgSeq = 0;
+    let inviteSeq = 0;
+
+    const orgs = new Map<string, OrganizationRecord>();
+    const members = new Map<string, OrganizationMemberRecord>();
+    const invites = new Map<string, OrgInviteRecord>();
+    const users = new Map<string, ProfileView>((options.users ?? []).map((u) => [u.id, u]));
+
+    const memberKey = (orgId: string, userId: string) => `${orgId}:${userId}`;
+    const inviteKey = (orgId: string, inviteId: string) => `${orgId}:${inviteId}`;
+
+    const deps: OrganizationDependencies = {
+        newOrganizationId() {
+            orgSeq += 1;
+            return `org-${orgSeq}`;
+        },
+        async saveOrganization(record) {
+            orgs.set(record.id, record);
+        },
+        async createOrganizationWithOwner(org, owner) {
+            orgs.set(org.id, org);
+            members.set(memberKey(owner.orgId, owner.userId), owner);
+        },
+        async getOrganizationById(orgId) {
+            return orgs.get(orgId) ?? null;
+        },
+        async getOrganizationBySlug(slug) {
+            return [...orgs.values()].find((o) => o.slug === slug) ?? null;
+        },
+        async getOrganizationsForMember(userId) {
+            const orgIds = [...members.values()].filter((m) => m.userId === userId).map((m) => m.orgId);
+            return orgIds.map((id) => orgs.get(id)).filter((o): o is OrganizationRecord => o !== undefined);
+        },
+        async updateOrganization(orgId, updates) {
+            const existing = orgs.get(orgId);
+            if (existing) orgs.set(orgId, { ...existing, ...updates });
+        },
+        async getMemberRole(orgId, userId) {
+            return members.get(memberKey(orgId, userId))?.role ?? null;
+        },
+        async listMembers(orgId) {
+            return [...members.values()].filter((m) => m.orgId === orgId);
+        },
+        async saveMember(record) {
+            members.set(memberKey(record.orgId, record.userId), record);
+        },
+        async updateMemberRole(orgId, userId, role) {
+            const existing = members.get(memberKey(orgId, userId));
+            if (existing) members.set(memberKey(orgId, userId), { ...existing, role });
+        },
+        async deleteMember(orgId, userId) {
+            members.delete(memberKey(orgId, userId));
+        },
+        newInviteId() {
+            inviteSeq += 1;
+            return `inv-${inviteSeq}`;
+        },
+        async saveInvite(record) {
+            invites.set(inviteKey(record.orgId, record.id), record);
+        },
+        async getInviteById(orgId, inviteId) {
+            return invites.get(inviteKey(orgId, inviteId)) ?? null;
+        },
+        async updateInviteStatus(orgId, inviteId, status) {
+            const existing = invites.get(inviteKey(orgId, inviteId));
+            if (existing) invites.set(inviteKey(orgId, inviteId), { ...existing, status });
+        },
+        async countOrgMembers(orgId) {
+            return [...members.values()].filter((m) => m.orgId === orgId).length;
+        },
+        async loadUser(id) {
+            return users.get(id) ?? null;
+        },
+        async getOrgName(orgId) {
+            return orgs.get(orgId)?.name ?? null;
+        },
+        now() {
+            return currentNow;
+        },
+    };
+
+    return {
+        deps,
+        orgs,
+        members,
+        invites,
+        setNow(next: Date) {
+            currentNow = next;
+        },
+    };
+}
+
+describe('OrganizationService', () => {
+    describe('organization CRUD & hydration', () => {
+        it('createOrganization defaults tier to free and atomically creates the owner member', async () => {
+            const { deps } = fakeDeps();
+            const svc = new OrganizationService(deps);
+
+            const org = await svc.createOrganization('owner-1', {
+                name: 'Morning Radio',
+                slug: 'morning-radio',
+            });
+
+            expect(org.id).toBe('org-1');
+            expect(org.ownerId).toBe('owner-1');
+            expect(org.tier).toBe('free');
+            expect(org.domainVerified).toBe(false);
+            expect(org.createdAt).toEqual(NOW);
+            expect(await svc.getMemberRole('org-1', 'owner-1')).toBe('owner');
+        });
+
+        it('updateOrganization filters undefined values and throws when the org does not exist', async () => {
+            const { deps } = fakeDeps();
+            const svc = new OrganizationService(deps);
+
+            await expect(svc.updateOrganization('missing', { name: 'Nope' })).rejects.toThrow(
+                'Organization not found',
+            );
+
+            const created = await svc.createOrganization('owner-1', {
+                name: 'Old Name',
+                slug: 'old-name',
+                description: 'Keep me',
+            });
+
+            const updated = await svc.updateOrganization(created.id, {
+                name: 'New Name',
+                description: undefined,
+            });
+
+            expect(updated.name).toBe('New Name');
+            expect(updated.description).toBe('Keep me');
+        });
+
+        it('getOrganization, getOrganizationBySlug, and getUserOrganizations hydrate memberCount and viewer role', async () => {
+            const { deps } = fakeDeps();
+            const svc = new OrganizationService(deps);
+
+            const org = await svc.createOrganization('owner-1', { name: 'Show A', slug: 'show-a' });
+            await svc.addMember(org.id, 'member-2', 'member', 'owner-1');
+
+            const byId = await svc.getOrganization(org.id, 'member-2');
+            expect(byId).toEqual({
+                record: org,
+                memberCount: 2,
+                currentUserRole: 'member',
+            });
+
+            const bySlug = await svc.getOrganizationBySlug('show-a', 'outsider');
+            expect(bySlug).toEqual({
+                record: org,
+                memberCount: 2,
+                currentUserRole: undefined,
+            });
+
+            expect(await svc.getOrganization('missing')).toBeNull();
+            expect(await svc.getOrganizationBySlug('missing')).toBeNull();
+            expect(await svc.getUserOrganizations('outsider')).toEqual([]);
+
+            const forMember = await svc.getUserOrganizations('member-2');
+            expect(forMember).toHaveLength(1);
+            expect(forMember[0]?.currentUserRole).toBe('member');
+        });
+    });
+
+    describe('member management', () => {
+        it('enforces duplicate check, owner protection, and member hydration', async () => {
+            const { deps } = fakeDeps({
+                users: [makeProfile('owner-1'), makeProfile('user-2')],
+            });
+            const svc = new OrganizationService(deps);
+            const org = await svc.createOrganization('owner-1', { name: 'Studio', slug: 'studio' });
+
+            await svc.addMember(org.id, 'user-2', 'member', 'owner-1');
+            expect(await svc.isMember(org.id, 'user-2')).toBe(true);
+            await expect(svc.addMember(org.id, 'user-2', 'admin')).rejects.toThrow('User is already a member');
+
+            await svc.updateMemberRole(org.id, 'user-2', 'admin');
+            expect(await svc.getMemberRole(org.id, 'user-2')).toBe('admin');
+
+            await expect(svc.updateMemberRole(org.id, 'owner-1', 'admin')).rejects.toThrow('Cannot change owner role');
+            await expect(svc.updateMemberRole(org.id, 'ghost', 'admin')).rejects.toThrow('Member not found');
+
+            const hydrated = await svc.getMembers(org.id);
+            expect(hydrated.map((m) => [m.record.userId, m.profile.handle])).toEqual([
+                ['owner-1', 'user_owner-1'],
+                ['user-2', 'user_user-2'],
+            ]);
+
+            await expect(svc.removeMember(org.id, 'owner-1')).rejects.toThrow('Cannot remove the owner');
+            await expect(svc.removeMember(org.id, 'ghost')).rejects.toThrow('Member not found');
+
+            await svc.removeMember(org.id, 'user-2');
+            expect(await svc.isMember(org.id, 'user-2')).toBe(false);
+        });
+
+        it('hydrateMember throws NotFoundError when user profile is missing', async () => {
+            const { deps } = fakeDeps();
+            const svc = new OrganizationService(deps);
+            const org = await svc.createOrganization('owner-1', { name: 'Studio', slug: 'studio' });
+
+            await expect(svc.getMembers(org.id)).rejects.toThrow(NotFoundError);
+        });
+    });
+
+    describe('invites', () => {
+        it('createInvite sets a 7-day expiry and hydrateInvite resolves inviter and org names with fallbacks', async () => {
+            const { deps } = fakeDeps({
+                users: [makeProfile('owner-1', { displayName: 'Alice Host' })],
+            });
+            const svc = new OrganizationService(deps);
+            const org = await svc.createOrganization('owner-1', { name: 'Nightly Pod', slug: 'nightly-pod' });
+
+            const invite = await svc.createInvite(org.id, {
+                email: 'guest@example.com',
+                role: 'member',
+                invitedBy: 'owner-1',
+            });
+
+            expect(invite.status).toBe('pending');
+            expect(invite.expiresAt.getTime() - invite.createdAt.getTime()).toBe(7 * 24 * 60 * 60 * 1000);
+
+            const view = await svc.getInvite(org.id, invite.id);
+            expect(view).toEqual({
+                record: invite,
+                inviterName: 'Alice Host',
+                orgName: 'Nightly Pod',
+            });
+
+            const fallbackView = await svc.hydrateInvite({
+                ...invite,
+                orgId: 'deleted-org',
+                invitedBy: 'deleted-user',
+            });
+            expect(fallbackView.inviterName).toBe('Unknown User');
+            expect(fallbackView.orgName).toBe('Unknown Organization');
+
+            const prefetchedView = await svc.hydrateInvite(invite, 'Prefetched Name');
+            expect(prefetchedView.orgName).toBe('Prefetched Name');
+        });
+
+        it('acceptInvite adds the member and marks accepted, and rejects missing, non-pending, or expired invites', async () => {
+            const { deps, invites, setNow } = fakeDeps();
+            const svc = new OrganizationService(deps);
+            const org = await svc.createOrganization('owner-1', { name: 'Pod', slug: 'pod' });
+
+            await expect(svc.acceptInvite(org.id, 'missing', 'u-2')).rejects.toThrow('Invite not found');
+
+            const invite = await svc.createInvite(org.id, {
+                email: 'u2@example.com',
+                role: 'admin',
+                invitedBy: 'owner-1',
+            });
+            const member = await svc.acceptInvite(org.id, invite.id, 'u-2');
+            expect(member.role).toBe('admin');
+            expect(member.invitedBy).toBe('owner-1');
+            expect(invites.get(`${org.id}:${invite.id}`)?.status).toBe('accepted');
+
+            // Re-accepting an already-accepted invite fails.
+            await expect(svc.acceptInvite(org.id, invite.id, 'u-3')).rejects.toThrow('Invite is no longer valid');
+
+            // Expired invite is marked expired and rejected.
+            const expInvite = await svc.createInvite(org.id, {
+                email: 'late@example.com',
+                role: 'member',
+                invitedBy: 'owner-1',
+            });
+            setNow(new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000));
+            await expect(svc.acceptInvite(org.id, expInvite.id, 'u-4')).rejects.toThrow('Invite has expired');
+            expect(invites.get(`${org.id}:${expInvite.id}`)?.status).toBe('expired');
+        });
+    });
+});

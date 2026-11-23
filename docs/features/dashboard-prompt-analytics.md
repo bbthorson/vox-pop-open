@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-04
+last_validated: 2026-11-23
 ---
 
 # Prompt analytics
