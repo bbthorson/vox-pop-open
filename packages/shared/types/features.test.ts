@@ -102,7 +102,8 @@ describe('catalog ⇄ FeatureIdSchema lockstep', () => {
     // other way — an enum member with no catalog row is just as broken as a
     // paid row code cannot name.
     it('every paid feature is in the enum', () => {
-        expect(paidIds.filter((id) => !enumIds.includes(id as never))).toEqual([]);
+        const enumIdSet = new Set<string>(enumIds);
+        expect(paidIds.filter((id) => !enumIdSet.has(id))).toEqual([]);
     });
 
     it('every enum member is a paid feature in the catalog', () => {

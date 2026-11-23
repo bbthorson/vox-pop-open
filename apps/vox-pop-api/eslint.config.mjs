@@ -132,6 +132,7 @@ export default [
             "src/adapters/outbound/**/*.ts",
             // The seam. Naming the stores is its entire job.
             "src/lib/ports/bindings.ts",
+            "src/lib/ports/bindings-*.ts",
             // The TTL sweep is Postgres-only *by nature*, not by binding:
             // sweeping is garbage collection for Postgres specifically, and no
             // other backend here exposes a delete to route through.

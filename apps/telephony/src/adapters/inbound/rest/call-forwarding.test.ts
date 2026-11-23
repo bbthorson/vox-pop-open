@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TierRequiredErrorSchema } from 'shared/types/features';
+import type { CallForwardingConfig } from 'shared/types/records';
 
 vi.mock('../../../lib/forwarding.js', () => ({
     getForwardingConfig: vi.fn(),
@@ -34,7 +35,7 @@ const { apiRequest, ApiClientError } = await import('../../../lib/api-client.js'
 const bearer = { authorization: 'Bearer user-token' };
 const json = { 'content-type': 'application/json' };
 
-const sampleConfig = {
+const sampleConfig: CallForwardingConfig = {
     phoneNumber: '+15551234567',
     lineType: 'mobile',
     carrier: 'verizon',
@@ -45,6 +46,8 @@ const sampleConfig = {
     verificationAttempts: 0,
     failureReason: null,
     enabled: false,
+    createdAt: new Date('2026-08-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-08-01T00:00:00.000Z'),
 };
 
 beforeEach(() => {
@@ -67,7 +70,7 @@ describe('GET /users/me/call-forwarding', () => {
     });
 
     it('returns the config for the bearer-resolved user', async () => {
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig);
         const res = await app().request('/users/me/call-forwarding', { headers: bearer });
         expect(res.status).toBe(200);
         const body = await res.json();
@@ -103,7 +106,7 @@ describe('GET /users/me/call-forwarding/instructions', () => {
         // The point of the route: the steps are gone from the client after a
         // reload, but the carrier and the VoxPop number are still on the config,
         // and that is all `getForwardingInstructions` needs.
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig);
         const res = await app().request('/users/me/call-forwarding/instructions', {
             headers: bearer,
         });
@@ -120,7 +123,7 @@ describe('GET /users/me/call-forwarding/instructions', () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
             ...sampleConfig,
             carrier: 'Some Regional MVNO',
-        } as never);
+        });
         const res = await app().request('/users/me/call-forwarding/instructions', {
             headers: bearer,
         });
@@ -134,7 +137,7 @@ describe('GET /users/me/call-forwarding/instructions', () => {
     it('reads the config with the caller\'s own bearer', async () => {
         // Read-only and uid-free: unlike the write paths there is nothing here
         // that needs the BFF to resolve a uid, so the bearer alone scopes it.
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig);
         await app().request('/users/me/call-forwarding/instructions', { headers: bearer });
         expect(forwardingMod.getForwardingConfig).toHaveBeenCalledWith({
             mode: 'user',
@@ -157,7 +160,7 @@ describe('POST /users/me/call-forwarding', () => {
     });
 
     it('returns 409 when a config already exists', async () => {
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig);
 
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
@@ -172,8 +175,8 @@ describe('POST /users/me/call-forwarding', () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
         vi.mocked(forwardingMod.setupForwarding).mockResolvedValue({
             config: sampleConfig,
-            instructions: { lines: [], deactivateCode: null },
-        } as never);
+            instructions: { carrier: null, steps: [], isKnownCarrier: false },
+        });
 
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
@@ -206,8 +209,8 @@ describe('POST /users/me/call-forwarding', () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
         vi.mocked(forwardingMod.setupForwarding).mockResolvedValue({
             config: sampleConfig,
-            instructions: { lines: [], deactivateCode: null },
-        } as never);
+            instructions: { carrier: null, steps: [], isKnownCarrier: false },
+        });
 
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
@@ -238,8 +241,8 @@ describe('POST /users/me/call-forwarding', () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
         vi.mocked(forwardingMod.setupForwarding).mockResolvedValue({
             config: sampleConfig,
-            instructions: { lines: [], deactivateCode: null },
-        } as never);
+            instructions: { carrier: null, steps: [], isKnownCarrier: false },
+        });
 
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
@@ -287,8 +290,8 @@ describe('POST /users/me/call-forwarding', () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
         vi.mocked(forwardingMod.setupForwarding).mockResolvedValue({
             config: sampleConfig,
-            instructions: { lines: [], deactivateCode: null },
-        } as never);
+            instructions: { carrier: null, steps: [], isKnownCarrier: false },
+        });
 
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
@@ -305,8 +308,8 @@ describe('POST /users/me/call-forwarding', () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(null);
         vi.mocked(forwardingMod.setupForwarding).mockResolvedValue({
             config: sampleConfig,
-            instructions: { lines: [], deactivateCode: null },
-        } as never);
+            instructions: { carrier: null, steps: [], isKnownCarrier: false },
+        });
 
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
@@ -359,7 +362,7 @@ describe('POST /users/me/call-forwarding/verify — spend guards', () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
             ...sampleConfig,
             phoneNumber: '+252611234567',
-        } as never);
+        });
 
         const res = await post();
 
@@ -370,7 +373,7 @@ describe('POST /users/me/call-forwarding/verify — spend guards', () => {
     });
 
     it('429s when the rate limit is spent, without placing a call', async () => {
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig);
         vi.mocked(apiRequest).mockRejectedValue(
             new ApiClientError(429, '/api/v1/system/rate-limit/check', 'rate limited'),
         );
@@ -406,7 +409,7 @@ describe('POST /users/me/call-forwarding/verify', () => {
         vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
             ...sampleConfig,
             verificationStatus: 'verified',
-        } as never);
+        });
         const res = await app().request('/users/me/call-forwarding/verify', {
             method: 'POST',
             headers: bearer,
@@ -415,7 +418,7 @@ describe('POST /users/me/call-forwarding/verify', () => {
     });
 
     it('places a verification call and updates status to verifying', async () => {
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig);
         vi.mocked(twilioNumbersMod.placeVerificationCall).mockResolvedValue('CA-test-sid');
 
         const res = await app().request('/users/me/call-forwarding/verify', {
@@ -437,7 +440,7 @@ describe('POST /users/me/call-forwarding/verify', () => {
     // an arbitrary account, so an unresolvable viewer must stop the request
     // rather than fall back to anything client-supplied.
     it('does not write status when the viewer has no profile', async () => {
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig);
         vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(null);
 
         const res = await app().request('/users/me/call-forwarding/verify', {
@@ -550,7 +553,7 @@ describe('Creator Pro gate on phone ingress', () => {
     });
 
     it('refuses a free account placing a verification call', async () => {
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig);
         vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(freeViewer);
 
         const res = await app().request('/users/me/call-forwarding/verify', {
@@ -567,7 +570,7 @@ describe('Creator Pro gate on phone ingress', () => {
     // release a live carrier redirect.
     it('still lets a free account read and delete an existing config', async () => {
         vi.mocked(forwardingMod.resolveViewer).mockResolvedValue(freeViewer);
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(sampleConfig);
 
         const read = await app().request('/users/me/call-forwarding', { headers: bearer });
         expect(read.status).toBe(200);

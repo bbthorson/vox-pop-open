@@ -53,14 +53,14 @@ describe('DELETE /api/v1/auth/session', () => {
     vi.mocked(verifyOrigin).mockReturnValue(
       NextResponse.json({ status: 'error', message: 'Invalid Origin' }, { status: 403 }),
     );
-    const res = await route.DELETE(deleteRequest(), {} as never);
+    const res = await route.DELETE(deleteRequest(), { params: Promise.resolve({}) });
     expect(res.status).toBe(403);
     expect(revokeServerSession).not.toHaveBeenCalled();
   });
 
   it('revokes the refresh token server-side, then clears the cookies', async () => {
     vi.mocked(verifyOrigin).mockReturnValue(null);
-    const res = await route.DELETE(deleteRequest({ vp_refresh: 'vpr_abc' }), {} as never);
+    const res = await route.DELETE(deleteRequest({ vp_refresh: 'vpr_abc' }), { params: Promise.resolve({}) });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ success: true, data: null });
@@ -72,7 +72,7 @@ describe('DELETE /api/v1/auth/session', () => {
 
   it('still clears cookies when no refresh cookie is present', async () => {
     vi.mocked(verifyOrigin).mockReturnValue(null);
-    const res = await route.DELETE(deleteRequest(), {} as never);
+    const res = await route.DELETE(deleteRequest(), { params: Promise.resolve({}) });
 
     expect(res.status).toBe(200);
     expect(revokeServerSession).not.toHaveBeenCalled();

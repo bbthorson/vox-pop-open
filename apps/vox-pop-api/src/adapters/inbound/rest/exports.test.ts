@@ -236,7 +236,7 @@ describe('GET /api/v1/exports/replies', () => {
             ok: false,
             status: 503,
             errorBody: { success: false, error: { message: 'Antiphony client not configured', code: 'UPSTREAM_NOT_CONFIGURED' }, requestId: 'r' },
-        } as never);
+        });
         const res = await get();
         expect(res.status).toBe(503);
         const body = await res.json();
@@ -247,12 +247,16 @@ describe('GET /api/v1/exports/replies', () => {
             ok: false,
             status: 400,
             errorBody: { success: false, error: { message: 'bad cursor' }, requestId: 'r' },
-        } as never);
+        });
         const bad = await get('?cursor=nope');
         expect(bad.status).toBe(400);
         expect((await bad.json()).error.code).toBe('validation_failed');
 
-        vi.mocked(readInboxPage).mockResolvedValue({ ok: false, status: 500, errorBody: undefined } as never);
+        vi.mocked(readInboxPage).mockResolvedValue({
+            ok: false,
+            status: 500,
+            errorBody: { success: false, error: { message: 'upstream failed' }, requestId: 'r' },
+        });
         const other = await get();
         expect(other.status).toBe(502);
         expect((await other.json()).error.code).toBe('service_unavailable');

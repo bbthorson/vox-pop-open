@@ -1,6 +1,5 @@
 import 'server-only';
 import { cache } from 'react';
-import { runtimeRegistry } from './runtime-registry';
 
 import { z } from 'zod';
 import {
@@ -32,30 +31,17 @@ import {
     antiphonyReplyToReplyView,
 } from './antiphony-view-adapter';
 import type { InprocessImpl, ReplyFeedFilters } from './server-proxy-types';
+import {
+    ADMIN_NULL_STATUSES,
+    ServerProxyHttpError,
+    decodeUidClaim,
+    getJson,
+    resolveBearerToken,
+    setBearerTokenResolver,
+    withQuery,
+} from './server-proxy-transport';
 
-/**
- * The RSC read path, served entirely by the **Vox Pop BFF** (Stream 4 E2).
- *
- * Every method here used to carry a second arm: "if `VOXPOP_API_BASE_URL` is
- * set, read the BFF; otherwise read core-api". That gate was the reversible,
- * ship-dark seam the migration needed — and with core-api deleted, the fallback
- * arm now points at nothing. Keeping it would mean a missing env var silently
- * degrades to a service that no longer exists, which is a 404 storm dressed up
- * as a config option.
- *
- * So the base is **required**, and its absence throws at the first read rather
- * than at the tenth confusing symptom.
- */
-function bffBase(): string {
-    const base = process.env.VOXPOP_API_BASE_URL;
-    if (!base) {
-        throw new Error(
-            'VOXPOP_API_BASE_URL is not set — the RSC read path has no API to call. ' +
-                '(core-api, the old fallback, was deleted in Stream 4 E2.)',
-        );
-    }
-    return base;
-}
+export { ServerProxyHttpError, setBearerTokenResolver };
 
 /**
  * Fetch a single prompt (`GET /api/v1/prompts/{id}` → `PromptSummaryView`;
@@ -72,105 +58,7 @@ async function fetchPrompt(promptId: string): Promise<PromptView | null> {
 }
 
 /**
- * Supplies the bearer token this request should carry upstream. Null until an
- * app registers one, which means "anonymous" — the correct default for a
- * surface with no session concept.
- *
- * This was a direct `cookies()`/`headers()` read from `next/headers`, which made
- * this module — shared with apps/public, an Astro app on Cloudflare Workers —
- * statically depend on Next. It dragged Next's request-async-storage runtime
- * into the Worker bundle to call an API that throws there on every request, and
- * it broke any build that did not install `next` (Cloudflare Pages' own Git
- * builder installs a narrower dependency set and died on
- * `Rollup failed to resolve import "next/headers"`).
- *
- * Same inversion as `setRouteResolver` in server-proxy-timing.ts and the
- * `next/server` removal from rate-limit.ts: the Next-only API lives in the Next
- * app.
- */
-type BearerTokenResolver = () => string | null | Promise<string | null>;
-
-/**
- * Register how to obtain the caller's session token for upstream BFF calls.
- *
- * Call once at server startup; the resolver itself runs per-request. apps/web
- * does this from its instrumentation hook, reading the `Authorization` header
- * the SSR pipeline sets and falling back to the session cookie.
- *
- * An app that registers nothing reads anonymously. That is exactly what
- * apps/public wants — public profiles and prompts are anonymous-to-read, and
- * the BFF's `GET /prompts/{postId}` is `optionalAuth()` for that reason.
- */
-export function setBearerTokenResolver(resolver: BearerTokenResolver): void {
-    // Stored on the shared runtime registry, NOT in a module-level `let` — a Next
-    // production build emits several copies of this module and only the registry
-    // is common to all of them. See runtime-registry.ts for the full account.
-    runtimeRegistry().bearerTokenResolver = resolver;
-}
-
-/**
- * Resolve the bearer token this request should carry upstream. Returns the RAW
- * token — no `Bearer ` prefix — so callers can both forward it and inspect it.
- *
- * Kept as one function so `getJson` and `fetchViewerProfile` cannot drift apart
- * about *which* token is in play. That drift is not hypothetical: reading only
- * the cookie would make the viewer check below silently fail in the SSR
- * pipeline (where the header, not the cookie, is the source), which would
- * quietly disable the BFF route for every profile read.
- */
-async function resolveBearerToken(): Promise<string | null> {
-    const bearerTokenResolver = runtimeRegistry().bearerTokenResolver;
-    if (!bearerTokenResolver) return null;
-    try {
-        return await bearerTokenResolver();
-    } catch {
-        // A request context that cannot produce a token is an anonymous read,
-        // not an error. Never let credential lookup break the fetch.
-        return null;
-    }
-}
-
-/**
- * Read the `sub` (uid) claim out of the session JWT / session cookie
- * WITHOUT verifying it.
- *
- * ⚠️ The result is untrusted, and is used for exactly one thing: deciding which
- * *endpoint* to call. It never grants access. Both candidate endpoints verify
- * the token server-side, so a forged cookie claiming someone else's `sub` buys
- * nothing — it routes to the BFF's `/users/me`, which rejects the bad token with
- * a 401. Never promote this to an authorization decision.
- */
-function decodeUidClaim(token: string): string | null {
-    try {
-        const payload = token.split('.')[1];
-        if (!payload) return null;
-        const json = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString(
-            'utf8',
-        );
-        const sub = (JSON.parse(json) as { sub?: unknown }).sub;
-        return typeof sub === 'string' && sub.length > 0 ? sub : null;
-    } catch {
-        return null;
-    }
-}
-
-/**
  * Load a user profile by uid — and ONLY the viewer's own.
- *
- * core-api exposed `/api/v1/users/{uid}`: an *addressable* read taking the uid
- * as a path param. The BFF deliberately exposes only `/api/v1/users/me`, scoped
- * to the verified token — a viewer can read their own profile and nobody else's,
- * which removes profile enumeration as a capability instead of merely guarding it.
- *
- * That asymmetry means a naive swap would make the `uid` argument a lie: a caller
- * asking for *someone else's* profile would silently receive their own. Silent
- * wrong data is the worst failure mode available here and would be invisible in
- * review, so a non-viewer uid **throws** (this is exactly what the pre-E2 version
- * of this comment said must happen once the addressable core-api route retired).
- *
- * Public profiles are reachable by HANDLE (`users.getCachedUserData` →
- * `/users/:handle`, the PII-stripped projection) — that's the supported way to
- * read someone else, and it's a different question with a different answer.
  */
 async function fetchViewerProfile(uid: string): Promise<UserByUidResult> {
     const token = await resolveBearerToken();
@@ -189,10 +77,7 @@ async function fetchViewerProfile(uid: string): Promise<UserByUidResult> {
 /**
  * Parse one wire item and map it to a view, or return null (logging why) if it
  * doesn't parse. Every list read does per-item parsing for the same reason: one
- * malformed record — a historical row with a busted `createdAt`, a prompt whose
- * embed never finished processing — must cost that one row, not the whole page.
- *
- * `where` is only for the log line, so a bad record leaves a locatable breadcrumb.
+ * malformed record must cost that one row, not the whole page.
  */
 function adaptReply(raw: unknown, viewerUid: string, where: string) {
     const parsed = ComposedReplyViewWireSchema.safeParse(raw);
@@ -216,171 +101,8 @@ function adaptPrompt(raw: unknown, where: string) {
     return null;
 }
 
-/**
- * HTTP transport for `serverProxy`. Each method here calls a core-api
- * `/api/v1/*` endpoint. The session cookie is forwarded as a `Bearer`
- * Authorization header so authenticated endpoints pick up the same session
- * the RSC render has.
- *
- * Every method on the `InprocessImpl` contract is implemented here — PR #411
- * completed the strangler, and the inprocess shim was retired. The
- * `PartialHttpImpl` typing is retained as a safety net during future ports
- * (e.g. a brand-new method added to the contract may temporarily lack an
- * httpImpl entry while the corresponding core-api route is being built —
- * `satisfies PartialHttpImpl` makes that intermediate state typecheckable).
- *
- * Template for porting a new method:
- * 1. Confirm the parity endpoint exists under `/api/v1/*` and returns
- *    `{ success: true, data: <exact shape the serverProxy method returns> }`.
- * 2. Make sure a shared Zod schema exists for the return payload (see
- *    `packages/shared/types/views.ts` for the Handle/UserProfileData
- *    template). If not, add one — the inner `data` is schema-validated, not
- *    cast, so every ported method owns a runtime schema.
- * 3. Check how the endpoint signals "not found". Two patterns are in play:
- *    a. 200 with `{ success: true, data: null }` — pass `Schema.nullable()`.
- *    b. 404 with `{ success: false, error: '...' }` — pass `Schema.nullable()`
- *       AND `{ allowNull: true }`; the option maps 404 back to `null` so the
- *       return shape matches the in-process impl.
- * 4. Add an entry to `httpImpl` calling `getJson(path, schema, options?)`.
- *    Wrap in `cache()` if the original method is `getCached*`
- *    (request-scoped dedup).
- * 5. Add a unit test in `server-proxy-http.test.ts`.
- * 6. Verify both flag states in preview — see `specs/decoupling-migration.md
- *    § Phase 3.1 step 2`.
- */
-
-interface GetJsonOptions {
-    /**
-     * If true, a 404 response maps to `null` instead of throwing. Use for
-     * endpoints whose route handler returns 404 on not-found but whose caller
-     * expects `null` — e.g. an unknown handle.
-     */
-    allowNull?: boolean;
-    /**
-     * Which statuses `allowNull` covers. Defaults to 404 alone.
-     *
-     * Widened for the admin surface, where **401 and 404 mean the same thing to
-     * the caller**: the console renders nothing either way. A signed-out visitor
-     * gets 401 and a signed-in non-admin gets 404 (`requireAdmin()` hides the
-     * surface deliberately), and if the layout distinguished them it would leak
-     * exactly what that 404 exists to conceal — the signed-out case would bounce
-     * to a login page and thereby confirm `/admin` is real.
-     *
-     * Only widen this where the caller genuinely treats the statuses alike.
-     * Swallowing a 401 on an ordinary read would turn "your session expired"
-     * into "you have no data", which is the worst kind of silent failure.
-     */
-    nullStatuses?: number[];
-}
-
-/**
- * Runtime-validated envelope shape all `/api/v1/*` parity endpoints use.
- * The envelope is deliberately agnostic about `data`'s shape — callers of
- * `getJson` supply a Zod schema for the payload so envelope drift and
- * payload drift are both caught at the transport layer.
- */
-const EnvelopeSchema = z.object({
-    success: z.boolean(),
-    data: z.unknown().optional(),
-    error: z.unknown().optional(),
-});
-
-// `S extends z.ZodTypeAny` (rather than `z.ZodType<T>`) matters: schemas with
-// `.default()` or `.transform()` have input != output types, which breaks the
-// invariant `Input = Output = T` that `z.ZodType<T>` imposes. Letting the
-// caller pass any Zod schema and inferring the output from it keeps the
-// validation contract intact without wedging the callsite.
-/**
- * Statuses that mean "the console is not available to you" rather than "an
- * error occurred": 401 (no session) and 404 (a session that is not an admin).
- * The layout renders a 404 page for both, which is what keeps the admin
- * surface's existence unconfirmable.
- */
-const ADMIN_NULL_STATUSES = [401, 404];
-
-/**
- * A non-2xx response from the BFF, carrying the status.
- *
- * The status used to be legible only inside the message string
- * (`serverProxy HTTP 429 on /api/v1/users/me`), so a caller wanting to treat
- * "your session ended" differently from "the API is refusing right now" had to
- * regex server-authored prose. `requireProfile` did not try, and so treated
- * every failure as "this user has not onboarded" — a 429 on the profile read
- * reached an existing creator as an invitation to pick a username.
- *
- * Only thrown for a status; transport failures (DNS, timeout, connection reset)
- * still surface as whatever `fetch` rejected with, because there is no status to
- * report and pretending otherwise would invent one.
- */
-export class ServerProxyHttpError extends Error {
-    readonly status: number;
-    readonly path: string;
-
-    constructor(status: number, path: string) {
-        super(`serverProxy HTTP ${status} on ${path}`);
-        this.name = 'ServerProxyHttpError';
-        this.status = status;
-        this.path = path;
-    }
-}
-
-async function getJson<S extends z.ZodTypeAny>(
-    path: string,
-    schema: S,
-    options: GetJsonOptions = {},
-): Promise<z.infer<S>> {
-    // NEVER read the host from incoming request headers — that's an SSRF /
-    // Host Header Injection vector. The base is controlled config, and only that.
-    const base = bffBase();
-
-    // Auth: forward the session cookie value in an `Authorization: Bearer`
-    // header. The BFF's SessionVerifier accepts either an ID token or a session
-    // cookie there. Cookie forwarding isn't an option — the BFF is a different
-    // origin, so the browser would never attach the cookie anyway, and Bearer is
-    // the portable transport.
-    const token = await resolveBearerToken();
-    const authHeader = token ? `Bearer ${token}` : null;
-
-    const res = await fetch(`${base}${path}`, {
-        headers: authHeader ? { authorization: authHeader } : {},
-        // Rely on React `cache()` at each method for per-render dedup.
-        // `no-store` avoids Next's Data Cache layering another cache on top.
-        cache: 'no-store',
-    });
-    if (options.allowNull && (options.nullStatuses ?? [404]).includes(res.status)) {
-        // Run the caller's schema against `null` so `allowNull` is only
-        // honored when the schema actually accepts null. A developer who
-        // passes `allowNull: true` with a non-nullable schema (e.g.
-        // `z.string()`) gets a clear error here instead of a runtime null
-        // leaking past a type that forbids it downstream.
-        const parsed = schema.safeParse(null);
-        if (!parsed.success) {
-            throw new Error(`serverProxy HTTP allowNull=true on ${path} but schema rejects null: ${parsed.error.message}`);
-        }
-        return parsed.data;
-    }
-    if (!res.ok) {
-        throw new ServerProxyHttpError(res.status, path);
-    }
-    const raw = await res.json();
-    const envelope = EnvelopeSchema.safeParse(raw);
-    if (!envelope.success) {
-        throw new Error(`serverProxy HTTP malformed envelope on ${path}: ${envelope.error.message}`);
-    }
-    if (!envelope.data.success) {
-        throw new Error(`serverProxy HTTP non-success body on ${path}: ${JSON.stringify(envelope.data.error ?? null)}`);
-    }
-    const parsed = schema.safeParse(envelope.data.data);
-    if (!parsed.success) {
-        throw new Error(`serverProxy HTTP invalid data on ${path}: ${parsed.error.message}`);
-    }
-    return parsed.data;
-}
-
 type ResolveHandleResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedHandleResolution']>>;
 type UserProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedUserProfileData']>>;
-// Both `getPromptData` and `getCachedPromptData` resolve to the same
-// `PromptView | null`, so one alias serves both HTTP impls.
 type PromptDataResult = Awaited<ReturnType<InprocessImpl['prompts']['getPromptData']>>;
 type AllPublicHandlesResult = Awaited<ReturnType<InprocessImpl['users']['getAllPublicHandles']>>;
 type UserByUidResult = Awaited<ReturnType<InprocessImpl['users']['getCachedUserByUid']>>;
@@ -395,32 +117,13 @@ type PromptsForOrgContextResult = Awaited<ReturnType<InprocessImpl['prompts']['g
 type CachedOrgProfileDataResult = Awaited<ReturnType<InprocessImpl['feeds']['getCachedOrgProfileData']>>;
 type PeopleListResult = Awaited<ReturnType<InprocessImpl['feeds']['getPeopleList']>>;
 
-/**
- * HTTP-backed serverProxy methods. Shape is a partial of `InprocessImpl` —
- * only methods actually ported to HTTP are present. The router treats
- * missing entries as "fall back to in-process".
- */
 type PartialHttpImpl = {
     [K in keyof InprocessImpl]?: Partial<InprocessImpl[K]>;
 };
 
 /**
- * Append numeric/string query params to a path, skipping `undefined`. Keeps
- * call sites readable when only a subset of params is set.
- */
-function withQuery(path: string, params: Record<string, string | number | boolean | undefined>): string {
-    const qs = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined) qs.set(key, String(value));
-    }
-    const s = qs.toString();
-    return s ? `${path}?${s}` : path;
-}
-
-/**
  * Every prompt behind a paginated BFF list route, `pageSize` at a time (the BFF
- * caps a page at 100), adapted to `PromptView`. Same loop as
- * `getRepliesForPrompt`'s.
+ * caps a page at 100), adapted to `PromptView`.
  */
 async function getAllPromptPages(
     path: string,

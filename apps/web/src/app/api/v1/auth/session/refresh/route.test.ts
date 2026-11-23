@@ -62,7 +62,7 @@ const FRESH_PAIR = {
  * cookie assertions below readable.
  */
 async function callRoute(req: NextRequest): Promise<NextResponse> {
-    return (await route.POST(req, {} as never)) as NextResponse;
+    return (await route.POST(req, { params: Promise.resolve({}) })) as NextResponse;
 }
 
 function refreshRequest(cookies?: Record<string, string>): NextRequest {
