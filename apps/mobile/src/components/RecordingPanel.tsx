@@ -2,6 +2,7 @@ import { Mic, MicOff, RotateCcw, Square } from 'lucide-react-native';
 import React from 'react';
 import { Linking } from 'react-native';
 import { AudioPlayer } from '@/components/AudioPlayer';
+import { DOT_COMPACT_SIZE } from '@/lib/dot-geometry';
 import { Button } from '@/components/Button';
 import { RecordingWaveform } from '@/components/RecordingWaveform';
 import { useThemeColors } from '@/hooks/use-theme-colors';
@@ -77,6 +78,8 @@ export function RecordingPanel({ recorder, disabled = false, onDiscard }: Record
                     <AudioPlayer
                         url={recording.uri}
                         durationMs={recording.durationMs}
+                        size={DOT_COMPACT_SIZE}
+                        subject="your recording"
                         testID="prompt-recording-preview"
                     />
                 </View>

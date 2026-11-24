@@ -38,6 +38,7 @@ The live registry is still the single source of truth for what's left.
 | — | Local dev identity vs. seed data | 2026-10-04 | — |
 | — | Code and config that assert a retired architecture | 2026-09-13 | — |
 | — | Drop the emptied `users.email_*` columns (`0020_drop_users_email_columns.sql` + `PiiField`) | 2026-11-23 | — |
+| — | Mobile audio player vs. the Dot (`AudioDot.tsx` + `dot-geometry.ts`) | 2026-11-23 | Rotary scrub pad (`§ Dot playback dropped seek`) |
 
 ## Architecture Drift (Code ≠ Theory)
 

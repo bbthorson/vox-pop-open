@@ -30,6 +30,13 @@ vi.mock('react-native-reanimated', () => ({
     withSequence: (v: unknown) => v,
 }));
 
+vi.mock('react-native-svg', () => ({
+    default: ({ children }: { children?: unknown }) => children ?? null,
+    Svg: ({ children }: { children?: unknown }) => children ?? null,
+    Circle: () => null,
+    Path: () => null,
+}));
+
 // The palette hook reads the OS colour scheme; tests do not care which.
 vi.mock('@/hooks/use-theme-colors', async () => {
     const { lightColors } = await import('@/theme.generated');

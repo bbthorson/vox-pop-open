@@ -207,24 +207,13 @@ off an `apps/web` component lands on the same colours here.
 `slider`, `CountryCodeSelect`, `Illustrations`. `dialog`/`sheet` are Expo Router
 `presentation: 'modal'` routes, not components.
 
-**The Dot is not here yet.** `AudioPlayer.tsx` is a circular play/pause with a
-linear tap-to-seek track — not the `AudioDot`/`ListenDot` affordance web and
-apps/public are built around. That is **decided work, not a rejected idea**:
-mobile is getting the Dot (Brad, 2026-08-29), rebuilt on reanimated +
-`react-native-svg` the way everything else here was rebuilt, since
-`@vox-pop/brand-ui` is framer-motion and `<div>` and is firewalled for it.
-
-The shipping Dot has **no seek at all** (its progress sweep is
-`pointer-events-none`), no speed control and no elapsed/total readout — all
-three of which this player has. That reads like a blocker and is not one:
-replies run a couple of seconds, so there is nothing to seek within and no
-duration worth reading out, and losing those controls costs a user nothing
-today. The port is unblocked and just unscheduled.
-
-Build it so a rotary scrub pad can be added later without a rewrite, though —
-when clips reach podcast length both surfaces want one, and the design is
-already settled. See `docs/tech-debt.md` § *Mobile audio player vs. the Dot* and
-§ *Dot playback dropped seek, speed, and elapsed time*.
+**Playback uses the Dot.** `src/components/AudioDot.tsx` (wrapped by
+`src/components/AudioPlayer.tsx`) is the native counterpart of web's
+`AudioDot`/`ListenDot`, built on `expo-audio` + `react-native-svg` +
+`react-native-reanimated`, with pure geometry and rotary-angle math in
+`src/lib/dot-geometry.ts` so a rotary scrub pad can attach later without a
+rewrite. `@vox-pop/brand-ui` stays firewalled because it is DOM/framer-motion.
+See `docs/tech-debt.md` § *Dot playback dropped seek, speed, and elapsed time*.
 
 Two things bite when porting a web component here, both of which the files
 above already account for:

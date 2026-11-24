@@ -5,6 +5,7 @@ import { AlertCircle, MessageSquareQuote, Mic, Share2 } from 'lucide-react-nativ
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl } from 'react-native';
 import { AudioPlayer } from '@/components/AudioPlayer';
+import { DOT_COMPACT_SIZE } from '@/lib/dot-geometry';
 import { Button } from '@/components/Button';
 import { DashboardListRow } from '@/components/DashboardListRow';
 import { EmptyState } from '@/components/EmptyState';
@@ -166,6 +167,8 @@ function GreetingCard({
                 <AudioPlayer
                     url={prompt.audioUrl}
                     durationMs={prompt.durationMs}
+                    size={DOT_COMPACT_SIZE}
+                    subject="greeting"
                     testID="greeting-audio"
                 />
             ) : (

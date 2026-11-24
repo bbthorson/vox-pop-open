@@ -96,7 +96,7 @@ const bannedPaths = [
     {
         name: '@vox-pop/brand-ui',
         message:
-            '@vox-pop/brand-ui is DOM-only — framer-motion and <div>, so it typechecks here and then fails in Hermes. Playback on this app is src/components/AudioPlayer.tsx (expo-audio), which is deliberately NOT the Dot: bringing the Dot across means rebuilding it on react-native-reanimated + react-native-svg, the same way src/components/ rebuilt the rest of the design system. That port is decided and pending — see docs/tech-debt.md § Mobile audio player vs. the Dot.',
+            '@vox-pop/brand-ui is DOM-only — framer-motion and <div>, so it typechecks here and then fails in Hermes. Playback on this app uses our native Dot in src/components/AudioDot.tsx (expo-audio + react-native-svg + react-native-reanimated), the same way src/components/ rebuilt the rest of the design system.',
     },
     {
         name: '@vox-pop/bff-client',
