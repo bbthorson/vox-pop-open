@@ -18,6 +18,18 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.3.1] — 2026-11-23
+
+`PostView` embeds now carry optional audio assessment results (`assessment`) and
+the `assess` stage status under `processing`, matching `@antiphony/shared@0.15.1`.
+A patch: both fields are optional and additive.
+
+### Added
+
+- `PostView`: `embed.assessment` (optional `{ sets, answers, model, createdAt }`
+  object when assessment enrichment is ready) and `embed.processing.assess`
+  (optional stage state: `pending`, `ready`, `failed`, `skipped`).
+
 ## [0.3.0] — 2026-11-06
 
 An export item with `format: 'original'` now downloads like an mp3 item: its

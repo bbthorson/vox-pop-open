@@ -43,7 +43,7 @@ import { codesForStatus, type ErrorCode } from './error-codes.js';
  */
 export const PUBLIC_OPENAPI_INFO = {
     title: 'Vox Pop API',
-    version: '0.3.0',
+    version: '0.3.1',
     description: [
         'Programmatic access to your Vox Pop account, and the public reads and upload',
         'the embed widget makes.',

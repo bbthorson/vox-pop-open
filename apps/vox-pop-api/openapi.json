@@ -377,6 +377,89 @@
               "segments"
             ]
           },
+          "assessment": {
+            "type": "object",
+            "properties": {
+              "sets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "version"
+                  ]
+                }
+              },
+              "answers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "top": {
+                      "type": "string"
+                    },
+                    "distribution": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "string"
+                          },
+                          "probability": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000
+                          }
+                        },
+                        "required": [
+                          "value",
+                          "probability"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "top",
+                    "distribution"
+                  ]
+                }
+              },
+              "model": {
+                "type": "string"
+              },
+              "createdAt": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "sets",
+              "answers",
+              "model",
+              "createdAt"
+            ]
+          },
           "processing": {
             "type": "object",
             "properties": {
@@ -408,6 +491,15 @@
                 ]
               },
               "waveform": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "failed",
+                  "skipped"
+                ]
+              },
+              "assess": {
                 "type": "string",
                 "enum": [
                   "pending",
