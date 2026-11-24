@@ -84,6 +84,8 @@ export {
     type ViewerState,
     PostRecordPublicSchema,
     type PostRecordPublic,
+    PostListViewSchema,
+    type PostListView,
     // NOTE: if you add a line here, you are catching up to an upstream release.
 } from '@antiphony/shared/types/audio';
 

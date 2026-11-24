@@ -19,6 +19,7 @@ export {
     KeptPostRefSchema,
     DeletionPageSchema,
     DeletePostResultSchema,
+    DeletePostRequestSchema,
     EraseAuthorResultSchema,
     DeleteSpaceResultSchema,
     type RepliesPolicy,
@@ -26,6 +27,7 @@ export {
     type KeptPostRef,
     type DeletionPage,
     type DeletePostResult,
+    type DeletePostRequest,
     type EraseAuthorResult,
     type DeleteSpaceResult,
 } from '@antiphony/shared/types/deletion';
