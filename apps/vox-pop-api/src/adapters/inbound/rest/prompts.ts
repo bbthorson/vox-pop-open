@@ -1,5 +1,7 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { CreateAudioPostRequestSchema } from 'shared/api-codecs';
+import { XRPC_NSID } from 'shared/nsid';
+import { StrongRefSchema } from 'shared/types/audio';
 import { resolvePromptAuthors, unknownPromptAuthor, visibleAuthorDid } from '../../../lib/prompt-author.js';
 import { PromptViewPublic } from '../../../lib/public-views.js';
 import { logger } from '../../../lib/logger.js';
@@ -12,6 +14,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { checkCreatorPro } from '../../../middleware/require-tier.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import { callAntiphonyXrpc } from '../../../lib/antiphony-xrpc.js';
 import { ensureReplySpace } from '../../../lib/reply-space.js';
 import { actingIdentity } from '../../../lib/acting-identity.js';
 import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
@@ -206,19 +209,33 @@ app.openapi(createRouteDef, async (c) => {
         processing: { ...validation.data.processing, transcribe: true, trim: true },
     };
 
-    const result = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
-        body,
-        ...(await actingIdentity(uid)),
-        idempotencyKey: c.req.header('idempotency-key'),
-    });
+    const result = await callAntiphonyXrpc(
+        c,
+        { type: 'procedure', nsid: XRPC_NSID.CreatePost, input: body },
+        StrongRefSchema,
+        {
+            ...(await actingIdentity(uid)),
+            idempotencyKey: c.req.header('idempotency-key'),
+        },
+    );
 
     if (!result.ok) {
         await failIdempotency(c, uid);
-        return c.json(
-            result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
-            (result.status || 502) as 400 | 401 | 403 | 404 | 409 | 429 | 500 | 502 | 503,
-        );
+        const status = (result.kind === 'invalid' ? 502 : result.status || 502) as
+            | 400
+            | 401
+            | 403
+            | 404
+            | 409
+            | 429
+            | 500
+            | 502
+            | 503;
+        const message = result.kind === 'xrpc' ? result.message : 'Antiphony upstream error';
+        return c.json(errorEnvelope(c, message), status);
     }
+
+    const postId = postIdFromUri(result.data.uri);
 
     // The prompt stays flat and public; its replies get a space of their own
     // (`lib/reply-space.ts`, `specs/organizations.md` § 6). Awaited so the space
@@ -226,9 +243,9 @@ app.openapi(createRouteDef, async (c) => {
     // prompt already exists, and the reply path creates a missing space lazily,
     // as it does for every prompt from before reply spaces. `ensureReplySpace`
     // logs its own failure.
-    await ensureReplySpace(c, result.data!.postId);
+    await ensureReplySpace(c, postId);
 
-    const responseBody = { success: true as const, data: result.data! };
+    const responseBody = { success: true as const, data: { postId } };
     await saveIdempotencyResult(c, uid, responseBody);
 
     return c.json(responseBody, 200);

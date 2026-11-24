@@ -1,8 +1,11 @@
 import type { Context } from 'hono';
-import type { AudioEmbed, ReplyRef, StrongRef } from 'shared/types/audio';
+import { XRPC_NSID } from 'shared/nsid';
+import { StrongRefSchema, type AudioEmbed, type ReplyRef, type StrongRef } from 'shared/types/audio';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { postIdFromUri } from './space-uri.js';
 import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
+import { callAntiphonyXrpc } from './antiphony-xrpc.js';
+import { errorEnvelope } from './error-envelope.js';
 import { actingIdentity } from './acting-identity.js';
 import { ensureReplySpace } from './reply-space.js';
 import { runAfterResponse } from './after-response.js';
@@ -185,11 +188,12 @@ export async function createReplyOrchestrated(
     // reply is written flat, as every reply was before.
     const space = await ensureReplySpace(c, postIdFromUri(reply.root.uri));
 
-    let createResult = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
-        body: space ? { ...body, space } : body,
-        ...identity,
-        idempotencyKey,
-    });
+    let createResult = await callAntiphonyXrpc(
+        c,
+        { type: 'procedure', nsid: XRPC_NSID.CreatePost, input: space ? { ...body, space } : body },
+        StrongRefSchema,
+        { ...identity, idempotencyKey },
+    );
 
     // Transitional: audio uploaded flat can't be posted into a space (Antiphony
     // fixes a blob's visibility at its first upload and answers 400). That is a
@@ -203,24 +207,30 @@ export async function createReplyOrchestrated(
     // first attempt's key belongs to a different request body.
     if (space && embed && !createResult.ok && createResult.status === 400) {
         logger.warn(
-            { requestId, parentPostId, error: createResult.errorBody?.error },
+            { requestId, parentPostId, error: createResult.kind === 'xrpc' ? createResult.error : createResult.message },
             '[reply-creation] spaced reply refused; retrying flat (audio uploaded outside the reply space)',
         );
-        const flatResult = await callAntiphonyJson<{ postId: string }>(c, 'POST', '/api/v1/posts', {
-            body,
-            ...identity,
-            idempotencyKey: idempotencyKey ? `${idempotencyKey}:flat` : undefined,
-        });
+        const flatResult = await callAntiphonyXrpc(
+            c,
+            { type: 'procedure', nsid: XRPC_NSID.CreatePost, input: body },
+            StrongRefSchema,
+            {
+                ...identity,
+                idempotencyKey: idempotencyKey ? `${idempotencyKey}:flat` : undefined,
+            },
+        );
         // If flat fails too, placement wasn't the problem: the first error is
         // the one that says what was.
         if (flatResult.ok) createResult = flatResult;
     }
 
-    if (!createResult.ok || !createResult.data) {
-        return createResult;
+    if (!createResult.ok) {
+        const status = createResult.kind === 'invalid' ? 502 : createResult.status || 502;
+        const message = createResult.kind === 'xrpc' ? createResult.message : 'Antiphony upstream error';
+        return { ok: false, status, errorBody: errorEnvelope(c, message) };
     }
 
-    const postId = createResult.data.postId;
+    const postId = postIdFromUri(createResult.data.uri);
 
     // Best-effort follow-ups from here on — never block or fail the response,
     // but each is registered with `runAfterResponse` so the Worker does not
@@ -278,7 +288,7 @@ export async function createReplyOrchestrated(
         }),
     );
 
-    return createResult;
+    return { ok: true, status: createResult.status, data: { postId } };
 }
 
 /**

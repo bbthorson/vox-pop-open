@@ -472,6 +472,50 @@ describe('stubUpstream — XRPC', () => {
         });
     });
 
+    describe('createPost, uploadAudio, deletePost, and eraseAuthor', () => {
+        it('uploads audio, creates a prompt, deletes it, and erases an author over XRPC', () => {
+            const up = stubUpstream(fakeCtx(), 'POST', `/xrpc/${XRPC_NSID.UploadAudio}`, {
+                actingActor: DEV_USER,
+                rawBody: { bytes: new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/webm' }), contentType: 'audio/webm' },
+            });
+            expect(up.status).toBe(200);
+            const uploaded = JSON.parse(up.bodyText) as { blob: { ref: { $link: string } } };
+            expect(uploaded.blob.ref.$link).toMatch(/^stub-cid-blob-/);
+
+            const created = stubUpstream(fakeCtx(), 'POST', `/xrpc/${XRPC_NSID.CreatePost}`, {
+                actingActor: DEV_USER,
+                body: { text: 'XRPC prompt', embed: { $type: 'dev.antiphony.embed.audio', audio: uploaded.blob } },
+            });
+            expect(created.status).toBe(200);
+            const ref = JSON.parse(created.bodyText) as { uri: string; cid: string };
+            expect(ref.uri).toContain('/dev.antiphony.audio.post/stub-prompt-');
+            expect(ref.cid).toMatch(/^stub-cid-/);
+            const postId = ref.uri.split('/').pop()!;
+
+            const del = stubUpstream(fakeCtx(), 'POST', `/xrpc/${XRPC_NSID.DeletePost}`, {
+                actingActor: DEV_USER,
+                body: { id: postId, replies: 'delete' },
+            });
+            expect(del.status).toBe(200);
+            expect(JSON.parse(del.bodyText)).toMatchObject({ status: 'deleted', complete: true });
+
+            const repeat = stubUpstream(fakeCtx(), 'POST', `/xrpc/${XRPC_NSID.DeletePost}`, {
+                actingActor: DEV_USER,
+                body: { id: postId, replies: 'delete' },
+            });
+            expect(repeat.status).toBe(200);
+            expect(JSON.parse(repeat.bodyText)).toMatchObject({ status: 'already-deleted', complete: true });
+
+            const erase = stubUpstream(fakeCtx(), 'POST', `/xrpc/${XRPC_NSID.EraseAuthor}`, {
+                body: { authorId: JANE, replies: 'keep-with-did', limit: 100 },
+            });
+            expect(erase.status).toBe(200);
+            const erased = JSON.parse(erase.bodyText) as { complete: boolean; deleted: unknown[] };
+            expect(erased.complete).toBe(true);
+            expect(erased.deleted.length).toBeGreaterThan(0);
+        });
+    });
+
     it('answers an unhandled method with an XRPC error rather than a REST envelope', () => {
         const res = stubUpstream(fakeCtx(), 'POST', `/xrpc/${XRPC_NSID.RegisterPost}`, { body: {} });
         expect(res.status).toBe(501);

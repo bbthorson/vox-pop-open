@@ -1,6 +1,8 @@
 import type { Context } from 'hono';
+import { XRPC_NSID } from 'shared/nsid';
 import { DeletePostResultSchema, type DeletedPostRef } from 'shared/types/deletion';
 import { callAntiphonyJson } from './antiphony-client.js';
+import { callAntiphonyXrpc } from './antiphony-xrpc.js';
 import { postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
 import { errorEnvelope } from './error-envelope.js';
 import { logger } from './logger.js';
@@ -79,18 +81,29 @@ export async function deleteOwnReply(c: Context, replyId: string, uid: string): 
             logger.error({ requestId: c.get('requestId'), replyId }, '[reply-deletion] subtree did not finish');
             return { ok: false, status: 502, errorBody: errorEnvelope(c, 'Antiphony upstream error') };
         }
-        const res = await callAntiphonyJson<unknown>(c, 'DELETE', `${path}?replies=delete`, { actingActor: uid });
-        const parsed = res.ok ? DeletePostResultSchema.safeParse(res.data) : null;
-        if (!parsed?.success) {
+        const res = await callAntiphonyXrpc(
+            c,
+            {
+                type: 'procedure',
+                nsid: XRPC_NSID.DeletePost,
+                input: { id: replyId, replies: 'delete' },
+            },
+            DeletePostResultSchema,
+            { actingActor: uid },
+        );
+        if (!res.ok) {
             return {
                 ok: false,
-                status: res.ok ? 502 : res.status || 502,
-                errorBody: res.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+                status: res.kind === 'invalid' ? 502 : res.status || 502,
+                errorBody: errorEnvelope(
+                    c,
+                    res.kind === 'xrpc' ? res.message : 'Antiphony upstream error',
+                ),
             };
         }
-        removed.push(...parsed.data.deleted);
-        if (parsed.data.status === 'deleted') removedTarget = true;
-        if (parsed.data.complete) break;
+        removed.push(...res.data.deleted);
+        if (res.data.status === 'deleted') removedTarget = true;
+        if (res.data.complete) break;
     }
 
     await deletePostAppState(removed.map((p) => p.postId));

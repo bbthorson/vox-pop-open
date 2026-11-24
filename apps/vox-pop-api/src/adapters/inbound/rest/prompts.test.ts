@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { z } from 'zod';
+import { XRPC_NSID } from 'shared/nsid';
 import { TierRequiredErrorSchema } from 'shared/types/features';
 import { AntiphonyPromptSummarySchema } from '../../../lib/antiphony-post-view.js';
 import { ViewerState } from '../../../lib/openapi-components.js';
@@ -18,6 +19,10 @@ import { composeWithoutAppState, makeAntiphonyPost, makeProfile, profileMap, wir
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
+}));
+
+vi.mock('../../../lib/antiphony-xrpc.js', () => ({
+    callAntiphonyXrpc: vi.fn(),
 }));
 
 vi.mock('../../../lib/idempotency.js', () => ({
@@ -70,6 +75,12 @@ vi.mock('../../outbound/postgres/user-profile-read.js', async (importOriginal) =
 
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { callAntiphonyXrpc } = await import('../../../lib/antiphony-xrpc.js');
+const createdPost = (id: string) => ({
+    ok: true as const,
+    status: 200,
+    data: { uri: `at://u-1/dev.antiphony.audio.post/${id}`, cid: `cid-${id}` },
+});
 const { checkIdempotency, failIdempotency, IdempotencyInProgressError } = await import('../../../lib/idempotency.js');
 const {
     getPromptAppState,
@@ -127,8 +138,9 @@ describe('POST /api/v1/prompts', () => {
         expect(callAntiphonyJson).not.toHaveBeenCalled();
     });
 
-    it('creates a prompt: calls callAntiphonyJson with the acting actor and relays postId', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+    it('creates a prompt: calls callAntiphonyXrpc with the acting actor and relays postId', async () => {
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         const res = await app().request('/api/v1/prompts', jsonInit({ text: 'What should we build next?' }));
 
@@ -136,26 +148,28 @@ describe('POST /api/v1/prompts', () => {
         const body = await res.json();
         expect(body).toEqual({ success: true, data: { postId: 'p1' } });
 
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
             expect.anything(),
-            'POST',
-            '/api/v1/posts',
-            expect.objectContaining({
-                actingActor: 'u-1',
-                body: expect.objectContaining({ text: 'What should we build next?' }),
-            }),
+            {
+                type: 'procedure',
+                nsid: XRPC_NSID.CreatePost,
+                input: expect.objectContaining({ text: 'What should we build next?' }),
+            },
+            expect.anything(),
+            expect.objectContaining({ actingActor: 'u-1' }),
         );
     });
 
     it("creates the prompt's reply space after the prompt, and keeps the prompt itself flat", async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p-spaced' } });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p-spaced'));
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Who hears replies?' }));
 
         expect(res.status).toBe(200);
-        const [create, put] = vi.mocked(callAntiphonyJson).mock.calls;
-        expect(create[1]).toBe('POST');
-        expect('space' in ((create[3] as { body: object }).body)).toBe(false);
+        const createCall = vi.mocked(callAntiphonyXrpc).mock.calls[0][1] as { input: object };
+        expect('space' in createCall.input).toBe(false);
+        const put = vi.mocked(callAntiphonyJson).mock.calls[0];
         expect(put.slice(1)).toEqual([
             'PUT',
             '/api/v1/spaces/audio.voxpop.space.replies/p-spaced',
@@ -164,26 +178,26 @@ describe('POST /api/v1/prompts', () => {
     });
 
     it('drops a client-supplied space: a prompt is public, always', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         await app().request(
             '/api/v1/prompts',
             jsonInit({ text: 'Hidden?', space: { type: 'audio.voxpop.space.replies', skey: 'x' } }),
         );
 
-        const create = vi.mocked(callAntiphonyJson).mock.calls[0];
-        expect(create[2]).toBe('/api/v1/posts');
-        expect('space' in (create[3] as { body: object }).body).toBe(false);
+        const createCall = vi.mocked(callAntiphonyXrpc).mock.calls[0][1] as { nsid: string; input: object };
+        expect(createCall.nsid).toBe(XRPC_NSID.CreatePost);
+        expect('space' in createCall.input).toBe(false);
     });
 
     it('still creates the prompt when its reply space cannot be made (the first reply retries)', async () => {
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'p-nospace' } })
-            .mockResolvedValueOnce({
-                ok: false,
-                status: 503,
-                errorBody: { success: false, error: { message: 'Spaces unavailable' }, requestId: 'up' },
-            });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p-nospace'));
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({
+            ok: false,
+            status: 503,
+            errorBody: { success: false, error: { message: 'Spaces unavailable' }, requestId: 'up' },
+        });
 
         const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Still works?' }));
 
@@ -200,26 +214,28 @@ describe('POST /api/v1/prompts', () => {
      */
     it('asserts the author DID on the create when the creator has a linked identity', async () => {
         vi.mocked(getLinkedDid).mockResolvedValue('did:plc:abc123');
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         await app().request('/api/v1/prompts', jsonInit({ text: 'What should we build next?' }));
 
         expect(getLinkedDid).toHaveBeenCalledWith('u-1');
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
             expect.anything(),
-            'POST',
-            '/api/v1/posts',
+            expect.objectContaining({ type: 'procedure', nsid: XRPC_NSID.CreatePost }),
+            expect.anything(),
             expect.objectContaining({ actingActor: 'u-1', actingActorDid: 'did:plc:abc123' }),
         );
     });
 
     it('omits the author DID for a creator who has not linked one', async () => {
         vi.mocked(getLinkedDid).mockResolvedValue(null);
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         await app().request('/api/v1/prompts', jsonInit({ text: 'What should we build next?' }));
 
-        const opts = vi.mocked(callAntiphonyJson).mock.calls[0][3] as Record<string, unknown>;
+        const opts = vi.mocked(callAntiphonyXrpc).mock.calls[0][3] as Record<string, unknown>;
         expect(opts.actingActor).toBe('u-1');
         expect('actingActorDid' in opts).toBe(false);
     });
@@ -250,10 +266,12 @@ describe('POST /api/v1/prompts', () => {
     });
 
     it('relays an Antiphony error envelope + status verbatim, and clears the idempotency key', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue({
             ok: false,
+            kind: 'xrpc',
             status: 502,
-            errorBody: { success: false, error: { message: 'Upstream service unavailable' }, requestId: 'req-1' },
+            error: 'UpstreamUnavailable',
+            message: 'Upstream service unavailable',
         });
 
         const res = await app().request('/api/v1/prompts', jsonInit({ text: 'hi' }));
@@ -362,23 +380,27 @@ describe('POST /api/v1/prompts — denoise gate', () => {
 
     it('forwards processing.denoise to Antiphony for creator_pro', async () => {
         vi.mocked(loadUserProfile).mockResolvedValue(profile('creator_pro'));
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         const res = await app().request('/api/v1/prompts', jsonInit(denoiseBody));
 
         expect(res.status).toBe(200);
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
             expect.anything(),
-            'POST',
-            '/api/v1/posts',
-            expect.objectContaining({
-                body: expect.objectContaining({ processing: { denoise: true, transcribe: true, trim: true } }),
-            }),
+            {
+                type: 'procedure',
+                nsid: XRPC_NSID.CreatePost,
+                input: expect.objectContaining({ processing: { denoise: true, transcribe: true, trim: true } }),
+            },
+            expect.anything(),
+            expect.anything(),
         );
     });
 
     it('does not read the tier when denoise is not requested (prompt creation stays free)', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         const res = await app().request(
             '/api/v1/prompts',
@@ -390,18 +412,21 @@ describe('POST /api/v1/prompts — denoise gate', () => {
     });
 
     it('opts every prompt into transcription and silence trimming, with or without denoise', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { postId: 'p1' } });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
+        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         const res = await app().request('/api/v1/prompts', jsonInit({ text: 'hi' }));
 
         expect(res.status).toBe(200);
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
             expect.anything(),
-            'POST',
-            '/api/v1/posts',
-            expect.objectContaining({
-                body: expect.objectContaining({ processing: { transcribe: true, trim: true } }),
-            }),
+            {
+                type: 'procedure',
+                nsid: XRPC_NSID.CreatePost,
+                input: expect.objectContaining({ processing: { transcribe: true, trim: true } }),
+            },
+            expect.anything(),
+            expect.anything(),
         );
     });
 

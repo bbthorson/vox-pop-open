@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Context } from 'hono';
+import { XRPC_NSID } from 'shared/nsid';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 
 vi.mock('./antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
+}));
+
+vi.mock('./antiphony-xrpc.js', () => ({
+    callAntiphonyXrpc: vi.fn(),
 }));
 
 vi.mock('../adapters/outbound/postgres/user-profile-read.js', () => ({
@@ -42,6 +47,12 @@ vi.mock('./reply-space.js', () => ({
 }));
 
 const { callAntiphonyJson } = await import('./antiphony-client.js');
+const { callAntiphonyXrpc } = await import('./antiphony-xrpc.js');
+const createdPost = (id: string) => ({
+    ok: true as const,
+    status: 200,
+    data: { uri: `at://responder/dev.antiphony.audio.post/${id}`, cid: `cid-${id}` },
+});
 const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/postgres/user-profile-read.js');
 const { notifyNewReply } = await import('../adapters/outbound/push/reply-notifications.js');
 const { incrementPromptReplyCount, setReplyRootPostId, recordPersonReply, getPromptAppState } = await import(
@@ -137,9 +148,8 @@ describe('createReplyOrchestrated', () => {
     // prompt's reply space, keyed by the thread root.
 
     it("places a direct reply in the prompt's reply space", async () => {
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
 
         await createReplyOrchestrated(fakeContext(), {
             authorUid: 'responder-uid',
@@ -149,8 +159,8 @@ describe('createReplyOrchestrated', () => {
         });
 
         expect(ensureReplySpace).toHaveBeenCalledWith(expect.anything(), 'p1');
-        const createOpts = vi.mocked(callAntiphonyJson).mock.calls[1][3] as { body: Record<string, unknown> };
-        expect(createOpts.body.space).toEqual(REPLY_SPACE);
+        const createCall = vi.mocked(callAntiphonyXrpc).mock.calls[0][1] as { input: Record<string, unknown> };
+        expect(createCall.input.space).toEqual(REPLY_SPACE);
     });
 
     // ---- Only prompts can be replied to (relationship-prompt-depth.md § 8.2).
@@ -195,9 +205,8 @@ describe('createReplyOrchestrated', () => {
 
     it('writes the reply flat when the space cannot be had, rather than dropping it', async () => {
         vi.mocked(ensureReplySpace).mockResolvedValue(null);
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
 
         const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'caller-uid',
@@ -207,23 +216,21 @@ describe('createReplyOrchestrated', () => {
         });
 
         expect(result.ok).toBe(true);
-        const createOpts = vi.mocked(callAntiphonyJson).mock.calls[1][3] as { body: Record<string, unknown> };
-        expect('space' in createOpts.body).toBe(false);
+        const createCall = vi.mocked(callAntiphonyXrpc).mock.calls[0][1] as { input: Record<string, unknown> };
+        expect('space' in createCall.input).toBe(false);
     });
 
     it('retries flat, under its own idempotency key, when audio uploaded outside the space is refused', async () => {
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(callAntiphonyXrpc)
             .mockResolvedValueOnce({
                 ok: false,
+                kind: 'xrpc',
                 status: 400,
-                errorBody: {
-                    success: false,
-                    error: { message: 'This audio was uploaded as public; upload it into the space to post it there' },
-                    requestId: 'up',
-                },
+                error: 'InvalidRequest',
+                message: 'This audio was uploaded as public; upload it into the space to post it there',
             })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-flat' } });
+            .mockResolvedValueOnce(createdPost('r-flat'));
 
         const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'caller-uid',
@@ -234,24 +241,23 @@ describe('createReplyOrchestrated', () => {
         });
 
         expect(result).toEqual({ ok: true, status: 200, data: { postId: 'r-flat' } });
-        const [, spaced, flat] = vi.mocked(callAntiphonyJson).mock.calls.map((call) => call[3] as {
-            body: Record<string, unknown>;
-            idempotencyKey?: string;
-        });
-        expect(spaced.body.space).toEqual(REPLY_SPACE);
-        expect(spaced.idempotencyKey).toBe('RE123');
-        expect('space' in flat.body).toBe(false);
-        expect(flat.idempotencyKey).toBe('RE123:flat');
+        const [spacedCall, flatCall] = vi.mocked(callAntiphonyXrpc).mock.calls;
+        expect((spacedCall[1] as { input: Record<string, unknown> }).input.space).toEqual(REPLY_SPACE);
+        expect(spacedCall[3]?.idempotencyKey).toBe('RE123');
+        expect('space' in (flatCall[1] as { input: Record<string, unknown> }).input).toBe(false);
+        expect(flatCall[3]?.idempotencyKey).toBe('RE123:flat');
     });
 
     it('relays the spaced refusal, not the flat one, when the flat retry fails too', async () => {
         const refusal = (message: string) => ({
-            ok: false,
+            ok: false as const,
+            kind: 'xrpc' as const,
             status: 400,
-            errorBody: { success: false as const, error: { message }, requestId: 'up' },
+            error: 'InvalidRequest',
+            message,
         });
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(callAntiphonyXrpc)
             .mockResolvedValueOnce(refusal('reply.parent.cid does not match the parent'))
             .mockResolvedValueOnce(refusal("This audio was uploaded into a space; a public post can't use it"));
 
@@ -267,13 +273,14 @@ describe('createReplyOrchestrated', () => {
     });
 
     it('does not retry a refused text-only reply: no audio, so placement is not why', async () => {
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
-            .mockResolvedValueOnce({
-                ok: false,
-                status: 400,
-                errorBody: { success: false, error: { message: 'Validation failed' }, requestId: 'up' },
-            });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce({
+            ok: false,
+            kind: 'xrpc',
+            status: 400,
+            error: 'InvalidRequest',
+            message: 'Validation failed',
+        });
 
         const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'responder-uid',
@@ -283,7 +290,7 @@ describe('createReplyOrchestrated', () => {
 
         expect(result.ok).toBe(false);
         expect(result.status).toBe(400);
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(2);
+        expect(callAntiphonyXrpc).toHaveBeenCalledTimes(1);
     });
 
     it('refuses a reply to a prompt an operator hid, before writing anything', async () => {
@@ -318,9 +325,8 @@ describe('createReplyOrchestrated', () => {
     });
 
     it('lets the reply through when the moderation check itself fails', async () => {
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
         vi.mocked(getPromptAppState).mockRejectedValue(new Error('database blip'));
 
         const result = await createReplyOrchestrated(fakeContext(), {
@@ -334,9 +340,8 @@ describe('createReplyOrchestrated', () => {
 
     it('happy path: resolves the parent, writes the reply, notifies the recipient, enqueues enrichment', async () => {
         const parent = promptView();
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent }) // GET parent
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } }); // POST create
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: parent }); // GET parent
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new')); // XRPC createPost
 
         const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'responder-uid',
@@ -354,18 +359,18 @@ describe('createReplyOrchestrated', () => {
             '/api/v1/posts/p1',
             expect.objectContaining({ actingActor: 'responder-uid' }),
         );
-        // POST call carries the derived StrongRefs + acting actor.
-        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
-            2,
+        // XRPC call carries the derived StrongRefs + acting actor.
+        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
             expect.anything(),
-            'POST',
-            '/api/v1/posts',
-            expect.objectContaining({
-                actingActor: 'responder-uid',
-                body: expect.objectContaining({
+            {
+                type: 'procedure',
+                nsid: XRPC_NSID.CreatePost,
+                input: expect.objectContaining({
                     reply: { root: { uri: parent.uri, cid: parent.cid }, parent: { uri: parent.uri, cid: parent.cid } },
                 }),
-            }),
+            },
+            expect.anything(),
+            expect.objectContaining({ actingActor: 'responder-uid' }),
         );
 
         // Best-effort follow-ups fired for a distinct recipient.
@@ -389,9 +394,8 @@ describe('createReplyOrchestrated', () => {
      */
     it('sends no author DID for a replier with no linked identity', async () => {
         vi.mocked(getLinkedDid).mockResolvedValue(null);
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
 
         await createReplyOrchestrated(fakeContext(), {
             authorUid: 'caller-uid',
@@ -399,7 +403,7 @@ describe('createReplyOrchestrated', () => {
             text: 'left you a voicemail',
         });
 
-        const createOpts = vi.mocked(callAntiphonyJson).mock.calls[1][3] as Record<string, unknown>;
+        const createOpts = vi.mocked(callAntiphonyXrpc).mock.calls[0][3] as Record<string, unknown>;
         expect(createOpts.actingActor).toBe('caller-uid');
         expect('actingActorDid' in createOpts).toBe(false);
     });
@@ -411,9 +415,8 @@ describe('createReplyOrchestrated', () => {
      */
     it('asserts the author DID on the create when the replier has one linked', async () => {
         vi.mocked(getLinkedDid).mockResolvedValue('did:plc:responder');
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
 
         await createReplyOrchestrated(fakeContext(), {
             authorUid: 'responder-uid',
@@ -422,11 +425,10 @@ describe('createReplyOrchestrated', () => {
         });
 
         expect(getLinkedDid).toHaveBeenCalledWith('responder-uid');
-        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
-            2,
+        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
             expect.anything(),
-            'POST',
-            '/api/v1/posts',
+            expect.objectContaining({ type: 'procedure', nsid: XRPC_NSID.CreatePost }),
+            expect.anything(),
             expect.objectContaining({ actingActor: 'responder-uid', actingActorDid: 'did:plc:responder' }),
         );
         // The parent GET is a viewer-scoped read, not an authorship claim — it
@@ -441,9 +443,8 @@ describe('createReplyOrchestrated', () => {
         // `transcribe` every downstream AI field stays empty forever, and without
         // `denoise` there is no noise reduction anywhere in the product. They were
         // previously unasserted, which is how `denoise` stayed off unnoticed.
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: promptView() })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
 
         await createReplyOrchestrated(fakeContext(), {
             authorUid: 'responder-uid',
@@ -451,14 +452,15 @@ describe('createReplyOrchestrated', () => {
             text: 'here is my answer',
         });
 
-        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
-            2,
+        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
             expect.anything(),
-            'POST',
-            '/api/v1/posts',
             expect.objectContaining({
-                body: expect.objectContaining({ processing: { transcribe: true, denoise: true } }),
+                type: 'procedure',
+                nsid: XRPC_NSID.CreatePost,
+                input: expect.objectContaining({ processing: { transcribe: true, denoise: true } }),
             }),
+            expect.anything(),
+            expect.anything(),
         );
     });
 
@@ -469,9 +471,8 @@ describe('createReplyOrchestrated', () => {
 
     it('records the replier against the PROMPT AUTHOR audience on a direct reply', async () => {
         const parent = promptView(); // authored by "prompt-author"
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
 
         await createReplyOrchestrated(fakeContext(), {
             authorUid: 'responder-uid',
@@ -491,9 +492,8 @@ describe('createReplyOrchestrated', () => {
 
     it('does NOT add a self-reply to your own audience', async () => {
         const parent = promptView();
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-self' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-self'));
 
         await createReplyOrchestrated(fakeContext(), {
             // The prompt's own author replying to their own prompt.
@@ -509,9 +509,8 @@ describe('createReplyOrchestrated', () => {
 
     it('a people-projection failure does not surface as an orchestration failure', async () => {
         const parent = promptView();
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
         vi.mocked(recordPersonReply).mockRejectedValue(new Error('database is down'));
 
         const result = await createReplyOrchestrated(fakeContext(), {
@@ -525,9 +524,8 @@ describe('createReplyOrchestrated', () => {
 
     it('an app-state increment failure does not surface as an orchestration failure', async () => {
         const parent = promptView();
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
         vi.mocked(incrementPromptReplyCount).mockRejectedValue(new Error('database is down'));
 
         const result = await createReplyOrchestrated(fakeContext(), {
@@ -541,9 +539,8 @@ describe('createReplyOrchestrated', () => {
 
     it('does not notify when the recipient is the author themself (replying to your own prompt)', async () => {
         const parent = promptView({ authorId: 'same-uid' });
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
 
         await createReplyOrchestrated(fakeContext(), {
             authorUid: 'same-uid',
@@ -591,13 +588,14 @@ describe('createReplyOrchestrated', () => {
 
     it('relays a write-time gating rejection (403) from the POST call verbatim', async () => {
         const parent = promptView();
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
-            .mockResolvedValueOnce({
-                ok: false,
-                status: 403,
-                errorBody: { success: false, error: { message: 'Only the thread participants can reply here' }, requestId: 'req-1' },
-            });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce({
+            ok: false,
+            kind: 'xrpc',
+            status: 403,
+            error: 'Forbidden',
+            message: 'Only the thread participants can reply here',
+        });
 
         const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'u-1',
@@ -612,9 +610,8 @@ describe('createReplyOrchestrated', () => {
 
     it('a notification failure does not surface as an orchestration failure', async () => {
         const parent = promptView();
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: parent })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { postId: 'r-new' } });
+        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
         vi.mocked(notifyNewReply).mockRejectedValue(new Error('FCM is down'));
 
         const result = await createReplyOrchestrated(fakeContext(), {

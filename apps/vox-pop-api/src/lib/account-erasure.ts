@@ -1,5 +1,6 @@
-import { EraseAuthorResultSchema, type EraseAuthorRequest, type EraseAuthorResult } from 'shared/types/deletion';
-import { callAntiphonyJson } from './antiphony-client.js';
+import { XRPC_NSID } from 'shared/nsid';
+import { EraseAuthorResultSchema, type EraseAuthorResult, type RepliesPolicy } from 'shared/types/deletion';
+import { callAntiphonyXrpc } from './antiphony-xrpc.js';
 import { listOwnedPromptIds } from './account-deactivation.js';
 import { deleteReplySpace } from './reply-space.js';
 import { logger } from './logger.js';
@@ -79,7 +80,7 @@ import {
  *   operator".
  */
 
-const REPLIES_POLICY: EraseAuthorRequest['replies'] = 'keep-with-did';
+const REPLIES_POLICY: RepliesPolicy = 'keep-with-did';
 const PAGE_LIMIT = 100;
 /** A ceiling on pages: 1,000 × 100 posts. Hitting it fails the run rather than looping forever. */
 const MAX_PAGES = 1_000;
@@ -167,16 +168,17 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
     const deletedUris: string[] = [];
     const erasedPrompts = new Set<string>(knownPrompts);
     let keptReplies = 0;
-    const body: EraseAuthorRequest = { replies: REPLIES_POLICY, limit: PAGE_LIMIT };
+    const input = { authorId: uid, replies: REPLIES_POLICY, limit: PAGE_LIMIT };
     for (let page = 0; ; page++) {
         if (page >= MAX_PAGES) fail('Antiphony erase did not complete within the page ceiling');
         const result: EraseAuthorResult = await withRetry('erase page', async () => {
-            const res = await callAntiphonyJson<unknown>(null, 'POST', `/api/v1/authors/${encodeURIComponent(uid)}/erase`, {
-                body,
-            });
-            if (!res.ok) return { ok: false as const, status: res.status };
-            const parsed = EraseAuthorResultSchema.safeParse(res.data);
-            return parsed.success ? { ok: true as const, value: parsed.data } : { ok: false as const, status: 502 };
+            const res = await callAntiphonyXrpc(
+                null,
+                { type: 'procedure', nsid: XRPC_NSID.EraseAuthor, input },
+                EraseAuthorResultSchema,
+            );
+            if (!res.ok) return { ok: false as const, status: res.kind === 'invalid' ? 502 : res.status };
+            return { ok: true as const, value: res.data };
         });
 
         await deletePostAppState(result.deleted.map((p) => p.postId));

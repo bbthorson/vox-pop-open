@@ -445,7 +445,7 @@ function stubTenantStats(now: number): TenantStats {
  * unmodelled method is `501 MethodNotImplemented`, atproto's name for it,
  * rather than the REST stub's 404 envelope.
  */
-function stubXrpc(method: string, nsid: string, opts: StubCallOptions): StubResponse {
+function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCallOptions): StubResponse {
     if (nsid === XRPC_NSID.GetStats) {
         if (method !== 'GET') return xrpcError(400, 'InvalidRequest', `${nsid} is a query; use GET`);
         return xrpcOk(stubTenantStats(Date.now()));
@@ -466,6 +466,114 @@ function stubXrpc(method: string, nsid: string, opts: StubCallOptions): StubResp
         if (opts.actingActor !== p.authorId) return xrpcError(403, 'Forbidden', 'Only the author may reprocess a post');
         if (input.processing.transcribe) p.transcribe = 'ready';
         return xrpcOk(toPostView(p, opts.actingActor));
+    }
+
+    if (nsid === XRPC_NSID.DeletePost) {
+        if (method !== 'POST') return xrpcError(400, 'InvalidRequest', `${nsid} is a procedure; use POST`);
+        const input = (opts.body ?? {}) as { id?: unknown; replies?: unknown };
+        if (typeof input.id !== 'string' || !input.id) {
+            return xrpcError(400, 'InvalidRequest', 'Input must include id');
+        }
+        const policy = parsePolicy(input.replies);
+        if (!policy) return xrpcError(400, 'InvalidRequest', 'Invalid replies policy');
+        if (deletedPosts.has(input.id)) {
+            return xrpcOk({ status: 'already-deleted', complete: true, deleted: [], kept: [] });
+        }
+        const p = posts.get(input.id);
+        if (!p) return xrpcError(404, 'RecordNotFound', 'Post not found');
+        return xrpcOk({ status: 'deleted', complete: true, ...deletePostsWithPolicy([p], policy) });
+    }
+
+    if (nsid === XRPC_NSID.EraseAuthor) {
+        if (method !== 'POST') return xrpcError(400, 'InvalidRequest', `${nsid} is a procedure; use POST`);
+        const input = (opts.body ?? {}) as { authorId?: unknown; replies?: unknown };
+        if (typeof input.authorId !== 'string' || !input.authorId) {
+            return xrpcError(400, 'InvalidRequest', 'Input must include authorId');
+        }
+        const policy = parsePolicy(input.replies);
+        if (!policy) return xrpcError(400, 'InvalidRequest', 'Invalid replies policy');
+        const own = [...posts.values()].filter((p) => p.authorId === input.authorId);
+        return xrpcOk({ complete: true, ...deletePostsWithPolicy(own, policy) });
+    }
+
+    if (nsid === XRPC_NSID.UploadAudio) {
+        if (method !== 'POST') return xrpcError(400, 'InvalidRequest', `${nsid} is a procedure; use POST`);
+        const spaceType = q.get('spaceType');
+        const skey = q.get('skey');
+        const space = spaceType && skey ? { type: spaceType, skey } : undefined;
+        if (space && !spaces.has(spaceId(space))) return xrpcError(404, 'RecordNotFound', 'Space not found');
+
+        const cid = `stub-cid-blob-${Date.now()}-${++uploadCount}`;
+        blobSpaces.set(cid, space ?? null);
+        return xrpcOk({
+            blob: {
+                $type: 'blob',
+                ref: { $link: cid },
+                mimeType: opts.rawBody?.contentType || 'audio/webm',
+                size: opts.rawBody?.bytes.size || 123456,
+            },
+            ...(space ? { space } : {}),
+        });
+    }
+
+    if (nsid === XRPC_NSID.CreatePost) {
+        if (method !== 'POST') return xrpcError(400, 'InvalidRequest', `${nsid} is a procedure; use POST`);
+        const body = (opts.body ?? {}) as {
+            text?: string;
+            title?: string;
+            reply?: { root?: { uri?: string }; parent?: { uri?: string } };
+            embed?: { durationMs?: number; audio?: { ref?: { $link?: string } } };
+            space?: StubSpaceKey;
+            processing?: { transcribe?: boolean };
+        };
+        const isReply = !!body.reply;
+        const parent = body.reply?.parent?.uri ? posts.get(postIdFromUri(body.reply.parent.uri)) : undefined;
+        if (isReply && !parent) return xrpcError(404, 'RecordNotFound', 'Parent post not found');
+        if (parent?.space && body.space && !sameSpace(parent.space, body.space)) {
+            return xrpcError(400, 'InvalidRequest', "A reply must be placed in its parent's space");
+        }
+        const space = parent?.space ?? body.space;
+        if (space && !parent?.space && !spaces.has(spaceId(space))) {
+            return xrpcError(404, 'RecordNotFound', 'Space not found');
+        }
+
+        const cid = body.embed?.audio?.ref?.$link;
+        if (cid !== undefined) {
+            const stored = blobSpaces.get(cid);
+            if (stored === undefined && space) {
+                return xrpcError(400, 'InvalidRequest', 'Audio not found: upload it into the space first');
+            }
+            if (stored !== undefined && !sameSpace(stored ?? undefined, space)) {
+                return xrpcError(
+                    400,
+                    'InvalidRequest',
+                    space
+                        ? stored
+                            ? 'This audio was uploaded into a different space'
+                            : 'This audio was uploaded as public; upload it into the space to post it there'
+                        : "This audio was uploaded into a space; a public post can't use it",
+                );
+            }
+        }
+
+        const postId = `stub-${isReply ? 'reply' : 'prompt'}-${++createdCount}`;
+        const created: StubPost = {
+            postId,
+            kind: isReply ? 'reply' : 'prompt',
+            authorId: opts.actingActor ?? 'unknown',
+            text: body.text ?? '',
+            title: body.title,
+            createdAt: new Date().toISOString(),
+            rootUri: body.reply?.root?.uri,
+            parentUri: body.reply?.parent?.uri,
+            audioUrl: SEED_AUDIO_URL,
+            durationMs: body.embed?.durationMs,
+            ...(!isReply && body.processing?.transcribe ? { transcribe: 'ready' as const } : {}),
+            ...(space ? { space } : {}),
+            ...(opts.actingActorDid ? { authorDid: opts.actingActorDid } : {}),
+        };
+        posts.set(postId, created);
+        return xrpcOk({ uri: uriFor(created), cid: cidFor(postId) });
     }
 
     logger.warn({ method, nsid }, '[antiphony-stub] unhandled XRPC method — returning 501');
@@ -527,6 +635,7 @@ interface StubCallOptions {
     forwardQuery?: boolean;
     body?: unknown;
     formData?: FormData;
+    rawBody?: { bytes: Blob; contentType: string };
 }
 
 /**
@@ -565,7 +674,7 @@ export function stubUpstream(
     // XRPC (`/xrpc/{nsid}`) has its own body shapes; keep it out of the REST
     // branches below, whose fall-through answers with a REST envelope.
     if (pathname.startsWith('/xrpc/')) {
-        return stubXrpc(method, decodeURIComponent(pathname.slice('/xrpc/'.length)), opts);
+        return stubXrpc(method, decodeURIComponent(pathname.slice('/xrpc/'.length)), q, opts);
     }
 
     // PUT /api/v1/spaces/{type}/{skey} → create or replace a space's policies.

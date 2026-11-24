@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { antiphonyError, antiphonyOk } from '../testing/factories.js';
+import { XRPC_NSID } from 'shared/nsid';
 
 /**
  * The erasure job's control flow: paging Antiphony until `complete`, retrying,
@@ -7,7 +7,7 @@ import { antiphonyError, antiphonyOk } from '../testing/factories.js';
  * personal data. The SQL itself is `erasure-store.test.ts`'s.
  */
 
-vi.mock('./antiphony-client.js', () => ({ callAntiphonyJson: vi.fn() }));
+vi.mock('./antiphony-xrpc.js', () => ({ callAntiphonyXrpc: vi.fn() }));
 vi.mock('./account-deactivation.js', () => ({ listOwnedPromptIds: vi.fn() }));
 vi.mock('./reply-space.js', () => ({ deleteReplySpace: vi.fn() }));
 vi.mock('./ports/bindings.js', () => ({
@@ -20,7 +20,7 @@ vi.mock('./ports/bindings.js', () => ({
 }));
 
 const { eraseAccount, ErasureIncompleteError } = await import('./account-erasure.js');
-const { callAntiphonyJson } = await import('./antiphony-client.js');
+const { callAntiphonyXrpc } = await import('./antiphony-xrpc.js');
 const { listOwnedPromptIds } = await import('./account-deactivation.js');
 const { deleteReplySpace } = await import('./reply-space.js');
 const bindings = await import('./ports/bindings.js');
@@ -30,12 +30,22 @@ const audit = bindings;
 
 const UID = 'erased-uid';
 const uri = (id: string) => `at://did:web:voxpop.audio/dev.antiphony.audio.post/${id}`;
-const page = (complete: boolean, deleted: [string, 'prompt' | 'reply'][], kept: string[] = []) =>
-    antiphonyOk({
+const page = (complete: boolean, deleted: [string, 'prompt' | 'reply'][], kept: string[] = []) => ({
+    ok: true as const,
+    status: 200,
+    data: {
         complete,
         deleted: deleted.map(([postId, kind]) => ({ postId, uri: uri(postId), kind })),
         kept: kept.map((postId) => ({ postId, uri: uri(postId) })),
-    });
+    },
+});
+const xrpcFail = (status: number) => ({
+    ok: false as const,
+    kind: 'xrpc' as const,
+    status,
+    error: 'UpstreamError',
+    message: 'upstream failed',
+});
 
 const run = () =>
     eraseAccount({ uid: UID, operatorDid: 'did:plc:operator', requestId: 'req-1', sleep: async () => undefined });
@@ -51,16 +61,22 @@ beforeEach(() => {
 
 describe('eraseAccount', () => {
     it('loops the erase until complete, cleaning each page, then spaces, avatars and rows', async () => {
-        vi.mocked(callAntiphonyJson)
+        vi.mocked(callAntiphonyXrpc)
             .mockResolvedValueOnce(page(false, [['r-a', 'reply'], ['p1', 'prompt']], ['r-kept']))
             .mockResolvedValueOnce(page(true, [['p2', 'prompt']]));
 
         const report = await run();
 
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(2);
-        expect(callAntiphonyJson).toHaveBeenCalledWith(null, 'POST', `/api/v1/authors/${UID}/erase`, {
-            body: { replies: 'keep-with-did', limit: 100 },
-        });
+        expect(callAntiphonyXrpc).toHaveBeenCalledTimes(2);
+        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
+            null,
+            {
+                type: 'procedure',
+                nsid: XRPC_NSID.EraseAuthor,
+                input: { authorId: UID, replies: 'keep-with-did', limit: 100 },
+            },
+            expect.anything(),
+        );
         expect(store.deletePostAppState).toHaveBeenNthCalledWith(1, ['r-a', 'p1']);
         expect(store.detachKeptReplies).toHaveBeenNthCalledWith(1, ['r-kept']);
         // The pre-listed prompts are cleaned too, covering a lost page.
@@ -79,7 +95,7 @@ describe('eraseAccount', () => {
     });
 
     it('deletes the Antiphony posts before any user row, so a failed run can be found and re-run', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(400));
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(xrpcFail(400));
 
         await expect(run()).rejects.toBeInstanceOf(ErasureIncompleteError);
         expect(store.deleteUserRows).not.toHaveBeenCalled();
@@ -87,36 +103,42 @@ describe('eraseAccount', () => {
     });
 
     it('retries a transient failure and carries on', async () => {
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce(antiphonyError(502))
-            .mockResolvedValueOnce(antiphonyError(429))
+        vi.mocked(callAntiphonyXrpc)
+            .mockResolvedValueOnce(xrpcFail(502))
+            .mockResolvedValueOnce(xrpcFail(429))
             .mockResolvedValueOnce(page(true, [['p1', 'prompt']]));
 
         await run();
 
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(3);
+        expect(callAntiphonyXrpc).toHaveBeenCalledTimes(3);
         expect(store.deleteUserRows).toHaveBeenCalled();
     });
 
     it('gives up after the attempt budget with an error that names the audit row', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(503));
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(xrpcFail(503));
 
         const err = await run().catch((e: unknown) => e);
 
         expect(err).toBeInstanceOf(ErasureIncompleteError);
         expect((err as InstanceType<typeof ErasureIncompleteError>).auditId).toBe('42');
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(5);
+        expect(callAntiphonyXrpc).toHaveBeenCalledTimes(5);
     });
 
     it('treats a malformed page as a failure, never as completion', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk({ complete: 'yes' }));
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue({
+            ok: false,
+            kind: 'invalid',
+            status: 502,
+            message: 'invalid',
+            issues: [],
+        });
 
         await expect(run()).rejects.toBeInstanceOf(ErasureIncompleteError);
         expect(store.deleteUserRows).not.toHaveBeenCalled();
     });
 
     it('writes an audit record with URIs and counts, and no personal data', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(page(true, [['p1', 'prompt']]));
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(page(true, [['p1', 'prompt']]));
 
         await run();
 

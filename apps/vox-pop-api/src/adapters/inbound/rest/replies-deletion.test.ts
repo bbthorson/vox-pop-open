@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { XRPC_NSID } from 'shared/nsid';
 import { antiphonyError, antiphonyOk, antiphonyPage, makeAntiphonyPost, makeAntiphonyReply } from '../../../testing/factories.js';
 import { asResponder, asUser, jsonRequest } from '../../../testing/requests.js';
 
@@ -16,6 +17,11 @@ vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
     callAntiphonyJson: vi.fn(),
 }));
 
+vi.mock('../../../lib/antiphony-xrpc.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/antiphony-xrpc.js')>()),
+    callAntiphonyXrpc: vi.fn(),
+}));
+
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     deletePostAppState: vi.fn(async () => undefined),
@@ -29,6 +35,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { callAntiphonyXrpc } = await import('../../../lib/antiphony-xrpc.js');
 const store = await import('../../../lib/ports/bindings.js');
 
 const OWNER = 'owner-uid';
@@ -38,22 +45,25 @@ const reply = (viewer: string) =>
     makeAntiphonyReply({ id: 'r1', parentId: 'p1', authorId: LISTENER, viewer: { isAuthor: viewer === LISTENER, canReply: false } });
 const prompt = makeAntiphonyPost({ id: 'p1', authorId: OWNER });
 
-const deleteResult = (status: 'deleted' | 'already-deleted') =>
-    antiphonyOk({
+const deleteResult = (status: 'deleted' | 'already-deleted') => ({
+    ok: true as const,
+    status: 200,
+    data: {
         status,
         complete: true,
-        deleted: status === 'deleted' ? [{ postId: 'r1', uri: reply(LISTENER).uri, kind: 'reply' }] : [],
+        deleted: status === 'deleted' ? [{ postId: 'r1', uri: reply(LISTENER).uri, kind: 'reply' as const }] : [],
         kept: [],
-    });
+    },
+});
 
 /** Antiphony answering as `viewer`, with the reply live. */
 function antiphonyAs(viewer: string) {
     vi.mocked(callAntiphonyJson).mockImplementation(async (_c, method, path) => {
         if (method === 'GET' && path === '/api/v1/posts/r1') return antiphonyOk(reply(viewer));
         if (method === 'GET' && path === '/api/v1/posts/p1') return antiphonyOk(prompt);
-        if (method === 'DELETE' && path === '/api/v1/posts/r1?replies=delete') return deleteResult('deleted');
         return antiphonyError(404);
     });
+    vi.mocked(callAntiphonyXrpc).mockResolvedValue(deleteResult('deleted'));
 }
 
 const del = (uid: string, headers = asResponder(uid)) =>
@@ -71,10 +81,10 @@ describe('DELETE /api/v1/replies/{replyId}', () => {
 
         expect(res.status).toBe(200);
         expect(await res.json()).toMatchObject({ success: true, data: { replyId: 'r1', status: 'deleted' } });
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
             expect.anything(),
-            'DELETE',
-            '/api/v1/posts/r1?replies=delete',
+            { type: 'procedure', nsid: XRPC_NSID.DeletePost, input: { id: 'r1', replies: 'delete' } },
+            expect.anything(),
             { actingActor: LISTENER },
         );
         expect(store.deletePostAppState).toHaveBeenCalledWith(['r1']);
@@ -95,7 +105,7 @@ describe('DELETE /api/v1/replies/{replyId}', () => {
         const res = await del(uid, asUser(uid));
 
         expect(res.status).toBe(403);
-        expect(vi.mocked(callAntiphonyJson).mock.calls.some(([, method]) => method === 'DELETE')).toBe(false);
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
         expect(store.deletePostAppState).not.toHaveBeenCalled();
     });
 
@@ -126,9 +136,14 @@ describe('DELETE /api/v1/replies/{replyId}', () => {
     });
 
     it('leaves the app state alone when the upstream delete fails, so the reply is never half-deleted', async () => {
-        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, method) =>
-            method === 'GET' ? antiphonyOk(reply(LISTENER)) : antiphonyError(503),
-        );
+        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(reply(LISTENER)));
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue({
+            ok: false,
+            kind: 'transport',
+            status: 503,
+            message: 'Antiphony unavailable',
+            timedOut: false,
+        });
 
         const res = await del(LISTENER);
 

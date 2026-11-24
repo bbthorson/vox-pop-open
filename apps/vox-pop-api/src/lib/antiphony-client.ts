@@ -1,7 +1,9 @@
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import type { BlobRef } from 'shared/types/blob';
-import type { SpaceKey } from 'shared/types/spaces';
+import { z } from 'zod';
+import { XRPC_NSID } from 'shared/nsid';
+import { BlobRefSchema, type BlobRef } from 'shared/types/blob';
+import { SpaceKeySchema, type SpaceKey } from 'shared/types/spaces';
 import { logger } from './logger.js';
 import { signAntiphonyServiceAuth } from './antiphony-service-auth.js';
 import { errorEnvelope } from './error-envelope.js';
@@ -138,12 +140,17 @@ export interface CallOptions extends ProxyOptions {
     /** JSON request body — serialized and sent with `Content-Type: application/json`. */
     body?: unknown;
     /**
-     * Multipart request body, for binary uploads (`uploadBlobToAntiphony`).
-     * Mutually exclusive with `body`. The `Content-Type` header is deliberately
-     * NOT set when this is present — `fetch` must generate it itself so it can
-     * append the multipart boundary.
+     * Multipart request body, for legacy binary uploads.
+     * Mutually exclusive with `body` and `rawBody`. The `Content-Type` header is
+     * deliberately NOT set when this is present — `fetch` must generate it itself
+     * so it can append the multipart boundary.
      */
     formData?: FormData;
+    /**
+     * Raw binary request body, for XRPC `uploadAudio` (`Content-Type: audio/*`).
+     * Mutually exclusive with `body` and `formData`.
+     */
+    rawBody?: { bytes: Blob; contentType: string };
     /** Overrides the default per-call timeout (uploads need a bigger budget). */
     timeoutMs?: number;
     /**
@@ -324,13 +331,14 @@ export async function fetchUpstream(
     const url = `${antiphonyBaseUrl()}${path}${qs}`;
 
     const headers = await upstreamHeaders(serviceToken, requestId, method, path, opts, 'application/json');
-    // Only for JSON. A multipart body must let `fetch` set Content-Type itself,
-    // so it can append the generated boundary — setting it here would produce a
-    // boundary-less header and the upstream parse would fail.
-    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    // Raw binary sets its explicit MIME type; JSON sets application/json. A
+    // multipart body must let `fetch` set Content-Type itself so it can append
+    // the generated boundary.
+    if (opts.rawBody !== undefined) headers['Content-Type'] = opts.rawBody.contentType;
+    else if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
 
     const requestBody: BodyInit | undefined =
-        opts.formData ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined);
+        opts.rawBody?.bytes ?? opts.formData ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined);
 
     let upstream: Response;
     try {
@@ -488,25 +496,60 @@ export async function callAntiphonyJson<T>(
  * reply audio has to name its prompt's reply space here, at upload, not later
  * at reply creation. Build it with `replySpaceForParent` (`lib/reply-space.ts`).
  */
+const UploadAudioOutputSchema = z.object({
+    blob: BlobRefSchema,
+    space: SpaceKeySchema.optional(),
+});
+
+const UploadXrpcErrorSchema = z.object({
+    error: z.string().min(1),
+    message: z.string().optional(),
+});
+
 export async function uploadBlobToAntiphony(
     c: Context,
     input: { file: Blob; filename: string; actingActor: string; space?: SpaceKey },
 ): Promise<AntiphonyResult<{ blob: BlobRef; space?: SpaceKey }>> {
-    const formData = new FormData();
-    // Appended as-is. The inbound `File` is already a streamable handle on the
-    // bytes, so we never materialize the (up to 25MB) body as an ArrayBuffer —
-    // `FormData`/`fetch` read it directly. The blob carries its own MIME type.
-    formData.append('file', input.file, input.filename);
+    const query = new URLSearchParams();
     if (input.space) {
-        formData.append('spaceType', input.space.type);
-        formData.append('skey', input.space.skey);
+        query.set('spaceType', input.space.type);
+        query.set('skey', input.space.skey);
     }
+    const qs = query.toString();
+    const path = `/xrpc/${XRPC_NSID.UploadAudio}${qs ? `?${qs}` : ''}`;
 
-    return callAntiphonyJson<{ blob: BlobRef; space?: SpaceKey }>(c, 'POST', '/api/v1/audio/upload', {
-        formData,
+    const outcome = await fetchUpstream(c, 'POST', path, {
+        rawBody: {
+            bytes: input.file,
+            contentType: input.file.type || 'application/octet-stream',
+        },
         actingActor: input.actingActor,
         timeoutMs: ANTIPHONY_UPLOAD_TIMEOUT_MS,
     });
+
+    if (!outcome.ok) {
+        return { ok: false, status: outcome.status, errorBody: errorEnvelope(c, outcome.message) };
+    }
+
+    let parsed: unknown;
+    try {
+        parsed = outcome.bodyText ? JSON.parse(outcome.bodyText) : undefined;
+    } catch {
+        return { ok: false, status: 502, errorBody: errorEnvelope(c, 'Upstream returned invalid JSON') };
+    }
+
+    if (outcome.status < 200 || outcome.status >= 300) {
+        const errBody = UploadXrpcErrorSchema.safeParse(parsed);
+        const message = errBody.success ? (errBody.data.message ?? errBody.data.error) : 'Upstream request failed';
+        return { ok: false, status: outcome.status, errorBody: errorEnvelope(c, message) };
+    }
+
+    const validated = UploadAudioOutputSchema.safeParse(parsed);
+    if (!validated.success) {
+        return { ok: false, status: 502, errorBody: errorEnvelope(c, 'Upstream returned invalid upload response') };
+    }
+
+    return { ok: true, status: outcome.status, data: validated.data };
 }
 
 // ─── Audio bytes ────────────────────────────────────────────────────────────

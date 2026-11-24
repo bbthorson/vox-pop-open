@@ -389,8 +389,8 @@ describe('uploadBlobToAntiphony', () => {
 
     const BLOB = { $type: 'blob', ref: { $link: 'bafyaudio' }, mimeType: 'audio/webm', size: 3 };
 
-    it('POSTs multipart to /audio/upload with the service token + acting actor, and returns the blob', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { blob: BLOB } }));
+    it('POSTs raw audio bytes to /xrpc/dev.antiphony.audio.uploadAudio with the service token + acting actor, and returns the blob', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ blob: BLOB }));
         vi.stubGlobal('fetch', fetchMock);
 
         const a = new Hono();
@@ -408,26 +408,16 @@ describe('uploadBlobToAntiphony', () => {
         await expect(res.json()).resolves.toMatchObject({ ok: true, data: { blob: BLOB } });
 
         const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toContain('/api/v1/audio/upload');
+        expect(url).toContain('/xrpc/dev.antiphony.audio.uploadAudio');
         expect(init.method).toBe('POST');
         expect(init.headers.Authorization).toBe(`Bearer ${'a'.repeat(32)}`);
         expect(init.headers['X-Antiphony-Acting-Actor']).toBe('u-1');
-
-        // Load-bearing: the body must be FormData and we must NOT set
-        // Content-Type ourselves — fetch has to generate it so it carries the
-        // multipart boundary. A hand-set header produces a boundary-less type
-        // and the upstream parse fails.
-        expect(init.body).toBeInstanceOf(FormData);
-        expect(init.headers['Content-Type']).toBeUndefined();
-
-        const file = (init.body as FormData).get('file');
-        expect(file).toBeInstanceOf(File);
-        expect((file as File).name).toBe('reply.webm');
-        expect((file as File).type).toBe('audio/webm');
+        expect(init.headers['Content-Type']).toBe('audio/webm');
+        expect(init.body).toBeInstanceOf(Blob);
     });
 
-    it('names the space in the form when one is given, and leaves the fields out otherwise', async () => {
-        const fetchMock = vi.fn().mockImplementation(async () => jsonUpstream({ success: true, data: { blob: BLOB } }));
+    it('names the space in the query string when one is given, and leaves the params out otherwise', async () => {
+        const fetchMock = vi.fn().mockImplementation(async () => jsonUpstream({ blob: BLOB }));
         vi.stubGlobal('fetch', fetchMock);
 
         const a = new Hono();
@@ -445,19 +435,19 @@ describe('uploadBlobToAntiphony', () => {
         });
         await a.request('/u', { method: 'POST' });
 
-        const spaced = fetchMock.mock.calls[0][1].body as FormData;
-        expect(spaced.get('spaceType')).toBe('audio.voxpop.space.replies');
-        expect(spaced.get('skey')).toBe('p1');
-        const flat = fetchMock.mock.calls[1][1].body as FormData;
-        expect(flat.has('spaceType')).toBe(false);
-        expect(flat.has('skey')).toBe(false);
+        const spacedUrl = new URL(fetchMock.mock.calls[0][0]);
+        expect(spacedUrl.searchParams.get('spaceType')).toBe('audio.voxpop.space.replies');
+        expect(spacedUrl.searchParams.get('skey')).toBe('p1');
+        const flatUrl = new URL(fetchMock.mock.calls[1][0]);
+        expect(flatUrl.searchParams.has('spaceType')).toBe(false);
+        expect(flatUrl.searchParams.has('skey')).toBe(false);
     });
 
-    it('relays an upstream failure instead of throwing', async () => {
+    it('relays an upstream XRPC failure instead of throwing', async () => {
         vi.stubGlobal(
             'fetch',
             vi.fn().mockResolvedValue(
-                jsonUpstream({ success: false, error: { message: 'too big' }, requestId: 'r' }, 400),
+                jsonUpstream({ error: 'PayloadTooLarge', message: 'too big' }, 400),
             ),
         );
 
