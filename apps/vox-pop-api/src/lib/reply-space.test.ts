@@ -35,7 +35,7 @@ function promptView(): AntiphonyPostView {
 
 function spacedReplyView(): AntiphonyPostView {
     return {
-        uri: 'at://did:web:did.voxpop.audio/space/audio.voxpop.space.replies/p1/did:web:did.voxpop.audio/dev.antiphony.audio.post/r1',
+        uri: 'at:space/did:web:did.voxpop.audio/audio.voxpop.space.replies/p1/did:web:did.voxpop.audio/dev.antiphony.audio.post/r1',
         cid: 'cid-r1',
         kind: 'reply',
         authorId: 'caller',

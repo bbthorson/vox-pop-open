@@ -246,7 +246,7 @@
                   "uri": {
                     "type": "string",
                     "maxLength": 512,
-                    "pattern": "^at:\\/\\/.+"
+                    "pattern": "^at:(\\/\\/|space\\/).+"
                   },
                   "cid": {
                     "type": "string",
@@ -264,7 +264,7 @@
                   "uri": {
                     "type": "string",
                     "maxLength": 512,
-                    "pattern": "^at:\\/\\/.+"
+                    "pattern": "^at:(\\/\\/|space\\/).+"
                   },
                   "cid": {
                     "type": "string",
@@ -17692,7 +17692,7 @@
                           "uri": {
                             "type": "string",
                             "maxLength": 512,
-                            "pattern": "^at:\\/\\/.+"
+                            "pattern": "^at:(\\/\\/|space\\/).+"
                           },
                           "cid": {
                             "type": "string",
@@ -17710,7 +17710,7 @@
                           "uri": {
                             "type": "string",
                             "maxLength": 512,
-                            "pattern": "^at:\\/\\/.+"
+                            "pattern": "^at:(\\/\\/|space\\/).+"
                           },
                           "cid": {
                             "type": "string",

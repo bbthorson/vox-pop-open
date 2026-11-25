@@ -49,7 +49,7 @@ podcasters. It captures high-quality audio responses from their audience.
 *   **Validation:** Zod. Shared schemas in `packages/shared` (`@vox-pop/shared`)
     — records, views, request codecs. Its `types/audio.ts` and `types/blob.ts`
     re-export the upstream `@antiphony/shared` protocol contract (pinned
-    **exactly**, currently `0.15.1`). The two packages are different things: one
+    **exactly**, currently `0.16.0`). The two packages are different things: one
     is this app's schemas, the other is the platform wire contract.
 
 > **Protocol and platform work does not happen here.** The open-core
@@ -384,8 +384,8 @@ Before touching `.github/workflows/ci.yml`:
     Reply spaces for personal prompts are built (`apps/vox-pop-api/src/lib/reply-space.ts`):
     reply audio uploads name their parent, and reply playback URLs are signed and expire —
     never store one. The Spaces public beta (2026-12-01) is checked in its § 5; the BFF builds
-    and parses `at://` URIs only in `apps/vox-pop-api/src/lib/space-uri.ts`, since the space
-    URI format may change.
+    and parses `at://` and `at:space/` URIs only in `apps/vox-pop-api/src/lib/space-uri.ts`
+    (space URIs moved to `at:space/` on 2026-11-24).
 *   **Admin dashboard:** `specs/admin-dashboard.md` — P0 built (`requireAdmin()`
     on an `ADMIN_DIDS` allowlist, the `(admin)` route group, a live
     `GET /admin/overview`), plus the Users, Content, Ops and Audit routes.

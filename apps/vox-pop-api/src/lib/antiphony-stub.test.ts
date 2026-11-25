@@ -233,7 +233,7 @@ describe('stubUpstream — reply spaces', () => {
         expect(stubUpstream(fakeCtx(), 'GET', SPACE_PATH, {}).status).toBe(404);
         const created = okBody<{ uri: string; readPolicy: string; writePolicy: string }>(putSpace());
         expect(created).toMatchObject({ readPolicy: 'managing-app', writePolicy: 'managing-app' });
-        expect(created.uri).toMatch(/^at:\/\/did:web:[^/]+\/space\/audio\.voxpop\.space\.replies\/seed-prompt-replies$/);
+        expect(created.uri).toMatch(/^at:space\/did:web:[^/]+\/audio\.voxpop\.space\.replies\/seed-prompt-replies$/);
         expect(okBody(putSpace())).toEqual(created);
         expect(okBody(stubUpstream(fakeCtx(), 'GET', SPACE_PATH, {}))).toEqual(created);
     });
@@ -256,7 +256,7 @@ describe('stubUpstream — reply spaces', () => {
         const view = okBody<StubPostView & { embed: { url: string } }>(
             stubUpstream(fakeCtx(), 'GET', `/api/v1/posts/${postId}`, { actingActor: DEV_USER }),
         );
-        expect(view.uri).toContain(`/space/${SPACE.type}/${SPACE.skey}/`);
+        expect(view.uri).toMatch(new RegExp(`^at:space/[^/]+/${SPACE.type}/${SPACE.skey}/`));
         expect(lastSeg(view.uri)).toBe(postId);
         const url = new URL(view.embed.url);
         expect(Number(url.searchParams.get('exp'))).toBeGreaterThan(Date.now() / 1000);
@@ -304,7 +304,7 @@ describe('stubUpstream — reply spaces', () => {
             }),
         );
         const view = okBody<StubPostView>(stubUpstream(fakeCtx(), 'GET', `/api/v1/posts/${postId}`, {}));
-        expect(view.uri).toContain(`/space/${SPACE.type}/${SPACE.skey}/`);
+        expect(view.uri).toMatch(new RegExp(`^at:space/[^/]+/${SPACE.type}/${SPACE.skey}/`));
 
         const elsewhere = stubUpstream(fakeCtx(), 'POST', '/api/v1/posts', {
             actingActor: DEV_USER,

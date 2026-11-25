@@ -40,7 +40,7 @@ const { runAfterResponse } = await import('../../../lib/after-response.js');
 const PATH = '/api/v1/webhooks/antiphony';
 const SECRET = 's'.repeat(40);
 const URI = 'at://did:plc:author/dev.antiphony.audio.post/r1';
-const SPACE_URI = 'at://did:plc:org/space/audio.voxpop.space.replies/p1';
+const SPACE_URI = 'at:space/did:plc:org/audio.voxpop.space.replies/p1';
 
 const sign = (body: string, secret = SECRET) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
 

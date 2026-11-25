@@ -3,23 +3,16 @@
  *
  * ## Why this module exists
  *
- * The **space** URI format may change before the Spaces public beta
- * (2026-12-01): the protocol team is weighing
+ * Space URIs changed form in the atproto Spaces alpha of 2026-11-24, and
+ * Antiphony switched with them in contract 0.11.0 (`@antiphony/shared` 0.16.0):
  *
- *     at:space/<authority>/<type>/<skey>/<author>/<collection>/<rkey>
+ *     at:space/<authority>/<type>/<skey>/<author>/<collection>/<rkey>    since 2026-11-24
+ *     at://<authority>/space/<type>/<skey>/<author>/<collection>/<rkey>  alpha-era, refused now
  *
- * in place of today's
- *
- *     at://<authority>/space/<type>/<skey>/<author>/<collection>/<rkey>
- *
- * (decided after the IETF meeting the week of 2026-11-16; see
- * https://discourse.atmosphere.community/t/combined-uri-syntax-proposal-at-public-and-at-space/1393).
  * Public URIs, such as a prompt's `at://{did}/dev.antiphony.audio.post/{rkey}`,
- * keep `at://` either way.
- *
- * Every build and parse goes through here, so if the format changes, only this
- * file changes. Don't write a new `` `at://${…}` `` template or a
- * `uri.slice(uri.lastIndexOf('/') + 1)` anywhere else in the BFF.
+ * keep `at://`. Every build and parse in the BFF goes through here, so a format
+ * change touches only this file. Don't write a new `` `at://${…}` `` template or
+ * a `uri.slice(uri.lastIndexOf('/') + 1)` anywhere else in the BFF.
  *
  * ## What the BFF relies on today
  *
@@ -39,8 +32,8 @@ import type { SpaceKey } from 'shared/types/spaces';
 
 /**
  * Recover a post id (rkey) from a post's URI: the last path segment. This holds
- * for a public URI and for a space record URI in either the current or the
- * proposed format. It matches Antiphony's own `postIdFromUri`.
+ * for a public URI and for a space record URI, in either space form. It
+ * matches Antiphony's own `postIdFromUri`.
  */
 export function postIdFromUri(uri: string): string {
     return uri.slice(uri.lastIndexOf('/') + 1);
@@ -51,14 +44,14 @@ export function publicRecordUri(authority: string, collection: string, rkey: str
     return `at://${authority}/${collection}/${rkey}`;
 }
 
-/** A space's URI: `at://{authority}/space/{type}/{skey}`. */
+/** A space's URI: `at:space/{authority}/{type}/{skey}`. */
 export function spaceUri(authority: string, space: SpaceKey): string {
-    return `at://${authority}/space/${space.type}/${space.skey}`;
+    return `at:space/${authority}/${space.type}/${space.skey}`;
 }
 
 /**
  * A record's URI inside a space:
- * `at://{authority}/space/{type}/{skey}/{author}/{collection}/{rkey}`.
+ * `at:space/{authority}/{type}/{skey}/{author}/{collection}/{rkey}`.
  * For a reply, the author segment is the authority's DID, never the replier's
  * (`specs/organizations.md` § 5, "Reply spaces").
  */

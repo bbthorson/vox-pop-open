@@ -18,6 +18,20 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.4.0] — 2026-11-25
+
+`reply.root.uri` and `reply.parent.uri` may now be `at:space/…` URIs, following
+the atproto Spaces alpha of 2026-11-24 and `@antiphony/shared@0.16.0`. A minor
+bump: a client that validates these against the old `^at://` pattern refuses
+the new form.
+
+### Changed
+
+- **BREAKING** `PostRecordPublic.reply.root.uri` / `reply.parent.uri`: the
+  pattern is now `^at:(//|space/).+`. A reply in a space names its space parent
+  as `at:space/{authority}/{type}/{skey}/{author}/{collection}/{rkey}` (formerly
+  `at://{authority}/space/…`). Public URIs keep `at://`.
+
 ## [0.3.1] — 2026-11-23
 
 `PostView` embeds now carry optional audio assessment results (`assessment`) and

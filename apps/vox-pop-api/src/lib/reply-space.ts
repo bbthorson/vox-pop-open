@@ -13,7 +13,7 @@ import { logger } from './logger.js';
  * on Antiphony, keyed by the prompt's rkey:
  *
  *     prompt:       at://{authority}/dev.antiphony.audio.post/{promptRkey}
- *     reply space:  at://{authority}/space/audio.voxpop.space.replies/{promptRkey}
+ *     reply space:  at:space/{authority}/audio.voxpop.space.replies/{promptRkey}
  *
  * One space per prompt, never per org or per creator, so nothing that can
  * change later is sealed into a reply's URI. Both policies are `managing-app`:

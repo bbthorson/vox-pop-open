@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-11-22
+last_validated: 2026-11-25
 ---
 
 # Organizations
@@ -289,8 +289,8 @@ authority, so the org keeps its replies as well as its prompts:
 
 ```
 prompt:       at://{authority}/dev.antiphony.audio.post/{promptRkey}           (public)
-reply space:  at://{authority}/space/audio.voxpop.space.replies/{promptRkey}
-reply:        at://{authority}/space/audio.voxpop.space.replies/{promptRkey}/{authority}/dev.antiphony.audio.post/{rkey}
+reply space:  at:space/{authority}/audio.voxpop.space.replies/{promptRkey}
+reply:        at:space/{authority}/audio.voxpop.space.replies/{promptRkey}/{authority}/dev.antiphony.audio.post/{rkey}
 ```
 
 - **One space per prompt**, never per org: nothing that can change, such as which org a prompt
@@ -337,22 +337,20 @@ side is [antiphony#252](https://github.com/bbthorson/antiphony/pull/252) and its
 | Clients holding URIs | apps/mobile's `inbox_cache` keys replies by post id and keeps a URI only for prompts, which are public. `PromptRecord.atprotoUri` (`at://` regex) is filled only for prompts | None |
 | Remote-post registration (delegation or push) | Neither is built, so there is no delegated registration to fall back from | When it is built, fall back to push on `422 REMOTE_RECORD_INVALID` (below) |
 
-**The space URI format may change before the beta.** The protocol team expects
-`at:space/<authority>/<type>/<skey>/<author>/<collection>/<rkey>` in place of
-`at://<authority>/space/…` (about 75% likely, decided after the IETF meeting the week of
-2026-11-16; [discussion](https://discourse.atmosphere.community/t/combined-uri-syntax-proposal-at-public-and-at-space/1393)).
-Public URIs keep `at://`. Personal reply spaces have held replies since 2026-10-11, so replies
-under the old form already exist on Antiphony. Moving them is Antiphony's job (one contract
-minor, per its readiness spec). Vox Pop reads only the post id, the last segment in both forms,
-so nothing here moves. **Put no org reply in a space until the format is announced.**
+**The space URI format is `at:space/` (decided 2026-11-24).** The Spaces alpha of 2026-11-24
+moved space URIs to `at:space/<authority>/<type>/<skey>/<author>/<collection>/<rkey>` from
+`at://<authority>/space/…` ([announcement](https://discourse.atmosphere.community/t/atproto-spaces-alpha-updates/1129/20));
+public URIs keep `at://`. Antiphony switched outright in contract 0.11.0 (`@antiphony/shared`
+0.16.0), with no window that accepts both forms on input, and migrated what it stores. Replies
+recorded before then keep the old form inside their records (it is sealed into their CIDs), and
+Antiphony normalizes those as it reads them. For Vox Pop it meant raising the `@antiphony/shared`
+pin to 0.16.0 and changing the builders in `space-uri.ts`, which only the dev stub uses.
+Production code reads only the last segment, so nothing else changed. The format is settled, so
+org replies may go in spaces.
 
-*Re-checked 2026-11-22*, against Antiphony's contract 0.10.9, `@antiphony/shared` 0.14.1 and its
-pin of `0.0.0-spaces-alpha-20261117141222`: the code still uses none of the alpha names, and the
-table above stands. The URI decision is still open after IETF 127. If it lands on `at:space/`,
-**Antiphony switches outright in contract 0.11, with no window that accepts both forms**. For
-Vox Pop that means raising the `@antiphony/shared` pin and changing the builders in
-`space-uri.ts`, which only the dev stub uses. Production code reads only the last segment, so
-nothing else changes.
+**Deploy order.** Vox Pop with 0.16.0 deploys **before** Antiphony's contract 0.11.0. On 0.15.1,
+the BFF's `StrongRefSchema` refuses an `at:space/` URI, so every reply created in a space would
+fail once Antiphony answers in the new form.
 
 **What opensocial.fyi accepts (checked 2026-11-14).** The opensocial.group proposal models
 access as **flat RBAC**: each space has an `access` record granting roles scopes on it, "no
