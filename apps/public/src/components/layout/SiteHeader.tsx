@@ -84,6 +84,11 @@ const NAV_LINKS = [
  */
 const INBOX_URL = APP_CONFIG.INBOX_BASE_URL;
 
+function isNavLinkActive(currentPath: string, href: string): boolean {
+  if (href === '/') return currentPath === '/';
+  return currentPath === href || currentPath.startsWith(`${href}/`);
+}
+
 export default function SiteHeader({
   variant = 'marketing',
   currentPath = '/',
@@ -131,18 +136,22 @@ export default function SiteHeader({
 
           {isMarketing && (
             <nav className="hidden md:flex items-center gap-6 ml-6">
-              {NAV_LINKS.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  className={cn(
-                    'text-sm font-medium transition-colors hover:text-foreground',
-                    currentPath === link.href ? 'text-foreground' : 'text-muted-foreground'
-                  )}
-                >
-                  {link.label}
-                </a>
-              ))}
+              {NAV_LINKS.map((link) => {
+                const active = isNavLinkActive(currentPath, link.href);
+                return (
+                  <a
+                    key={link.href}
+                    href={link.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'text-sm font-medium transition-colors hover:text-foreground',
+                      active ? 'text-foreground' : 'text-muted-foreground'
+                    )}
+                  >
+                    {link.label}
+                  </a>
+                );
+              })}
             </nav>
           )}
         </div>
@@ -183,19 +192,23 @@ export default function SiteHeader({
       {isMarketing && menuOpen && (
         <div className="absolute top-full left-0 right-0 z-40 border-b border-border bg-background md:hidden">
           <nav className="flex flex-col gap-1 p-4">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                onClick={() => setMenuOpen(false)}
-                className={cn(
-                  'rounded-md px-2 py-2 text-base font-medium transition-colors hover:bg-muted',
-                  currentPath === link.href ? 'text-foreground' : 'text-muted-foreground'
-                )}
-              >
-                {link.label}
-              </a>
-            ))}
+            {NAV_LINKS.map((link) => {
+              const active = isNavLinkActive(currentPath, link.href);
+              return (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => setMenuOpen(false)}
+                  className={cn(
+                    'rounded-md px-2 py-2 text-base font-medium transition-colors hover:bg-muted',
+                    active ? 'text-foreground' : 'text-muted-foreground'
+                  )}
+                >
+                  {link.label}
+                </a>
+              );
+            })}
             <div className="mt-3 flex flex-col gap-2">
               <Button variant="ghost" asChild className="w-full">
                 <a href={`${INBOX_URL}/login`}>Sign in</a>

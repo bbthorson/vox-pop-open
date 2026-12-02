@@ -63,11 +63,22 @@ describe('SiteHeader', () => {
     it('marketing: keeps the nav and marks the current path', () => {
         render(<SiteHeader variant="marketing" currentPath="/pricing" />);
         const nav = screen.getByRole('navigation');
-        expect(within(nav).getByRole('link', { name: 'Pricing' })).toHaveClass(
-            'text-foreground',
-        );
-        expect(within(nav).getByRole('link', { name: 'Help' })).toHaveClass(
-            'text-muted-foreground',
+        const pricing = within(nav).getByRole('link', { name: 'Pricing' });
+        const help = within(nav).getByRole('link', { name: 'Help' });
+        expect(pricing).toHaveClass('text-foreground');
+        expect(pricing).toHaveAttribute('aria-current', 'page');
+        expect(help).toHaveClass('text-muted-foreground');
+        expect(help).not.toHaveAttribute('aria-current');
+    });
+
+    it('marketing: highlights parent nav link on nested routes like /help/*', () => {
+        render(<SiteHeader variant="marketing" currentPath="/help/getting-started" />);
+        const nav = screen.getByRole('navigation');
+        const help = within(nav).getByRole('link', { name: 'Help' });
+        expect(help).toHaveClass('text-foreground');
+        expect(help).toHaveAttribute('aria-current', 'page');
+        expect(within(nav).getByRole('link', { name: 'For podcasters' })).not.toHaveAttribute(
+            'aria-current',
         );
     });
 

@@ -1,16 +1,15 @@
 import type { APIRoute } from 'astro';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { helpArticles } from '@/copy/helpCopy';
+import { developerGuides, developerReference } from '@/copy/developers';
 
 /**
- * Sitemap for the public capture surface. Ported from the Next
- * `app/sitemap.ts` the Astro migration deleted without a replacement — which
- * left `robots.txt` advertising a `/sitemap.xml` that 404'd.
+ * Sitemap for the marketing site and public capture surface.
  *
- * Emits BOTH profile and prompt URLs. Prompt pages are the intended share and
- * index target — they carry oEmbed discovery and the prompt's own metadata —
- * and were absent from the sitemap entirely before the Next version added them,
- * so the pages built to be found were the only ones not submitted.
+ * Emits static marketing/help/developer/legal pages alongside dynamic profile
+ * and live prompt URLs. `/mvno` is deliberately excluded (direct-link BD page,
+ * not in public navigation) and `/account` is disallowed in `robots.txt`.
  *
  * Prompt discovery costs one profile fetch per handle (there is no bulk "all
  * live prompts" read on the BFF), so it is bounded three ways: a concurrency
@@ -38,7 +37,7 @@ const MAX_HANDLES_TO_EXPAND = 500;
 interface SitemapEntry {
     url: string;
     lastModified: Date;
-    changeFrequency: 'daily' | 'weekly';
+    changeFrequency: 'daily' | 'weekly' | 'monthly';
     priority: number;
 }
 
@@ -64,39 +63,82 @@ async function getEntries(): Promise<SitemapEntry[]> {
         return memo.entries;
     }
 
-    const entries = await buildSitemap();
+    const { entries, handlesLoaded } = await buildSitemap();
 
-    // Only memoize a non-empty result: an empty list means the handle fetch
-    // failed, and caching that for six hours would turn a transient BFF blip
-    // into a six-hour empty sitemap.
-    if (entries.length > 0) {
+    // Only memoize when the dynamic handle fetch succeeded: a transient BFF
+    // blip shouldn't pin a marketing-only sitemap for six hours.
+    if (handlesLoaded) {
         memo = { at: Date.now(), entries };
     }
 
     return entries;
 }
 
-async function buildSitemap(): Promise<SitemapEntry[]> {
+function buildStaticEntries(baseUrl: string, now: Date): SitemapEntry[] {
+    const coreMarketing: Array<{ path: string; changeFrequency: SitemapEntry['changeFrequency']; priority: number }> = [
+        { path: '/', changeFrequency: 'weekly', priority: 1.0 },
+        { path: '/pricing', changeFrequency: 'weekly', priority: 0.9 },
+        { path: '/growth', changeFrequency: 'monthly', priority: 0.8 },
+        { path: '/atproto', changeFrequency: 'monthly', priority: 0.8 },
+        { path: '/help', changeFrequency: 'weekly', priority: 0.7 },
+        { path: '/developers', changeFrequency: 'weekly', priority: 0.7 },
+        { path: '/privacy', changeFrequency: 'monthly', priority: 0.3 },
+        { path: '/terms', changeFrequency: 'monthly', priority: 0.3 },
+        { path: '/subprocessors', changeFrequency: 'monthly', priority: 0.3 },
+    ];
+
+    const entries: SitemapEntry[] = coreMarketing.map(({ path, changeFrequency, priority }) => ({
+        url: path === '/' ? `${baseUrl}/` : `${baseUrl}${path}`,
+        lastModified: now,
+        changeFrequency,
+        priority,
+    }));
+
+    for (const article of helpArticles) {
+        entries.push({
+            url: `${baseUrl}/help/${article.slug}`,
+            lastModified: now,
+            changeFrequency: 'monthly',
+            priority: 0.6,
+        });
+    }
+
+    for (const doc of [...developerGuides, developerReference]) {
+        entries.push({
+            url: `${baseUrl}/developers/${doc.slug}`,
+            lastModified: now,
+            changeFrequency: 'weekly',
+            priority: 0.6,
+        });
+    }
+
+    return entries;
+}
+
+async function buildSitemap(): Promise<{ entries: SitemapEntry[]; handlesLoaded: boolean }> {
     // PUBLIC_BASE_URL, not BASE_URL: this is the public capture origin by
     // definition, and PUBLIC_BASE_URL is the field that says so regardless of
     // which app reads the config.
     const baseUrl = APP_CONFIG.PUBLIC_BASE_URL;
     const now = new Date();
+    const entries = buildStaticEntries(baseUrl, now);
 
     let handles: string[];
     try {
         handles = await serverProxy.users.getAllPublicHandles();
     } catch (error) {
         console.error('[Sitemap] Failed to fetch handles:', error);
-        return [];
+        return { entries, handlesLoaded: false };
     }
 
-    const entries: SitemapEntry[] = handles.map((handle) => ({
-        url: `${baseUrl}/@${handle}`,
-        lastModified: now,
-        changeFrequency: 'weekly',
-        priority: 0.8,
-    }));
+    for (const handle of handles) {
+        entries.push({
+            url: `${baseUrl}/@${handle}`,
+            lastModified: now,
+            changeFrequency: 'weekly',
+            priority: 0.8,
+        });
+    }
 
     // Fan out over handles in fixed-size batches to collect live prompt URLs.
     const toExpand = handles.slice(0, MAX_HANDLES_TO_EXPAND);
@@ -131,7 +173,7 @@ async function buildSitemap(): Promise<SitemapEntry[]> {
         entries.push(...results.flat());
     }
 
-    return entries;
+    return { entries, handlesLoaded: true };
 }
 
 /**

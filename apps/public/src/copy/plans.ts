@@ -102,7 +102,7 @@ const PLANS: Plan[] = [
         price: '$0',
         isCurrent: true,
         badge: 'FREE',
-        cta: 'Get Started Free',
+        cta: 'Ask your first question',
         ctaHref: `${APP_CONFIG.INBOX_BASE_URL}/login`,
         features: [
             included(FEATURES.unlimitedPrompts),

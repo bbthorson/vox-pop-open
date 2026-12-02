@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import BetaBadge from '@/components/features/landing/BetaBadge';
 import DemoEmbed from '@/components/features/landing/DemoEmbed.astro';
 import FaqList from '@/components/features/landing/FaqList.astro';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { marketingCopy } from '@/copy/landingCopy';
 
 /**
@@ -19,9 +20,41 @@ import { marketingCopy } from '@/copy/landingCopy';
  * record into it instead of listening to synthesized samples.
  */
 const { hero, howItWorks, faq, finalCta } = marketingCopy;
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'SoftwareApplication',
+      name: APP_CONFIG.NAME,
+      applicationCategory: 'MultimediaApplication',
+      operatingSystem: 'Web',
+      url: APP_CONFIG.PUBLIC_BASE_URL,
+      description: hero.description,
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: faq.map((item) => ({
+        '@type': 'Question',
+        name: item.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.answer,
+        },
+      })),
+    },
+  ],
+};
 ---
 
 <MarketingLayout title={hero.title} description={hero.description}>
+  <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(structuredData)} />
+
   <!-- 1 · The hero: what it is on the left, the live widget on the right. -->
   <Section className="pt-10 md:pt-16 pb-14 md:pb-20">
     <Container size="lg">
@@ -38,6 +71,11 @@ const { hero, howItWorks, faq, finalCta } = marketingCopy;
             <a href={hero.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{hero.cta}</a>
             <span class="font-mono text-2xs uppercase tracking-meta text-ink-subtle">{hero.ctaNote}</span>
           </div>
+          <p class="mt-4">
+            <a href="/atproto" class="font-mono text-2xs uppercase tracking-meta text-ink-subtle transition-colors hover:text-foreground">
+              Built on AT Protocol →
+            </a>
+          </p>
         </div>
         <div class="lg:pl-4">
           <DemoEmbed />
@@ -72,7 +110,7 @@ const { hero, howItWorks, faq, finalCta } = marketingCopy;
   </Section>
 
   <!-- 3 · Free, and questions. -->
-  <Section variant="muted" border className="py-16 md:py-24">
+  <Section border className="py-16 md:py-24">
     <Container size="lg">
       <div class="grid gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
         <div>
@@ -81,6 +119,7 @@ const { hero, howItWorks, faq, finalCta } = marketingCopy;
           <div class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
             <a href={finalCta.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{finalCta.cta}</a>
             <a href="/pricing" class="font-mono text-2xs uppercase tracking-meta text-ink-subtle transition-colors hover:text-foreground">Pricing →</a>
+            <a href="/atproto" class="font-mono text-2xs uppercase tracking-meta text-ink-subtle transition-colors hover:text-foreground">Why AT Protocol →</a>
           </div>
         </div>
         <div>

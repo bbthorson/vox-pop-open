@@ -156,6 +156,7 @@ function serverOnlyShim() {
 }
 
 export default defineConfig({
+  site: publicEnv.NEXT_PUBLIC_BASE_URL || 'https://voxpop.audio',
   output: 'server',
   // No sessions in this app, and saying so keeps infrastructure from appearing.
   //

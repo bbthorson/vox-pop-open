@@ -189,93 +189,72 @@ export const marketingCopy = {
                 'A dedicated instance in your own environment, and using the identity your billing already verifies to vouch for subscribers elsewhere. Both are still being designed.',
         },
     },
-};
 
-/**
- * Reply-log heroes — the landing hero as the week's replies, with what became
- * of each one.
- *
- * Replaces the "headline + subhead + demo widget" hero that every SaaS apex
- * ships, with an artefact the product actually produces rather than a claim
- * about it.
- *
- * ## Why this is a log and not an episode rundown
- *
- * The first version of this was a broadcast run sheet — segments, in-points,
- * a running total, "your next episode is already half written." It was wrong,
- * and wrong in a way worth recording so it does not come back.
- *
- * A run sheet asserts that the replies are scheduled into the show. That
- * describes a call-in format, which is one use of this product and not the
- * main one. A producer is usually after something broader: an enhancement to a
- * show that already works, and a way to know who is out there. Plenty of
- * useful questions are asked with no intention of publishing any of the
- * answers.
- *
- * So the artefact is a log of what came in and what was decided about it. The
- * `disposition` column is the whole correction: `aired` is one value among
- * four, and `filed` — kept, never published — sits right next to it as an
- * equally legitimate outcome. In-points are gone with the run sheet; a
- * position in an episode is meaningless for a reply that never enters one.
- *
- * ## Why this is keyed by audience
- *
- * The log speaks to someone who already publishes something. `creator` is the
- * one that ships today on the apex; `network` (for /growth) and `mvno` (for
- * /mvno) are the intended next keys, and adding one is a data change —
- * `ReplyLogHero.astro` reads nothing but this shape.
- *
- * Durations are the only authored numbers; the total is derived, because a
- * column that does not add up is the first thing a producer notices. The data
- * is illustrative and the sheet labels itself a sample, so it cannot be read
- * as the visitor's own inbox.
- */
-export type ReplyDisposition = 'aired' | 'filed' | 'replied' | 'screening';
-
-export interface ReplyLogEntry {
-    /** Who sent it. Directory inversion — "Hodgson, Mary". */
-    who: string;
-    /** Which capture channel it arrived through. */
-    source: string;
-    /** Runtime in seconds. The total is derived from these. */
-    seconds: number;
-    disposition: ReplyDisposition;
-}
-
-export interface ReplyLogHero {
-    /** Who this variant is written for. Not rendered — it documents the key. */
-    audience: string;
-    headline: string;
-    subheadline: string;
-    cta: string;
-    ctaHref: string;
-    ctaNote: string;
-    sheet: {
-        title: string;
-        meta: string;
-        entries: ReplyLogEntry[];
-    };
-}
-
-export const replyLogHeroes = {
-    creator: {
-        audience: 'Producers of a show that already works, monetized or not',
-        headline: 'A show reaches thousands of people and comes back as a number.',
-        subheadline:
-            'It should come back in their voices. Some of what arrives goes into the next episode. Some of it never leaves the inbox and is still the most useful thing that week.',
-        cta: 'Ask the first question',
-        ctaHref: `${APP_URL}/login`,
-        ctaNote: 'Free · unlimited replies · no card',
-        sheet: {
-            title: 'Replies — week of 18 Aug',
-            meta: 'One question asked',
-            entries: [
-                { who: 'Hodgson, Mary', source: 'phone hotline', seconds: 72, disposition: 'aired' },
-                { who: 'Patel, Dev', source: 'web widget', seconds: 48, disposition: 'filed' },
-                { who: 'Anon.', source: 'embed', seconds: 123, disposition: 'screening' },
-                { who: 'Okonkwo, Ada', source: 'share link', seconds: 65, disposition: 'aired' },
-                { who: 'Whitfield, Sam', source: 'web widget', seconds: 39, disposition: 'replied' },
-            ],
+    /**
+     * /atproto — why Vox Pop is built on AT Protocol and Antiphony.
+     *
+     * Turns Bluesky / AT Protocol sign-in from a surprise at /login into an
+     * explicit bet: Vox Pop is meant to be one of many audio inboxes on the
+     * open social web. Keeps what works today (`IN PRODUCTION`) cleanly
+     * separated from what is still being designed (`IN DESIGN`).
+     */
+    atproto: {
+        title: 'Why AT Protocol | Vox Pop',
+        description:
+            'Vox Pop runs on AT Protocol and open-source Antiphony so your show can keep its identity and audio across apps, with Vox Pop as one of many audio inboxes.',
+        hero: {
+            badge: 'AT Protocol',
+            headline: 'Why Vox Pop is built on AT Protocol.',
+            subheadline:
+                "We're betting that AT Protocol is how the open social web will work, and that Vox Pop should be one of many audio inboxes built on top of it. Your show should keep its identity and its recordings even if you switch tools later.",
+            cta: 'Ask your first question',
+            ctaHref: `${APP_URL}/login`,
+            secondaryCta: 'How sign-in works →',
+            secondaryHref: '/help/where-your-account-lives',
+        },
+        reasonsTitle: 'What that means for your show',
+        reasons: [
+            {
+                number: '01',
+                title: 'You bring your own account',
+                description:
+                    "You sign in with your Bluesky handle or any other AT Protocol server. Vox Pop doesn't issue your account and never sees your password, so your identity stays yours.",
+            },
+            {
+                number: '02',
+                title: 'One of many audio inboxes',
+                description:
+                    'Email works because you can switch from Gmail to Fastmail and keep your address and mail. Voice messages should work the same way. Vox Pop is our inbox, built on open formats so other apps can show up beside it.',
+            },
+            {
+                number: '03',
+                title: 'Open underneath',
+                description:
+                    'The audio layer under Vox Pop is Antiphony, which stores recordings, runs transcription, and publishes its lexicons under the MIT license. Anyone can inspect it, build another inbox on it, or host it themselves.',
+            },
+        ],
+        statusTitle: "What works today, and what's next",
+        statusPoints: [
+            {
+                status: 'IN PRODUCTION',
+                title: 'AT Protocol sign-in and open-source Antiphony',
+                description:
+                    'Hosts sign in with any Bluesky or AT Protocol handle, and listeners can verify a reply with theirs or a phone number. Prompts and replies run on open-source Antiphony, and every recording downloads as a normal audio file or through the API.',
+            },
+            {
+                status: 'IN DESIGN',
+                title: 'Records in your own server and multiple inboxes',
+                description:
+                    "Writing reply records directly to your personal data server (PDS) and letting other AT Protocol apps read and write the same audio threads. Neither is finished yet, and both are where we're headed.",
+            },
+        ],
+        cta: {
+            headline: 'Try it with your Bluesky handle.',
+            subheadline:
+                "Free for one show. If you don't have an AT Protocol account yet, you can create one at bsky.app in a minute.",
+            cta: 'Ask your first question',
+            ctaHref: `${APP_URL}/login`,
+            docsLabel: 'Read the Antiphony docs →',
         },
     },
-} as const satisfies Record<string, ReplyLogHero>;
+};

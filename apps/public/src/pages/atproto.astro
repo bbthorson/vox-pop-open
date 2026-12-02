@@ -1,0 +1,105 @@
+---
+export const prerender = true;
+
+import MarketingLayout from '@/layouts/MarketingLayout.astro';
+import { Section } from '@/components/layout/Section';
+import { Container } from '@/components/layout/Container';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { marketingCopy } from '@/copy/landingCopy';
+
+/**
+ * Why Vox Pop is built on AT Protocol and Antiphony.
+ *
+ * Explains the bet plainly (Vox Pop as one of many audio inboxes on the open
+ * social web) and separates what works today (`IN PRODUCTION`) from what is
+ * still being designed (`IN DESIGN`), matching the treatment on /growth and
+ * /mvno.
+ */
+const { atproto } = marketingCopy;
+---
+
+<MarketingLayout title={atproto.title} description={atproto.description}>
+  <Section className="pt-12 md:pt-20 pb-12 md:pb-16">
+    <Container size="lg">
+      <p class="mb-4 font-mono text-2xs uppercase tracking-[0.16em] text-primary">{atproto.hero.badge}</p>
+      <h1 class="max-w-4xl font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl lg:text-5xl" style="text-wrap: balance">
+        {atproto.hero.headline}
+      </h1>
+      <p class="mt-6 max-w-prose text-base leading-relaxed text-muted-foreground md:text-lg">
+        {atproto.hero.subheadline}
+      </p>
+      <div class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <a href={atproto.hero.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{atproto.hero.cta}</a>
+        <a
+          href={atproto.hero.secondaryHref}
+          class="font-mono text-2xs uppercase tracking-meta text-ink-subtle transition-colors hover:text-foreground"
+        >
+          {atproto.hero.secondaryCta}
+        </a>
+      </div>
+    </Container>
+  </Section>
+
+  <Section variant="muted" border className="py-14 md:py-20">
+    <Container size="lg">
+      <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">
+        {atproto.reasonsTitle}
+      </h2>
+      <ol class="mt-10 grid gap-10 md:grid-cols-3 md:gap-8" role="list">
+        {atproto.reasons.map((reason) => (
+          <li class="border-t-2 border-ink-strong pt-5">
+            <span class="font-mono text-sm text-primary">{reason.number}</span>
+            <h3 class="mt-3 font-heading text-xl font-bold text-foreground">{reason.title}</h3>
+            <p class="mt-2 leading-relaxed text-muted-foreground">{reason.description}</p>
+          </li>
+        ))}
+      </ol>
+    </Container>
+  </Section>
+
+  <Section border className="py-14 md:py-20">
+    <Container size="lg">
+      <h2 class="mb-6 font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl">
+        {atproto.statusTitle}
+      </h2>
+      <div class="grid gap-px border border-rule bg-rule md:grid-cols-2">
+        {atproto.statusPoints.map((point) => (
+          <div class="flex flex-col gap-2 bg-background p-5">
+            <span class={cn(
+              'self-start border px-1.5 py-0.5 font-mono text-2xs uppercase tracking-meta',
+              point.status === 'IN PRODUCTION' ? 'border-primary text-primary' : 'border-accent-warm text-ink-muted',
+            )}>{point.status}</span>
+            <h3 class="mt-1 font-heading font-bold text-foreground">{point.title}</h3>
+            <p class="text-sm leading-relaxed text-muted-foreground">{point.description}</p>
+          </div>
+        ))}
+      </div>
+    </Container>
+  </Section>
+
+  <Section variant="muted" border className="py-14 md:py-20">
+    <Container size="lg">
+      <div class="max-w-prose">
+        <h2 class="font-heading text-2xl font-bold tracking-editorial text-foreground md:text-3xl" style="text-wrap: balance">
+          {atproto.cta.headline}
+        </h2>
+        <p class="mt-3 text-base leading-relaxed text-muted-foreground md:text-lg">
+          {atproto.cta.subheadline}
+        </p>
+        <div class="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <a href={atproto.cta.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{atproto.cta.cta}</a>
+          <a
+            href={APP_CONFIG.DOCS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-mono text-2xs uppercase tracking-meta text-ink-subtle transition-colors hover:text-foreground"
+          >
+            {atproto.cta.docsLabel}
+          </a>
+        </div>
+      </div>
+    </Container>
+  </Section>
+</MarketingLayout>

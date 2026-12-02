@@ -13,6 +13,7 @@ const footerColumns: { title: string; links: FooterLink[] }[] = [
       { label: 'For podcasters', href: '/' },
       { label: 'For networks', href: '/growth' },
       { label: 'Pricing', href: '/pricing' },
+      { label: 'Why AT Protocol', href: '/atproto' },
       { label: 'Help', href: '/help' },
     ],
   },
@@ -54,7 +55,7 @@ export default function SiteFooter() {
             </MetaLabel>
           </div>
 
-          <div className="flex gap-12 md:gap-16">
+          <div className="flex flex-wrap gap-x-10 gap-y-8 md:gap-16">
             {footerColumns.map((column) => (
               <div key={column.title} className="flex flex-col gap-2">
                 <MetaLabel size="2xs" className="text-ink-subtle border-b border-rule pb-1.5 mb-1">
