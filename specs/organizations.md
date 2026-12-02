@@ -109,9 +109,10 @@ Two different things:
   - **Private is the default**, because a replier answered a person and nothing told them
     otherwise.
   - **"Private" means private from the org's other members, not from its admins** (decided
-    2026-12-02, open question 12). Once org replies live on the group host (phase 6), anyone
-    holding the org's `admin` role can read every reply space through any app, and no space
-    policy can stop it (§ 5, "Reply spaces"). Vox Pop's own access check doesn't widen to match:
+    2026-12-02, open question 12). Once org replies live on the group host (phase 6), an admin
+    holding `group.configure` can read every reply space by moving the group to a host they
+    control (§ 5, "Reply spaces"); on group-host no other path works, but other hosts may
+    differ. Vox Pop's own access check doesn't widen to match:
     in Vox Pop, an admin hears a private reply only through Request access, like anyone else.
     What changes is what Vox Pop promises, which never claims more than the host enforces.
   - **A locked reply still shows in the CRM**: who replied, when, and to which prompt, with
@@ -245,11 +246,23 @@ under a DID whose document names it (the same rule that keeps personal prompts u
   permissions before using it on Vox Pop, which § 8 does anyway. Three consequences to build for:
   - **The session follows the admin who authorized it.** The host checks every request against
     that person's *current* roles, so if they lose `admin` or leave the org, Vox Pop's writes
-    narrow or stop. Record who authorized it, surface a broken session to the org's admins, and
-    offer re-authorization. Replies must not fail silently in the meantime: queue them.
+    narrow or stop. Record who authorized it (the host returns it as `member` beside the
+    tokens), surface a broken session to the org's admins, and offer re-authorization. Replies
+    must not fail silently in the meantime: queue them. *Run 2026-12-02 ([spike](../docs/atmosphere-groups-spike-2026-12.md)):* demotion
+    makes the next write `403 Forbidden` while a refresh **still succeeds** with the old scope,
+    so detect it on write, not on refresh; removal makes the token `401 invalid_token`. A grant
+    left unrefreshed lapses after 14 days for a public client and 90 for a confidential one, so
+    Vox Pop registers as a confidential client.
   - **Sessions don't migrate.** If the group moves hosts, an admin authorizes again.
-  - **The group's DID is created by the host** (`prompt=create`). Whether Vox Pop or the org
-    can hold its rotation key depends on the host; the spec doesn't say (§ 10, question 9).
+  - **The group's DID is created by the host** (`prompt=create`, or `provisionGroup` where the
+    host lists Vox Pop's client in `PROVISIONING_CLIENTS`, which the spike ran: one call makes
+    the group and signs Vox Pop in). On group-host the host's rotation key is always on the DID,
+    and the org's stewards add up to four **recovery keys** that outrank it, enough to take the
+    group to another host without the host's help. So custody means the org's owner (or Vox
+    Pop for them) holds a recovery key (§ 10, question 9).
+  - **Joining takes a request.** A membership admits only someone who asked to join
+    (`org.atgrp.requestJoin`) or was invited; writing one for anyone else fails
+    `JoinRequestNotFound`.
 - Antiphony processes the audio as a **service**: transcription, denoise, trim, waveform,
   renditions, without being the org's PDS.
 
@@ -362,24 +375,54 @@ reply:        at:space/{authority}/audio.voxpop.space.replies/{promptRkey}/{auth
   Those rules live in Vox Pop's access check (§ 8) and nowhere else. Vox Pop reads and writes
   through the group account session, and the group account is implicitly a member with every
   permission. *Updated 2026-12-02:* group spaces take the group's own policy,
-  `org.atgrp.policy`, not the baseline `memberspace` one, so a reply space is created with
-  `{ "grants": [], "publicRead": false, "unlisted": true }`. `unlisted` keeps one index entry
-  per prompt out of the members space. `org.atgrp.policy` has **no `allowedApps`**, so the
-  backstop proposed on 2026-12-01 doesn't exist on a group host.
-- **The limit: the org's admins can read every reply.** Under Atmosphere Groups a role can hold
-  group-wide permissions such as `space:*`, and the default `admin` role holds every permission
-  and `canAssign: *`. Any such admin can authorize *another* app's group session with read on
-  reply spaces, and can assign themselves any role, so no policy on the host stops them. On a
-  group host, "private to the author" (§ 3) holds against members, not against admins.
-  *Accepted 2026-12-02* (open question 12): § 3 and the capture-surface line say so, and org
-  reply spaces stay on the group host, so the org keeps its replies.
+  `org.atgrp.policy`, not the baseline `memberspace` one. `org.atgrp.policy` has **no
+  `allowedApps`**, so the backstop proposed on 2026-12-01 doesn't exist on a group host.
+  *Corrected by the [spike](../docs/atmosphere-groups-spike-2026-12.md):* the group account is **not** free to write a space whose policy is
+  empty. Acting as the group in a space takes a `permissions` grant there to a role the
+  approving member holds; with `grants: []` even an admin-approved session is refused. So a
+  reply space is created with:
+
+  ```json
+  { "$type": "org.atgrp.policy", "unlisted": true, "publicRead": false,
+    "grants": [{ "role": "admin", "read": false, "write": false,
+                 "permissions": ["space:audio.voxpop.space.replies?collection=dev.antiphony.audio.post&action=create&action=update&action=delete"] },
+               { "role": "replies-reader", "read": true, "write": false }] }
+  ```
+
+  `admin` because that's the role that approves Vox Pop; an org that splits it must name the
+  approving role instead. `unlisted` keeps one index entry per prompt out of the members space
+  (checked). Nobody reads until someone holds `replies-reader`: not members, not admins, not
+  Vox Pop's own session, which can't buy a delegation token for it. Vox Pop never needs to:
+  attribution is in Postgres and playback in Antiphony. `replies-reader` is the org's way back
+  to its own replies (open question 13, decided): no one holds it by default, an admin assigns
+  it, and the assignment shows on the roster to every member.
+  **The role must exist before the space.** `createSpace` refuses a policy naming a role the
+  group doesn't have ("the group has no role replies-reader"). Vox Pop writes the role, with
+  no permissions and no `canAssign`, when it first connects to an org, and checks for it before
+  each `createSpace`; that write needs `space:org.atgrp.members?collection=org.atgrp.role` in
+  Vox Pop's scope. If the role is missing and can't be written, queue the reply rather than
+  create a space without it, since nobody can add `read` to a space afterwards.
+- **The limit: the org's admins can read every reply, by moving the group.** The spec lets a
+  role hold group-wide permissions, and the default `admin` holds every one and
+  `canAssign: *`. *Narrowed by the [spike](../docs/atmosphere-groups-spike-2026-12.md):* on group-host that isn't enough to read. Reading is
+  the policy's `read` and nothing else, and `updateSpace` lets a caller give only access they
+  already hold there ("you do not read this space, to let others"), so no admin opens a reply
+  space through any app. What remains: an admin with `group.configure` can move the group to a
+  host where they may start groups, and the destination pulls every space repo. Other hosts may
+  check less. *Accepted 2026-12-02* (open question 12): § 3 and the capture-surface line say so,
+  and org reply spaces stay on the group host.
+- **The org reads its replies back through `replies-reader`** (open question 13, decided
+  2026-12-02). Without a reading role in the policy at creation, nobody could ever read a reply
+  space: nobody can grant `read` they don't hold. *Run:* an admin couldn't read, assigned
+  themselves the role with `atgrp member assign`, then could; a plain member couldn't assign it
+  to themselves.
 - **Deleting an org reply space deletes its replies.** A protocol host's
   `com.atproto.space.deleteSpace` doesn't require an empty space, unlike Antiphony's
   `409 SPACE_NOT_EMPTY` that `deleteReplySpace` relies on for personal prompts, and it deletes
   the authority's own records, which is every reply here. So for an org prompt, erasing the
   prompt also erases a listener's kept reply (decision 2) unless org erasure checks first. Not
-  decided; open question 11. A space recreated with the same type and skey becomes readable
-  again; harmless while skeys are prompt rkeys (TIDs), which are never reused.
+  decided; open question 11. *Run 2026-12-02:* on group-host the replies are gone for good;
+  recreating the same type and skey brings back only the policy record.
 
 ### Spaces public beta (checked 2026-11-14, re-checked 2026-11-22 and 2026-12-01)
 
@@ -412,7 +455,7 @@ Checked against this repo:
 | :--- | :--- | :--- |
 | Spaces SDK packages (`@atproto/*` alpha builds) | None. `apps/web` signs in with `@bbthorson/atproto-cf-auth` on the stable `@atproto/oauth-client`, which isn't a Spaces package | None |
 | OAuth scopes | `atproto` only, for creators and repliers | None now; see "When this is built" below |
-| `audio.voxpop.space.replies` lexicon | Not published or vendored: a constant in `packages/shared/nsid.ts` | None for personal prompts. **Publish it before phase 6** (below) |
+| `audio.voxpop.space.replies` lexicon | Not published or vendored: a constant in `packages/shared/nsid.ts` | None. Publish it when a member's PDS has to grant a scope for it (below) |
 | Personal reply spaces | Antiphony's `PUT` / `DELETE /api/v1/spaces`, both policies `managing-app` | None: those policy names are Antiphony's own and never reach another host. Antiphony's REST contract is unchanged (0.10.9) |
 | Org reply spaces, remote posts, delegation, rechecks | Not built. The webhook receiver logs `remote.*` events and does nothing | None |
 | Managing-app endpoint | None served, none planned (§ 8) | None |
@@ -462,7 +505,10 @@ host moving to the beta protocol, not on anything in this repo.
   reply needs **no space scope**. This used to say `read_self`, but `read_self` covers only the
   user's own repo, and a reply's author is the prompt's authority, so a replier has no record of
   their own in the space. Vox Pop's access check answers it instead (open question 6).
-- **Publish the space type before the first org space.** A space type is an NSID that resolves
+- **Publishing the space type.** *Downgraded 2026-12-02 by the [spike](../docs/atmosphere-groups-spike-2026-12.md):* the group host made reply
+  spaces with type resolution switched off, so it isn't a phase 6 prerequisite. A member's PDS
+  needs it to grant a `space:` scope, which Vox Pop never asks of a member. What follows is how
+  to publish it when that changes. A space type is an NSID that resolves
   to a public `com.atproto.lexicon.schema` record whose main def is `"type": "space"` (field
   guide, ch. 3). Its `title` is what consent screens show, and its declared collections are
   what a bare `space:` scope covers, resolved when the scope is evaluated. The def also takes a
@@ -644,8 +690,9 @@ opensocial.fyi.
   `space-uri.ts` does for URIs.
 - **Whether its group-account OAuth flow works as the spec says** (§ 5, "Where org records
   live"), including shared application sessions. *Was the largest phase 6 unknown until
-  2026-12-02, when Atmosphere Groups § 6 specified the flow;* what remains is the live run.
-  `group-host` run locally is the place to try it first, without real accounts.
+  2026-12-02, when Atmosphere Groups § 6 specified the flow;* run the same day against
+  `group-host` 0.9.0 locally ([spike](../docs/atmosphere-groups-spike-2026-12.md)): sign-in, writing as the group, demotion and removal all
+  behave as designed. What remains is opensocial.fyi itself.
 - How opensocial.fyi issues space credentials. Antiphony has had no conformance run against a
   real opensocial host; the push path is chosen because it doesn't depend on this.
 - When the live host moves to the beta protocol.
@@ -667,7 +714,8 @@ opensocial.fyi.
 4. **Identity merge across the org.** Person merge-maps are per-viewer; if two members merged
    the same phone ↔ uid pair differently, the org view has to pick one.
 5. **Export.** An org leaving with its prompts and replies gets opaque reply ids. Whether Vox Pop
-   also hands over the id map is a product and privacy decision.
+   also hands over the id map is a product and privacy decision. On a group host the org reads
+   its reply spaces by holding `replies-reader` (question 13).
 6. **Can a replier hear their own reply** through Vox Pop? Possible: Vox Pop decides access
    itself (§ 8).
 7. **The consent line** on the capture surface ("your reply goes to Acme's team") is required
@@ -704,7 +752,14 @@ opensocial.fyi.
     "private to the author" means private from the org's other members, and the
     capture-surface line (question 7) names the org's admins. The alternative, keeping org
     reply spaces in Antiphony under Vox Pop's DID, was rejected: the org would not hold its own
-    replies, which is the point of making an org a group.
+    replies, which is the point of making an org a group. *2026-12-02:* the spike narrowed the
+    risk to moving the group (§ 5, "Reply spaces"); the decision and the disclosure stand.
+13. **Can the org ever read its replies?** *Decided 2026-12-02: yes, through a reader role.*
+    Every reply space's policy grants `read` to `replies-reader`, a role nobody holds by default.
+    An admin who assigns it to themselves (or anyone) can read every reply: the risk question 12
+    accepts, made a visible act on the roster instead of a host move. Rejected: leaving replies
+    sealed, which would make the org's copy unreadable by the org. Verified in the spike (§ 5,
+    "Reply spaces"), including that the role must exist before the first `createSpace`.
 
 ## 11. Settings
 
@@ -773,3 +828,10 @@ The status notes that used to head this spec, kept for the argument behind each 
   Acceptance comes from the member's own PDS; invites arrive in the invitee's `inbox` space.
   Later the same day, open question 12 decided: admins' access is accepted and disclosed (§ 3),
   and the capture-surface line now gates the first org reply, not only opening replies.
+- **2026-12-02 (spike):** ran phase 6 against `group-host` 0.9.0 locally ([spike](../docs/atmosphere-groups-spike-2026-12.md)). The
+  group-account session works as § 5 describes. Corrections: a reply space's policy must grant
+  the approving role write `permissions` (an empty one refuses the group too); nobody reads a
+  reply space, admins included, short of moving the group; demotion shows on write, not on
+  refresh; deleting a space loses its replies for good; the space type needn't be published for
+  the host; key custody is a steward recovery key. New: open question 13, then decided the
+  same day: a `replies-reader` role in every reply space's policy, held by nobody by default.

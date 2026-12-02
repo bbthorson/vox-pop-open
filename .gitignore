@@ -86,6 +86,12 @@ apps/web/public/sw.js
 !/scripts/check-markdown-links.mjs
 !/scripts/check-doc-freshness.mjs
 !/scripts/grant-tier.mjs
+# The phase 6 org-groups spike against a local group-host. Tracked because
+# docs/atmosphere-groups-spike-2026-12.md cites it as the record of how each
+# finding was produced, and it is re-run against new group-host releases.
+!/scripts/spikes/
+/scripts/spikes/*
+!/scripts/spikes/atmosphere-groups.mjs
 # Migration tooling for the telephony origin move — repoints the webhook URLs
 # Twilio stores per number. Must be tracked: it is the only record of how that
 # migration is performed, and it is re-run whenever the origin changes.
