@@ -31,6 +31,8 @@ interface PanelHeaderProps {
      * picker here; details put archive/share/restore here.
      */
     right?: React.ReactNode;
+    /** Semantic element for the panel title. Default `span`; list panels pass `h1`. */
+    headingLevel?: 'h1' | 'h2' | 'span';
     /** Additional children rendered inside the header */
     children?: React.ReactNode;
     className?: string;
@@ -55,11 +57,13 @@ interface PanelHeaderProps {
 export function PanelHeader({
     title,
     titleAs = 'label',
+    headingLevel = 'span',
     left,
     right,
     children,
     className,
 }: PanelHeaderProps) {
+    const TitleTag = headingLevel;
     return (
         <div
             className={cn(
@@ -74,7 +78,7 @@ export function PanelHeader({
                 short one still pushes them to the edge. When search is open the
                 panel drops the title entirely and the field takes the space. */}
             {title && (
-                <span
+                <TitleTag
                     className={cn(
                         'flex-1 font-heading font-bold text-foreground/85 min-w-0 truncate',
                         titleAs === 'label'
@@ -83,7 +87,7 @@ export function PanelHeader({
                     )}
                 >
                     {title}
-                </span>
+                </TitleTag>
             )}
             {children}
             {right && (

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -97,7 +97,20 @@ export default function SiteHeader({
   currentPath?: string;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isMarketing = variant === 'marketing';
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
 
   return (
     <header
@@ -126,7 +139,7 @@ export default function SiteHeader({
                 Astro, which has no next/image. */}
             <img
               src="/favicon.svg"
-              alt={`${APP_CONFIG.NAME} Logo`}
+              alt=""
               width={32}
               height={32}
               className={APP_HEADER_BRAND_MARK}
@@ -135,7 +148,7 @@ export default function SiteHeader({
           </a>
 
           {isMarketing && (
-            <nav className="hidden md:flex items-center gap-6 ml-6">
+            <nav aria-label="Primary" className="hidden md:flex items-center gap-6 ml-6">
               {NAV_LINKS.map((link) => {
                 const active = isNavLinkActive(currentPath, link.href);
                 return (
@@ -170,14 +183,16 @@ export default function SiteHeader({
                 <a href={`${INBOX_URL}/dashboard`}>Get started</a>
               </Button>
               <Button
+                ref={menuButtonRef}
                 variant="ghost"
                 size="icon"
                 className="md:hidden"
                 aria-label={menuOpen ? 'Close menu' : 'Open menu'}
                 aria-expanded={menuOpen}
+                aria-controls="mobile-nav"
                 onClick={() => setMenuOpen((o) => !o)}
               >
-                {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                {menuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
               </Button>
             </>
           ) : (
@@ -190,8 +205,8 @@ export default function SiteHeader({
       </div>
 
       {isMarketing && menuOpen && (
-        <div className="absolute top-full left-0 right-0 z-40 border-b border-border bg-background md:hidden">
-          <nav className="flex flex-col gap-1 p-4">
+        <div id="mobile-nav" className="absolute top-full left-0 right-0 z-40 border-b border-border bg-background md:hidden">
+          <nav aria-label="Mobile primary" className="flex flex-col gap-1 p-4">
             {NAV_LINKS.map((link) => {
               const active = isNavLinkActive(currentPath, link.href);
               return (

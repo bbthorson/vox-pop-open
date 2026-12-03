@@ -59,6 +59,7 @@ export default async function AdminOpsPage(props: {
 
     return (
         <div className="space-y-10">
+            <h1 className="font-heading text-xl font-semibold">Ops</h1>
             <section className="space-y-3">
                 <h2 className="font-heading text-sm uppercase tracking-wide text-muted-foreground">
                     Run enrichment sweep

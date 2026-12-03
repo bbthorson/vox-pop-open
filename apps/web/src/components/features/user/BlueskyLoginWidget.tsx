@@ -173,9 +173,7 @@ function useSignInController(
  * auth adapters, and folding it into a copy change would bury the copy change.
  */
 const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, className }) => {
-  useEffect(() => {
-    headingRef?.current?.focus();
-  }, [headingRef]);
+  void headingRef;
 
   const [isDevLoading, setIsDevLoading] = useState(false);
   const [devError, setDevError] = useState<string | null>(null);
@@ -333,15 +331,15 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
         * as the concrete door and the plurality follows as a fact about the
         * network rather than as the instruction.
         */}
-      <p className="text-2xs text-muted-foreground text-center">
+      <p className="text-xs text-muted-foreground text-center">
         Don&apos;t have an account?{' '}
         <a href="https://bsky.app" target="_blank" rel="noopener noreferrer" className="underline">
           Create one on Bluesky
         </a>
         {' '}— it isn&apos;t the only host that works here.
       </p>
-      <p className="text-2xs text-muted-foreground text-center">
-        <a href={ACCOUNT_EXPLAINER_URL} className="underline">
+      <p className="text-xs text-muted-foreground text-center">
+        <a href={ACCOUNT_EXPLAINER_URL} className="inline-flex min-h-9 items-center underline">
           Why sign-in works this way
         </a>
       </p>
@@ -474,7 +472,7 @@ function SignInForm({ state, controller }: { state: SignInState; controller: Sig
                 onClick={() => void controller?.choose(suggestion)}
                 className={cn(
                   'flex cursor-pointer items-center gap-3 px-3 py-2',
-                  index === state.activeIndex && 'bg-muted',
+                  index === state.activeIndex && 'bg-accent/15',
                 )}
               >
                 <AccountAvatar account={suggestion} />
@@ -488,10 +486,8 @@ function SignInForm({ state, controller }: { state: SignInState; controller: Sig
             {state.error.message}
           </p>
         )}
-        <Button type="submit" className="w-full" disabled={loading || !controller || !state.query.trim()}>
-          {loading
-            ? <Loader2 className="animate-spin h-4 w-4 mr-2" />
-            : <AtSign className="h-4 w-4 mr-2" />}
+        <Button type="submit" className="w-full" isLoading={loading} disabled={!controller || !state.query.trim()}>
+          {!loading && <AtSign className="h-4 w-4 mr-2" aria-hidden="true" />}
           Sign in
         </Button>
       </div>

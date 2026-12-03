@@ -69,12 +69,13 @@ describe('ApiKeysPanel', () => {
   });
 
   it('revokes after confirming', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     deleteData.mockResolvedValue({ id: 'k1' });
     await renderPanel();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    const confirmBtn = await screen.findByRole('button', { name: 'Revoke key' });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+      fireEvent.click(confirmBtn);
     });
     await waitFor(() => expect(deleteData).toHaveBeenCalledWith('/users/me/api-keys/k1'));
   });

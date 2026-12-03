@@ -23,6 +23,7 @@ import { PromptCaptionSlot, usePromptCaptions } from './PromptCaption';
 import AuthenticatedProviders from '@/components/layout/AuthenticatedProviders';
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { AuthGateSheet } from './AuthGateSheet';
+import ErrorBoundary from '@vox-pop/ui/components/ui/error-boundary';
 import {
     AudioDot,
     DOT_SIZE,
@@ -129,23 +130,25 @@ export function PublicPrompt({ user, prompt }: PublicPromptProps) {
          * shared-element handoff. Any other island rendering brand-ui motion
          * primitives needs its own provider for the same reason.
          */
-        <MotionProviderMax>
-            <MotionConfig reducedMotion="user">
-                {ldJson}
-                {/* AuthenticatedProviders belongs HERE for the same island
-                 * reason MotionProviderMax does — see the note above and the
-                 * one in AuthenticatedProviders itself. It supplies the HTTP
-                 * OTP `AuthPort` that `useAuthAdapter()` (the AuthGate's phone
-                 * send/verify) and `useAuthenticatedApi()` (the reply upload)
-                 * both read. Without it both silently fall back to the
-                 * signed-out stub. */}
-                <AuthenticatedProviders>
-                    <TwoDotsAuthProvider>
-                        <EditorialPublicPrompt user={user} prompt={prompt} />
-                    </TwoDotsAuthProvider>
-                </AuthenticatedProviders>
-            </MotionConfig>
-        </MotionProviderMax>
+        <ErrorBoundary>
+            <MotionProviderMax>
+                <MotionConfig reducedMotion="user">
+                    {ldJson}
+                    {/* AuthenticatedProviders belongs HERE for the same island
+                     * reason MotionProviderMax does — see the note above and the
+                     * one in AuthenticatedProviders itself. It supplies the HTTP
+                     * OTP `AuthPort` that `useAuthAdapter()` (the AuthGate's phone
+                     * send/verify) and `useAuthenticatedApi()` (the reply upload)
+                     * both read. Without it both silently fall back to the
+                     * signed-out stub. */}
+                    <AuthenticatedProviders>
+                        <TwoDotsAuthProvider>
+                            <EditorialPublicPrompt user={user} prompt={prompt} />
+                        </TwoDotsAuthProvider>
+                    </AuthenticatedProviders>
+                </MotionConfig>
+            </MotionProviderMax>
+        </ErrorBoundary>
     );
 }
 

@@ -44,7 +44,7 @@ function SidebarContent() {
             </div>
 
             {/* Main nav */}
-            <nav className="flex-1 w-full flex flex-col gap-1">
+            <nav aria-label="Primary" className="flex-1 w-full flex flex-col gap-1">
                 {NAV_ITEMS.map((item) => {
                     const isActive = activeTab === item.tab;
                     const unread = item.tab === 'inbox' ? unreadCount : 0;
@@ -72,7 +72,7 @@ function SidebarContent() {
                                 'justify-center lg:justify-start gap-0 lg:gap-3',
                                 'h-10 lg:h-9 px-0 lg:px-3',
                                 isActive
-                                    ? 'bg-primary/10 text-primary'
+                                    ? 'bg-accent/15 text-foreground'
                                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                             )}
                         >
@@ -84,12 +84,12 @@ function SidebarContent() {
                                 />
                             )}
                             <item.icon
-                                className={cn('w-5 h-5 shrink-0', isActive && 'stroke-[2.25px]')}
+                                className={cn('w-5 h-5 shrink-0', isActive && 'stroke-[2.25px] text-foreground')}
                             />
                             <span
                                 className={cn(
-                                    'hidden lg:inline text-sm font-medium',
-                                    isActive ? 'text-primary' : 'text-foreground/80'
+                                    'hidden lg:inline text-sm',
+                                    isActive ? 'font-semibold text-foreground' : 'font-medium text-foreground/80'
                                 )}
                             >
                                 {item.label}

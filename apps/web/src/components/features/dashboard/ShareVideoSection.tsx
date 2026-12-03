@@ -623,17 +623,20 @@ export function ShareVideoSection({ prompt: openedWith }: ShareVideoSectionProps
                       ? 'Could not copy. Select the text and copy it manually.'
                       : captionRequest.kind === 'sending'
                         ? 'Asking for captions…'
-                        : captionRequest.kind === 'error'
-                          ? captionRequest.message
-                          : captionsPending && captionRequests > 0 && state.kind !== 'done'
-                            ? 'Captions requested.'
-                            : hasCaptions && captionRequests > 0 && state.kind !== 'done'
-                              ? 'Captions are ready.'
-                              : state.kind !== 'done'
-                                ? ''
-                                : (shareNote ??
-                                  (state.canShare ? 'Your video is ready.' : `Saved ${state.filename}.`))}
+                        : captionsPending && captionRequests > 0 && state.kind !== 'done'
+                          ? 'Captions requested.'
+                          : hasCaptions && captionRequests > 0 && state.kind !== 'done'
+                            ? 'Captions are ready.'
+                            : state.kind !== 'done'
+                              ? ''
+                              : (shareNote ??
+                                (state.canShare ? 'Your video is ready.' : `Saved ${state.filename}.`))}
             </p>
+            {captionRequest.kind === 'error' && (
+                <p className="text-sm text-destructive" role="alert" data-testid="share-video-captions-error">
+                    {captionRequest.message}
+                </p>
+            )}
             {state.kind === 'error' && (
                 <p className="text-sm text-destructive" role="alert" data-testid="share-video-error">
                     {state.message}

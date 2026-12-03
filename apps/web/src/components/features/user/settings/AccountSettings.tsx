@@ -328,15 +328,19 @@ function PhoneNumberSection({
             </div>
           }
         />
-        {linkError && <p className="text-xs text-destructive">{linkError}</p>}
+        {linkError && (
+          <p role="alert" className="text-xs text-destructive">
+            {linkError}
+          </p>
+        )}
       </div>
     );
   }
 
   if (linkStep === 'linked') {
     return (
-      <div className="flex items-center gap-3 rounded-lg border border-success/20 bg-success/5 p-3">
-        <CheckCircle className="h-5 w-5 flex-shrink-0 text-success" />
+      <div role="status" className="flex items-center gap-3 rounded-lg border border-success/20 bg-success/5 p-3">
+        <CheckCircle className="h-5 w-5 flex-shrink-0 text-success" aria-hidden="true" />
         <p className="text-sm text-success">
           Phone number linked. Calls and replies from it will count as you.
         </p>
@@ -359,28 +363,46 @@ function PhoneNumberSection({
         }
       />
 
-      {linkError && <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{linkError}</div>}
+      {linkError && (
+        <div role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+          {linkError}
+        </div>
+      )}
 
       {linkStep === 'phone' && (
-        <div className="space-y-3">
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!linkLoading) void handleSendLinkOtp();
+          }}
+        >
+          <label htmlFor="settings-link-phone" className="sr-only">
+            US phone number
+          </label>
           <div className="flex gap-2">
-            <div className="flex h-9 items-center rounded-md border bg-muted px-3 text-sm">+1</div>
+            <div className="flex h-9 items-center rounded-md border border-input bg-muted px-3 text-sm" aria-hidden="true">
+              +1
+            </div>
             <Input
+              id="settings-link-phone"
               type="tel"
+              autoComplete="tel-national"
               placeholder="(555) 123-4567"
               value={linkPhone}
               onChange={(e) => setLinkPhone(e.target.value)}
               maxLength={14}
               className="h-9"
+              aria-invalid={!!linkError || undefined}
               autoFocus
             />
           </div>
           <div className="flex gap-2">
-            <Button size="sm" onClick={handleSendLinkOtp} disabled={linkLoading}>
-              {linkLoading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+            <Button type="submit" size="sm" isLoading={linkLoading}>
               Send code
             </Button>
             <Button
+              type="button"
               size="sm"
               variant="ghost"
               onClick={() => {
@@ -391,27 +413,39 @@ function PhoneNumberSection({
               Cancel
             </Button>
           </div>
-        </div>
+        </form>
       )}
 
       {linkStep === 'otp' && (
-        <div className="space-y-3">
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!linkLoading && linkOtp.length === 6) void handleVerifyAndLinkPhone();
+          }}
+        >
+          <label htmlFor="settings-link-otp" className="sr-only">
+            6-digit verification code
+          </label>
           <Input
+            id="settings-link-otp"
             type="text"
             inputMode="numeric"
+            autoComplete="one-time-code"
             placeholder="123456"
             value={linkOtp}
             onChange={(e) => setLinkOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
             maxLength={6}
             className="h-9 max-w-[200px]"
+            aria-invalid={!!linkError || undefined}
             autoFocus
           />
           <div className="flex gap-2">
-            <Button size="sm" onClick={handleVerifyAndLinkPhone} disabled={linkLoading || linkOtp.length !== 6}>
-              {linkLoading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+            <Button type="submit" size="sm" isLoading={linkLoading} disabled={linkOtp.length !== 6}>
               Link phone
             </Button>
             <Button
+              type="button"
               size="sm"
               variant="ghost"
               onClick={() => {
@@ -423,7 +457,7 @@ function PhoneNumberSection({
               Different number
             </Button>
           </div>
-        </div>
+        </form>
       )}
     </div>
   );
@@ -500,8 +534,7 @@ function DangerZone({ item }: { item: SettingsItemDescriptor }) {
                   <Button variant="outline" onClick={() => setDeleteDialogOpen(false)} disabled={deleteLoading}>
                     Cancel
                   </Button>
-                  <Button variant="destructive" onClick={handleDeleteAccount} disabled={deleteLoading}>
-                    {deleteLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  <Button variant="destructive" onClick={handleDeleteAccount} isLoading={deleteLoading}>
                     I understand, delete my account
                   </Button>
                 </DialogFooter>

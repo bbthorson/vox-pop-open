@@ -43,7 +43,7 @@
         display: block;
       }
     </style>
-    <iframe allow="microphone; screen-wake-lock" scrolling="no" style="overflow:hidden"></iframe>
+    <iframe title="Vox Pop voice prompt" allow="microphone; screen-wake-lock" scrolling="no" style="overflow:hidden"></iframe>
   `;
 
     class VoxPopPrompt extends HTMLElement {

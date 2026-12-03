@@ -7,8 +7,8 @@ import { Card, CardContent } from "@vox-pop/ui/components/ui/card";
 import { Input } from "@vox-pop/ui/components/ui/input";
 import { Button } from "@vox-pop/ui/components/ui/button";
 import { Field } from "@vox-pop/ui/components/ui/field";
-import { Loader2, ArrowRight } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { ArrowRight } from "lucide-react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import FocusCard from '@/components/layout/FocusCard';
 import { StepProgressBar } from '@vox-pop/ui/components/ui/step-progress-bar';
 import { HandleInput, useHandleAvailability } from '@/components/features/user/HandleInput';
@@ -29,6 +29,7 @@ export default function OnboardingFlow() {
     } = useOnboarding();
     // No current handle to exclude — a new account is claiming its first one.
     const handleStatus = useHandleAvailability(handle, null);
+    const reducedMotion = useReducedMotion() ?? false;
 
     const getHeaderProps = () => {
         switch (step) {
@@ -66,9 +67,9 @@ export default function OnboardingFlow() {
                         {step === 'identity' && (
                             <motion.form
                                 key="identity"
-                                initial={{ opacity: 0, x: 20 }}
+                                initial={reducedMotion ? false : { opacity: 0, x: 20 }}
                                 animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: -20 }}
+                                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -20 }}
                                 onSubmit={handleIdentitySubmit}
                                 className="space-y-6"
                             >
@@ -86,9 +87,10 @@ export default function OnboardingFlow() {
                                     type="submit"
                                     className="w-full"
                                     size="xl"
-                                    disabled={!handle || isSubmitting || handleStatus === 'taken'}
+                                    isLoading={isSubmitting}
+                                    disabled={!handle || handleStatus === 'taken'}
                                 >
-                                    {isSubmitting ? <Loader2 className="animate-spin" /> : <>Next <ArrowRight className="ml-2 h-5 w-5" /></>}
+                                    {isSubmitting ? 'Saving…' : <>Next <ArrowRight className="ml-2 h-5 w-5" aria-hidden="true" /></>}
                                 </Button>
                             </motion.form>
                         )}
@@ -97,9 +99,9 @@ export default function OnboardingFlow() {
                         {step === 'profile' && (
                             <motion.form
                                 key="profile"
-                                initial={{ opacity: 0, x: 20 }}
+                                initial={reducedMotion ? false : { opacity: 0, x: 20 }}
                                 animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: -20 }}
+                                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -20 }}
                                 onSubmit={handleProfileSubmit}
                                 className="space-y-6"
                             >
@@ -123,10 +125,10 @@ export default function OnboardingFlow() {
                                         />
                                     </Field>
                                 </div>
-                                <Button type="submit" className="w-full" size="xl" disabled={!displayName || isSubmitting}>
-                                    {isSubmitting ? <Loader2 className="animate-spin" /> : <>Complete Setup <ArrowRight className="ml-2 h-5 w-5" /></>}
+                                <Button type="submit" className="w-full" size="xl" isLoading={isSubmitting} disabled={!displayName}>
+                                    {isSubmitting ? 'Saving…' : <>Complete Setup <ArrowRight className="ml-2 h-5 w-5" aria-hidden="true" /></>}
                                 </Button>
-                                <Button variant="ghost" onClick={() => setStep('identity')} className="w-full">
+                                <Button type="button" variant="ghost" onClick={() => setStep('identity')} className="w-full">
                                     Back
                                 </Button>
                             </motion.form>

@@ -1,6 +1,6 @@
 ---
 import RootLayout from './RootLayout.astro';
-import PublicShell from '@/components/layout/PublicShell.tsx';
+import PublicShell, { type PublicShellVariant } from '@/components/layout/PublicShell.tsx';
 import ClientProviders from '@/components/layout/ClientProviders.tsx';
 
 interface Props {
@@ -9,16 +9,17 @@ interface Props {
   ogTitle?: string;
   description?: string;
   ogImage?: string;
+  variant?: PublicShellVariant;
 }
 
-const { title, ogTitle, description, ogImage } = Astro.props;
+const { title, ogTitle, description, ogImage, variant } = Astro.props;
 const currentPath = Astro.url.pathname;
 ---
 
 <RootLayout title={title} ogTitle={ogTitle} description={description} ogImage={ogImage}>
   <slot name="head" slot="head" />
   <ClientProviders client:load>
-    <PublicShell pathname={currentPath} client:load>
+    <PublicShell pathname={currentPath} variant={variant} client:load>
       <slot />
     </PublicShell>
   </ClientProviders>

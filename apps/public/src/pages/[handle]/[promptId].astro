@@ -77,7 +77,7 @@ if (notFound || !prompt || !targetUser) {
 }
 ---
 
-<PublicShellLayout title={title} ogTitle={ogTitle} description={description} ogImage={ogImage}>
+<PublicShellLayout title={title} ogTitle={ogTitle} description={description} ogImage={ogImage} variant={prompt ? 'prompt' : 'utility'}>
   {/* oEmbed discovery. Without it a pasted prompt link stays a bare link in
       WordPress, Ghost, Notion and anything else that finds providers by
       reading the page rather than from a registry. */}

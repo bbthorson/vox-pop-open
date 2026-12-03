@@ -131,6 +131,7 @@ export default async function AdminOverviewPage() {
 
     return (
         <div className="space-y-8">
+            <h1 className="font-heading text-xl font-semibold">Overview</h1>
             <section className="space-y-3">
                 <h2 className="font-heading text-sm uppercase tracking-wide text-muted-foreground">
                     Upstream health

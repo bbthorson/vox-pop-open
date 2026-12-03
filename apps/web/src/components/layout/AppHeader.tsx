@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { X } from 'lucide-react';
+import { Settings, X } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { cn } from '@vox-pop/ui/lib/utils';
 import {
@@ -19,7 +19,6 @@ import {
     APP_HEADER_ROW,
 } from '@vox-pop/ui/config/app-header';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
-import { UserMenu } from './UserMenu';
 
 interface AppHeaderProps {
     /** Header variant determines which features are shown */
@@ -140,10 +139,19 @@ export function AppHeader({
                         {/* Injected Actions (e.g. New Prompt button) */}
                         {actions}
 
-                        {/* Account menu: Settings + Log out (dashboard only). Its
-                            trigger is still a real /settings link before
-                            hydration; see UserMenu. */}
-                        {isDashboard && showSettings && <UserMenu />}
+                        {/* Settings link (dashboard only). Log out lives on the settings hub. */}
+                        {isDashboard && showSettings && (
+                            <Button variant="ghost" size="icon" className="text-muted-foreground" asChild>
+                                <Link
+                                    href="/settings"
+                                    aria-label="Settings"
+                                    title="Settings"
+                                    data-testid="header-settings-button"
+                                >
+                                    <Settings className="h-5 w-5" aria-hidden="true" />
+                                </Link>
+                            </Button>
+                        )}
 
                         {/* Close Button (Focus Mode) */}
                         {showCloseButton && (

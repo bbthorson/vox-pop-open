@@ -225,3 +225,24 @@ describe('ReplyFeedPanel playback failure', () => {
         expect(invalidateReplyCaches).toHaveBeenCalledWith(fakeQueryClient);
     });
 });
+
+describe('ReplyFeedPanel empty-state CTAs', () => {
+    it('offers a New prompt CTA when the creator has zero prompts', () => {
+        render(<ReplyFeedPanel {...baseProps} allPrompts={[]} replies={[]} />);
+
+        expect(screen.getByText('Record your first prompt')).toBeDefined();
+        const cta = screen.getByTestId('inbox-empty-new-prompt');
+        expect(cta.getAttribute('href')).toBe('/prompts/new');
+    });
+
+    it('offers a View your prompts link when prompts exist but no replies have arrived yet', () => {
+        const prompt = { record: { id: 'p-1', title: 'First question' } } as unknown as NonNullable<
+            React.ComponentProps<typeof ReplyFeedPanel>['allPrompts'][number]
+        >;
+        render(<ReplyFeedPanel {...baseProps} allPrompts={[prompt]} replies={[]} />);
+
+        expect(screen.getByText('No replies yet')).toBeDefined();
+        const link = screen.getByTestId('inbox-empty-view-prompts');
+        expect(link.getAttribute('href')).toBe('/?tab=prompts');
+    });
+});

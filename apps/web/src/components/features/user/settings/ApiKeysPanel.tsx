@@ -1,11 +1,19 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, KeyRound, Loader2 } from 'lucide-react';
+import { Copy, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Input } from '@vox-pop/ui/components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@vox-pop/ui/components/ui/dialog';
 import type { SettingsItemDescriptor } from 'shared/types/settings';
 import { HelpText, SettingsRow } from './primitives';
 
@@ -44,6 +52,7 @@ export default function ApiKeysPanel({ item }: { item: SettingsItemDescriptor })
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [revealed, setRevealed] = useState<{ name: string; key: string } | null>(null);
+  const [pendingRevoke, setPendingRevoke] = useState<ApiKeyView | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
 
   const fetchKeys = useCallback(
@@ -96,12 +105,14 @@ export default function ApiKeysPanel({ item }: { item: SettingsItemDescriptor })
     }
   };
 
-  const revoke = async (key: ApiKeyView) => {
-    if (!window.confirm(`Revoke “${key.name}”? Scripts using it will stop working within 15 minutes.`)) return;
+  const confirmRevoke = async () => {
+    if (!pendingRevoke) return;
+    const key = pendingRevoke;
     setRevoking(key.id);
     try {
       await authenticatedApi.deleteData(`${API_KEYS_PATH}/${encodeURIComponent(key.id)}`);
       toast.success('Key revoked.');
+      setPendingRevoke(null);
       await load();
     } catch (err) {
       toast.error((err as Error).message || 'Couldn’t revoke the key.');
@@ -129,7 +140,7 @@ export default function ApiKeysPanel({ item }: { item: SettingsItemDescriptor })
           <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 text-xs">{revealed.key}</code>
             <Button type="button" size="sm" variant="outline" onClick={() => copy(revealed.key)}>
-              <Copy className="mr-1 h-3.5 w-3.5" /> Copy
+              <Copy className="mr-1 h-3.5 w-3.5" aria-hidden="true" /> Copy
             </Button>
           </div>
           <Button type="button" size="sm" variant="ghost" onClick={() => setRevealed(null)}>
@@ -152,8 +163,8 @@ export default function ApiKeysPanel({ item }: { item: SettingsItemDescriptor })
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <Button type="submit" size="sm" disabled={creating || !name.trim()}>
-          {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Create key'}
+        <Button type="submit" size="sm" isLoading={creating} disabled={!name.trim()}>
+          {creating ? 'Creating…' : 'Create key'}
         </Button>
       </form>
 
@@ -162,9 +173,11 @@ export default function ApiKeysPanel({ item }: { item: SettingsItemDescriptor })
       {keys && keys.length > 0 && (
         <ul className="space-y-3">
           {keys.map((k) => (
-            <li key={k.id} className={`flex items-center justify-between gap-3 ${k.revokedAt ? 'opacity-60' : ''}`}>
+            <li key={k.id} className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-foreground">
+                <p
+                  className={`truncate text-sm font-medium ${k.revokedAt ? 'line-through text-muted-foreground' : 'text-foreground'}`}
+                >
                   {k.name} <span className="font-mono text-xs text-muted-foreground">…{k.hint}</span>
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -182,7 +195,7 @@ export default function ApiKeysPanel({ item }: { item: SettingsItemDescriptor })
                   size="sm"
                   variant="outline"
                   disabled={revoking === k.id}
-                  onClick={() => revoke(k)}
+                  onClick={() => setPendingRevoke(k)}
                 >
                   Revoke
                 </Button>
@@ -191,6 +204,25 @@ export default function ApiKeysPanel({ item }: { item: SettingsItemDescriptor })
           ))}
         </ul>
       )}
+
+      <Dialog open={pendingRevoke !== null} onOpenChange={(open) => { if (!open && !revoking) setPendingRevoke(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Revoke “{pendingRevoke?.name}”?</DialogTitle>
+            <DialogDescription>
+              Scripts using this key will stop working within 15 minutes.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={() => setPendingRevoke(null)} disabled={revoking !== null}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" onClick={() => void confirmRevoke()} isLoading={revoking !== null}>
+              Revoke key
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

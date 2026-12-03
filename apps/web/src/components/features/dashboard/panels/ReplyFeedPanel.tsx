@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useState } from 'react';
-import { Inbox, Search, AlertCircle } from 'lucide-react';
+import Link from 'next/link';
+import { Inbox, Search, AlertCircle, Mic } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAudioPlayback } from '@/hooks/use-audio-playback';
@@ -179,6 +180,7 @@ export function ReplyFeedPanel({
               */}
             <PanelHeader
                 title={searchOpen ? undefined : 'Inbox'}
+                headingLevel="h1"
                 left={
                     <PanelSearch
                         open={searchOpen}
@@ -273,27 +275,49 @@ export function ReplyFeedPanel({
                     </div>
                 ) : replies.length === 0 ? (
                     <div className="flex flex-col items-center justify-center p-8 min-h-[50dvh]">
-                        <EmptyState
-                            icon={isSearchMode ? Search : Inbox}
-                            title={
-                                isSearchMode
-                                    ? isSearching
-                                        ? 'Searching…'
-                                        : 'No matches'
-                                    : hasActiveFilters
-                                        ? 'No matching replies'
-                                        : 'No replies yet'
-                            }
-                            description={
-                                isSearchMode
-                                    ? 'Try a different search term.'
-                                    : filters.promptId
-                                        ? 'This view has no replies for the prompt you filtered to. Clear the prompt filter above, or change the view.'
-                                        : hasActiveFilters
-                                            ? 'Adjust the view above to see more.'
-                                            : 'Share a prompt to start receiving voice replies.'
-                            }
-                        />
+                        {!isSearchMode && !hasActiveFilters && allPrompts.length === 0 ? (
+                            <>
+                                <EmptyState
+                                    icon={Mic}
+                                    title="Record your first prompt"
+                                    description="Ask your audience a question — their voice replies will land right here."
+                                    className="h-auto py-4"
+                                />
+                                <Button asChild data-testid="inbox-empty-new-prompt">
+                                    <Link href="/prompts/new">New prompt</Link>
+                                </Button>
+                            </>
+                        ) : (
+                            <>
+                                <EmptyState
+                                    icon={isSearchMode ? Search : Inbox}
+                                    title={
+                                        isSearchMode
+                                            ? isSearching
+                                                ? 'Searching…'
+                                                : 'No matches'
+                                            : hasActiveFilters
+                                                ? 'No matching replies'
+                                                : 'No replies yet'
+                                    }
+                                    description={
+                                        isSearchMode
+                                            ? 'Try a different search term.'
+                                            : filters.promptId
+                                                ? 'This view has no replies for the prompt you filtered to. Clear the prompt filter above, or change the view.'
+                                                : hasActiveFilters
+                                                    ? 'Adjust the view above to see more.'
+                                                    : 'Share a prompt to start receiving voice replies.'
+                                    }
+                                    className={!isSearchMode && !hasActiveFilters ? 'h-auto py-4' : undefined}
+                                />
+                                {!isSearchMode && !hasActiveFilters && (
+                                    <Button variant="outline" size="sm" asChild data-testid="inbox-empty-view-prompts">
+                                        <Link href="/?tab=prompts">View your prompts</Link>
+                                    </Button>
+                                )}
+                            </>
+                        )}
                     </div>
                 ) : (
                     <div>

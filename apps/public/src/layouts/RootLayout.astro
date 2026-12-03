@@ -101,6 +101,18 @@ const registerClass = register === 'marketing' ? ' register-marketing' : '';
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#d13610" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#14110f" />
+    <script is:inline>
+      (function () {
+        var mq = window.matchMedia('(prefers-color-scheme: dark)');
+        var apply = function (dark) {
+          document.documentElement.classList.toggle('dark', dark);
+        };
+        apply(mq.matches);
+        if (mq.addEventListener) {
+          mq.addEventListener('change', function (e) { apply(e.matches); });
+        }
+      })();
+    </script>
     <slot name="head" />
   </head>
   <!--

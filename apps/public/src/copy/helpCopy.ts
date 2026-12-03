@@ -193,7 +193,7 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'For developers',
                 body: [
-                    'The audio layer underneath Vox Pop is Antiphony, an open-source platform with its own documentation. A public Vox Pop API is planned. Until then, the widget and oEmbed are the supported ways to integrate.',
+                    'The audio layer underneath Vox Pop is Antiphony, an open-source platform with its own documentation. Alongside the widget and oEmbed, our developer documentation at /developers covers the preview export API and authentication.',
                 ],
             },
         ],

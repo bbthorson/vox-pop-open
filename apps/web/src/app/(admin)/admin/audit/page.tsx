@@ -42,6 +42,7 @@ export default async function AdminAuditPage(props: {
 
     return (
         <div className="space-y-4">
+            <h1 className="font-heading text-xl font-semibold">Audit log</h1>
             {page.items.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
                     {cursor ? 'No older entries.' : 'No admin actions have been taken yet.'}

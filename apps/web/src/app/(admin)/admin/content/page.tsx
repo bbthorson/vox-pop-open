@@ -50,6 +50,7 @@ export default async function AdminContentPage(props: {
 
     return (
         <div className="space-y-6">
+            <h1 className="font-heading text-xl font-semibold">Content</h1>
             <form action="/admin/content" method="get" className="flex max-w-xl gap-2">
                 <label htmlFor="post-id" className="sr-only">
                     Prompt id

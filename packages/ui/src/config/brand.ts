@@ -56,7 +56,7 @@ export const BRAND_COLORS = {
     /** Muted text — used for descriptions, secondary info */
     textMuted: '#999999',
     /** Subtle text — used for CTAs, tertiary info */
-    textSubtle: '#666666',
+    textSubtle: '#8c8c8c',
     /** Border — connection lines, dividers on dark bg */
     border: '#333333',
     /** Border light — empty dot outlines on dark bg */

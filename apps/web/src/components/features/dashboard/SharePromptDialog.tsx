@@ -167,14 +167,14 @@ export function SharePromptDialog({ prompt, open, onOpenChange }: SharePromptDia
                             <Button
                                 size="sm"
                                 variant="secondary"
-                                className="absolute top-2 right-2 h-8 w-8 p-0"
+                                className="absolute top-2 right-2 h-9 w-9 p-0"
                                 onClick={handleCopyEmbed}
                                 aria-label="Copy embed code"
                             >
                                 {embedState === 'copied' ? (
-                                    <Check className="h-4 w-4" />
+                                    <Check className="h-4 w-4" aria-hidden="true" />
                                 ) : (
-                                    <Copy className="h-4 w-4" />
+                                    <Copy className="h-4 w-4" aria-hidden="true" />
                                 )}
                             </Button>
                         </div>

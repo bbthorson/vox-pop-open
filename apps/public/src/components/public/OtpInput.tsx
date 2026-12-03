@@ -168,11 +168,12 @@ export function OtpInput({
             {/* Verifying spinner */}
             {isVerifying && (
                 <motion.div
+                    role="status"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     className="flex items-center gap-2 text-xs text-muted-foreground"
                 >
-                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                     Verifying...
                 </motion.div>
             )}
@@ -181,6 +182,7 @@ export function OtpInput({
             <AnimatePresence>
                 {error && (
                     <motion.p
+                        role="alert"
                         initial={{ opacity: 0, y: -4 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
@@ -196,13 +198,13 @@ export function OtpInput({
                 mistyped one. Both hidden mid-verify so they can't race the
                 in-flight confirm. */}
             {!isVerifying && (onResend || onBack) && (
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2">
                     {onResend && (
                         <button
                             type="button"
                             onClick={onResend}
                             disabled={resendCooldown > 0}
-                            className="text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:hover:text-muted-foreground"
+                            className="min-h-11 inline-flex items-center px-2 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:hover:text-muted-foreground"
                         >
                             {resendCooldown > 0
                                 ? `Resend code in ${resendCooldown}s`
@@ -218,7 +220,7 @@ export function OtpInput({
                         <button
                             type="button"
                             onClick={onBack}
-                            className="text-xs text-muted-foreground/60 hover:text-foreground transition-colors"
+                            className="min-h-11 inline-flex items-center px-2 text-xs text-ink-subtle hover:text-foreground transition-colors"
                         >
                             Different number
                         </button>

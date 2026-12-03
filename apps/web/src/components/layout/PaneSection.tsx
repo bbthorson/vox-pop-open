@@ -20,22 +20,29 @@ interface PaneSectionProps {
     title: React.ReactNode;
     /** Shown after the title, right-aligned, in tabular figures. */
     count?: number;
+    /** Optional right-aligned action control in the section header. */
+    action?: React.ReactNode;
     /** Hide the heading visually but keep it for assistive tech. */
     srOnlyTitle?: boolean;
     className?: string;
     children: React.ReactNode;
 }
 
-export function PaneSection({ title, count, srOnlyTitle = false, className, children }: PaneSectionProps) {
+export function PaneSection({ title, count, action, srOnlyTitle = false, className, children }: PaneSectionProps) {
     const headingId = useId();
     return (
         <section aria-labelledby={headingId} className={className}>
-            <div className={cn('mb-2 flex items-baseline justify-between gap-2', srOnlyTitle && 'sr-only')}>
+            <div className={cn('mb-2 flex items-center justify-between gap-2', srOnlyTitle && 'sr-only')}>
                 <MetaLabel as="h3" id={headingId}>
                     {title}
                 </MetaLabel>
-                {count !== undefined && (
-                    <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
+                {(count !== undefined || action) && (
+                    <div className="flex items-center gap-2">
+                        {count !== undefined && (
+                            <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
+                        )}
+                        {action}
+                    </div>
                 )}
             </div>
             {children}

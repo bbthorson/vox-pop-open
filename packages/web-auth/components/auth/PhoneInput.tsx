@@ -57,6 +57,7 @@ export function PhoneInput({
 
   const shared = {
     type: 'tel' as const,
+    'aria-label': 'Phone number',
     placeholder,
     value,
     onChange: handleChange,

@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import { cn } from '@vox-pop/ui/lib/utils';
+import { AdminNav } from './AdminNav';
 
 /**
  * The operator console's chrome (`specs/admin-dashboard.md` § 9).
@@ -23,15 +23,6 @@ import { cn } from '@vox-pop/ui/lib/utils';
  * interim at `/admin` on the inbox host.
  */
 
-/** The console's sections. Order matches the spec's screen list (§ 2). */
-const ADMIN_NAV = [
-    { href: '/admin', label: 'Overview' },
-    { href: '/admin/users', label: 'Users' },
-    { href: '/admin/content', label: 'Content' },
-    { href: '/admin/ops', label: 'Ops' },
-    { href: '/admin/audit', label: 'Audit' },
-] as const;
-
 interface AdminChromeProps {
     /** The acting admin's handle, when they have a Vox Pop profile. */
     handle: string | null;
@@ -48,6 +39,12 @@ export function AdminChrome({ handle, did, children }: AdminChromeProps) {
 
     return (
         <div className="min-h-dvh bg-background flex flex-col font-sans">
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-md focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+                Skip to main content
+            </a>
             <div
                 // `--warning` from the shared token set, so the strip follows
                 // the theme rather than pinning a hex the design system would
@@ -68,25 +65,11 @@ export function AdminChrome({ handle, did, children }: AdminChromeProps) {
                 </span>
             </div>
 
-            <nav className="border-b border-border bg-card">
-                <ul className="mx-auto flex max-w-6xl gap-1 px-4">
-                    {ADMIN_NAV.map((item) => (
-                        <li key={item.href}>
-                            <Link
-                                href={item.href}
-                                className={cn(
-                                    'inline-block px-3 py-2 text-sm text-muted-foreground',
-                                    'hover:text-foreground hover:bg-muted/50 rounded-t-sm',
-                                )}
-                            >
-                                {item.label}
-                            </Link>
-                        </li>
-                    ))}
-                </ul>
-            </nav>
+            <AdminNav />
 
-            <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+            <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 outline-none">
+                {children}
+            </main>
         </div>
     );
 }

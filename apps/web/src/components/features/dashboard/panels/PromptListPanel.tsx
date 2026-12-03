@@ -109,7 +109,7 @@ export function PromptListPanel({
     if (prompts.length === 0) {
         return (
             <div className="flex flex-col h-full">
-                <PanelHeader title="Prompts" />
+                <PanelHeader title="Prompts" headingLevel="h1" />
                 <div className="flex-1 flex items-center justify-center p-6">
                     {isError ? (
                         <EmptyState
@@ -134,6 +134,7 @@ export function PromptListPanel({
         <div className="flex flex-col h-full">
             <PanelHeader
                 title={searchOpen ? undefined : 'Prompts'}
+                headingLevel="h1"
                 left={
                     <PanelSearch
                         open={searchOpen}

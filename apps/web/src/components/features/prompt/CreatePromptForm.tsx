@@ -399,7 +399,7 @@ export default function CreatePromptForm({
               label="Your question"
               htmlFor="title"
               help={<CharacterCount value={title} max={80} />}
-              error={title.length > 0 && title.length < 3 ? 'At least 3 characters' : undefined}
+              error={title.length > 0 && title.trim().length < 3 ? 'At least 3 characters' : undefined}
             >
               <Input
                 id="title"
@@ -409,9 +409,9 @@ export default function CreatePromptForm({
                 placeholder="E.g., What inspired you to start your business?"
                 maxLength={80}
                 className={cn(
-                  title.length > 0 && title.length < 3 && "border-destructive focus-visible:ring-destructive"
+                  title.length > 0 && title.trim().length < 3 && "border-destructive focus-visible:ring-destructive"
                 )}
-                aria-invalid={title.length > 0 && title.length < 3}
+                aria-invalid={title.length > 0 && title.trim().length < 3}
               />
             </Field>
 
@@ -443,7 +443,7 @@ export default function CreatePromptForm({
                     type="checkbox"
                     checked={denoise}
                     onChange={(e) => setDenoise(e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-border accent-primary"
+                    className="mt-1 h-4 w-4 rounded border-input accent-primary"
                     data-testid="prompt-denoise-input"
                   />
                   <div>
@@ -462,17 +462,11 @@ export default function CreatePromptForm({
             <Button
               type="submit"
               data-testid="prompt-submit-button"
+              isLoading={isLoading}
               disabled={!canSubmit}
               className="w-full h-12 text-base"
             >
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Publishing...
-                </>
-              ) : (
-                "Publish"
-              )}
+              {isLoading ? "Publishing..." : "Publish"}
             </Button>
           </motion.div>
         )}

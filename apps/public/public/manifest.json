@@ -1,7 +1,7 @@
 {
   "name": "Vox Pop",
   "short_name": "VoxPop",
-  "description": "Listen to prompts from creators and reply in your own voice.",
+  "description": "Listen to voice prompts and reply in your own voice.",
   "icons": [
     {
       "src": "/icons/icon-192x192.png",

@@ -525,7 +525,7 @@ describe('ShareVideoSection add captions', () => {
         await act(async () => {
             fireEvent.click(screen.getByTestId('share-video-add-captions'));
         });
-        expect(screen.getByRole('status').textContent).toBe('Too many tries. Wait a few minutes, then try again.');
+        expect(screen.getByRole('alert').textContent).toBe('Too many tries. Wait a few minutes, then try again.');
         expect(screen.getByTestId('share-video-add-captions').hasAttribute('disabled')).toBe(false);
     });
 
@@ -535,7 +535,7 @@ describe('ShareVideoSection add captions', () => {
         await act(async () => {
             fireEvent.click(screen.getByTestId('share-video-add-captions'));
         });
-        expect(screen.getByRole('status').textContent).toBe("Couldn't ask for captions. Try again in a minute.");
+        expect(screen.getByRole('alert').textContent).toBe("Couldn't ask for captions. Try again in a minute.");
         expect(screen.getByTestId('share-video-no-captions')).toBeDefined();
     });
 });

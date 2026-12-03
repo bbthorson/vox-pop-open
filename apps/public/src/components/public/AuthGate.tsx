@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AtSign, Check, Loader2, Phone } from 'lucide-react';
+import { AtSign, Check, Phone } from 'lucide-react';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { describeAuthError } from '@vox-pop/web-auth/lib/auth/auth-error-messages';
 import { usePhoneOtpFlow } from '@vox-pop/web-auth/components/auth/use-phone-otp-flow';
@@ -248,7 +248,8 @@ export function AuthGate({
                                 type="button"
                                 onClick={handleConfirm}
                                 disabled={isConfirming}
-                                className="px-4 py-2 rounded-full bg-primary text-primary-foreground text-sm font-medium shadow-md disabled:opacity-50"
+                                aria-busy={isConfirming || undefined}
+                                className="min-h-11 px-5 py-2 rounded-full bg-primary text-primary-foreground text-sm font-medium shadow-md disabled:cursor-wait"
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.98 }}
                             >
@@ -269,14 +270,14 @@ export function AuthGate({
                                         setDialpadRequested(true);
                                         setPhase('dialpad');
                                     }}
-                                    className="text-xs text-ink-subtle hover:text-ink-strong transition-colors"
+                                    className="min-h-11 inline-flex items-center px-2 text-xs text-ink-subtle hover:text-ink-strong transition-colors"
                                 >
                                     {user.phoneNumber ? 'Use a different number' : 'Use a different account'}
                                 </button>
                             )}
                         </div>
                         {confirmError && (
-                            <p className="text-xs text-destructive">{confirmError}</p>
+                            <p role="alert" className="text-xs text-destructive">{confirmError}</p>
                         )}
                     </motion.div>
                 )}
@@ -291,30 +292,37 @@ export function AuthGate({
                         className="flex flex-col gap-3 w-full"
                     >
                         {notice && (
-                            <p className="text-xs text-destructive text-center">{notice}</p>
+                            <p role="alert" className="text-xs text-destructive text-center">{notice}</p>
                         )}
-                        <PhoneInput
-                            variant="plain"
-                            countryCode={countryCode}
-                            onCountryChange={setCountryCode}
-                            digits={phoneDigits}
-                            onDigitsChange={setPhoneDigits}
-                            disabled={isProcessing}
-                            autoFocus
-                            inputClassName="flex-1 rounded-md border border-rule bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary"
-                        />
-                        {otpError && (
-                            <p className="text-xs text-destructive">{describeAuthError(otpError).message}</p>
-                        )}
-                        <Button
-                            type="button"
-                            className="w-full"
-                            disabled={isProcessing || !isPhoneComplete}
-                            onClick={() => void handleDial()}
+                        <form
+                            className="flex flex-col gap-3 w-full"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                if (isPhoneComplete && !isProcessing) void handleDial();
+                            }}
                         >
-                            {isProcessing && <Loader2 className="animate-spin h-4 w-4 mr-2" />}
-                            Send code
-                        </Button>
+                            <PhoneInput
+                                variant="plain"
+                                countryCode={countryCode}
+                                onCountryChange={setCountryCode}
+                                digits={phoneDigits}
+                                onDigitsChange={setPhoneDigits}
+                                disabled={isProcessing}
+                                autoFocus
+                                inputClassName="flex-1 rounded-md border border-input bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary"
+                            />
+                            {otpError && (
+                                <p role="alert" className="text-xs text-destructive">{describeAuthError(otpError).message}</p>
+                            )}
+                            <Button
+                                type="submit"
+                                className="w-full"
+                                isLoading={isProcessing}
+                                disabled={!isPhoneComplete}
+                            >
+                                Send code
+                            </Button>
+                        </form>
                         {/* Consent disclosure. This is the moment we collect a
                             phone number, and until now the only legal links on
                             the entire surface pointed at GOOGLE's policies —
@@ -411,15 +419,15 @@ export function AuthGate({
                                 value={atprotoHandle}
                                 onChange={(e) => setAtprotoHandle(e.target.value)}
                                 disabled={atprotoBusy}
-                                className="rounded-md border border-rule bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary"
+                                className="rounded-md border border-input bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary"
                             />
-                            {atprotoError && <p className="text-xs text-destructive">{atprotoError}</p>}
+                            {atprotoError && <p role="alert" className="text-xs text-destructive">{atprotoError}</p>}
                             <Button
                                 type="submit"
                                 className="w-full"
-                                disabled={atprotoBusy || atprotoHandle.trim().length < 3}
+                                isLoading={atprotoBusy}
+                                disabled={atprotoHandle.trim().length < 3}
                             >
-                                {atprotoBusy && <Loader2 className="animate-spin h-4 w-4 mr-2" />}
                                 Continue
                             </Button>
                         </form>
@@ -456,7 +464,7 @@ export function AuthGate({
                             type="button"
                             onClick={() => setPhase('dialpad')}
                             disabled={atprotoBusy}
-                            className="text-xs text-ink-subtle hover:text-ink-strong transition-colors"
+                            className="min-h-11 inline-flex items-center justify-center px-2 text-xs text-ink-subtle hover:text-ink-strong transition-colors"
                         >
                             Use a text code instead
                         </button>
@@ -489,13 +497,14 @@ export function AuthGate({
                 {phase === 'ready' && (
                     <motion.div
                         key="ready"
+                        role="status"
                         initial={{ opacity: 0, scale: 0.8 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0 }}
                         className="flex flex-col items-center gap-2"
                     >
                         <div className="w-10 h-10 rounded-full bg-success/20 flex items-center justify-center">
-                            <Check className="h-5 w-5 text-success" />
+                            <Check className="h-5 w-5 text-success" aria-hidden="true" />
                         </div>
                         <span className="text-xs text-ink-muted">Connected</span>
                     </motion.div>

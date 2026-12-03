@@ -31,6 +31,7 @@ export default async function AdminUsersPage(props: {
 
     return (
         <div className="space-y-4">
+            <h1 className="font-heading text-xl font-semibold">Users</h1>
             <form action="/admin/users" method="get" className="flex max-w-xl gap-2">
                 <label htmlFor="user-search" className="sr-only">
                     Search users

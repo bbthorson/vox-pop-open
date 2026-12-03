@@ -247,6 +247,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
 
           <Field
             label="Display name"
+            htmlFor="settings-display-name"
             help={
               <CharacterCount
                 value={displayName}
@@ -257,10 +258,12 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
             error={errors.displayName?.message}
           >
             <Input
+              id="settings-display-name"
               {...register('displayName')}
               data-testid="settings-displayname-input"
               className="bg-background"
               placeholder="Your name"
+              aria-invalid={!!errors.displayName || undefined}
             />
           </Field>
 
@@ -284,6 +287,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
         <SettingsGroup title={linksItem.label} description={linksItem.blurb}>
           <Field
             label="Bio"
+            htmlFor="settings-bio"
             help={
               <CharacterCount
                 value={bio}
@@ -294,25 +298,30 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
             error={errors.bio?.message}
           >
             <Textarea
+              id="settings-bio"
               {...register('bio')}
               placeholder="A short blurb introducing yourself…"
               data-testid="settings-bio-input"
               className="resize-none bg-background text-sm"
               rows={3}
+              aria-invalid={!!errors.bio || undefined}
             />
           </Field>
 
           <Field
             label="Website"
+            htmlFor="settings-website"
             help="Optional. Surfaced as a link under your bio."
             error={errors.website?.message}
           >
             <Input
+              id="settings-website"
               {...register('website')}
               type="url"
               placeholder="https://example.com"
               data-testid="settings-website-input"
               className="bg-background"
+              aria-invalid={!!errors.website || undefined}
             />
           </Field>
 
@@ -322,33 +331,47 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
             error={errors.links?.root?.message}
           >
             <div className="space-y-2">
-              {linkFields.map((field, index) => (
-                <div key={field.id} className="flex items-start gap-2">
-                  <Input
-                    {...register(`links.${index}.label`)}
-                    placeholder="Label"
-                    className="max-w-[140px] flex-shrink-0 bg-background"
-                  />
-                  <Input
-                    {...register(`links.${index}.url`)}
-                    type="url"
-                    placeholder="https://…"
-                    className="flex-1 bg-background"
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => removeLink(index)}
-                    aria-label="Remove link"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
+              {linkFields.map((field, index) => {
+                const rowError = errors.links?.[index]?.label?.message || errors.links?.[index]?.url?.message;
+                return (
+                  <div key={field.id} className="space-y-1">
+                    <div className="flex items-start gap-2">
+                      <Input
+                        {...register(`links.${index}.label`)}
+                        aria-label={`Link ${index + 1} label`}
+                        aria-invalid={!!errors.links?.[index]?.label || undefined}
+                        placeholder="Label"
+                        className="max-w-[140px] flex-shrink-0 bg-background"
+                      />
+                      <Input
+                        {...register(`links.${index}.url`)}
+                        type="url"
+                        aria-label={`Link ${index + 1} URL`}
+                        aria-invalid={!!errors.links?.[index]?.url || undefined}
+                        placeholder="https://…"
+                        className="flex-1 bg-background"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeLink(index)}
+                        aria-label={`Remove link ${index + 1}`}
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </div>
+                    {rowError && (
+                      <p role="alert" className="text-xs text-destructive">
+                        {rowError}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
               {linkFields.length < PROFILE_LIMITS.maxLinks && (
                 <Button type="button" variant="outline" size="sm" onClick={() => appendLink({ label: '', url: '' })}>
-                  <LinkIcon className="mr-1.5 h-3.5 w-3.5" />
+                  <LinkIcon className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                   Add link
                 </Button>
               )}
@@ -362,7 +385,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
               type="checkbox"
               {...register('showBlueskyPublicly')}
               disabled={!blueskyHandle}
-              className="mt-1 h-4 w-4 rounded border-border accent-primary"
+              className="mt-1 h-4 w-4 rounded border-input accent-primary"
               data-testid="settings-show-bluesky-input"
             />
             <div>
@@ -383,11 +406,11 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
 
         <Button
           type="submit"
-          disabled={isSubmitting || handleStatus === 'taken'}
+          isLoading={isSubmitting}
+          disabled={handleStatus === 'taken'}
           className="w-full"
           data-testid="settings-save-button"
         >
-          {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
           {isSubmitting ? 'Saving...' : 'Save public profile'}
         </Button>
       </form>

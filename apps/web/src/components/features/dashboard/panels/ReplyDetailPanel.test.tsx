@@ -167,3 +167,26 @@ describe('ReplyDetailPanel engagement score (R14)', () => {
         expect(screen.queryByText('Insights')).toBeNull();
     });
 });
+
+describe('ReplyDetailPanel copy transcript', () => {
+    it('copies the transcription to the clipboard when present', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', {
+            value: { writeText },
+            configurable: true,
+        });
+
+        const reply = { ...makeReply(), transcription: 'Great episode today!' };
+        render(<ReplyDetailPanel reply={reply} onBack={vi.fn()} />);
+
+        await userEvent.click(screen.getByTestId('reply-copy-transcript-button'));
+
+        expect(writeText).toHaveBeenCalledWith('Great episode today!');
+        expect(await screen.findByText('Copied')).toBeDefined();
+    });
+
+    it('omits the copy button when there is no transcription yet', () => {
+        render(<ReplyDetailPanel reply={makeReply()} onBack={vi.fn()} />);
+        expect(screen.queryByTestId('reply-copy-transcript-button')).toBeNull();
+    });
+});

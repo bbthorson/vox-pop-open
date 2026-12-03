@@ -1,10 +1,10 @@
 'use client';
 
-import React, { memo, useCallback, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DashboardLink } from '@/components/layout/DashboardLink';
 import type { ReplyView } from 'shared/types/views';
-import { MessageSquare, ArrowLeft, ArrowRight, Archive, RotateCcw, Download } from 'lucide-react';
+import { MessageSquare, ArrowLeft, ArrowRight, Archive, RotateCcw, Download, Copy, Check } from 'lucide-react';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Avatar, AvatarFallback } from '@vox-pop/ui/components/ui/avatar';
 import { PanelHeader } from '@/components/layout/PanelHeader';
@@ -52,6 +52,33 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
     const queryClient = useQueryClient();
     const [isPreparingDownload, setIsPreparingDownload] = useState(false);
     const [downloadError, setDownloadError] = useState<string | null>(null);
+    const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
+    const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        setCopyState('idle');
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    }, [replyId]);
+
+    useEffect(
+        () => () => {
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        },
+        [],
+    );
+
+    const handleCopyTranscript = useCallback(async () => {
+        const text = reply?.transcription?.trim();
+        if (!text) return;
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopyState('copied');
+        } catch {
+            setCopyState('error');
+        }
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => setCopyState('idle'), 2000);
+    }, [reply?.transcription]);
 
     /**
      * Downloads go through the BFF rather than linking straight at the stored
@@ -276,19 +303,22 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                                     artist: 'Vox Pop reply',
                                 }}
                             />
-                            <div className="flex flex-col items-center gap-1">
-                                <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                                    <span className="tabular-nums">{formatDuration(reply.duration ?? 0)}</span>
-                                    <span aria-hidden>·</span>
-                                    <button
+                            <div className="flex flex-col items-center gap-2">
+                                <div className="flex items-center gap-3">
+                                    <span className="text-xs tabular-nums text-muted-foreground">
+                                        {formatDuration(reply.duration ?? 0)}
+                                    </span>
+                                    <Button
                                         type="button"
+                                        variant="outline"
+                                        size="sm"
                                         onClick={handleDownload}
-                                        disabled={isPreparingDownload}
-                                        className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60"
+                                        isLoading={isPreparingDownload}
+                                        data-testid="reply-download-button"
                                     >
-                                        <Download className="h-3.5 w-3.5" />
-                                        {isPreparingDownload ? 'Preparing…' : 'Download'}
-                                    </button>
+                                        {!isPreparingDownload && <Download className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />}
+                                        {isPreparingDownload ? 'Preparing…' : 'Download MP3'}
+                                    </Button>
                                 </div>
                                 {downloadError && (
                                     <p role="status" className="text-xs text-destructive">
@@ -300,12 +330,45 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                     )}
 
                     {/* Transcription */}
-                    <PaneSection title="Transcription">
+                    <PaneSection
+                        title="Transcription"
+                        action={
+                            reply.transcription ? (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => void handleCopyTranscript()}
+                                    className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                                    data-testid="reply-copy-transcript-button"
+                                >
+                                    {copyState === 'copied' ? (
+                                        <>
+                                            <Check className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                                            Copied
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Copy className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                                            Copy
+                                        </>
+                                    )}
+                                </Button>
+                            ) : undefined
+                        }
+                    >
                         <div className="p-3 rounded-lg bg-secondary/30 text-sm leading-relaxed border border-border/50">
                             {reply.transcription || (
                                 <span className="text-muted-foreground italic">No transcription available yet.</span>
                             )}
                         </div>
+                        {copyState !== 'idle' && (
+                            <p role="status" aria-live="polite" className="sr-only">
+                                {copyState === 'copied'
+                                    ? 'Transcript copied to clipboard.'
+                                    : 'Could not copy transcript.'}
+                            </p>
+                        )}
                     </PaneSection>
 
                     {/* The gate for `enrichment.ai-metadata`, on the surface where

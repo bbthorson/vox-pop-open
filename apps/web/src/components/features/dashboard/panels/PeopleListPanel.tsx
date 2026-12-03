@@ -76,7 +76,7 @@ export function PeopleListPanel({
     if (enrichedRepliers.length === 0) {
         return (
             <div className="flex flex-col h-full">
-                <PanelHeader title={RELATIONSHIPS_TAB_LABEL} />
+                <PanelHeader title={RELATIONSHIPS_TAB_LABEL} headingLevel="h1" />
                 <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
                     <EmptyState
                         icon={UserCircle}
@@ -95,6 +95,7 @@ export function PeopleListPanel({
         <div className="flex flex-col h-full">
             <PanelHeader
                 title={searchOpen ? undefined : RELATIONSHIPS_TAB_LABEL}
+                headingLevel="h1"
                 left={
                     <PanelSearch
                         open={searchOpen}

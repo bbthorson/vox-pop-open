@@ -3,10 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ChevronRight, Lock, LogOut } from 'lucide-react';
+import { AlertCircle, ChevronRight, ExternalLink, Lock, LogOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthAdapter } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { Button } from '@vox-pop/ui/components/ui/button';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { settingsSectionsFor, type SettingsSectionId } from 'shared/types/settings';
 import { SETTINGS_ICONS, SettingsPageHeading } from './primitives';
 
@@ -85,6 +86,22 @@ export default function SettingsHub({
   return (
     <div className="space-y-6 animate-fade-in">
       <SettingsPageHeading title="Settings" description="Your profile, how calls reach you, and your account." />
+
+      {handle && (
+        <a
+          href={`${APP_CONFIG.PUBLIC_BASE_URL}/@${encodeURIComponent(handle)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="settings-public-profile-link"
+          className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card/50 px-4 py-3 text-sm transition-colors hover:bg-accent/10"
+        >
+          <div className="min-w-0">
+            <p className="font-medium text-foreground">View your public page</p>
+            <p className="truncate font-mono text-xs text-muted-foreground">@{handle}</p>
+          </div>
+          <ExternalLink className="h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
+        </a>
+      )}
 
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card/50">
         {sections.map((section) => {

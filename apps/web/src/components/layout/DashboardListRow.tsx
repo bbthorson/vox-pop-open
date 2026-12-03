@@ -58,48 +58,29 @@ export function DashboardListRow({
     className,
     children,
 }: DashboardListRowProps) {
-    // Uses `<div role="button">` rather than `<button>` so internal interactive
-    // elements (Links, action menus, play buttons) nest cleanly. We get
-    // keyboard activation via Enter/Space and focus via tabIndex.
+    // Uses a stretched native `<button>` inside a non-interactive row container
+    // rather than `<div role="button">` wrapping the whole row: ARIA's
+    // `role="button"` marks children presentational and fails `nested-interactive`
+    // when `leftSlot`/`rightSlot` hold Play or Action Menu buttons.
     //
-    // ArrowUp/ArrowDown move focus to the previous/next sibling row, so a
-    // keyboard user can scan the list without tabbing through every
-    // interactive child element. Uses sibling traversal (vs a roving-tabIndex
-    // approach) so the primitive stays stateless — siblings don't need to
-    // coordinate. Looks up the next focusable row by `role="button"` on the
-    // parent's children to skip non-row siblings (filter-chip rows, headers).
-    const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // ArrowUp/ArrowDown move focus to the previous/next sibling row trigger,
+    // walking up past animation wrappers (e.g. ReplyListItem) via
+    // `[data-dashboard-row-trigger]`.
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
         if (!onSelect) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-            // Only when the row itself has focus. Enter/Space on a control
-            // inside it (Play, Share, the menu trigger, a link) bubbles up here
-            // — React events even bubble out of portals, so a dialog opened
-            // from the row lands here too — and handling it cancelled the
-            // control's own action and opened the row instead.
-            if (e.target !== e.currentTarget) return;
-            e.preventDefault();
-            onSelect();
-            return;
-        }
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            // Walk up to find the nearest ancestor with multiple sibling rows.
-            // Some callers (e.g. ReplyListItem) wrap each row in an animation
-            // `<div>`, so the immediate parent may only contain the single
-            // row. The `[role="button"]` selector only matches DashboardListRow
-            // wrappers — native `<button>` children inside rows (play, menu,
-            // etc.) don't carry the attribute, so they're safely excluded.
-            let container: HTMLElement | null = e.currentTarget.parentElement;
-            let rows: HTMLElement[] = [];
+            let container: HTMLElement | null = e.currentTarget.closest('[data-dashboard-row]')?.parentElement ?? null;
+            let triggers: HTMLElement[] = [];
             while (container) {
-                rows = Array.from(container.querySelectorAll<HTMLElement>('[role="button"]'));
-                if (rows.length > 1) break;
+                triggers = Array.from(container.querySelectorAll<HTMLElement>('[data-dashboard-row-trigger]'));
+                if (triggers.length > 1) break;
                 container = container.parentElement;
             }
-            if (rows.length <= 1) return;
-            const idx = rows.indexOf(e.currentTarget);
+            if (triggers.length <= 1) return;
+            const idx = triggers.indexOf(e.currentTarget);
             if (idx === -1) return;
             const nextIdx = e.key === 'ArrowDown' ? idx + 1 : idx - 1;
-            const next = rows[nextIdx];
+            const next = triggers[nextIdx];
             if (next) {
                 e.preventDefault();
                 next.focus();
@@ -107,28 +88,26 @@ export function DashboardListRow({
         }
     };
 
+    const rowTriggerClass =
+        'text-left focus:outline-none after:absolute after:inset-0 after:content-[""] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring';
+
     return (
         <div
-            role={onSelect ? 'button' : undefined}
-            tabIndex={onSelect ? 0 : undefined}
-            // Selection is conveyed visually by the `border-l-primary` rail and
-            // the accent tint below; without this it reached assistive tech not
-            // at all, so a screen-reader user could not tell which row the
-            // detail pane was showing.
-            //
-            // `aria-current` rather than `aria-pressed`: these rows are not
-            // toggles, they mark the one item in the list whose detail is open,
-            // which is what `aria-current` is defined for. It also only appears
-            // on the selected row, where `aria-pressed` would make every other
-            // row in a long list announce "not pressed".
-            aria-current={onSelect && isSelected ? true : undefined}
-            onClick={onSelect}
-            onKeyDown={onSelect ? handleKeyDown : undefined}
+            data-dashboard-row={onSelect ? '' : undefined}
             data-testid={testId}
+            onClick={
+                onSelect
+                    ? (e) => {
+                          const target = e.target as HTMLElement | null;
+                          if (target?.closest('button, a, input, select, textarea, [role="menuitem"]')) return;
+                          onSelect();
+                      }
+                    : undefined
+            }
             className={cn(
                 'relative w-full text-left group transition-colors px-4 py-3 border-b border-border/50 flex items-center gap-3',
                 'border-l-2 border-l-transparent',
-                onSelect && 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                onSelect && 'cursor-pointer',
                 // Selection and hover are *tints* of --accent, not the raw
                 // token. `--accent` is the brand warm gold (32 70% 62%), not
                 // the muted highlight shadcn's `bg-accent` normally means, so a
@@ -151,17 +130,43 @@ export function DashboardListRow({
                 className,
             )}
         >
+            {onSelect && title == null && (
+                <button
+                    type="button"
+                    data-dashboard-row-trigger=""
+                    aria-label="Select item"
+                    aria-current={isSelected ? true : undefined}
+                    onClick={onSelect}
+                    onKeyDown={handleKeyDown}
+                    className={cn('absolute inset-0', rowTriggerClass)}
+                />
+            )}
             {leftSlot != null && (
-                <div className="flex-shrink-0">{leftSlot}</div>
+                <div className="relative z-10 flex-shrink-0">{leftSlot}</div>
             )}
             <div className="flex-1 min-w-0">
                 {(title != null || titleBadges != null) && (
                     <div className="flex items-center gap-2 min-w-0">
-                        {title != null && (
-                            <span className="text-sm font-medium text-foreground line-clamp-1 min-w-0">
-                                {title}
-                            </span>
-                        )}
+                        {title != null &&
+                            (onSelect ? (
+                                <button
+                                    type="button"
+                                    data-dashboard-row-trigger=""
+                                    aria-current={isSelected ? true : undefined}
+                                    onClick={onSelect}
+                                    onKeyDown={handleKeyDown}
+                                    className={cn(
+                                        'text-sm font-medium text-foreground line-clamp-1 min-w-0',
+                                        rowTriggerClass,
+                                    )}
+                                >
+                                    {title}
+                                </button>
+                            ) : (
+                                <span className="text-sm font-medium text-foreground line-clamp-1 min-w-0">
+                                    {title}
+                                </span>
+                            ))}
                         {titleBadges}
                     </div>
                 )}
@@ -176,7 +181,7 @@ export function DashboardListRow({
                 {children}
             </div>
             {rightSlot != null && (
-                <div className="flex-shrink-0 flex items-center gap-1">
+                <div className="relative z-10 flex-shrink-0 flex items-center gap-1">
                     {rightSlot}
                 </div>
             )}

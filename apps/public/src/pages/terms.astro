@@ -15,7 +15,7 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
         Last updated: October 2026
       </p>
 
-      <div class="prose prose-neutral dark:prose-invert max-w-none space-y-8">
+      <div class="space-y-8 [&_section]:space-y-4">
         <section>
           <h2 class="text-2xl font-bold text-foreground font-heading">Acceptance of Terms</h2>
           <p class="text-muted-foreground leading-relaxed">
@@ -26,7 +26,7 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
         <section>
           <h2 class="text-2xl font-bold text-foreground font-heading">The Service</h2>
           <p class="text-muted-foreground leading-relaxed">
-            {APP_CONFIG.NAME} is an engagement platform that enables content creators to collect audio responses from their audience. Creators post prompts; audience members reply with voice recordings after verifying their phone number.
+            {APP_CONFIG.NAME} lets podcasters, hosts, and publishers collect voice replies from their audience. Hosts post prompts; listeners reply with voice recordings after verifying their phone number or AT Protocol account.
           </p>
         </section>
 
@@ -34,9 +34,11 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
           <h2 class="text-2xl font-bold text-foreground font-heading">Your Content</h2>
           <ul class="list-disc pl-6 text-muted-foreground space-y-2">
             <li>You retain ownership of audio recordings you create.</li>
-            <li>By submitting a reply, you grant the creator a license to use your recording in their content (podcasts, videos, social media).</li>
-            <li>To have a reply you sent removed, email us at{' '}
-              <a href={`mailto:${APP_CONFIG.SUPPORT_EMAIL}`} class="text-primary underline">{APP_CONFIG.SUPPORT_EMAIL}</a>. Our{' '}
+            <li>By submitting a reply, you grant the host a license to use your recording in their show, newsletter, videos, or social posts.</li>
+            <li>You can delete individual replies you sent anytime at{' '}
+              <a href="/account" class="text-primary underline">/account</a>, or email{' '}
+              <a href={`mailto:${APP_CONFIG.SUPPORT_EMAIL}`} class="text-primary underline">{APP_CONFIG.SUPPORT_EMAIL}</a>{' '}
+              to erase your whole account. Our{' '}
               <a href="/privacy" class="text-primary underline">Privacy Policy</a> explains how erasure works.</li>
           </ul>
         </section>

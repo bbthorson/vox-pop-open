@@ -68,4 +68,15 @@ describe('SettingsHub', () => {
     await renderHub();
     expect(screen.getAllByText('Settings')).toHaveLength(1);
   });
+
+  it('links to the creator public page when a handle is set', async () => {
+    await renderHub({ handle: 'alice' });
+    const link = screen.getByTestId('settings-public-profile-link');
+    expect(link.getAttribute('href')).toMatch(/\/@alice$/);
+  });
+
+  it('omits the public page link when handle is unset', async () => {
+    await renderHub({ handle: null });
+    expect(screen.queryByTestId('settings-public-profile-link')).toBeNull();
+  });
 });

@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { Loader2, Trash2 } from 'lucide-react';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { Button } from '@vox-pop/ui/components/ui/button';
+import ErrorBoundary from '@vox-pop/ui/components/ui/error-boundary';
 import { MetaLabel } from '@vox-pop/ui/components/ui/meta-label';
 import { Notice } from '@vox-pop/ui/components/ui/notice';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
@@ -35,9 +37,13 @@ interface MyReply {
 
 export function MyReplies() {
     return (
-        <AuthenticatedProviders>
-            <MyRepliesContent />
-        </AuthenticatedProviders>
+        <ErrorBoundary>
+            <MotionConfig reducedMotion="user">
+                <AuthenticatedProviders>
+                    <MyRepliesContent />
+                </AuthenticatedProviders>
+            </MotionConfig>
+        </ErrorBoundary>
     );
 }
 
@@ -45,7 +51,11 @@ function MyRepliesContent() {
     const authState = useAuthState();
 
     if (authState.status === 'hydrating') {
-        return <Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-muted" aria-label="Loading" />;
+        return (
+            <div role="status" className="flex justify-center">
+                <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-label="Loading" />
+            </div>
+        );
     }
     if (authState.status !== 'signed-in') {
         return (
@@ -68,6 +78,8 @@ function ReplyList() {
     const api = useAuthenticatedApi();
     const [state, setState] = useState<LoadState>({ phase: 'loading' });
     const [loadingMore, setLoadingMore] = useState(false);
+    const [statusMessage, setStatusMessage] = useState('');
+    const listContainerRef = useRef<HTMLDivElement>(null);
 
     const load = useCallback(
         async (cursor?: string) => {
@@ -100,13 +112,21 @@ function ReplyList() {
         }
     };
 
-    const removeItem = (postId: string) =>
+    const removeItem = (postId: string) => {
         setState((s) => (s.phase === 'ready' ? { ...s, items: s.items.filter((r) => r.postId !== postId) } : s));
+        setStatusMessage('Reply deleted.');
+        listContainerRef.current?.focus();
+    };
 
     return (
-        <div className="flex w-full flex-col gap-8">
+        <div ref={listContainerRef} tabIndex={-1} className="flex w-full flex-col gap-8 outline-none">
+            <p role="status" aria-live="polite" className="sr-only">
+                {statusMessage}
+            </p>
             {state.phase === 'loading' && (
-                <Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-muted" aria-label="Loading your replies" />
+                <div role="status" className="flex justify-center">
+                    <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-label="Loading your replies" />
+                </div>
             )}
             {state.phase === 'error' && (
                 <Notice tone="destructive">We couldn&apos;t load your replies. Refresh the page to try again.</Notice>
@@ -174,14 +194,25 @@ function ReplyRow({ reply, onDeleted }: { reply: MyReply; onDeleted: () => void 
                     {reply.durationMs !== undefined ? ` · ${formatDuration(reply.durationMs)}` : ''}
                 </MetaLabel>
                 {phase === 'idle' && (
-                    <Button variant="ghost" size="sm" onClick={() => setPhase('confirm')}>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Delete reply from ${recorded}`}
+                        onClick={() => setPhase('confirm')}
+                    >
                         <Trash2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
                         Delete
                     </Button>
                 )}
             </div>
             {reply.audioUrl && (
-                <audio controls preload="none" src={reply.audioUrl} className="w-full">
+                <audio
+                    controls
+                    preload="none"
+                    src={reply.audioUrl}
+                    aria-label={`Reply recorded ${recorded}`}
+                    className="w-full"
+                >
                     Your browser can&apos;t play this recording.
                 </audio>
             )}

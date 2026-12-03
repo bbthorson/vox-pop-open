@@ -90,18 +90,15 @@ describe('DashboardListRow', () => {
         expect(onSelect).toHaveBeenCalledTimes(1);
     });
 
-    it('fires onSelect on Enter and Space keypress', () => {
+    it('fires onSelect when the native row trigger button is activated', () => {
         const onSelect = vi.fn();
         render(<DashboardListRow onSelect={onSelect} title="Keyboard" testId="row" />);
-        const row = screen.getByTestId('row');
-        fireEvent.keyDown(row, { key: 'Enter' });
-        fireEvent.keyDown(row, { key: ' ' });
-        expect(onSelect).toHaveBeenCalledTimes(2);
+        const trigger = screen.getByRole('button', { name: 'Keyboard' });
+        fireEvent.click(trigger);
+        expect(onSelect).toHaveBeenCalledTimes(1);
     });
 
-    it('leaves Enter/Space on a control inside the row to that control', () => {
-        // Enter on the row's Share/Play/menu button used to bubble up, get
-        // default-prevented, and open the row instead.
+    it('keeps slot buttons as siblings rather than nested inside the row trigger (W-H1)', () => {
         const onSelect = vi.fn();
         render(
             <DashboardListRow
@@ -110,21 +107,22 @@ describe('DashboardListRow', () => {
                 rightSlot={<button type="button">Share</button>}
             />,
         );
+        const rowTrigger = screen.getByRole('button', { name: 'Row' });
         const share = screen.getByRole('button', { name: 'Share' });
 
-        const enter = fireEvent.keyDown(share, { key: 'Enter' });
-        const space = fireEvent.keyDown(share, { key: ' ' });
+        // Neither button contains the other — no nested interactive controls.
+        expect(rowTrigger.contains(share)).toBe(false);
+        expect(share.contains(rowTrigger)).toBe(false);
 
+        fireEvent.click(share);
         expect(onSelect).not.toHaveBeenCalled();
-        // `fireEvent` returns false when the event was default-prevented.
-        expect(enter).toBe(true);
-        expect(space).toBe(true);
     });
 
-    it('does not set role="button" when onSelect is omitted', () => {
+    it('does not render a trigger button when onSelect is omitted', () => {
         render(<DashboardListRow title="Read-only" testId="row" />);
         const row = screen.getByTestId('row');
         expect(row.getAttribute('role')).toBeNull();
+        expect(screen.queryByRole('button')).toBeNull();
     });
 
     it('moves focus to next sibling row on ArrowDown', () => {
@@ -135,8 +133,8 @@ describe('DashboardListRow', () => {
                 <DashboardListRow title="Row 3" onSelect={() => {}} testId="row-3" />
             </div>,
         );
-        const row1 = screen.getByTestId('row-1');
-        const row2 = screen.getByTestId('row-2');
+        const row1 = screen.getByRole('button', { name: 'Row 1' });
+        const row2 = screen.getByRole('button', { name: 'Row 2' });
         row1.focus();
         fireEvent.keyDown(row1, { key: 'ArrowDown' });
         expect(document.activeElement).toBe(row2);
@@ -149,8 +147,8 @@ describe('DashboardListRow', () => {
                 <DashboardListRow title="Row 2" onSelect={() => {}} testId="row-2" />
             </div>,
         );
-        const row1 = screen.getByTestId('row-1');
-        const row2 = screen.getByTestId('row-2');
+        const row1 = screen.getByRole('button', { name: 'Row 1' });
+        const row2 = screen.getByRole('button', { name: 'Row 2' });
         row2.focus();
         fireEvent.keyDown(row2, { key: 'ArrowUp' });
         expect(document.activeElement).toBe(row1);
@@ -167,8 +165,8 @@ describe('DashboardListRow', () => {
                 <div><DashboardListRow title="Wrapped 3" onSelect={() => {}} testId="w3" /></div>
             </div>,
         );
-        const w1 = screen.getByTestId('w1');
-        const w2 = screen.getByTestId('w2');
+        const w1 = screen.getByRole('button', { name: 'Wrapped 1' });
+        const w2 = screen.getByRole('button', { name: 'Wrapped 2' });
         w1.focus();
         fireEvent.keyDown(w1, { key: 'ArrowDown' });
         expect(document.activeElement).toBe(w2);
@@ -180,7 +178,7 @@ describe('DashboardListRow', () => {
                 <DashboardListRow title="Only row" onSelect={() => {}} testId="only" />
             </div>,
         );
-        const row = screen.getByTestId('only');
+        const row = screen.getByRole('button', { name: 'Only row' });
         row.focus();
         // Should not throw or move focus when there's no sibling
         expect(() => {
@@ -195,31 +193,29 @@ describe('DashboardListRow selection semantics (C10)', () => {
     // July audit C10, itself June's D9: selection was conveyed by the left rail
     // and the accent tint only, so a screen-reader user could not tell which
     // row the detail pane was showing.
-    it('marks the selected row with aria-current', () => {
-        const { container } = render(
-            <DashboardListRow isSelected onSelect={() => {}} title="Selected row" />,
-        );
-        expect((container.firstChild as HTMLElement).getAttribute('aria-current')).toBe('true');
+    it('marks the selected row trigger with aria-current', () => {
+        render(<DashboardListRow isSelected onSelect={() => {}} title="Selected row" />);
+        const trigger = screen.getByRole('button', { name: 'Selected row' });
+        expect(trigger.getAttribute('aria-current')).toBe('true');
     });
 
     // `aria-current` and not `aria-pressed` precisely so unselected rows stay
     // silent — asserting the absence is what keeps a future change from
     // "fixing" this back into a list where every row announces a state.
     it('leaves unselected rows with no aria-current', () => {
-        const { container } = render(
-            <DashboardListRow isSelected={false} onSelect={() => {}} title="Row" />,
-        );
-        const row = container.firstChild as HTMLElement;
-        expect(row.hasAttribute('aria-current')).toBe(false);
-        expect(row.hasAttribute('aria-pressed')).toBe(false);
+        render(<DashboardListRow isSelected={false} onSelect={() => {}} title="Row" />);
+        const trigger = screen.getByRole('button', { name: 'Row' });
+        expect(trigger.hasAttribute('aria-current')).toBe(false);
+        expect(trigger.hasAttribute('aria-pressed')).toBe(false);
     });
 
-    // A row with no `onSelect` is not interactive at all — it drops `role` and
-    // `tabIndex`, so claiming currency would be a lie about a non-widget.
+    // A row with no `onSelect` is not interactive at all — it renders no button
+    // trigger, so claiming currency would be a lie about a non-widget.
     it('does not mark a non-interactive row, even when isSelected is passed', () => {
         const { container } = render(<DashboardListRow isSelected title="Static row" />);
         const row = container.firstChild as HTMLElement;
         expect(row.hasAttribute('role')).toBe(false);
         expect(row.hasAttribute('aria-current')).toBe(false);
+        expect(screen.queryByRole('button')).toBeNull();
     });
 });

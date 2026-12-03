@@ -30,7 +30,7 @@ export function PublicPageHeaderAction() {
     return (
       <Button variant="ghost" size="icon" asChild title="My Dashboard" aria-label="My Dashboard">
         <a href={`${APP_CONFIG.INBOX_BASE_URL}/dashboard`}>
-          <User className="h-5 w-5" />
+          <User className="h-5 w-5" aria-hidden="true" />
         </a>
       </Button>
     );
@@ -39,8 +39,8 @@ export function PublicPageHeaderAction() {
   return (
     <Button variant="ghost" size="sm" asChild>
       <a href={`${APP_CONFIG.INBOX_BASE_URL}/login`} className="flex items-center gap-1.5">
-        <LogIn className="h-4 w-4" />
-        <span className="hidden sm:inline">Sign in</span>
+        <LogIn className="h-4 w-4" aria-hidden="true" />
+        <span className="sr-only sm:not-sr-only">Sign in</span>
       </a>
     </Button>
   );

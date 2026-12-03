@@ -509,11 +509,10 @@ while the two secondary tabs are covered.
 
 - **S6 — Still no user menu in the chrome.** `AppHeader` carries only "New
   Prompt" and a Settings gear. (June audit flagged this.) — ✅ **Fixed
-  2026-11-07.** The gear is now an account menu
-  (`apps/web/src/components/layout/UserMenu.tsx`) with Settings and Log out.
-  Its trigger is still the `/settings` link, enhanced into a menu, so a click
-  before hydration still lands on Settings; it signs out through the session
-  adapter singleton because the header renders above the auth scope. Was: **Still open
+  2026-11-07.** The gear became an account menu with Settings and Log out
+  (subsequently simplified on 2026-12-03 back to a direct `/settings` link in
+  `apps/web/src/components/layout/AppHeader.tsx`, keeping Log out on the
+  settings hub). Was: **Still open
   2026-11-06, but less buried:** `SettingsForm.tsx` is gone, and "Log out" is
   now on the settings hub
   (`apps/web/src/components/features/user/settings/SettingsHub.tsx:120`), not
