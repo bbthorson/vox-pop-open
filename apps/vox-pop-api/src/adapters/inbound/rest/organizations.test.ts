@@ -26,7 +26,6 @@ import {
  */
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    proxyGetToAntiphony: vi.fn(),
     callAntiphonyJson: vi.fn(),
 }));
 
@@ -86,7 +85,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { organizationService } = await import('../../../lib/ports/bindings.js');
-const { proxyGetToAntiphony, callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { getPromptAppStates } = await import('../../../lib/ports/bindings.js');
 const { ConflictError } = await import('shared/errors');
 
@@ -327,7 +326,6 @@ describe('GET /api/v1/organizations/slug/:slug/profile (native)', () => {
         expect(body.data.org.record.id).toBe('org-1');
         expect(body.data.prompts).toEqual([]);
         // The whole point of the repair: no hop to a platform without orgs.
-        expect(proxyGetToAntiphony).not.toHaveBeenCalled();
     });
 
     it('404s an unknown slug', async () => {

@@ -2,28 +2,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { requestId } from '../middleware/request-id.js';
 import {
-    proxyGetToAntiphony,
     callAntiphonyJson,
+    getAntiphonyPost,
+    listAntiphonyPosts,
+    getAntiphonyThread,
     uploadBlobToAntiphony,
     antiphonyAudioSource,
     antiphonyBaseUrl,
     antiphonyServiceDid,
     looksLikePersonalIdentifier,
-    type ProxyOptions,
     type CallOptions,
 } from './antiphony-client.js';
 
 /**
- * Unit tests for the Antiphony HTTP client / proxy helper. Drives the helper
+ * Unit tests for the Antiphony HTTP/XRPC client helper. Drives the helper
  * through a tiny Hono app (so it gets a real `Context`) with `fetch` stubbed.
  */
-
-function mkApp(upstreamPath: string, opts?: ProxyOptions) {
-    const a = new Hono();
-    a.use('*', requestId());
-    a.get('/t/:x', (c) => proxyGetToAntiphony(c, upstreamPath, opts));
-    return a;
-}
 
 function jsonUpstream(body: unknown, status = 200) {
     return new Response(JSON.stringify(body), {
@@ -70,65 +64,57 @@ describe('antiphonyServiceDid', () => {
     });
 });
 
-describe('proxyGetToAntiphony', () => {
+describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, getAntiphonyThread)', () => {
     beforeEach(() => {
         vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
         vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
     });
 
-    it('relays the upstream envelope + status verbatim', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { ok: 1 } }));
+    it('calls /xrpc/dev.antiphony.audio.getPost with service token and acting actor', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ uri: 'at://did:plc:x/dev.antiphony.audio.post/p1' }));
         vi.stubGlobal('fetch', fetchMock);
 
-        const res = await mkApp('/api/v1/organizations/slug/acme/profile').request('/t/acme');
+        const a = new Hono();
+        a.use('*', requestId());
+        a.get('/t', async (c) => c.json(await getAntiphonyPost(c, 'p1', { actingActor: 'u-viewer' })));
 
+        const res = await a.request('/t');
         expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ success: true, data: { ok: 1 } });
-        expect(fetchMock).toHaveBeenCalledWith(
-            'https://api.test/api/v1/organizations/slug/acme/profile',
-            expect.objectContaining({ method: 'GET' }),
-        );
-    });
-
-    it('relays a non-2xx status (e.g. 404) verbatim', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            jsonUpstream({ success: false, error: { message: 'nope' } }, 404),
-        ));
-        const res = await mkApp('/api/v1/organizations/slug/ghost/profile').request('/t/ghost');
-        expect(res.status).toBe(404);
-        expect((await res.json()).error.message).toBe('nope');
-    });
-
-    it('sends the service token + acting-actor header + query string when requested', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: [] }));
-        vi.stubGlobal('fetch', fetchMock);
-
-        await mkApp('/api/v1/organizations/org-1/prompts', {
-            actingActor: 'u-viewer',
-            forwardQuery: true,
-        }).request('/t/org-1?limit=3&publicOnly=true', { headers: { authorization: 'Bearer tok' } });
+        const body = await res.json();
+        expect(body.ok).toBe(true);
 
         const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://api.test/api/v1/organizations/org-1/prompts?limit=3&publicOnly=true');
-        const headers = init.headers as Record<string, string>;
-        expect(headers.Authorization).toBe(`Bearer ${'a'.repeat(32)}`);
-        expect(headers['X-Antiphony-Acting-Actor']).toBe('u-viewer');
-        expect(headers['X-Request-ID']).toBeTruthy();
+        expect(url).toBe('https://api.test/xrpc/dev.antiphony.audio.getPost?id=p1');
+        const headers = init.headers as Headers;
+        expect(headers.get('authorization')).toBe(`Bearer ${'a'.repeat(32)}`);
+        expect(headers.get('x-antiphony-acting-actor')).toBe('u-viewer');
+        expect(headers.get('x-request-id')).toBeTruthy();
     });
 
-    it('never forwards the caller\'s own Authorization header, and omits the acting-actor header by default', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: null }));
+    it('calls /xrpc/dev.antiphony.audio.listPosts with query params', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ items: [], nextCursor: null }));
         vi.stubGlobal('fetch', fetchMock);
 
-        await mkApp('/api/v1/organizations/slug/acme/profile').request('/t/acme?leak=1', {
-            headers: { authorization: 'Bearer secret' },
-        });
+        const res = await listAntiphonyPosts(null, { kind: 'prompt', limit: 10 }, { actingActor: 'u1' });
+        expect(res.ok).toBe(true);
+        const [url] = fetchMock.mock.calls[0];
+        const parsed = new URL(url as string);
+        expect(parsed.pathname).toBe('/xrpc/dev.antiphony.audio.listPosts');
+        expect(parsed.searchParams.get('kind')).toBe('prompt');
+        expect(parsed.searchParams.get('limit')).toBe('10');
+    });
 
-        const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://api.test/api/v1/organizations/slug/acme/profile');
-        const headers = init.headers as Record<string, string>;
-        expect(headers.Authorization).toBe(`Bearer ${'a'.repeat(32)}`);
-        expect(headers['X-Antiphony-Acting-Actor']).toBeUndefined();
+    it('calls /xrpc/dev.antiphony.audio.getThread and maps replies', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ parent: { uri: 'at://p1' }, replies: [], cursor: null }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await getAntiphonyThread(null, { id: 'p1', limit: 25 }, { actingActor: 'u1' });
+        expect(res.ok).toBe(true);
+        const [url] = fetchMock.mock.calls[0];
+        const parsed = new URL(url as string);
+        expect(parsed.pathname).toBe('/xrpc/dev.antiphony.audio.getThread');
+        expect(parsed.searchParams.get('id')).toBe('p1');
+        expect(parsed.searchParams.get('limit')).toBe('25');
     });
 
     it('returns 503 without calling fetch when ANTIPHONY_SERVICE_TOKEN is unset', async () => {
@@ -136,46 +122,17 @@ describe('proxyGetToAntiphony', () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
 
-        const res = await mkApp('/api/v1/organizations/slug/acme/profile').request('/t/acme');
-
+        const res = await getAntiphonyPost(null, 'p1');
+        expect(res.ok).toBe(false);
         expect(res.status).toBe(503);
-        expect((await res.json()).success).toBe(false);
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('returns 502 when the upstream fetch throws', async () => {
         vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')));
-        const res = await mkApp('/api/v1/organizations/slug/acme/profile').request('/t/acme');
+        const res = await getAntiphonyPost(null, 'p1');
+        expect(res.ok).toBe(false);
         expect(res.status).toBe(502);
-        expect((await res.json()).success).toBe(false);
-    });
-
-    it('returns 502 when reading the upstream BODY fails (connection dropped mid-response)', async () => {
-        // `fetch` resolves on headers, so a mid-body failure rejects at
-        // `.text()` — a second, separately-failing network op. Unguarded this
-        // throws and surfaces as an opaque 500 instead of a 502.
-        vi.stubGlobal(
-            'fetch',
-            vi.fn().mockResolvedValue({
-                status: 200,
-                headers: { get: () => 'application/json' },
-                text: () => Promise.reject(new Error('ECONNRESET')),
-            }),
-        );
-
-        const res = await mkApp('/api/v1/organizations/slug/acme/profile').request('/t/acme');
-
-        expect(res.status).toBe(502);
-        expect((await res.json()).success).toBe(false);
-    });
-
-    it('returns 502 when the upstream returns non-JSON', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            new Response('<html>bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } }),
-        ));
-        const res = await mkApp('/api/v1/organizations/slug/acme/profile').request('/t/acme');
-        expect(res.status).toBe(502);
-        expect((await res.json()).success).toBe(false);
     });
 });
 
@@ -192,11 +149,11 @@ describe('callAntiphonyJson', () => {
         vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
     });
 
-    it('reads a deleted post (410 POST_DELETED) as a 404, flagged deleted', async () => {
+    it('reads a deleted post (410 PostDeleted) as a 404, flagged deleted', async () => {
         vi.stubGlobal(
             'fetch',
             vi.fn().mockResolvedValue(
-                jsonUpstream({ success: false, error: { message: 'Post deleted', code: 'POST_DELETED' }, requestId: 'up' }, 410),
+                jsonUpstream({ error: 'PostDeleted', message: 'Post deleted' }, 410),
             ),
         );
 

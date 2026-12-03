@@ -25,6 +25,7 @@
     "openapi:version-check": "node scripts/check-public-api-version.mjs"
   },
   "dependencies": {
+    "@antiphony/client": "^0.1.0",
     "@block65/webcrypto-web-push": "^2.0.0",
     "@hono/node-server": "^2.1.6",
     "@hono/zod-openapi": "^1.6.3",

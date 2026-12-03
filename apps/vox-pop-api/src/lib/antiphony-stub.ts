@@ -446,6 +446,51 @@ function stubTenantStats(now: number): TenantStats {
  * rather than the REST stub's 404 envelope.
  */
 function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCallOptions): StubResponse {
+    const actingActor = opts.actingActor ?? 'stub-viewer';
+
+    if (nsid === XRPC_NSID.GetPost) {
+        if (method !== 'GET') return xrpcError(400, 'InvalidRequest', `${nsid} is a query; use GET`);
+        const id = q.get('id');
+        if (!id) return xrpcError(400, 'InvalidRequest', 'Missing required param: id');
+        if (deletedPosts.has(id)) return xrpcError(410, 'PostDeleted', 'Post deleted');
+        const p = posts.get(id);
+        if (!p) return xrpcError(404, 'RecordNotFound', 'Post not found');
+        return xrpcOk(toPostView(p, actingActor));
+    }
+
+    if (nsid === XRPC_NSID.ListPosts) {
+        if (method !== 'GET') return xrpcError(400, 'InvalidRequest', `${nsid} is a query; use GET`);
+        const rootAuthor = q.get('rootAuthor');
+        const kind = q.get('kind');
+        const limit = Number(q.get('limit')) || 50;
+
+        let matches: StubPost[];
+        if (rootAuthor) {
+            matches = [...posts.values()].filter((p) => p.kind === 'reply' && rootAuthorOf(p) === rootAuthor);
+        } else if (kind) {
+            matches = [...posts.values()].filter((p) => p.kind === kind && p.authorId === actingActor);
+        } else {
+            matches = [...posts.values()].filter((p) => p.authorId === actingActor);
+        }
+        matches.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const items = matches.slice(0, limit).map((p) => toPostView(p, actingActor));
+        return xrpcOk({ items, nextCursor: null });
+    }
+
+    if (nsid === XRPC_NSID.GetThread) {
+        if (method !== 'GET') return xrpcError(400, 'InvalidRequest', `${nsid} is a query; use GET`);
+        const id = q.get('id');
+        if (!id) return xrpcError(400, 'InvalidRequest', 'Missing required param: id');
+        if (deletedPosts.has(id)) return xrpcError(410, 'PostDeleted', 'Post deleted');
+        const parent = posts.get(id);
+        if (!parent) return xrpcError(404, 'RecordNotFound', 'Post not found');
+        const replies = [...posts.values()]
+            .filter((p) => p.kind === 'reply' && p.parentUri && postIdFromUri(p.parentUri) === id)
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+            .map((p) => toPostView(p, actingActor));
+        return xrpcOk({ parent: toPostView(parent, actingActor), replies, cursor: null });
+    }
+
     if (nsid === XRPC_NSID.GetStats) {
         if (method !== 'GET') return xrpcError(400, 'InvalidRequest', `${nsid} is a query; use GET`);
         return xrpcOk(stubTenantStats(Date.now()));

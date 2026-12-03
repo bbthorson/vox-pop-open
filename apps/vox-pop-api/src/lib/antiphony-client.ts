@@ -1,6 +1,13 @@
 import type { Context } from 'hono';
-import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
+import {
+    AntiphonyClientError,
+    createAntiphonyClient,
+    type AntiphonyClient,
+    type GetThreadParams,
+    type ListPostsParams,
+    type ThreadPage,
+} from '@antiphony/client';
 import { XRPC_NSID } from 'shared/nsid';
 import { BlobRefSchema, type BlobRef } from 'shared/types/blob';
 import { SpaceKeySchema, type SpaceKey } from 'shared/types/spaces';
@@ -8,6 +15,7 @@ import { logger } from './logger.js';
 import { signAntiphonyServiceAuth } from './antiphony-service-auth.js';
 import { errorEnvelope } from './error-envelope.js';
 import { antiphonyStubEnabled, stubAudioBytes, stubUpstream } from './antiphony-stub.js';
+import type { AntiphonyPostView } from './antiphony-post-view.js';
 
 /**
  * Thin HTTP client for the Antiphony platform service (standalone
@@ -403,39 +411,196 @@ export async function fetchUpstream(
 }
 
 /**
- * Proxy a GET to the Antiphony platform and relay its response verbatim.
- *
- * Transparent pass-through: the upstream already returns the canonical
- * `{ success, data|error }` envelope with its own status codes (including
- * 403/404), so the BFF relays the upstream body + status rather than
- * re-deriving the contract. Auth is app-to-app (service token), not a forward
- * of the caller's bearer — see the module doc for the F1 contract.
+ * Build a `@antiphony/client` XRPC client with Vox Pop's fail-closed guards:
+ * PII acting-actor refusal, missing-token refusal, `VOXPOP_ANTIPHONY_STUB`
+ * local stubbing, signed service-auth headers, and per-call timeouts.
  */
-export async function proxyGetToAntiphony(
-    c: Context,
-    path: string,
-    opts: ProxyOptions = {},
-): Promise<Response> {
-    const result = await fetchUpstream(c, 'GET', path, opts);
-    if (!result.ok) {
-        return c.json(errorEnvelope(c, result.message), result.status as ContentfulStatusCode);
-    }
-    return c.body(result.bodyText, result.status as ContentfulStatusCode, {
-        'Content-Type': 'application/json; charset=utf-8',
+export function createVoxPopAntiphonyClient(
+    c: Context | null,
+    opts: { timeoutMs?: number } = {},
+): AntiphonyClient {
+    const requestId = c?.get('requestId') ?? 'no-request-context';
+    const serviceToken = antiphonyServiceToken();
+    const timeoutMs = opts.timeoutMs ?? ANTIPHONY_TIMEOUT_MS;
+
+    const guardedFetch: typeof fetch = async (input, init) => {
+        const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const parsedUrl = new URL(urlStr);
+        const pathWithQuery = `${parsedUrl.pathname}${parsedUrl.search}`;
+        const method = ((init?.method ?? 'GET').toUpperCase() as AntiphonyMethod);
+
+        const rawHeaders = new Headers(init?.headers);
+        const actingActor = rawHeaders.get('x-antiphony-acting-actor') ?? undefined;
+        const actingActorDid = rawHeaders.get('x-antiphony-acting-actor-did') ?? undefined;
+
+        if (actingActor && looksLikePersonalIdentifier(actingActor)) {
+            logger.error(
+                { requestId, method, path: parsedUrl.pathname },
+                '[antiphony-client] acting actor looks like a phone number or email; refusing upstream call',
+            );
+            return new Response(
+                JSON.stringify({ error: 'InternalError', message: 'Invalid acting actor' }),
+                { status: 500, headers: { 'content-type': 'application/json' } },
+            );
+        }
+
+        // Drop empty service-auth header when APP_DID_SIGNING_KEY is unset.
+        if (rawHeaders.get('x-antiphony-service-auth') === '') {
+            rawHeaders.delete('x-antiphony-service-auth');
+        }
+
+        if (antiphonyStubEnabled()) {
+            let body: unknown;
+            let rawBody: { bytes: Blob; contentType: string } | undefined;
+            if (typeof init?.body === 'string' && rawHeaders.get('content-type')?.includes('application/json')) {
+                try {
+                    body = JSON.parse(init.body);
+                } catch {
+                    body = undefined;
+                }
+            } else if (init?.body instanceof ArrayBuffer) {
+                const contentType = rawHeaders.get('content-type') || 'application/octet-stream';
+                rawBody = { bytes: new Blob([init.body], { type: contentType }), contentType };
+            }
+            const stubbed = stubUpstream(c, method, pathWithQuery, {
+                actingActor,
+                actingActorDid,
+                body,
+                rawBody,
+            });
+            return new Response(stubbed.bodyText, {
+                status: stubbed.status,
+                headers: { 'content-type': 'application/json' },
+            });
+        }
+
+        if (!serviceToken) {
+            logger.error(
+                { requestId, method, path: parsedUrl.pathname },
+                '[antiphony-client] ANTIPHONY_SERVICE_TOKEN is unset; refusing upstream call',
+            );
+            return new Response(
+                JSON.stringify({ error: 'ServiceUnavailable', message: 'Audio service not configured' }),
+                { status: 503, headers: { 'content-type': 'application/json' } },
+            );
+        }
+
+        return fetch(input, {
+            ...init,
+            headers: rawHeaders,
+            signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
+        });
+    };
+
+    return createAntiphonyClient({
+        baseUrl: antiphonyBaseUrl(),
+        serviceToken,
+        signServiceAuth: async (op) => {
+            const jwt = await signAntiphonyServiceAuth({
+                audienceDid: antiphonyServiceDid(),
+                method: 'POST',
+                path: `/xrpc/${op.kind === 'xrpc' ? op.lxm : ''}`,
+                requestId,
+            });
+            return jwt ?? '';
+        },
+        fetch: guardedFetch,
     });
 }
 
+function mapClientError<T>(c: Context | null, err: unknown, path: string): AntiphonyResult<T> {
+    const requestId = c?.get('requestId') ?? 'no-request-context';
+    if (err instanceof AntiphonyClientError) {
+        if (err.status === 410 && (err.code === 'PostDeleted' || err.code === POST_DELETED)) {
+            return {
+                ok: false,
+                status: 404,
+                deleted: true,
+                errorBody: { success: false, error: { message: 'Post not found', code: POST_DELETED }, requestId },
+            };
+        }
+        return {
+            ok: false,
+            status: err.status,
+            errorBody: {
+                success: false,
+                error: { message: err.message, code: err.code },
+                requestId,
+            },
+        };
+    }
+    const timedOut = isTimeout(err);
+    logger.error({ err, path, requestId, timedOut }, '[antiphony-client] XRPC call failed');
+    return {
+        ok: false,
+        status: 502,
+        errorBody: {
+            success: false,
+            error: { message: timedOut ? 'Upstream service timed out' : 'Upstream service unavailable' },
+            requestId,
+        },
+    };
+}
+
+/** Fetch a single post over XRPC (`dev.antiphony.audio.getPost`) via `@antiphony/client`. */
+export async function getAntiphonyPost(
+    c: Context | null,
+    id: string,
+    opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
+): Promise<AntiphonyResult<AntiphonyPostView>> {
+    const requestId = c?.get('requestId');
+    try {
+        const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
+        const data = await client.getPost(id, { actor: opts.actingActor, requestId });
+        return { ok: true, status: 200, data: data as unknown as AntiphonyPostView };
+    } catch (err) {
+        return mapClientError(c, err, `/xrpc/${XRPC_NSID.GetPost}`);
+    }
+}
+
+/** List posts over XRPC (`dev.antiphony.audio.listPosts`) via `@antiphony/client`. */
+export async function listAntiphonyPosts(
+    c: Context | null,
+    params: ListPostsParams = {},
+    opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
+): Promise<AntiphonyResult<{ items: AntiphonyPostView[]; nextCursor: string | null }>> {
+    const requestId = c?.get('requestId');
+    try {
+        const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
+        const data = await client.listPosts(params, { actor: opts.actingActor, requestId });
+        return {
+            ok: true,
+            status: 200,
+            data: data as unknown as { items: AntiphonyPostView[]; nextCursor: string | null },
+        };
+    } catch (err) {
+        return mapClientError(c, err, `/xrpc/${XRPC_NSID.ListPosts}`);
+    }
+}
+
+/** Fetch a post's reply thread over XRPC (`dev.antiphony.audio.getThread`) via `@antiphony/client`. */
+export async function getAntiphonyThread(
+    c: Context | null,
+    params: GetThreadParams,
+    opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
+): Promise<AntiphonyResult<ThreadPage>> {
+    const requestId = c?.get('requestId');
+    try {
+        const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
+        const data = await client.getThread(params, { actor: opts.actingActor, requestId });
+        return { ok: true, status: 200, data };
+    } catch (err) {
+        return mapClientError(c, err, `/xrpc/${XRPC_NSID.GetThread}`);
+    }
+}
+
 /**
- * Call the Antiphony platform (GET, POST, PATCH or PUT) and return a parsed,
- * inspectable
- * result instead of relaying straight to the client — for handlers that need
- * to branch on the response (e.g. a create-reply orchestration that resolves
- * a parent post before deciding whether to write).
+ * Call the Antiphony platform and return a parsed, inspectable result.
  *
- * A non-2xx or `{success:false}` upstream response is NOT thrown — it comes
- * back as `{ok:false, status, errorBody}` so the caller can relay Antiphony's
- * own error message/code verbatim (the envelope contract's error shape is
- * authoritative there, not something the BFF should paraphrase).
+ * All `GET /api/v1/posts*` paths are automatically routed over XRPC via
+ * `@antiphony/client` (`getPost`, `listPosts`, `getThread`), so no REST post
+ * calls leave the process. Non-post calls (spaces) stay on `fetchUpstream`
+ * until `@antiphony/client@0.2.0` ships space XRPC methods.
  */
 export async function callAntiphonyJson<T>(
     c: Context | null,
@@ -443,6 +608,60 @@ export async function callAntiphonyJson<T>(
     path: string,
     opts: CallOptions = {},
 ): Promise<AntiphonyResult<T>> {
+    if (method === 'GET') {
+        const qIdx = path.indexOf('?');
+        const pathname = qIdx === -1 ? path : path.slice(0, qIdx);
+        const query = new URLSearchParams(qIdx === -1 ? '' : path.slice(qIdx + 1));
+
+        // GET /api/v1/posts/{id}/replies → XRPC dev.antiphony.audio.getThread
+        const repliesMatch = pathname.match(/^\/api\/v1\/posts\/([^/]+)\/replies$/);
+        if (repliesMatch) {
+            const limitRaw = query.get('limit');
+            const res = await getAntiphonyThread(
+                c,
+                {
+                    id: decodeURIComponent(repliesMatch[1]),
+                    limit: limitRaw ? Number(limitRaw) : undefined,
+                    cursor: query.get('cursor') ?? undefined,
+                },
+                opts,
+            );
+            if (!res.ok) return res as unknown as AntiphonyResult<T>;
+            return {
+                ok: true,
+                status: res.status,
+                data: { items: res.data!.replies, nextCursor: res.data!.cursor } as unknown as T,
+            };
+        }
+
+        // GET /api/v1/posts/{id} → XRPC dev.antiphony.audio.getPost
+        const postMatch = pathname.match(/^\/api\/v1\/posts\/([^/]+)$/);
+        if (postMatch) {
+            return (await getAntiphonyPost(
+                c,
+                decodeURIComponent(postMatch[1]),
+                opts,
+            )) as unknown as AntiphonyResult<T>;
+        }
+
+        // GET /api/v1/posts → XRPC dev.antiphony.audio.listPosts
+        if (pathname === '/api/v1/posts') {
+            const limitRaw = query.get('limit');
+            const kindRaw = query.get('kind');
+            const kind = kindRaw === 'prompt' || kindRaw === 'reply' ? kindRaw : undefined;
+            return (await listAntiphonyPosts(
+                c,
+                {
+                    limit: limitRaw ? Number(limitRaw) : undefined,
+                    cursor: query.get('cursor') ?? undefined,
+                    kind,
+                    rootAuthor: query.get('rootAuthor') ?? undefined,
+                },
+                opts,
+            )) as unknown as AntiphonyResult<T>;
+        }
+    }
+
     const requestId = c?.get('requestId') ?? 'no-request-context';
     const result = await fetchUpstream(c, method, path, opts);
     if (!result.ok) {
