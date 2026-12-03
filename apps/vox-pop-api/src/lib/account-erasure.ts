@@ -181,8 +181,24 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
             return { ok: true as const, value: res.data };
         });
 
-        await deletePostAppState(result.deleted.map((p) => p.postId));
-        await detachKeptReplies(result.kept.map((p) => p.postId));
+        await withRetry('deleting post app state', async () => {
+            try {
+                await deletePostAppState(result.deleted.map((p) => p.postId));
+                return { ok: true as const, value: undefined };
+            } catch (err) {
+                log.warn({ err }, '[erasure] deletePostAppState failed');
+                return { ok: false as const, status: 503 };
+            }
+        });
+        await withRetry('detaching kept replies', async () => {
+            try {
+                await detachKeptReplies(result.kept.map((p) => p.postId));
+                return { ok: true as const, value: undefined };
+            } catch (err) {
+                log.warn({ err }, '[erasure] detachKeptReplies failed');
+                return { ok: false as const, status: 503 };
+            }
+        });
         for (const p of result.deleted) {
             deletedUris.push(p.uri);
             if (p.kind === 'prompt') erasedPrompts.add(p.postId);
@@ -190,7 +206,15 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
         keptReplies += result.kept.length;
         if (result.complete) break;
     }
-    await deletePostAppState([...erasedPrompts]);
+    await withRetry('deleting prompt app state', async () => {
+        try {
+            await deletePostAppState([...erasedPrompts]);
+            return { ok: true as const, value: undefined };
+        } catch (err) {
+            log.warn({ err }, '[erasure] deletePostAppState (prompts) failed');
+            return { ok: false as const, status: 503 };
+        }
+    });
 
     // 3. Reply spaces. A space holding a kept reply stays.
     const spaces = { deleted: 0, absent: 0, keptNonEmpty: 0 };

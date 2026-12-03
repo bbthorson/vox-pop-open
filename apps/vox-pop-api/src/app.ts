@@ -39,7 +39,7 @@ import { systemAuthMintRoute } from './adapters/inbound/rest/system-auth-mint.js
 import { systemDevRoute } from './adapters/inbound/rest/system-dev.js';
 import { adminRouter } from './adapters/inbound/rest/admin.js';
 import { SESSION_JWKS_PATH } from '@vox-pop/shared';
-import { publicJwks } from './lib/auth/session-jwt.js';
+import { publicJwks, sessionJwtKeyHealth } from './lib/auth/session-jwt.js';
 import { systemUsersRoute } from './adapters/inbound/rest/system-users.js';
 import { systemVoicemailRoute } from './adapters/inbound/rest/system-voicemail.js';
 import { systemAudioUploadRoute } from './adapters/inbound/rest/system-audio-upload.js';
@@ -199,6 +199,15 @@ export function app(): OpenAPIHono {
     // 1. Request ID — first, so downstream middleware + the error handler can
     //    bind it to log lines.
     a.use('*', requestId());
+    a.use('*', async (c, next) => {
+        await next();
+        c.header('X-Content-Type-Options', 'nosniff');
+        c.header('Referrer-Policy', 'no-referrer');
+        c.header('X-Frame-Options', 'DENY');
+        if (c.req.path.startsWith('/api/v1/auth/') || c.req.path.startsWith('/api/v1/users/me/api-keys')) {
+            c.header('Cache-Control', 'no-store');
+        }
+    });
 
     // 2. CORS — scoped to the API surface (browser-direct calls from apps/web).
     //    Full method set: the app surface has CRUD (connectors PUT/PATCH,
@@ -238,6 +247,8 @@ export function app(): OpenAPIHono {
             // Whether the phone/email encryption keys load. A deploy without the
             // secrets reports `ok: false` here instead of failing sign-ins.
             piiKeys: await piiKeysHealth(),
+            // Whether SESSION_JWT_PRIVATE_KEY loads (fails closed in production).
+            sessionJwtKey: await sessionJwtKeyHealth(),
         }),
     );
 

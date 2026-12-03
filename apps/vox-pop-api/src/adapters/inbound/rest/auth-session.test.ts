@@ -19,6 +19,12 @@ vi.mock('../../outbound/postgres/refresh-tokens.js', () => ({
     isRefreshToken: (t: string) => t.startsWith('vpr_'),
 }));
 
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
+    getAccountBlock: vi.fn(async () => null),
+    getLinkedDid: vi.fn(async () => null),
+}));
+
 vi.mock('../../../middleware/rate-limit.js', async () => {
     const actual = await vi.importActual<typeof import('../../../middleware/rate-limit.js')>(
         '../../../middleware/rate-limit.js',

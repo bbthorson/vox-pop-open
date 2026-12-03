@@ -1,7 +1,7 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { createApiKey, listApiKeys, revokeApiKey, type ApiKeySummary } from '../../../lib/ports/bindings.js';
+import { createApiKey, getAccountBlock, listApiKeys, revokeApiKey, type ApiKeySummary } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
@@ -84,12 +84,26 @@ const createRoute = createAppRoute({
         200: jsonResponse(ApiKeyViewSchema.extend({ key: z.string() }), 'The new key, with its secret'),
         400: errorResponse('Validation failed'),
         401: errorResponse('Not authenticated'),
+        403: errorResponse('Account disabled or deactivated'),
         409: errorResponse('Too many live keys — revoke one first'),
     },
 });
 
 app.openapi(createRoute, async (c) => {
     const uid = c.get('viewerUid')!;
+    const block = await getAccountBlock(uid);
+    if (block) {
+        return c.json(
+            errorEnvelope(
+                c,
+                block === 'deactivated'
+                    ? 'This account was deactivated. Contact support to restore it.'
+                    : 'This account has been disabled',
+                { code: block === 'deactivated' ? 'account_deactivated' : 'account_disabled' },
+            ),
+            403,
+        );
+    }
     const { name } = c.req.valid('json');
     const result = await createApiKey(uid, name);
     if (!result.ok) {

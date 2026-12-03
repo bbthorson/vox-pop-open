@@ -1,12 +1,12 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
-import { isUserDisabled, redeemApiKey } from '../../../lib/ports/bindings.js';
+import { getAccountBlock, redeemApiKey } from '../../../lib/ports/bindings.js';
 import { mintSessionJwt } from '../../../lib/auth/session-jwt.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, errorExample, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
-import { ACCOUNT_DISABLED_CODE } from '../../../lib/identity/issue-session.js';
+import { ACCOUNT_DEACTIVATED_CODE, ACCOUNT_DISABLED_CODE } from '../../../lib/identity/issue-session.js';
 import type { ErrorCode } from '../../../lib/error-codes.js';
 
 /**
@@ -91,10 +91,20 @@ app.openapi(tokenRoute, async (c) => {
         return c.json(errorEnvelope(c, 'Unknown or revoked API key', { code: 'invalid_api_key' satisfies ErrorCode }), 401);
     }
 
-    // Same check a login makes (`issue-session.ts`): a disabled account gets no
-    // new credential of any kind.
-    if (await isUserDisabled(redeemed.uid)) {
-        return c.json(errorEnvelope(c, 'This account has been disabled', { code: ACCOUNT_DISABLED_CODE }), 403);
+    // Same check a login makes (`issue-session.ts`): a disabled or deactivated
+    // account gets no new credential of any kind.
+    const block = await getAccountBlock(redeemed.uid);
+    if (block) {
+        return c.json(
+            errorEnvelope(
+                c,
+                block === 'deactivated'
+                    ? 'This account was deactivated. Contact support to restore it.'
+                    : 'This account has been disabled',
+                { code: block === 'deactivated' ? ACCOUNT_DEACTIVATED_CODE : ACCOUNT_DISABLED_CODE },
+            ),
+            403,
+        );
     }
 
     const { token, expiresAt } = await mintSessionJwt(redeemed.uid, {}, 'api');

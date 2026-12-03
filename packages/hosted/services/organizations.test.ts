@@ -160,7 +160,9 @@ describe('OrganizationService', () => {
         });
 
         it('getOrganization, getOrganizationBySlug, and getUserOrganizations hydrate memberCount and viewer role', async () => {
-            const { deps } = fakeDeps();
+            const { deps } = fakeDeps({
+                users: [makeProfile('owner-1'), makeProfile('member-2')],
+            });
             const svc = new OrganizationService(deps);
 
             const org = await svc.createOrganization('owner-1', { name: 'Show A', slug: 'show-a' });

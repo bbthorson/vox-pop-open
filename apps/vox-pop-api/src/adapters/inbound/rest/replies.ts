@@ -462,40 +462,39 @@ app.openapi(getByIdRoute, async (c) => {
     // `viewer.isAuthor` on the ROOT, NEVER on the target — on a reply, Antiphony's
     // `isAuthor` means "viewer is the replier", the wrong actor for the owner-only
     // cluster. So for a reply, owner-tier is granted ONLY from a separately
-    // fetched root; a prompt is its own root. Mirrors `assertViewerOwnsThreadRoot`
-    // but returns a boolean (a non-owner reads the stripped view) not a 403.
+    if (target.data.kind !== 'reply') {
+        return c.json(errorEnvelope(c, 'Reply not found'), 404);
+    }
+
+    // Check root ownership so the prompt author gets the owner-tier view and
+    // non-participants are refused below.
     let isRootAuthor: boolean;
-    if (target.data.kind === 'reply') {
-        const rootUri = target.data.record.reply?.root?.uri;
-        if (!rootUri) {
-            return c.json(
-                errorEnvelope(c, 'Malformed reply post: missing thread root reference'),
-                502,
-            );
-        }
-        const rootId = postIdFromUri(rootUri);
-        if (rootId === replyId) {
-            // A reply whose root resolves to itself is malformed — never let the
-            // replier's own `isAuthor` grant owner-tier. Fall back to non-owner.
-            isRootAuthor = false;
-        } else {
-            const root = await callAntiphonyJson<AntiphonyPostView>(
-                c,
-                'GET',
-                `/api/v1/posts/${encodeURIComponent(rootId)}`,
-                { actingActor: uid },
-            );
-            if (!root.ok || !root.data) {
-                return c.json(
-                    root.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
-                    narrowUpstreamStatus(root.status, [401, 404, 503] as const),
-                );
-            }
-            isRootAuthor = root.data.viewer?.isAuthor === true;
-        }
+    const rootUri = target.data.record.reply?.root?.uri;
+    if (!rootUri) {
+        return c.json(
+            errorEnvelope(c, 'Malformed reply post: missing thread root reference'),
+            502,
+        );
+    }
+    const rootId = postIdFromUri(rootUri);
+    if (rootId === replyId) {
+        // A reply whose root resolves to itself is malformed — never let the
+        // replier's own `isAuthor` grant owner-tier. Fall back to non-owner.
+        isRootAuthor = false;
     } else {
-        // A prompt IS its own root — its own `viewer.isAuthor` is authoritative.
-        isRootAuthor = target.data.viewer?.isAuthor === true;
+        const root = await callAntiphonyJson<AntiphonyPostView>(
+            c,
+            'GET',
+            `/api/v1/posts/${encodeURIComponent(rootId)}`,
+            { actingActor: uid },
+        );
+        if (!root.ok || !root.data) {
+            return c.json(
+                root.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
+                narrowUpstreamStatus(root.status, [401, 404, 503] as const),
+            );
+        }
+        isRootAuthor = root.data.viewer?.isAuthor === true;
     }
 
     // Hearing a reply is the permission (`specs/organizations.md` § Who hears

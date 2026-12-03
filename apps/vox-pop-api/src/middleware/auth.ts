@@ -4,7 +4,7 @@ import { sessionVerifier, type VerifiedSession } from '../lib/auth/session-verif
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 import { tagEffect } from '../lib/route-effects.js';
-import { isUserDisabled } from '../lib/ports/bindings.js';
+import { getAccountBlock } from '../lib/ports/bindings.js';
 import type { ErrorCode } from '../lib/error-codes.js';
 
 /** Both 401s below: no credential, or one that does not verify. */
@@ -246,19 +246,25 @@ export const requireAuth = (options: RequireAuthOptions = {}): MiddlewareHandler
         // Fails open, logged: a database blip must not become a reply outage,
         // and the worst case is the 12 hours the token had anyway.
         if (session.audience === 'responder') {
-            let disabled = false;
+            let block: Awaited<ReturnType<typeof getAccountBlock>> = null;
             try {
-                disabled = await isUserDisabled(session.uid);
+                block = await getAccountBlock(session.uid);
             } catch (err) {
                 logger.error(
                     { err, requestId: c.get('requestId'), uid: session.uid },
-                    '[auth] disabled-account check failed; allowing the responder session',
+                    '[auth] account-block check failed; allowing the responder session',
                 );
             }
-            if (disabled) {
+            if (block) {
                 setAnonymous(c);
                 return c.json(
-                    errorEnvelope(c, 'This account has been disabled', { code: 'account_disabled' satisfies ErrorCode }),
+                    errorEnvelope(
+                        c,
+                        block === 'deactivated'
+                            ? 'This account was deactivated. Contact support to restore it.'
+                            : 'This account has been disabled',
+                        { code: block === 'deactivated' ? 'account_deactivated' : ('account_disabled' satisfies ErrorCode) },
+                    ),
                     403,
                 );
             }

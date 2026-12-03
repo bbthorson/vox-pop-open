@@ -4,6 +4,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { verifyMediaToken } from '../../../lib/media-token.js';
 import { loadOwnedThreadContext } from '../../../lib/reply-ownership.js';
 import { buildRenditionDownloadUrl } from '../../../lib/audio-rendition.js';
+import { antiphonyAudioAuthHeaders } from '../../../lib/antiphony-client.js';
 import { originalContentType } from '../../../lib/reply-download.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import type { ErrorCode } from '../../../lib/error-codes.js';
@@ -174,7 +175,11 @@ app.openapi(streamRoute, async (c) => {
 
     let upstream: Response;
     try {
-        upstream = await fetch(upstreamUrl);
+        upstream = await fetch(upstreamUrl, {
+            headers: antiphonyAudioAuthHeaders(upstreamUrl),
+            redirect: 'manual',
+            signal: AbortSignal.timeout(30_000),
+        });
     } catch (err) {
         logger.error({ err, postId: claims.postId, format: claims.format }, '[media] upstream fetch failed');
         return notFound();

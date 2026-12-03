@@ -214,14 +214,19 @@ export async function resolvePendingEmbed(
         return { ok: false, status: 502, message: 'Staged audio could not be read' };
     }
 
-    // Into the prompt's reply space, where the reply will be written. Null (the
-    // space couldn't be had) uploads flat, and the reply follows it there.
+    // Into the prompt's reply space, where the reply will be written. Fail
+    // closed if the space cannot be ensured so private reply audio is never
+    // permanently uploaded flat/public.
     const space = await replySpaceForParent(c, input.parentPostId, input.actingActor);
+    if (!space) {
+        return { ok: false, status: 502, message: 'Reply space unavailable' };
+    }
     const upload = await uploadBlobToAntiphony(c, {
         file: staged,
         filename: `reply.${mimeTypeToExtension(pending.mimeType)}`,
         actingActor: input.actingActor,
-        ...(space ? { space } : {}),
+        contentType: pending.mimeType,
+        space,
     });
 
     if (!upload.ok || !upload.data) {

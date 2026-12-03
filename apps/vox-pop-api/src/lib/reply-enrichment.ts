@@ -2,6 +2,7 @@ import { AntiphonyPostViewSchema, postIdFromUri, type AntiphonyPostView } from '
 import { callAntiphonyJson } from './antiphony-client.js';
 import { logger } from './logger.js';
 import {
+    deletePostAppState,
     loadUserProfile,
     replyAppEnrichmentService,
 } from './ports/bindings.js';
@@ -203,8 +204,16 @@ export async function runReplyEnrichment(
     // console's "Retrying after failure" count and the Ops queue read.
     await replyAppEnrichmentService.update(postId, { aiAttemptedAt: new Date(), aiError: null });
 
-    const result = await callAntiphonyJson<unknown>(null, 'GET', `/api/v1/posts/${postId}`);
+    const result = await callAntiphonyJson<unknown>(null, 'GET', `/api/v1/posts/${encodeURIComponent(postId)}`);
     if (!result.ok) {
+        if (result.deleted) {
+            // Authoritative 410 POST_DELETED tombstone from Antiphony: this
+            // reply is permanently gone, so drop the enrichment row rather than
+            // retrying it on every sweep forever.
+            await deletePostAppState([postId]);
+            logger.info({ postId }, '[reply-enrichment] post deleted upstream; cleared enrichment row');
+            return { status: 'unavailable', reason: 'not-requested' };
+        }
         const message = result.errorBody?.error.message ?? 'upstream read failed';
         // A 404 is terminal in principle (the post is gone), but it is also what
         // a propagation lag looks like immediately after create. Reported as a

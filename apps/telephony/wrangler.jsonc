@@ -112,7 +112,7 @@
         // service still carries it; trim it there too when telephony's rollback
         // path is retired." That service was deleted 2026-08-19, so there is
         // nothing left to trim.)
-        "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,http://localhost:9002,http://localhost:5173",
+        "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio",
 
         // The IVR's `<Play>` audio comes from Antiphony's `?format=mp3`, selected
         // by `ANTIPHONY_RENDITIONS` below.

@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { ConnectorTypeSchema } from 'shared/types/records';
-import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { connectorConfigService } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
@@ -59,7 +58,10 @@ const WriteRoutingSchema = z.object({
 
 const app = new Hono();
 
-app.get('/:connectorType/config', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.read), async (c) => {
+// No IP-keyed rateLimit on telephony server-to-server routes: all calls share
+// apps/telephony's Worker egress IP, and telephony rate-limits per caller/viewer
+// at its own edge.
+app.get('/:connectorType/config', requireSystemAuth({ callers: ['telephony'] }), async (c) => {
     const typeParse = ConnectorTypeSchema.safeParse(c.req.param('connectorType'));
     if (!typeParse.success) {
         return c.json(errorEnvelope(c, 'Unknown connector type'), 400);
@@ -76,7 +78,7 @@ app.get('/:connectorType/config', requireSystemAuth({ callers: ['telephony'] }),
     return c.json({ success: true, data: config });
 });
 
-app.put('/:connectorType/routing', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.write), async (c) => {
+app.put('/:connectorType/routing', requireSystemAuth({ callers: ['telephony'] }), async (c) => {
     const typeParse = ConnectorTypeSchema.safeParse(c.req.param('connectorType'));
     if (!typeParse.success) {
         return c.json(errorEnvelope(c, 'Unknown connector type'), 400);
@@ -106,7 +108,7 @@ app.put('/:connectorType/routing', requireSystemAuth({ callers: ['telephony'] })
     return c.json({ success: true, data: saved });
 });
 
-app.post('/:connectorType/status', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.write), async (c) => {
+app.post('/:connectorType/status', requireSystemAuth({ callers: ['telephony'] }), async (c) => {
     const typeParse = ConnectorTypeSchema.safeParse(c.req.param('connectorType'));
     if (!typeParse.success) {
         return c.json(errorEnvelope(c, 'Unknown connector type'), 400);

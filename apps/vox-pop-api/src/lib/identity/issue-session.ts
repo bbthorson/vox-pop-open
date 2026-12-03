@@ -183,6 +183,13 @@ export async function renewSession(refreshToken: string): Promise<RenewSessionRe
     const rotated = await refreshTokenStore.rotate(refreshToken);
     if (!rotated.ok) return { ok: false, reason: rotated.reason };
 
+    const block = await getAccountBlock(rotated.uid);
+    if (block) {
+        await refreshTokenStore.revokeFamily(rotated.next.token);
+        logger.warn({ uid: rotated.uid, block }, '[auth] refresh rejected: account is blocked');
+        return { ok: false, reason: 'unknown' };
+    }
+
     const did = await resolveLinkedDidClaim(rotated.uid, rotated.audience);
     const access = await accessTokenIssuer.issue(
         rotated.uid,

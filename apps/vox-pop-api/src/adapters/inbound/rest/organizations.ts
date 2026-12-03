@@ -13,6 +13,8 @@ import {
 import { ConflictError } from 'shared/errors';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
+import { requireCreatorPro } from '../../../middleware/require-tier.js';
+import { RESERVED_HANDLES } from '../../../lib/handle-validation.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { OrganizationView, OrganizationViewPublic } from '../../../lib/openapi-components.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -409,8 +411,8 @@ const createOrgRoute = createAppRoute({
     tags: ['Organizations'],
     operationId: 'createOrganization',
     summary: 'Create an organization',
-    description: 'Any authenticated user can create an org and becomes its owner. The slug is reserved transactionally; a collision returns 409.',
-    middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive)] as const,
+    description: 'Creator Pro users can create an org and become its owner. The slug is reserved transactionally; a collision returns 409.',
+    middleware: [requireAuth(), requireCreatorPro('organizations.create'), rateLimit(RATE_LIMITS.sensitive)] as const,
     request: jsonBody(CreateOrgRequestSchema),
     responses: {
         200: jsonResponse(OrganizationView, 'The created organization'),
@@ -423,6 +425,10 @@ const createOrgRoute = createAppRoute({
 app.openapi(createOrgRoute, async (c) => {
     const uid = c.get('viewerUid')!;
     const input = c.req.valid('json');
+
+    if (RESERVED_HANDLES.has(input.slug.toLowerCase()) || input.slug.toLowerCase() === 'slug') {
+        return c.json(errorEnvelope(c, 'This handle is reserved'), 400);
+    }
 
     const existing = await organizationService.getOrganizationBySlug(input.slug);
     if (existing) {

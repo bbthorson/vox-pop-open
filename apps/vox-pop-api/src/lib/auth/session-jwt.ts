@@ -183,9 +183,12 @@ async function generateEphemeralKey(): Promise<SigningKey> {
 
 async function buildKeyRing(): Promise<KeyRing> {
     const configured = readConfiguredJwks();
-    const all = configured
-        ? await Promise.all(configured.map(toSigningKey))
-        : [await generateEphemeralKey()];
+    if (!configured) {
+        assertProductionKeyConfigured();
+        const ephemeral = await generateEphemeralKey();
+        return { active: ephemeral, all: [ephemeral] };
+    }
+    const all = await Promise.all(configured.map(toSigningKey));
 
     return { active: all[0], all };
 }
@@ -262,6 +265,19 @@ export function assertProductionKeyConfigured(): void {
                 'session JWTs with a per-instance ephemeral key, so a user authenticated on one ' +
                 'Cloud Run instance is rejected by every other.',
         );
+    }
+}
+
+/**
+ * Health summary for `GET /health` — mirrors `piiKeysHealth()` so a production
+ * deploy missing `SESSION_JWT_PRIVATE_KEY` surfaces immediately on `/health`.
+ */
+export async function sessionJwtKeyHealth(): Promise<{ ok: boolean }> {
+    try {
+        await getKeyRing();
+        return { ok: true };
+    } catch {
+        return { ok: false };
     }
 }
 

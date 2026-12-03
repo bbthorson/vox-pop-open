@@ -93,6 +93,17 @@ export interface OrganizationDependencies {
         status: OrgInviteRecord['status'],
     ): Promise<void>;
 
+    /**
+     * Atomically verify and claim a pending, unexpired invite and insert the
+     * accepting user as a new member without overwriting an existing membership.
+     */
+    acceptInviteTransaction?(
+        orgId: string,
+        inviteId: string,
+        userId: string,
+        now: Date,
+    ): Promise<OrganizationMemberRecord>;
+
     // --- View hydration reads (folded from HydrationService in Phase A3) ---
 
     /** Total member count for an organization. Backs `hydrateOrganization`. */

@@ -166,7 +166,12 @@
         // nothing here, and the alternative is a console that renders and then
         // fails every fetch until someone remembers this line. `requireAdmin()`
         // is the gate; CORS is not one, and adding the origin grants nothing.
-        "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,https://admin.voxpop.audio,https://embed.voxpop.audio,http://localhost:9002,http://localhost:3002,http://localhost:5173",
+        "ALLOWED_ORIGINS": "https://voxpop.audio,https://inbox.voxpop.audio,https://admin.voxpop.audio,https://embed.voxpop.audio",
+
+        // E.164 country calling codes permitted on POST /api/v1/auth/otp/send
+        // (comma-separated, with or without `+`). Mirrors telephony's
+        // TELEPHONY_ALLOWED_CALLING_CODES to prevent IRSF / SMS pumping.
+        "OTP_ALLOWED_CALLING_CODES": "1",
 
         // Antiphony serves mp3 renditions from `?format=mp3`. This used to be a
         // flag with a fallback: `AUDIO_RENDITION_FUNCTION_URL` pointed at

@@ -25,11 +25,12 @@ import { logger } from './logger.js';
  * and plays only from signed URLs that expire within the hour, and public
  * viewers of the thread on Antiphony see the prompt and no replies.
  *
- * **Fail-open, deliberately.** If the space can't be had (Antiphony without
- * `ANTIPHONY_PLAYBACK_SECRET` answers 503 `SPACES_UNAVAILABLE`; any outage),
- * callers fall back to a flat reply, as before this change, and log it. A
- * voicemail must not be dropped because the privacy upgrade is unavailable;
- * the reply is no more public than every reply before it was.
+ * **Fail-closed.** Antiphony locks a blob's visibility on its first upload, so
+ * falling back to flat/public when the space cannot be ensured would permanently
+ * expose a private listener reply and its audio on Antiphony's public surface.
+ * Callers MUST treat a `null` result from `ensureReplySpace` /
+ * `replySpaceForParent` as a retryable upstream error (502/503) rather than
+ * downgrading to a flat upload or flat post.
  */
 
 /** The reply space for the prompt with this rkey (its post id). */

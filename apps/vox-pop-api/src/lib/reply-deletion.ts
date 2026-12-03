@@ -6,7 +6,7 @@ import { callAntiphonyXrpc } from './antiphony-xrpc.js';
 import { postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
 import { errorEnvelope } from './error-envelope.js';
 import { logger } from './logger.js';
-import { deletePostAppState, detachKeptReplies, forgetReplyCounters } from './ports/bindings.js';
+import { deletePostAppState, forgetReplyCounters } from './ports/bindings.js';
 
 /**
  * A listener deletes their own reply (`specs/drafts/partner-readiness.md`
@@ -54,10 +54,13 @@ export async function deleteOwnReply(c: Context, replyId: string, uid: string): 
 
     if (!target.ok || !target.data) {
         if (target.deleted) {
-            // Already gone upstream: an earlier call, or one whose app-state
-            // step failed. Finish that step.
-            await detachKeptReplies([replyId]);
-            return { ok: true, status: 'already-deleted' };
+            // Antiphony 410 does not disclose authorship, so answer 404 rather
+            // than exposing whether an arbitrary postId was deleted vs absent.
+            return {
+                ok: false,
+                status: 404,
+                errorBody: errorEnvelope(c, 'Reply not found'),
+            };
         }
         return {
             ok: false,
@@ -101,12 +104,13 @@ export async function deleteOwnReply(c: Context, replyId: string, uid: string): 
                 ),
             };
         }
-        removed.push(...res.data.deleted);
+        if (res.data.deleted.length > 0) {
+            await deletePostAppState(res.data.deleted.map((p) => p.postId));
+            removed.push(...res.data.deleted);
+        }
         if (res.data.status === 'deleted') removedTarget = true;
         if (res.data.complete) break;
     }
-
-    await deletePostAppState(removed.map((p) => p.postId));
 
     if (removedTarget) {
         const rootUri = reply.record.reply?.root?.uri;

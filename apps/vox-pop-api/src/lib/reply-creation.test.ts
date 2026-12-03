@@ -203,10 +203,9 @@ describe('createReplyOrchestrated', () => {
         expect(result.errorBody?.error.code).toBe('reply_to_reply_not_supported');
     });
 
-    it('writes the reply flat when the space cannot be had, rather than dropping it', async () => {
+    it('fails closed with 502 when the reply space cannot be had, rather than publishing flat', async () => {
         vi.mocked(ensureReplySpace).mockResolvedValue(null);
         vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
-        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
 
         const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'caller-uid',
@@ -215,22 +214,20 @@ describe('createReplyOrchestrated', () => {
             embed: AUDIO_EMBED,
         });
 
-        expect(result.ok).toBe(true);
-        const createCall = vi.mocked(callAntiphonyXrpc).mock.calls[0][1] as { input: Record<string, unknown> };
-        expect('space' in createCall.input).toBe(false);
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(502);
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 
-    it('retries flat, under its own idempotency key, when audio uploaded outside the space is refused', async () => {
+    it('does not retry flat when Antiphony refuses a spaced reply with 400', async () => {
         vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
-        vi.mocked(callAntiphonyXrpc)
-            .mockResolvedValueOnce({
-                ok: false,
-                kind: 'xrpc',
-                status: 400,
-                error: 'InvalidRequest',
-                message: 'This audio was uploaded as public; upload it into the space to post it there',
-            })
-            .mockResolvedValueOnce(createdPost('r-flat'));
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce({
+            ok: false,
+            kind: 'xrpc',
+            status: 400,
+            error: 'InvalidRequest',
+            message: 'This audio was uploaded as public; upload it into the space to post it there',
+        });
 
         const result = await createReplyOrchestrated(fakeContext(), {
             authorUid: 'caller-uid',
@@ -240,36 +237,9 @@ describe('createReplyOrchestrated', () => {
             idempotencyKey: 'RE123',
         });
 
-        expect(result).toEqual({ ok: true, status: 200, data: { postId: 'r-flat' } });
-        const [spacedCall, flatCall] = vi.mocked(callAntiphonyXrpc).mock.calls;
-        expect((spacedCall[1] as { input: Record<string, unknown> }).input.space).toEqual(REPLY_SPACE);
-        expect(spacedCall[3]?.idempotencyKey).toBe('RE123');
-        expect('space' in (flatCall[1] as { input: Record<string, unknown> }).input).toBe(false);
-        expect(flatCall[3]?.idempotencyKey).toBe('RE123:flat');
-    });
-
-    it('relays the spaced refusal, not the flat one, when the flat retry fails too', async () => {
-        const refusal = (message: string) => ({
-            ok: false as const,
-            kind: 'xrpc' as const,
-            status: 400,
-            error: 'InvalidRequest',
-            message,
-        });
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
-        vi.mocked(callAntiphonyXrpc)
-            .mockResolvedValueOnce(refusal('reply.parent.cid does not match the parent'))
-            .mockResolvedValueOnce(refusal("This audio was uploaded into a space; a public post can't use it"));
-
-        const result = await createReplyOrchestrated(fakeContext(), {
-            authorUid: 'caller-uid',
-            parentPostId: 'p1',
-            text: '',
-            embed: AUDIO_EMBED,
-        });
-
+        expect(result.ok).toBe(false);
         expect(result.status).toBe(400);
-        expect(result.errorBody?.error.message).toBe('reply.parent.cid does not match the parent');
+        expect(callAntiphonyXrpc).toHaveBeenCalledTimes(1);
     });
 
     it('does not retry a refused text-only reply: no audio, so placement is not why', async () => {

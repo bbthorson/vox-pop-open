@@ -98,6 +98,26 @@ function antiphonyServiceToken(): string | undefined {
 }
 
 /**
+ * Authorization header for direct Antiphony audio GET/HEAD calls (`media.ts`,
+ * `audio-rendition.ts`, `reply-download.ts`). Only attached when `targetUrl`
+ * matches the configured `antiphonyBaseUrl()` origin so the service token is
+ * never leaked to a third-party/legacy host, while granting Antiphony's
+ * `exemptServiceCallers: true` rate-limit exemption on the shared Worker IP.
+ */
+export function antiphonyAudioAuthHeaders(targetUrl: string): Record<string, string> {
+    const token = antiphonyServiceToken();
+    if (!token) return {};
+    try {
+        if (new URL(targetUrl).origin === new URL(antiphonyBaseUrl()).origin) {
+            return { Authorization: `Bearer ${token}` };
+        }
+    } catch {
+        // Malformed URL — send no credentials.
+    }
+    return {};
+}
+
+/**
  * The HTTP methods the BFF calls Antiphony with. `PUT` is for spaces
  * (`ensureReplySpace`); `DELETE` is for erasure (`lib/reply-deletion.ts`,
  * `lib/account-erasure.ts`).
@@ -508,7 +528,7 @@ const UploadXrpcErrorSchema = z.object({
 
 export async function uploadBlobToAntiphony(
     c: Context,
-    input: { file: Blob; filename: string; actingActor: string; space?: SpaceKey },
+    input: { file: Blob; filename: string; actingActor: string; contentType?: string; space?: SpaceKey },
 ): Promise<AntiphonyResult<{ blob: BlobRef; space?: SpaceKey }>> {
     const query = new URLSearchParams();
     if (input.space) {
@@ -521,7 +541,7 @@ export async function uploadBlobToAntiphony(
     const outcome = await fetchUpstream(c, 'POST', path, {
         rawBody: {
             bytes: input.file,
-            contentType: input.file.type || 'application/octet-stream',
+            contentType: input.contentType || input.file.type || 'application/octet-stream',
         },
         actingActor: input.actingActor,
         timeoutMs: ANTIPHONY_UPLOAD_TIMEOUT_MS,

@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
 import { readParentPostIdField, replySpaceForParent } from '../../../lib/reply-space.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
@@ -43,7 +42,9 @@ const AuthorUidSchema = z.string().min(1).max(128).regex(/^[^/]+$/, 'authorUid m
 
 const app = new Hono();
 
-app.post('/', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.write), async (c) => {
+// No IP-keyed rateLimit here: server-to-server calls from apps/telephony share
+// one Worker egress IP, and telephony rate-limits per caller at its own edge.
+app.post('/', requireSystemAuth({ callers: ['telephony'] }), async (c) => {
     let formData: FormData;
     try {
         formData = await c.req.formData();
@@ -70,12 +71,19 @@ app.post('/', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMI
     if (!parentPostId.ok) {
         return c.json(errorEnvelope(c, 'Invalid "parentPostId" field'), 400);
     }
-    const space = parentPostId.value ? await replySpaceForParent(c, parentPostId.value, parsedUid.data) : null;
+    let space: Awaited<ReturnType<typeof replySpaceForParent>> = null;
+    if (parentPostId.value) {
+        space = await replySpaceForParent(c, parentPostId.value, parsedUid.data);
+        if (!space) {
+            return c.json(errorEnvelope(c, 'Reply space unavailable'), 502);
+        }
+    }
 
     const result = await uploadBlobToAntiphony(c, {
         file,
         filename: file.name || 'audio',
         actingActor: parsedUid.data,
+        contentType: valid.mimeType,
         ...(space ? { space } : {}),
     });
 

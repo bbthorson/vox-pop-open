@@ -121,7 +121,7 @@ describe('DELETE /api/v1/replies/{replyId}', () => {
         expect((await del(LISTENER)).status).toBe(404);
     });
 
-    it('answers a repeat with already-deleted, finishes the app-state cleanup, and leaves the counters alone', async () => {
+    it('answers 404 when Antiphony returns 410 POST_DELETED so non-authors cannot probe deleted post IDs', async () => {
         vi.mocked(callAntiphonyJson).mockResolvedValue({
             ...antiphonyError(404, 'Post not found'),
             deleted: true,
@@ -129,9 +129,8 @@ describe('DELETE /api/v1/replies/{replyId}', () => {
 
         const res = await del(LISTENER);
 
-        expect(res.status).toBe(200);
-        expect(await res.json()).toMatchObject({ data: { status: 'already-deleted' } });
-        expect(store.detachKeptReplies).toHaveBeenCalledWith(['r1']);
+        expect(res.status).toBe(404);
+        expect(store.detachKeptReplies).not.toHaveBeenCalled();
         expect(store.forgetReplyCounters).not.toHaveBeenCalled();
     });
 

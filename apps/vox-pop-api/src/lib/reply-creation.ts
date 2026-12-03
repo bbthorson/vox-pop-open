@@ -182,47 +182,22 @@ export async function createReplyOrchestrated(
 
     // Every reply goes in its prompt's reply space (`lib/reply-space.ts`), keyed
     // by the THREAD ROOT, so a reply-to-a-reply lands where its parent is (which
-    // Antiphony requires). Ensured here as well as at upload: a text-only reply
-    // never uploaded, and a prompt from before reply spaces gets its space now,
-    // lazily, on its first reply. Null means the space couldn't be had, and the
-    // reply is written flat, as every reply was before.
+    // Every reply lives in its thread-root prompt's reply space on Antiphony
+    // (`audio.voxpop.space.replies/{promptRkey}`, managing-app policies). Fail
+    // closed when the space cannot be ensured rather than downgrading a private
+    // reply to a flat public post, and never retry flat on 400: reply audio
+    // must be uploaded with `parentPostId` into the reply space.
     const space = await ensureReplySpace(c, postIdFromUri(reply.root.uri));
+    if (!space) {
+        return { ok: false, status: 502, errorBody: errorEnvelope(c, 'Reply space unavailable') };
+    }
 
-    let createResult = await callAntiphonyXrpc(
+    const createResult = await callAntiphonyXrpc(
         c,
-        { type: 'procedure', nsid: XRPC_NSID.CreatePost, input: space ? { ...body, space } : body },
+        { type: 'procedure', nsid: XRPC_NSID.CreatePost, input: { ...body, space } },
         StrongRefSchema,
         { ...identity, idempotencyKey },
     );
-
-    // Transitional: audio uploaded flat can't be posted into a space (Antiphony
-    // fixes a blob's visibility at its first upload and answers 400). That is a
-    // client built before reply spaces, which uploads without `parentPostId`, or
-    // an upload that ran while the space was unavailable. Write the reply flat
-    // rather than drop it. This can never publish private audio: Antiphony
-    // refuses spaced audio on a flat post just as firmly, so the retry only
-    // succeeds for audio that was already public. Antiphony has no error code
-    // for the placement check, so any 400 on a reply with audio retries once;
-    // other 400s fail the same way flat. A fresh idempotency key, because the
-    // first attempt's key belongs to a different request body.
-    if (space && embed && !createResult.ok && createResult.status === 400) {
-        logger.warn(
-            { requestId, parentPostId, error: createResult.kind === 'xrpc' ? createResult.error : createResult.message },
-            '[reply-creation] spaced reply refused; retrying flat (audio uploaded outside the reply space)',
-        );
-        const flatResult = await callAntiphonyXrpc(
-            c,
-            { type: 'procedure', nsid: XRPC_NSID.CreatePost, input: body },
-            StrongRefSchema,
-            {
-                ...identity,
-                idempotencyKey: idempotencyKey ? `${idempotencyKey}:flat` : undefined,
-            },
-        );
-        // If flat fails too, placement wasn't the problem: the first error is
-        // the one that says what was.
-        if (flatResult.ok) createResult = flatResult;
-    }
 
     if (!createResult.ok) {
         const status = createResult.kind === 'invalid' ? 502 : createResult.status || 502;

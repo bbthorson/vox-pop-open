@@ -23,7 +23,10 @@ vi.mock('../../../lib/reply-ownership.js', () => ({
     assertViewerOwnsThreadRoot: vi.fn(),
     loadOwnedThreadContext: vi.fn(),
 }));
-vi.mock('../../../lib/antiphony-client.js', () => ({ callAntiphonyJson: vi.fn() }));
+vi.mock('../../../lib/antiphony-client.js', () => ({
+    callAntiphonyJson: vi.fn(),
+    antiphonyAudioAuthHeaders: vi.fn(() => ({})),
+}));
 vi.mock('../../../lib/reply-creation.js', () => ({ createReplyOrchestrated: vi.fn() }));
 vi.mock('../../../lib/reply-identity.js', () => ({ resolveReplierIdentities: vi.fn() }));
 vi.mock('../../../lib/pending-uploads.js', () => ({

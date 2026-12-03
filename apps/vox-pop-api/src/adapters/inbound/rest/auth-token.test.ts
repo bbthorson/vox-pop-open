@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     redeemApiKey: vi.fn(),
-    isUserDisabled: vi.fn(),
+    getAccountBlock: vi.fn(),
 }));
 vi.mock('../../../lib/reply-feed.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/reply-feed.js')>()),
@@ -21,7 +21,7 @@ vi.mock('../../../lib/reply-feed.js', async (orig) => ({
 vi.mock('../../../lib/reply-identity.js', () => ({ resolveReplierIdentities: vi.fn(async () => new Map()) }));
 
 const { app } = await import('../../../app.js');
-const { redeemApiKey, isUserDisabled } = await import('../../../lib/ports/bindings.js');
+const { redeemApiKey, getAccountBlock } = await import('../../../lib/ports/bindings.js');
 const { readInboxPage } = await import('../../../lib/reply-feed.js');
 
 const exchange = (apiKey: string) =>
@@ -40,7 +40,7 @@ async function apiToken(): Promise<string> {
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(redeemApiKey).mockImplementation(async (key) => (key === 'vpk_valid' ? { uid: 'owner-uid', keyId: 'k1' } : null));
-    vi.mocked(isUserDisabled).mockResolvedValue(false);
+    vi.mocked(getAccountBlock).mockResolvedValue(null);
     vi.mocked(readInboxPage).mockResolvedValue({ ok: true, items: [], nextCursor: null });
 });
 
@@ -62,10 +62,17 @@ describe('POST /api/v1/auth/token', () => {
     });
 
     it('refuses a disabled account', async () => {
-        vi.mocked(isUserDisabled).mockResolvedValue(true);
+        vi.mocked(getAccountBlock).mockResolvedValue('disabled');
         const res = await exchange('vpk_valid');
         expect(res.status).toBe(403);
         expect((await res.json()).error.code).toBe('account_disabled');
+    });
+
+    it('refuses a deactivated account', async () => {
+        vi.mocked(getAccountBlock).mockResolvedValue('deactivated');
+        const res = await exchange('vpk_valid');
+        expect(res.status).toBe(403);
+        expect((await res.json()).error.code).toBe('account_deactivated');
     });
 
     it('rejects a missing key with 400', async () => {

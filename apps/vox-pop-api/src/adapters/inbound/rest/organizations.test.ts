@@ -44,6 +44,13 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     setPromptStatus: vi.fn(),
     // Prompt reads hydrate their author through here (`lib/prompt-author.ts`).
     // Unmocked it reaches for Postgres and the composed page 500s.
+    loadUserProfile: vi.fn(async (uid: string) => ({
+        id: uid,
+        handle: 'owner',
+        tier: 'creator_pro' as const,
+        unreadReplyCount: 0,
+        newReplierCount: 0,
+    })),
     loadUserProfiles: vi.fn(async () =>
         (await import('../../../testing/factories.js')).profileMap({
             id: 'u-member',

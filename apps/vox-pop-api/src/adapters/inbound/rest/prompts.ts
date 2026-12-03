@@ -657,7 +657,12 @@ const byAuthorRoute = createAppRoute({
     middleware: [optionalAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: z.object({
-            authorId: z.string().openapi({ description: 'The author uid whose prompts to list' }),
+            authorId: z
+                .string()
+                .min(1)
+                .max(128)
+                .regex(/^[a-zA-Z0-9._:-]+$/, 'Invalid authorId format')
+                .openapi({ description: 'The author uid whose prompts to list' }),
         }),
         query: z.object({
             limit: z.coerce.number().int().min(1).max(100).optional().openapi({ description: '1–100 (default 100)' }),
@@ -700,18 +705,22 @@ app.openapi(byAuthorRoute, async (c) => {
         getPromptAppStates(items.map((item) => postIdFromUri(item.uri))),
         resolvePromptAuthors(items.map((item) => item.authorId)),
     ]);
+    const viewerUid = c.get('viewerUid');
     const composed = items
         .map((item) => {
             const state = appStates.get(postIdFromUri(item.uri));
             const author = authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId);
-            // Never the author's view, whatever `viewer` says: Antiphony computes
-            // it as if the listed author were reading (see the block comment
-            // above), so `isAuthor` is true on every item of this public list.
+            // Antiphony computes `viewer` as if the listed author were reading,
+            // so recompute `isAuthor` against the actual caller.
             const { authorDid, ...post } = item;
             const did = visibleAuthorDid(authorDid, author, false);
             return {
                 item: {
                     ...post,
+                    viewer: {
+                        ...post.viewer,
+                        isAuthor: viewerUid !== null && viewerUid === item.authorId,
+                    },
                     ...(did ? { authorDid: did } : {}),
                     author,
                     replyCount: state?.replyCount ?? 0,

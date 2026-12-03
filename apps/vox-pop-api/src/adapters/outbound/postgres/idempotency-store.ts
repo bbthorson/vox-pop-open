@@ -68,51 +68,57 @@ const ClaimRowSchema = z.object({
 
 export const postgresIdempotencyStore: IdempotencyStore = {
     async claim(key: IdempotencyKey, policy: IdempotencyPolicy): Promise<IdempotencyClaim> {
-        const now = new Date();
-        const ttlCutoff = new Date(now.getTime() - policy.ttlMs);
-        const staleCutoff = new Date(now.getTime() - policy.processingTimeoutMs);
-        const expiresAt = new Date(now.getTime() + policy.ttlMs);
+        const maxAttempts = 3;
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            const now = new Date();
+            const ttlCutoff = new Date(now.getTime() - policy.ttlMs);
+            const staleCutoff = new Date(now.getTime() - policy.processingTimeoutMs);
+            const expiresAt = new Date(now.getTime() + policy.ttlMs);
 
-        const taken = parseRows(UidRowSchema, await getSql()`
-            INSERT INTO idempotency_keys (uid, key_hash, status, response, claimed_at, expires_at)
-            VALUES (${key.uid}, ${key.keyHash}, 'processing', NULL, ${now}, ${expiresAt})
-            ON CONFLICT (uid, key_hash) DO UPDATE
-                SET status     = 'processing',
-                    response   = NULL,
-                    claimed_at = ${now},
-                    expires_at = ${expiresAt}
-                WHERE
-                    -- Past the TTL the record is as good as unseen, whatever it
-                    -- says. Overwrite rather than read its stale status.
-                    idempotency_keys.claimed_at <= ${ttlCutoff}
-                    -- Or the holder crashed between claiming and finishing:
-                    -- the one case a release cannot cover. Without takeover,
-                    -- every retry 409s for the rest of the 24h TTL.
-                    OR (
-                        idempotency_keys.status = 'processing'
-                        AND idempotency_keys.claimed_at <= ${staleCutoff}
-                    )
-            RETURNING uid
-        `);
+            const taken = parseRows(UidRowSchema, await getSql()`
+                INSERT INTO idempotency_keys (uid, key_hash, status, response, claimed_at, expires_at)
+                VALUES (${key.uid}, ${key.keyHash}, 'processing', NULL, ${now}, ${expiresAt})
+                ON CONFLICT (uid, key_hash) DO UPDATE
+                    SET status     = 'processing',
+                        response   = NULL,
+                        claimed_at = ${now},
+                        expires_at = ${expiresAt}
+                    WHERE
+                        -- Past the TTL the record is as good as unseen, whatever it
+                        -- says. Overwrite rather than read its stale status.
+                        idempotency_keys.claimed_at <= ${ttlCutoff}
+                        -- Or the holder crashed between claiming and finishing:
+                        -- the one case a release cannot cover. Without takeover,
+                        -- every retry 409s for the rest of the 24h TTL.
+                        OR (
+                            idempotency_keys.status = 'processing'
+                            AND idempotency_keys.claimed_at <= ${staleCutoff}
+                        )
+                RETURNING uid
+            `);
 
-        if (taken.length > 0) return { outcome: 'claimed' };
+            if (taken.length > 0) return { outcome: 'claimed' };
 
-        const rows = parseRows(ClaimRowSchema, await getSql()`
-            SELECT status, response FROM idempotency_keys
-            WHERE uid = ${key.uid} AND key_hash = ${key.keyHash}
-        `);
-        const row = rows[0];
+            const rows = parseRows(ClaimRowSchema, await getSql()`
+                SELECT status, response FROM idempotency_keys
+                WHERE uid = ${key.uid} AND key_hash = ${key.keyHash}
+            `);
+            const row = rows[0];
 
-        // Released or swept between the two statements — nobody holds it.
-        if (!row) return { outcome: 'claimed' };
-        if (row.status === 'completed') return { outcome: 'replay', response: row.response };
-        if (row.status === 'processing') return { outcome: 'in-progress' };
+            // Released or swept between INSERT and SELECT — retry the INSERT so
+            // we actually hold a 'processing' row before returning 'claimed'.
+            if (!row) continue;
+            if (row.status === 'completed') return { outcome: 'replay', response: row.response };
+            if (row.status === 'processing') return { outcome: 'in-progress' };
 
-        // A live record with an unrecognised status: nothing to replay and
-        // nothing holding the key. Let the caller proceed, matching the
-        // Firestore binding — `complete` will finish the record either way.
-        // This is why `status` carries no CHECK constraint.
-        return { outcome: 'claimed' };
+            // A live record with an unrecognised status: nothing to replay and
+            // nothing holding the key. Let the caller proceed, matching the
+            // Firestore binding — `complete` will finish the record either way.
+            // This is why `status` carries no CHECK constraint.
+            return { outcome: 'claimed' };
+        }
+
+        return { outcome: 'in-progress' };
     },
 
     async complete(key: IdempotencyKey, response: unknown, policy: { ttlMs: number }): Promise<void> {

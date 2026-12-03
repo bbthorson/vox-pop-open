@@ -6,6 +6,10 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { phoneOtpRateLimitKey } from '../../../lib/phone-rate-limit-key.js';
 import {
+    allowedOtpCallingCodes,
+    isAllowedOtpDestination,
+} from '../../../lib/otp-geo-permissions.js';
+import {
     AccountUnavailableError,
     issueSession,
 } from '../../../lib/identity/issue-session.js';
@@ -264,6 +268,20 @@ authOtpRouter.openapi(
     }),
     async (c) => {
         const body = c.req.valid('json');
+
+        // 0. Geo-permission check before any billed Twilio Verify call (IRSF defence).
+        if (!isAllowedOtpDestination(body.phoneNumber)) {
+            logger.warn(
+                { phoneNumber: maskPhoneNumber(body.phoneNumber), allowed: allowedOtpCallingCodes() },
+                '[auth-otp] refusing OTP SMS to a destination outside OTP_ALLOWED_CALLING_CODES',
+            );
+            return c.json(
+                errorEnvelope(c, 'SMS verification is not currently supported for this country code', {
+                    code: 'UNSUPPORTED_COUNTRY',
+                }),
+                400,
+            );
+        }
 
         // 1. Verify Turnstile Bot Protection (only when one is deployed —
         //    see `isTurnstileConfigured`).

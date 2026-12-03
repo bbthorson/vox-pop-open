@@ -108,16 +108,23 @@ app.openapi(uploadRoute, async (c) => {
     if (!parentPostId.ok) {
         return c.json(errorEnvelope(c, 'Invalid "parentPostId" field'), 400);
     }
-    const space = parentPostId.value ? await replySpaceForParent(c, parentPostId.value, uid) : null;
+    let space: Awaited<ReturnType<typeof replySpaceForParent>> = null;
+    if (parentPostId.value) {
+        space = await replySpaceForParent(c, parentPostId.value, uid);
+        if (!space) {
+            return c.json(errorEnvelope(c, 'Reply space unavailable'), 502);
+        }
+    }
 
     // The `File` is forwarded as-is rather than buffered: `arrayBuffer()` would
     // pull the whole (up to 25MB) upload into memory on a service that fields
-    // many of these. Antiphony derives the MIME from the blob's own type, which
-    // is the value we just validated.
+    // many of these. Pass `valid.mimeType` explicitly so empty `file.type`
+    // defaults (`audio/mp4`) and stripped parameters (`audio/webm`) reach Antiphony.
     const result = await uploadBlobToAntiphony(c, {
         file,
         filename: file.name || 'audio',
         actingActor: uid,
+        contentType: valid.mimeType,
         ...(space ? { space } : {}),
     });
 

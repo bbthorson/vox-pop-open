@@ -10,7 +10,7 @@ import type {
     OrgInviteRecord,
 } from 'shared/types/records';
 import type { OrganizationDependencies } from '@vox-pop/hosted';
-import { ConflictError } from 'shared/errors';
+import { ConflictError, NotFoundError } from 'shared/errors';
 import { z } from 'zod';
 import { getPool, getSql } from '../../../lib/neon.js';
 import { parseRows, sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
@@ -440,9 +440,89 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
             INSERT INTO organization_members (org_id, uid, role, joined_at, invited_by)
             VALUES (${record.orgId}, ${record.userId}, ${record.role}, ${record.joinedAt},
                     ${record.invitedBy ?? null})
-            ON CONFLICT (org_id, uid) DO UPDATE
-                SET role = EXCLUDED.role, invited_by = EXCLUDED.invited_by
+            ON CONFLICT (org_id, uid) DO NOTHING
         `;
+    },
+
+    async acceptInviteTransaction(orgId: string, inviteId: string, userId: string, now: Date) {
+        const client = await getPool().connect();
+        try {
+            await client.query('BEGIN');
+
+            const existingMember = await client.query(
+                'SELECT role FROM organization_members WHERE org_id = $1 AND uid = $2 FOR UPDATE',
+                [orgId, userId],
+            );
+            if (existingMember.rows.length > 0) {
+                await client.query('ROLLBACK');
+                throw new ConflictError('User is already a member');
+            }
+
+            const claimed = await client.query(
+                `UPDATE organization_invites
+                 SET status = 'accepted'
+                 WHERE id = $1 AND org_id = $2 AND status = 'pending' AND expires_at > $3
+                 RETURNING id, org_id, email, role, invited_by, status, created_at, expires_at`,
+                [inviteId, orgId, now],
+            );
+
+            if (claimed.rows.length === 0) {
+                const lookup = await client.query(
+                    'SELECT status, expires_at FROM organization_invites WHERE id = $1 AND org_id = $2',
+                    [inviteId, orgId],
+                );
+                if (lookup.rows.length === 0) {
+                    await client.query('ROLLBACK');
+                    throw new NotFoundError('Invite not found');
+                }
+                const [row] = parseRows(
+                    z.object({ status: z.string(), expires_at: sqlDate }),
+                    lookup.rows,
+                );
+                if (row && row.status === 'pending' && row.expires_at <= now) {
+                    await client.query(
+                        `UPDATE organization_invites SET status = 'expired' WHERE id = $1 AND org_id = $2 AND status = 'pending'`,
+                        [inviteId, orgId],
+                    );
+                    await client.query('COMMIT');
+                    throw new ConflictError('Invite has expired');
+                }
+                await client.query('ROLLBACK');
+                throw new ConflictError('Invite is no longer valid');
+            }
+
+            const [inviteRow] = parseRows(InviteRowSchema, claimed.rows);
+            if (!inviteRow) {
+                await client.query('ROLLBACK');
+                throw new NotFoundError('Invite not found');
+            }
+
+            const inserted = await client.query(
+                `INSERT INTO organization_members (org_id, uid, role, joined_at, invited_by)
+                 VALUES ($1, $2, $3, $4, $5)
+                 ON CONFLICT (org_id, uid) DO NOTHING
+                 RETURNING org_id`,
+                [orgId, userId, inviteRow.role, now, inviteRow.invited_by],
+            );
+            if (inserted.rows.length === 0) {
+                await client.query('ROLLBACK');
+                throw new ConflictError('User is already a member');
+            }
+
+            await client.query('COMMIT');
+            return OrganizationMemberRecordSchema.parse({
+                orgId,
+                userId,
+                role: inviteRow.role,
+                joinedAt: now,
+                invitedBy: inviteRow.invited_by,
+            });
+        } catch (err) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw err;
+        } finally {
+            client.release();
+        }
     },
 
     async updateMemberRole(orgId: string, userId: string, role: 'admin' | 'member') {

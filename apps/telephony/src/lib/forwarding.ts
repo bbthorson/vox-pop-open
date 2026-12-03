@@ -2,6 +2,7 @@ import { lookupLineType } from './lookup.js';
 import { getForwardingInstructions, type ForwardingInstructions } from './carrier-codes.js';
 import { provisionDedicatedNumber, releaseDedicatedNumber } from './twilio-numbers.js';
 import { apiRequest, ApiClientError, withQuery } from './api-client.js';
+import { logger } from './logger.js';
 import { legacyTierFor, numberKindOf, type CallForwardingConfig, type ConnectorConfigRecord, type NumberKind } from 'shared/types/records';
 
 /**
@@ -200,25 +201,38 @@ export async function setupForwarding(
         }
     }
 
-    const res = await apiRequest<ConfigEnvelope>(SYSTEM_ROUTING_PATH, {
-        method: 'PUT',
-        auth: { mode: 'system' },
-        body: {
-            ownerId: uid,
-            settings: {
-                phoneNumber,
-                lineType: lineInfo.lineType,
-                carrier: lineInfo.carrier,
-                numberKind,
-                // Written alongside `numberKind` until the follow-up migration:
-                // the BFF's unique index on dedicated numbers is still scoped on
-                // `tier`, and a BFF that predates the rename reads only `tier`.
-                tier: legacyTierFor(numberKind),
-                voxpopNumber,
-                twilioNumberSid,
+    let res: ConfigEnvelope;
+    try {
+        res = await apiRequest<ConfigEnvelope>(SYSTEM_ROUTING_PATH, {
+            method: 'PUT',
+            auth: { mode: 'system' },
+            body: {
+                ownerId: uid,
+                settings: {
+                    phoneNumber,
+                    lineType: lineInfo.lineType,
+                    carrier: lineInfo.carrier,
+                    numberKind,
+                    // Written alongside `numberKind` until the follow-up migration:
+                    // the BFF's unique index on dedicated numbers is still scoped on
+                    // `tier`, and a BFF that predates the rename reads only `tier`.
+                    tier: legacyTierFor(numberKind),
+                    voxpopNumber,
+                    twilioNumberSid,
+                },
             },
-        },
-    });
+        });
+    } catch (err) {
+        if (twilioNumberSid) {
+            await releaseDedicatedNumber(twilioNumberSid, uid).catch((releaseErr) => {
+                logger.error(
+                    { err: releaseErr, uid, twilioNumberSid },
+                    '[forwarding] failed to release provisioned Twilio number after routing persist error',
+                );
+            });
+        }
+        throw err;
+    }
 
     const instructions = getForwardingInstructions(lineInfo.carrier, voxpopNumber);
     return { config: toCallForwardingConfig(res.data), instructions };

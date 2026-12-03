@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
-import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
 import {
@@ -47,7 +46,9 @@ const CreateSystemReplyRequestSchema = z
 
 const app = new Hono();
 
-app.post('/', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.write), async (c) => {
+// No IP-keyed rateLimit here: server-to-server calls from apps/telephony share
+// one Worker egress IP, and telephony rate-limits per caller at its own edge.
+app.post('/', requireSystemAuth({ callers: ['telephony'] }), async (c) => {
     let rawBody: unknown;
     try {
         rawBody = await c.req.json();
@@ -76,13 +77,19 @@ app.post('/', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMI
         throw err;
     }
 
-    const result = await createReplyOrchestrated(c, {
-        authorUid,
-        parentPostId,
-        text,
-        embed,
-        idempotencyKey: c.req.header('idempotency-key'),
-    });
+    let result: Awaited<ReturnType<typeof createReplyOrchestrated>>;
+    try {
+        result = await createReplyOrchestrated(c, {
+            authorUid,
+            parentPostId,
+            text,
+            embed,
+            idempotencyKey: c.req.header('idempotency-key'),
+        });
+    } catch (err) {
+        await failIdempotency(c, authorUid);
+        throw err;
+    }
 
     if (!result.ok) {
         await failIdempotency(c, authorUid);

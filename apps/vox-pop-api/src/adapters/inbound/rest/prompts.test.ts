@@ -820,7 +820,13 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.data.items).toEqual([
-            wire({ ...post, author: HYDRATED_AUTHOR, replyCount: 4, status: 'live' }),
+            wire({
+                ...post,
+                viewer: { ...post.viewer, isAuthor: false },
+                author: HYDRATED_AUTHOR,
+                replyCount: 4,
+                status: 'live',
+            }),
         ]);
         expect(body.data.nextCursor).toBeNull();
 

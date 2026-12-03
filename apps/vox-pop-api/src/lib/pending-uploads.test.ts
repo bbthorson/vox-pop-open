@@ -156,15 +156,19 @@ describe('resolvePendingEmbed', () => {
         );
     });
 
-    it('uploads flat when the space cannot be had', async () => {
+    it('fails closed with 502 when the reply space cannot be had, and uploads nothing', async () => {
         rows.set('pend_abc', stagedRecord());
         vi.mocked(replySpaceForParent).mockResolvedValue(null);
-        vi.mocked(uploadBlobToAntiphony).mockResolvedValue({ ok: true, status: 200, data: { blob: BLOB } });
 
-        await resolvePendingEmbed(ctx, { pendingUploadId: 'pend_abc', parentPostId: 'post-1', actingActor: 'u-replier' });
+        const bound = await resolvePendingEmbed(ctx, {
+            pendingUploadId: 'pend_abc',
+            parentPostId: 'post-1',
+            actingActor: 'u-replier',
+        });
 
-        const [, arg] = vi.mocked(uploadBlobToAntiphony).mock.calls[0];
-        expect('space' in arg).toBe(false);
+        expect(bound).toMatchObject({ ok: false, status: 502 });
+        expect(uploadBlobToAntiphony).not.toHaveBeenCalled();
+        expect(rows.has('pend_abc')).toBe(true);
     });
 
     // The anonymous half of this flow staged bytes under a post id; binding is
@@ -200,7 +204,8 @@ describe('resolvePendingEmbed', () => {
 
     it('502s when Antiphony rejects the bytes, and leaves the row for a retry', async () => {
         rows.set('pend_abc', stagedRecord());
-        vi.mocked(replySpaceForParent).mockResolvedValue(null);
+        const space = { type: 'audio.voxpop.space.replies', skey: 'post-1' };
+        vi.mocked(replySpaceForParent).mockResolvedValue(space);
         vi.mocked(uploadBlobToAntiphony).mockResolvedValue({ ok: false, status: 413 });
 
         const bound = await resolvePendingEmbed(ctx, {

@@ -31,7 +31,10 @@ vi.mock('../../../lib/audio-rendition.js', async (importOriginal) => {
     return { ...actual, isRenditionReady: vi.fn() };
 });
 
-vi.mock('../../../lib/antiphony-client.js', () => ({ callAntiphonyJson: vi.fn() }));
+vi.mock('../../../lib/antiphony-client.js', () => ({
+    callAntiphonyJson: vi.fn(),
+    antiphonyAudioAuthHeaders: vi.fn(() => ({})),
+}));
 vi.mock('../../../lib/reply-creation.js', () => ({ createReplyOrchestrated: vi.fn() }));
 vi.mock('../../../lib/pending-uploads.js', () => ({
     resolvePendingEmbed: vi.fn(),

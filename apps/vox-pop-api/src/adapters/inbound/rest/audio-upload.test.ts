@@ -72,14 +72,13 @@ describe('POST /api/v1/audio/upload', () => {
         );
     });
 
-    it('uploads flat when the reply space cannot be had', async () => {
+    it('fails closed with 502 when the reply space cannot be had', async () => {
         vi.mocked(replySpaceForParent).mockResolvedValue(null);
 
         const res = await upload(audioFile(2048), { parentPostId: 'p1' });
 
-        expect(res.status).toBe(200);
-        const [, arg] = vi.mocked(uploadBlobToAntiphony).mock.calls[0];
-        expect('space' in arg).toBe(false);
+        expect(res.status).toBe(502);
+        expect(uploadBlobToAntiphony).not.toHaveBeenCalled();
     });
 
     it("stores a prompt's audio (no parent) public, without looking for a space", async () => {

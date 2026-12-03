@@ -1,4 +1,5 @@
 import { logger } from './logger.js';
+import { antiphonyAudioAuthHeaders } from './antiphony-client.js';
 
 /**
  * Where the BFF gets an mp3 rendition of a stored reply.
@@ -189,7 +190,12 @@ export async function isRenditionReady(renditionUrl: string): Promise<boolean> {
     const timer = setTimeout(() => controller.abort(), RENDITION_PROBE_TIMEOUT_MS);
 
     try {
-        const res = await fetch(renditionUrl, { method: 'HEAD', signal: controller.signal });
+        const res = await fetch(renditionUrl, {
+            method: 'HEAD',
+            headers: antiphonyAudioAuthHeaders(renditionUrl),
+            redirect: 'manual',
+            signal: controller.signal,
+        });
         if (!res.ok) {
             logger.warn({ status: res.status }, '[rendition] probe failed; download falls back to the raw blob');
             return false;

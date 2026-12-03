@@ -1,7 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { getVoicemailRouting } from '../../../lib/ports/bindings.js';
@@ -77,7 +76,9 @@ async function fetchPost(c: Context, postId: string, uid: string): Promise<Antip
     return res.ok ? (res.data ?? null) : null;
 }
 
-app.get('/routing', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.read), async (c) => {
+// No IP-keyed rateLimit here: server-to-server calls from apps/telephony share
+// one Worker egress IP.
+app.get('/routing', requireSystemAuth({ callers: ['telephony'] }), async (c) => {
     const parsed = z.object({ uid: z.string().min(1).max(128) }).safeParse({ uid: c.req.query('uid') });
     if (!parsed.success) {
         return c.json(errorEnvelope(c, 'Missing or invalid uid query param'), 400);

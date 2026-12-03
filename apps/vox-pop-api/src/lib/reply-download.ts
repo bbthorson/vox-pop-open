@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { ReplierForOwner } from 'shared/types/views';
 import { buildAudioDownloadFilename, phoneLastFour } from 'shared/utils';
 import { buildRenditionDownloadUrl, isRenditionReady } from './audio-rendition.js';
+import { antiphonyAudioAuthHeaders } from './antiphony-client.js';
 import { MEDIA_TOKEN_TTL_SECONDS, mediaDownloadUrl, mintMediaToken } from './media-token.js';
 import { logger } from './logger.js';
 
@@ -127,7 +128,12 @@ async function probeOriginalContentType(sourceUrl: string): Promise<string | nul
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ORIGINAL_PROBE_TIMEOUT_MS);
     try {
-        const res = await fetch(sourceUrl, { method: 'HEAD', signal: controller.signal });
+        const res = await fetch(sourceUrl, {
+            method: 'HEAD',
+            headers: antiphonyAudioAuthHeaders(sourceUrl),
+            redirect: 'manual',
+            signal: controller.signal,
+        });
         if (!res.ok) {
             logger.warn({ status: res.status }, '[download] original probe failed; naming it .webm');
             return null;

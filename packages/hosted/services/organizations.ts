@@ -7,7 +7,7 @@ import {
     OrgInviteRecordSchema,
 } from 'shared/types/records';
 import type { OrganizationView, OrganizationMemberView, OrgInviteView } from 'shared/types/views';
-import { NotFoundError } from 'shared/errors';
+import { ConflictError, ForbiddenError, NotFoundError } from 'shared/errors';
 import type { OrganizationDependencies } from '../ports/organizations-dependencies';
 
 /**
@@ -183,7 +183,10 @@ export class OrganizationService {
         invitedBy?: string,
     ): Promise<OrganizationMemberRecord> {
         const existingRole = await this.deps.getMemberRole(orgId, userId);
-        if (existingRole !== null) throw new Error('User is already a member');
+        if (existingRole !== null) throw new ConflictError('User is already a member');
+
+        const targetUser = await this.deps.loadUser(userId);
+        if (!targetUser) throw new NotFoundError('User not found');
 
         const memberData: OrganizationMemberRecord = {
             orgId,
@@ -203,8 +206,8 @@ export class OrganizationService {
      */
     async updateMemberRole(orgId: string, userId: string, role: 'admin' | 'member'): Promise<void> {
         const currentRole = await this.deps.getMemberRole(orgId, userId);
-        if (currentRole === null) throw new Error('Member not found');
-        if (currentRole === 'owner') throw new Error('Cannot change owner role');
+        if (currentRole === null) throw new NotFoundError('Member not found');
+        if (currentRole === 'owner') throw new ForbiddenError('Cannot change owner role');
 
         await this.deps.updateMemberRole(orgId, userId, role);
     }
@@ -214,8 +217,8 @@ export class OrganizationService {
      */
     async removeMember(orgId: string, userId: string): Promise<void> {
         const currentRole = await this.deps.getMemberRole(orgId, userId);
-        if (currentRole === null) throw new Error('Member not found');
-        if (currentRole === 'owner') throw new Error('Cannot remove the owner');
+        if (currentRole === null) throw new NotFoundError('Member not found');
+        if (currentRole === 'owner') throw new ForbiddenError('Cannot remove the owner');
 
         await this.deps.deleteMember(orgId, userId);
     }
@@ -263,22 +266,27 @@ export class OrganizationService {
     }
 
     /**
-     * Accepts an invite: marks it accepted and adds the user as a member.
-     * Reads invite → checks expiry → writes member → updates invite.
-     * This is orchestration, not a transaction — sequential service calls
-     * match the existing non-atomic behavior.
+     * Accepts an invite: verifies recipient & non-membership, marks the invite
+     * accepted atomically when the backing store supports transactions, and
+     * adds the user as a member without overwriting an existing role.
      */
     async acceptInvite(orgId: string, inviteId: string, userId: string): Promise<OrganizationMemberRecord> {
-        const invite = await this.deps.getInviteById(orgId, inviteId);
-        if (!invite) throw new Error('Invite not found');
-        if (invite.status !== 'pending') throw new Error('Invite is no longer valid');
-
-        // Check expiry.
         const now = this.deps.now();
-        if (invite.expiresAt < now) {
-            await this.deps.updateInviteStatus(orgId, inviteId, 'expired');
-            throw new Error('Invite has expired');
+
+        if (this.deps.acceptInviteTransaction) {
+            return this.deps.acceptInviteTransaction(orgId, inviteId, userId, now);
         }
+
+        const invite = await this.deps.getInviteById(orgId, inviteId);
+        if (!invite) throw new NotFoundError('Invite not found');
+        if (invite.status !== 'pending') throw new ConflictError('Invite is no longer valid');
+        if (invite.expiresAt <= now) {
+            await this.deps.updateInviteStatus(orgId, inviteId, 'expired');
+            throw new ConflictError('Invite has expired');
+        }
+
+        const existingRole = await this.deps.getMemberRole(orgId, userId);
+        if (existingRole !== null) throw new ConflictError('User is already a member');
 
         const memberData: OrganizationMemberRecord = {
             orgId,

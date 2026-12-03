@@ -132,7 +132,12 @@ export async function deleteUserRows(uid: string): Promise<UserRowCounts> {
         SELECT count(*)::int AS n FROM d
     `);
     await counted('handles', sql`
-        WITH d AS (DELETE FROM handles WHERE uid = ${uid} RETURNING 1) SELECT count(*)::int AS n FROM d
+        WITH d AS (
+            DELETE FROM handles
+            WHERE uid = ${uid}
+               OR org_id IN (SELECT id FROM organizations WHERE owner_id = ${uid})
+            RETURNING 1
+        ) SELECT count(*)::int AS n FROM d
     `);
     await counted('organization_invites', sql`
         WITH d AS (DELETE FROM organization_invites WHERE invited_by = ${uid} RETURNING 1)

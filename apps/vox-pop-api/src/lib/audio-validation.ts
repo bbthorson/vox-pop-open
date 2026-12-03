@@ -37,14 +37,20 @@ type AudioValidation = { ok: true; mimeType: string } | { ok: false; message: st
  * route.
  */
 export function validateAudioFile(file: File): AudioValidation {
+    if (file.size === 0) {
+        return { ok: false, message: 'Audio file is empty' };
+    }
     if (file.size > MAX_AUDIO_SIZE) {
         return { ok: false, message: 'File too large (max 25MB)' };
     }
 
-    const mimeType = file.type || 'audio/mp4';
-    if (!ALLOWED_AUDIO_TYPES.has(mimeType)) {
-        return { ok: false, message: `Unsupported audio type: ${mimeType}` };
+    // Mirror Antiphony's `normalizeAudioMimeType`: strip parameters such as
+    // `;codecs=opus` (standard MediaRecorder output) and lowercase before
+    // checking the allowlist. Empty `file.type` defaults to `audio/mp4`.
+    const baseType = (file.type || 'audio/mp4').split(';', 1)[0]?.trim().toLowerCase() || 'audio/mp4';
+    if (!ALLOWED_AUDIO_TYPES.has(baseType)) {
+        return { ok: false, message: `Unsupported audio type: ${baseType}` };
     }
 
-    return { ok: true, mimeType };
+    return { ok: true, mimeType: baseType };
 }

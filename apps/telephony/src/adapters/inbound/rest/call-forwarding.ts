@@ -71,7 +71,7 @@ const MAX_VERIFICATION_ATTEMPTS = 5;
 // when both arrive. The legacy branch goes with the follow-up migration.
 const SetupSchema = z
     .object({
-        phoneNumber: z.string().regex(/^\+?\d{10,15}$/, 'Invalid phone number'),
+        phoneNumber: z.string().regex(/^\+[1-9]\d{6,14}$/, 'Must be a valid E.164 phone number'),
         numberKind: NumberKindSchema.optional(),
         tier: z.enum(['free', 'paid']).optional(),
     })
@@ -176,6 +176,13 @@ app.post('/', requireUserBearer(), requireVerifiedUser(), requireCreatorPro('tel
     if (!parsed.success) {
         return c.json(
             errorEnvelope(c, parsed.error.issues[0]?.message || 'Invalid input'),
+            400,
+        );
+    }
+
+    if (!isAllowedDestination(parsed.data.phoneNumber)) {
+        return c.json(
+            errorEnvelope(c, 'That phone number is in a country Vox Pop does not currently support'),
             400,
         );
     }

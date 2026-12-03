@@ -66,7 +66,10 @@ const app = new Hono();
 
 // Telephony's ingress path: an inbound call arrives, the number resolves to
 // a uid. apps/web has no reason to look a user up by phone.
-app.post('/by-phone', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.write), async (c) => {
+// No IP-keyed rateLimit here: every call arrives from apps/telephony's Worker
+// egress IP, so an IP bucket caps the entire platform rather than a caller.
+// Telephony enforces per-caller / per-viewer limits at its own edge.
+app.post('/by-phone', requireSystemAuth({ callers: ['telephony'] }), async (c) => {
     let body: unknown;
     try {
         body = await c.req.json();
@@ -147,7 +150,7 @@ app.put('/:uid/tier', requireSystemAuth({ callers: ['ops'] }), rateLimit(RATE_LI
     return c.json({ success: true as const, data: { uid: uidParsed.data, tier } }, 200);
 });
 
-app.get('/:uid', requireSystemAuth({ callers: ['telephony'] }), rateLimit(RATE_LIMITS.read), async (c) => {
+app.get('/:uid', requireSystemAuth({ callers: ['telephony'] }), async (c) => {
     const parsed = UidSchema.safeParse(c.req.param('uid'));
     if (!parsed.success) {
         return c.json(errorEnvelope(c, 'Invalid uid', { issues: parsed.error.issues }), 400);

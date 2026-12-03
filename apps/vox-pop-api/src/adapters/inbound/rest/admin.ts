@@ -117,7 +117,7 @@ function adminRoute(
     // which distinguishes "this path is real but not for your tier" from the
     // 404 a nonexistent path gets — handing back exactly the map the 404 exists
     // to withhold. The route-matrix test asserts the 404 for a responder.
-    return [requireAuth({ audiences: ['creator', 'responder'] }), requireAdmin(), rateLimit(limit)];
+    return [requireAuth({ audiences: ['creator', 'responder', 'api'] }), requireAdmin(), rateLimit(limit)];
 }
 
 /**
