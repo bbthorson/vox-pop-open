@@ -48,6 +48,8 @@ const OTP_ERROR_CODES = {
     invalidOtp: 'INVALID_OTP',
     /** The number is already bound to a different account (409). */
     phoneInUse: 'PHONE_IN_USE',
+    /** The phone number's country calling code is not enabled for SMS OTP (400). */
+    unsupportedCountry: 'UNSUPPORTED_COUNTRY',
     /** An operator disabled the account the number belongs to (403). */
     accountDisabled: 'account_disabled',
     /** Its owner deactivated the account the number belongs to (403). */
@@ -89,6 +91,8 @@ export function classifyOtpError(error: unknown, which: 'phone' | 'code'): AuthE
             return { code: 'invalid-credential', which: 'code' };
         case OTP_ERROR_CODES.phoneInUse:
             return { code: 'credential-in-use' };
+        case OTP_ERROR_CODES.unsupportedCountry:
+            return { code: 'unsupported-country' };
         // The code was right; the account behind the number may not sign in.
         // Before these cases a refused account fell through to the generic
         // "Something went wrong", which invites a retry that never helps.

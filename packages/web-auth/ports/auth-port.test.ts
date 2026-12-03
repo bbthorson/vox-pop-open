@@ -244,6 +244,8 @@ describe('Result<T, E> helpers', () => {
                     return 'That number is already linked to another account.';
                 case 'account-unavailable':
                     return error.reason === 'deactivated' ? 'Account deactivated.' : 'Account disabled.';
+                case 'unsupported-country':
+                    return 'SMS verification is not available for that country code.';
                 case 'internal-error':
                     return `Something went wrong (${error.cause}). Please try again.`;
                 default: {

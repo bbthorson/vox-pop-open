@@ -145,6 +145,21 @@ export function useReply(replyId: string) {
 }
 
 /**
+ * Resolve a playable audio URL for a voicemail. Signed reply URLs are stripped
+ * before SQLite persistence, so when `cachedAudioUrl` is null we resolve a
+ * fresh signed URL from memory or `GET /replies/{id}`.
+ */
+export function useReplyAudioUrl(replyId: string, cachedAudioUrl: string | null | undefined) {
+    const { user } = useAuth();
+    return useQuery<string | null>({
+        queryKey: [...queryKeys.inbox.detail(replyId), 'audio-url'],
+        queryFn: () => inbox.fetchReplyAudioUrl(replyId),
+        enabled: user != null && Boolean(replyId) && !cachedAudioUrl,
+        staleTime: 5 * 60_000,
+    });
+}
+
+/**
  * Unread badge count.
  *
  * Mounts the DEFAULT feed, which is also what the Inbox tab mounts whenever the

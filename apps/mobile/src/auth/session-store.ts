@@ -121,6 +121,8 @@ type Listener = (session: Session | null) => void;
  */
 let cached: Session | null = null;
 let loaded = false;
+let loadingPromise: Promise<Session | null> | null = null;
+let sessionGeneration = 0;
 const listeners = new Set<Listener>();
 
 /**
@@ -153,42 +155,57 @@ function msUntilExpiry(session: Session): number {
 }
 
 /**
- * Read the persisted session into memory. Idempotent, and the only function
- * here that touches disk on the read path.
+ * Read the persisted session into memory. Idempotent, single-flighted, and the
+ * only function here that touches disk on the read path.
  */
 export async function loadSession(): Promise<Session | null> {
     if (loaded) return cached;
+    if (loadingPromise) return loadingPromise;
 
-    try {
-        // Sweep the pre-collapse keys regardless of what we find. They hold a
-        // credential this app can no longer present.
-        void AsyncStorage.multiRemove(LEGACY_KEYS).catch(() => {});
+    const genAtStart = sessionGeneration;
+    loadingPromise = (async () => {
+        try {
+            // Sweep the pre-collapse keys regardless of what we find. They hold a
+            // credential this app can no longer present.
+            void AsyncStorage.multiRemove(LEGACY_KEYS).catch(() => {});
 
-        const raw = await AsyncStorage.getItem(SESSION_KEY);
-        if (raw) {
-            const parsed = PersistedSessionSchema.safeParse(JSON.parse(raw));
-            if (parsed.success) {
-                accountChangeHandler?.(parsed.data.user.uid);
-                cached = parsed.data;
-            } else {
-                // A half-written or older-shaped blob. Signing the user out
-                // beats hydrating an identity whose `uid` is `undefined`.
-                await clearSession();
+            const raw = await AsyncStorage.getItem(SESSION_KEY);
+            // If saveSession() or clearSession() landed while reading disk, do
+            // not clobber the newer in-memory state.
+            if (sessionGeneration !== genAtStart) return cached;
+
+            if (raw) {
+                const parsed = PersistedSessionSchema.safeParse(JSON.parse(raw));
+                if (parsed.success) {
+                    accountChangeHandler?.(parsed.data.user.uid);
+                    cached = parsed.data;
+                } else {
+                    // A half-written or older-shaped blob. Signing the user out
+                    // beats hydrating an identity whose `uid` is `undefined`.
+                    await clearSession();
+                }
             }
+        } catch {
+            // Unparseable JSON, or storage unavailable. Start signed out rather
+            // than throwing out of app startup.
+            if (sessionGeneration === genAtStart) cached = null;
+        } finally {
+            loadingPromise = null;
         }
-    } catch {
-        // Unparseable JSON, or storage unavailable. Start signed out rather
-        // than throwing out of app startup.
-        cached = null;
-    }
 
-    loaded = true;
-    emit();
-    return cached;
+        if (sessionGeneration === genAtStart) {
+            loaded = true;
+            emit();
+        }
+        return cached;
+    })();
+
+    return loadingPromise;
 }
 
 /** Persist a session and notify subscribers. Called at the end of sign-in. */
 export async function saveSession(session: Session): Promise<void> {
+    sessionGeneration += 1;
     accountChangeHandler?.(session.user.uid);
     cached = session;
     loaded = true;
@@ -219,6 +236,7 @@ export async function updateSessionUser(patch: Partial<SessionUser>): Promise<vo
  * rejection.
  */
 export async function clearSession(): Promise<void> {
+    sessionGeneration += 1;
     cached = null;
     loaded = true;
     await AsyncStorage.removeItem(SESSION_KEY);
@@ -271,6 +289,8 @@ export function renewSession(): Promise<boolean> {
     renewal = (async () => {
         const current = cached;
         if (!current) return false;
+        const genAtStart = sessionGeneration;
+        const uidAtStart = current.user.uid;
 
         try {
             const res = await fetch(`${API_URL}/api/v1/auth/session/refresh`, {
@@ -283,10 +303,11 @@ export function renewSession(): Promise<boolean> {
             });
 
             if (res.status === 401) {
-                // Expired, unknown, or burned for reuse — the family is dead and
-                // no retry can revive it. Clearing locally is what moves the app
-                // to the login screen instead of failing every screen separately.
-                await clearSession();
+                // Only clear if the same session is still active — a sign-in as
+                // a different user may have landed while this refresh was in flight.
+                if (sessionGeneration === genAtStart && cached?.user.uid === uidAtStart) {
+                    await clearSession();
+                }
                 return false;
             }
             if (!res.ok) return false;
@@ -294,10 +315,12 @@ export function renewSession(): Promise<boolean> {
             const parsed = RenewResponseSchema.safeParse(await res.json().catch(() => null));
             if (!parsed.success) return false;
 
-            // Re-read `cached` rather than closing over `current`: a sign-out
-            // can land while this request is in flight, and writing the renewed
-            // session back then would resurrect a session the user just ended.
-            if (!cached) return false;
+            // Re-read `cached` and generation rather than closing over `current`:
+            // a sign-out or account switch can land while this request is in flight,
+            // and writing the renewed tokens back would corrupt the new account.
+            if (sessionGeneration !== genAtStart || !cached || cached.user.uid !== uidAtStart) {
+                return false;
+            }
 
             await saveSession({
                 accessToken: parsed.data.data.accessToken,
@@ -367,6 +390,8 @@ export function subscribeToSession(listener: Listener): () => void {
 export function resetSessionCacheForTests(): void {
     cached = null;
     loaded = false;
+    loadingPromise = null;
+    sessionGeneration = 0;
     renewal = null;
     listeners.clear();
     accountChangeHandler = null;

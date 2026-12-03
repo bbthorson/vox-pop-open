@@ -30,8 +30,8 @@ describe('classifyFailure', () => {
         }
     });
 
-    it('treats throttles and timeouts as transient', () => {
-        for (const status of [408, 425, 429]) {
+    it('treats throttles, timeouts, and auth expiry (401) as transient', () => {
+        for (const status of [401, 408, 425, 429]) {
             expect(classifyFailure(withStatus(status))).toBe('transient');
         }
     });
@@ -39,7 +39,7 @@ describe('classifyFailure', () => {
     it('treats a refusal as permanent', () => {
         // The server answered and said no. The identical payload gets the
         // identical answer, so retrying it forever helps nobody.
-        for (const status of [400, 401, 403, 404, 409, 422]) {
+        for (const status of [400, 403, 404, 409, 422]) {
             expect(classifyFailure(withStatus(status))).toBe('permanent');
         }
     });

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { useForm, useFieldArray, useWatch } from 'react-hook-form';
@@ -98,6 +98,12 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    return () => {
+      if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+    };
+  }, [avatarPreview]);
+
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -145,6 +151,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
 
       toast.success('Profile updated!');
       setAvatarFile(null);
+      setAvatarPreview(null);
       router.refresh();
     } catch (err) {
       console.error('Error updating profile:', err);

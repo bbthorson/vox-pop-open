@@ -186,6 +186,13 @@ export const AuthErrorSchema = z.discriminatedUnion('code', [
     }),
     z.object({
         /**
+         * The phone number's country calling code is not enabled for SMS OTP
+         * verification (BFF emits `UNSUPPORTED_COUNTRY`).
+         */
+        code: z.literal('unsupported-country'),
+    }),
+    z.object({
+        /**
          * Catch-all for adapter errors that don't fit a more specific
          * code. Carries the underlying message for logs and diagnostic
          * display, but should be USED SPARINGLY — every recurring

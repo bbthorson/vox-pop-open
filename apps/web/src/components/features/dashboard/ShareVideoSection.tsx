@@ -68,8 +68,8 @@ function saveBlobUrl(url: string, filename: string): void {
 function saveTextFile(text: string, filename: string, type: string): void {
     const url = URL.createObjectURL(new Blob([text], { type }));
     saveBlobUrl(url, filename);
-    // The click has already queued the download; release the URL after it.
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    // Give the browser a full second to start reading the blob before revoking.
+    setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 /** `AbortError` is how the share sheet reports the user dismissing it. */
@@ -165,7 +165,16 @@ export function usePromptAwaitingTranscript(
     useEffect(() => {
         if (!pending) return;
         let live = true;
+        let inFlight = false;
+        let attempts = 0;
+        const MAX_POLL_ATTEMPTS = 60;
         const timer = setInterval(async () => {
+            if (inFlight) return;
+            if (++attempts > MAX_POLL_ATTEMPTS) {
+                clearInterval(timer);
+                return;
+            }
+            inFlight = true;
             try {
                 const next = adaptPrompt(
                     await authenticatedApi.getData(`/prompts/${encodeURIComponent(promptId)}`),
@@ -173,6 +182,8 @@ export function usePromptAwaitingTranscript(
                 if (live && next) setFresh({ view: next, requests });
             } catch {
                 // Try again on the next tick.
+            } finally {
+                inFlight = false;
             }
         }, TRANSCRIPT_POLL_MS);
         return () => {

@@ -163,11 +163,14 @@ export function useCreatePrompt(): UseCreatePromptResult {
     ]);
 
     // --- Submit -------------------------------------------------------------
+    const submitGenRef = useRef(0);
+
     const submit = useCallback(async () => {
         const recording = recorder.recording;
         if (recording == null) return;
         if (!canSubmitPrompt({ hasRecording: true, title, state })) return;
 
+        const gen = submitGenRef.current;
         dispatch({ type: 'SUBMIT' });
 
         // Captured up front so a keystroke landing while the request is in
@@ -182,8 +185,10 @@ export function useCreatePrompt(): UseCreatePromptResult {
         if (blob === null) {
             try {
                 blob = await uploadRecording(uri);
+                if (submitGenRef.current !== gen) return;
                 dispatch({ type: 'UPLOADED', blob });
             } catch (err) {
+                if (submitGenRef.current !== gen) return;
                 dispatch({ type: 'FAILED', message: describeCreatePromptError(err, 'upload') });
                 return;
             }
@@ -200,12 +205,14 @@ export function useCreatePrompt(): UseCreatePromptResult {
                 idempotencyKey: state.idempotencyKey,
                 denoise: denoiseOffer === 'toggle' && denoise,
             });
+            if (submitGenRef.current !== gen) return;
             dispatch({ type: 'CREATED', postId });
             // Only now is the recording safe to forget.
             await clearPromptDraft();
             void queryClient.invalidateQueries({ queryKey: queryKeys.prompts.all });
             toast.success('Prompt published');
         } catch (err) {
+            if (submitGenRef.current !== gen) return;
             // The noise-removal gate, not a failure: swap the switch for the
             // upsell and let the next press publish without it. The blob is
             // kept, so that press does not re-upload.
@@ -220,6 +227,7 @@ export function useCreatePrompt(): UseCreatePromptResult {
     }, [recorder.recording, title, description, state, queryClient, denoise, denoiseOffer]);
 
     const discard = useCallback(() => {
+        submitGenRef.current += 1;
         recorder.discardRecording();
         setTitle('');
         setDescription('');

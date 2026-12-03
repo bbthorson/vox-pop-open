@@ -104,7 +104,7 @@
                 // `/{handle}/{promptId}` from its own path, ignoring query params —
                 // so no `?mode=embed` is needed (that flag is an apps/public render
                 // switch). We still forward `mode` so future embed-app modes work.
-                const newSrc = `${domain}/${handle}/${promptId}?mode=${mode}`;
+                const newSrc = `${domain}/${encodeURIComponent(handle)}/${encodeURIComponent(promptId)}?mode=${encodeURIComponent(mode)}`;
                 // Both connectedCallback and attributeChangedCallback call
                 // render() during init; only touch src when it actually changes
                 // so we don't trigger a redundant iframe reload. Compare the

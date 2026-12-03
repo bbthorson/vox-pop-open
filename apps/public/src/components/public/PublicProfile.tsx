@@ -145,7 +145,7 @@ export function PublicProfile({ user, prompts }: PublicProfileProps) {
                                 {user.bluesky && (
                                     <li>
                                         <a
-                                            href={`https://bsky.app/profile/${user.bluesky.handle}`}
+                                            href={`https://bsky.app/profile/${encodeURIComponent(user.bluesky.handle)}`}
                                             target="_blank"
                                             rel="noopener noreferrer me"
                                             className="text-primary underline underline-offset-2 decoration-primary/40 hover:decoration-primary break-all"

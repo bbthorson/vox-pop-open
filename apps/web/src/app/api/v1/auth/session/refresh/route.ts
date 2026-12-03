@@ -70,9 +70,12 @@ async function postHandler(request: NextRequest) {
         return clearLoginCookies(jsonError('No session to refresh', 401, 'NO_SESSION'));
     }
 
-    const pair = await refreshServerSession(refreshToken);
+    const result = await refreshServerSession(refreshToken);
 
-    if (!pair) {
+    if (!result.ok) {
+        if (result.reason === 'transient') {
+            return jsonError('Session refresh temporarily unavailable', 503, 'REFRESH_UNAVAILABLE');
+        }
         // Expired, unknown, or replayed. All three mean this credential can
         // never work again, so the cookies go — leaving them would put the
         // client in a renew-fail-renew loop against a dead family. The BFF
@@ -85,8 +88,8 @@ async function postHandler(request: NextRequest) {
     // the new access token — which is the value the calling adapter will read
     // back out on its next `getToken()`.
     return attachRefreshedCookies(
-        jsonData({ accessExpiresAt: pair.accessExpiresAt }),
-        pair,
+        jsonData({ accessExpiresAt: result.pair.accessExpiresAt }),
+        result.pair,
         request.nextUrl.protocol === 'https:',
     );
 }

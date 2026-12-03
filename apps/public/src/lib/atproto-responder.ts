@@ -121,7 +121,16 @@ export async function finishAtprotoSignIn(code: string): Promise<{ ok: true } | 
     if (!verifier) return { ok: false, message: describeAtprotoError('missing_verifier') };
 
     const result = await completeAtprotoSignIn(code, verifier);
-    return result.ok ? { ok: true } : { ok: false, message: describeAtprotoError('signin_failed') };
+    if (result.ok) return { ok: true };
+    if (result.error.code === 'account-unavailable') {
+        return {
+            ok: false,
+            message: describeAtprotoError(
+                result.error.reason === 'deactivated' ? 'account_deactivated' : 'account_disabled',
+            ),
+        };
+    }
+    return { ok: false, message: describeAtprotoError('signin_failed') };
 }
 
 /** What the replier is told for each `#atproto_error=` reason. */
@@ -135,6 +144,10 @@ export function describeAtprotoError(reason: string): string {
             return 'Sign-in was cancelled or didn’t finish. Try again, or use a text code.';
         case 'missing_verifier':
             return 'Sign-in has to finish in the same browser tab it started in. Try again.';
+        case 'account_disabled':
+            return 'This account has been disabled. Contact support if you think this is a mistake.';
+        case 'account_deactivated':
+            return 'This account was deactivated. Contact support if you want it restored.';
         default:
             return 'Signing in with AT Protocol didn’t work. Try again, or use a text code.';
     }

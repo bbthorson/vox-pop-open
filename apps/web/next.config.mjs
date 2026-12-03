@@ -240,7 +240,9 @@ const nextConfig = {
           // Cloudflare Web Analytics beacon. It isn't injected (decision 5), so
           // it's gone. If Web Analytics is ever switched on for this zone, it
           // will show up as script-src reports at /api/v1/csp-report.
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+          process.env.NODE_ENV === 'production'
+            ? "script-src 'self' 'unsafe-inline'"
+            : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
           // No Google Fonts hosts. The three self-contained fallback pages
           // (`global-error.tsx`, `public/404.html`, `public/offline.html`)
           // render outside the root layout, so they can't use next/font. They
@@ -262,11 +264,14 @@ const nextConfig = {
           //
           // `cdn.bsky.app` serves the Bluesky avatars on /login's typeahead and
           // remembered-account cards.
-          "img-src 'self' data: blob: https://avatars.voxpop.audio https://picsum.photos https://cdn.bsky.app",
+          "img-src 'self' data: blob: https://avatars.voxpop.audio https://cdn.bsky.app",
           "font-src 'self'",
           `connect-src ${connectSrc}`,
           // reCAPTCHA's iframe was the only third-party frame. It's gone.
           "frame-src 'self'",
+          // The creator inbox and admin console are never embeddable.
+          "frame-ancestors 'none'",
+          "form-action 'self'",
           // Audio comes from Antiphony's audio PROXY (`antiphonyBaseUrl`
           // above), not from a signed Storage URL. That changed in Antiphony
           // 0.5.0 — the proxy streams the bytes because R2 bindings cannot mint

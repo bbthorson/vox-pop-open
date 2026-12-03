@@ -48,7 +48,7 @@ export function protectedRoute<TParams = Record<string, string>>(
       const uid = await getAuthenticatedUid(req);
       if (!uid) {
         return NextResponse.json(
-          { status: 'error', message: 'Unauthorized' },
+          { error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } },
           { status: 401 },
         );
       }

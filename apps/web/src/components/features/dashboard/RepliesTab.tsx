@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import dynamic from 'next/dynamic';
-import { useQuery } from '@tanstack/react-query';
+import { useAuthedQuery } from '@/hooks/use-authed-query';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { ReplyFeedPanel } from './panels/ReplyFeedPanel';
@@ -300,7 +300,7 @@ export function RepliesTab({
     // instant; otherwise the query fires once on mount.
     const inFeedReply = replies.find((r) => r.record.id === selectedReplyId) ?? null;
     const authenticatedApi = useAuthenticatedApi();
-    const fallbackReplyQuery = useQuery({
+    const fallbackReplyQuery = useAuthedQuery({
         queryKey: ['reply', selectedReplyId],
         // Only fetch when (a) an id is selected and (b) it's not already in
         // the loaded feed pages. Avoids a redundant round-trip for the

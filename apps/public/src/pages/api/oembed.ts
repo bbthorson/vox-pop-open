@@ -15,8 +15,10 @@ export const GET: APIRoute = async ({ request }) => {
   const urlObj = new URL(request.url);
   const url = urlObj.searchParams.get('url');
   const format = urlObj.searchParams.get('format') || 'json';
-  const maxwidth = parseInt(urlObj.searchParams.get('maxwidth') || '480', 10);
-  const maxheight = parseInt(urlObj.searchParams.get('maxheight') || '600', 10);
+  const rawMaxWidth = parseInt(urlObj.searchParams.get('maxwidth') || '480', 10);
+  const rawMaxHeight = parseInt(urlObj.searchParams.get('maxheight') || '600', 10);
+  const maxwidth = Number.isFinite(rawMaxWidth) && rawMaxWidth > 0 ? Math.max(100, rawMaxWidth) : 480;
+  const maxheight = Number.isFinite(rawMaxHeight) && rawMaxHeight > 0 ? Math.max(100, rawMaxHeight) : 600;
 
   if (format !== 'json') {
     return new Response(JSON.stringify({ error: 'Only JSON format is supported' }), {
@@ -114,6 +116,9 @@ export const GET: APIRoute = async ({ request }) => {
 function parsePromptUrl(url: string): { handle: string; promptId: string } | null {
   try {
     const parsed = new URL(url);
+    const expectedOrigin = new URL(APP_CONFIG.PUBLIC_BASE_URL).origin;
+    if (parsed.origin !== expectedOrigin) return null;
+
     const segments = parsed.pathname.split('/').filter(Boolean);
 
     if (segments.length !== 2) return null;

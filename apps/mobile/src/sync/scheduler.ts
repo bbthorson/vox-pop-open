@@ -67,6 +67,7 @@ export function requestSync(): void {
 }
 
 function handleResult(result: SyncResult): void {
+    if (!installed) return;
     if (!result.stalled) {
         stallStreak = 0;
         return;
@@ -76,11 +77,13 @@ function handleResult(result: SyncResult): void {
 }
 
 function scheduleRetry(delayMs: number): void {
+    if (!installed) return;
     // Never stack timers: a pass can be requested from three places, and each
     // stalling one would otherwise leave its own retry behind.
     clearRetry();
     retryTimer = setTimeout(() => {
         retryTimer = null;
+        if (!installed) return;
         void sync().then(handleResult);
     }, delayMs);
 }

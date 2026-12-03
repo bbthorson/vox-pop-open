@@ -1,5 +1,5 @@
 import { API_URL } from '@/config/app';
-import { clearSession, getSessionToken } from '@/auth/session-store';
+import { clearSession, getSessionToken, peekSession } from '@/auth/session-store';
 import { ApiError } from './api-error';
 import { unwrapEnvelope } from './envelope';
 
@@ -47,11 +47,6 @@ const BASE = `${API_URL}/api/v1`;
  * URL in `embed.url` — play it directly, as apps/web and apps/embed do.
  */
 
-async function getAuthHeaders(): Promise<Record<string, string>> {
-    const token = await getSessionToken();
-    return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 async function handleResponse<T>(response: Response): Promise<T> {
     if (!response.ok) {
         const body = await response.text();
@@ -86,15 +81,33 @@ async function handleResponse<T>(response: Response): Promise<T> {
     return response.json();
 }
 
+const REQUEST_TIMEOUT_MS = 20_000;
+
+async function fetchWithTimeout(url: string, options: RequestInit): Promise<Response> {
+    if (options.signal) {
+        return fetch(url, options);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+        return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 /**
  * Drop the local session when the server says it is dead.
  *
- * Gated on there *being* a session so an unauthenticated call that 401s (a
- * request that raced sign-out, say) doesn't emit a spurious signed-out event to
- * every subscriber.
+ * Uses `peekSession()` (never `getSessionToken()`, which proactively renews)
+ * and compares against `failedToken` so a stale in-flight 401 never wipes a
+ * newer valid session.
  */
-async function handleUnauthorized(): Promise<void> {
-    if (await getSessionToken()) await clearSession();
+async function handleUnauthorized(failedToken: string | null): Promise<void> {
+    if (!failedToken) return;
+    if (peekSession()?.accessToken === failedToken) {
+        await clearSession();
+    }
 }
 
 /**
@@ -102,10 +115,11 @@ async function handleUnauthorized(): Promise<void> {
  * Paths should be relative, e.g. '/prompts', '/users/me'.
  */
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-    const authHeaders = await getAuthHeaders();
+    const token = await getSessionToken();
+    const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
     const url = `${BASE}${path}`;
 
-    const response = await fetch(url, {
+    const response = await fetchWithTimeout(url, {
         ...options,
         headers: {
             'Content-Type': 'application/json',
@@ -117,7 +131,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     // No retry: see the module note. The session is cleared so `AuthProvider`
     // sees the sign-out and routes to /login, rather than every screen showing
     // its own 401 error state around an account nobody is signed into.
-    if (response.status === 401) await handleUnauthorized();
+    if (response.status === 401) await handleUnauthorized(token);
 
     return handleResponse<T>(response);
 }
@@ -223,10 +237,11 @@ export const apiClient = {
     },
 
     async postMultipart<T>(path: string, formData: FormData): Promise<T> {
-        const authHeaders = await getAuthHeaders();
+        const token = await getSessionToken();
+        const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
         const url = `${BASE}${path}`;
 
-        const response = await fetch(url, {
+        const response = await fetchWithTimeout(url, {
             method: 'POST',
             headers: {
                 ...authHeaders,
@@ -235,7 +250,7 @@ export const apiClient = {
             body: formData,
         });
 
-        if (response.status === 401) await handleUnauthorized();
+        if (response.status === 401) await handleUnauthorized(token);
 
         return handleResponse<T>(response);
     },

@@ -109,6 +109,7 @@ export async function getJson<S extends z.ZodTypeAny>(
     const res = await fetch(`${base}${path}`, {
         headers: authHeader ? { authorization: authHeader } : {},
         cache: 'no-store',
+        signal: AbortSignal.timeout(15_000),
     });
     if (options.allowNull && (options.nullStatuses ?? [404]).includes(res.status)) {
         const parsed = schema.safeParse(null);

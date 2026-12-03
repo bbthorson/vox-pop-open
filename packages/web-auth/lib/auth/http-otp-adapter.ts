@@ -38,7 +38,7 @@
  */
 
 import { z } from 'zod';
-import { api } from '@vox-pop/bff-client/client';
+import { api, ApiError } from '@vox-pop/bff-client/client';
 import {
     ok,
     err,
@@ -263,10 +263,13 @@ export class HttpOtpAuthAdapter implements AuthPort {
      * There is nothing to renew: the responder tier has no refresh token by
      * design (§ 3.1).
      */
-    async getToken(): Promise<Result<string, AuthError>> {
+    async getToken(opts?: { forceRefresh?: boolean }): Promise<Result<string, AuthError>> {
         if (!this.accessToken) return err({ code: 'not-signed-in' });
 
-        if (isExpired(this.expiresAtMs)) {
+        // Responder sessions have no refresh token. A forceRefresh request only
+        // arrives after a 401 from the BFF — meaning the stored JWT was rejected
+        // or revoked server-side. Clear it so the UI re-prompts instead of looping.
+        if (opts?.forceRefresh || isExpired(this.expiresAtMs)) {
             this.endSession();
             return err({ code: 'not-signed-in' });
         }
@@ -366,6 +369,14 @@ export class HttpOtpAuthAdapter implements AuthPort {
             });
             return this.adoptVerifiedSession(data);
         } catch (error) {
+            if (error instanceof ApiError) {
+                if (error.code === 'account_disabled' || error.code === 'ACCOUNT_DISABLED') {
+                    return err({ code: 'account-unavailable', reason: 'disabled' });
+                }
+                if (error.code === 'account_deactivated') {
+                    return err({ code: 'account-unavailable', reason: 'deactivated' });
+                }
+            }
             return err({
                 code: 'internal-error',
                 cause: error instanceof Error ? error.message : 'AT Protocol sign-in failed',

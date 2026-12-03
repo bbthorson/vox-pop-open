@@ -163,6 +163,11 @@ export function describeAuthError(error: AuthError): AuthErrorMessage {
                         : 'This account has been disabled. Contact support if you think this is a mistake.',
                 recovery: 'contact-support',
             };
+        case 'unsupported-country':
+            return {
+                message: 'SMS verification is not currently available for that country code. Try signing in with Bluesky instead.',
+                recovery: 'refresh',
+            };
         case 'internal-error':
             // `cause` stays in logs; the user gets a clean generic line.
             return {

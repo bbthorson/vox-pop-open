@@ -104,17 +104,21 @@ function toBase64(bytes: Uint8Array): string {
     return btoa(binary);
 }
 
+const ALLOWED_AVATAR_HOSTS = new Set(['avatars.voxpop.audio', 'cdn.bsky.app']);
+
 export interface InlineAvatarOptions {
     /** Injected in tests; the global `fetch` otherwise. */
     fetchImpl?: typeof fetch;
     timeoutMs?: number;
     maxBytes?: number;
+    /** Override allowed hosts in tests; defaults to Vox Pop and Bluesky avatar CDNs. */
+    allowedHosts?: ReadonlySet<string>;
 }
 
 /**
  * Fetch `avatarUrl` and return it as a `data:` URI satori can draw, or `null`
- * for anything that can't be — no URL, not https, slow, too big, not a
- * PNG/JPEG, or any error at all. Never throws.
+ * for anything that can't be — no URL, not https, disallowed host, slow, too big,
+ * not a PNG/JPEG, or any error at all. Never throws.
  */
 export async function inlineAvatar(
     avatarUrl: string | null | undefined,
@@ -122,6 +126,7 @@ export async function inlineAvatar(
         fetchImpl = fetch,
         timeoutMs = AVATAR_TIMEOUT_MS,
         maxBytes = AVATAR_MAX_BYTES,
+        allowedHosts = ALLOWED_AVATAR_HOSTS,
     }: InlineAvatarOptions = {},
 ): Promise<string | null> {
     if (!avatarUrl) return null;
@@ -133,14 +138,21 @@ export async function inlineAvatar(
         return null;
     }
     if (url.protocol !== 'https:') return null;
+    if (!allowedHosts.has(url.hostname.toLowerCase())) return null;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const res = await fetchImpl(url.href, { signal: controller.signal, redirect: 'follow' });
+        // Do not follow arbitrary redirects to avoid SSRF against internal or
+        // unallowlisted hosts.
+        const res = await fetchImpl(url.href, { signal: controller.signal, redirect: 'manual' });
         if (!res.ok) return null;
-        // A redirect may not downgrade what the https check above admitted.
-        if (res.url && !res.url.startsWith('https:')) return null;
+        if (res.url) {
+            const finalUrl = new URL(res.url);
+            if (finalUrl.protocol !== 'https:' || !allowedHosts.has(finalUrl.hostname.toLowerCase())) {
+                return null;
+            }
+        }
 
         const bytes = await readCapped(res, maxBytes);
         if (!bytes) return null;

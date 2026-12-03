@@ -36,7 +36,12 @@ export type CallbackResult =
  * custom-scheme URLs. Only the query string is needed, and its shape is known
  * because apps/web's callback builds it.
  */
+export const AUTH_CALLBACK_URL = 'voxpop://auth/callback';
+
 export function parseCallbackUrl(url: string): CallbackResult {
+    if (!url.startsWith(`${AUTH_CALLBACK_URL}?`) && url !== AUTH_CALLBACK_URL) {
+        return { status: 'error', reason: 'invalid_callback_url' };
+    }
     const queryStart = url.indexOf('?');
     if (queryStart === -1) return { status: 'error', reason: 'missing_params' };
 

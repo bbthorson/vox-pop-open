@@ -22,7 +22,8 @@ export default function DashboardError({
     const isAuthError =
         error.message.includes('session cookie') ||
         error.message.includes('auth/') ||
-        error.message.includes('kid');
+        /\bunknown kid\b/i.test(error.message) ||
+        /\bjwt\b/i.test(error.message);
 
     // A failed server session cookie is effectively an expired session —
     // source the body copy from the shared auth-error catalog so this page

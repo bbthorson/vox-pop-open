@@ -80,7 +80,7 @@ describe('POST /api/v1/auth/session/refresh', () => {
     beforeEach(() => {
         vi.mocked(verifyOrigin).mockReturnValue(null);
         vi.mocked(rateLimit).mockResolvedValue(null);
-        vi.mocked(refreshServerSession).mockResolvedValue(FRESH_PAIR);
+        vi.mocked(refreshServerSession).mockResolvedValue({ ok: true, pair: FRESH_PAIR });
     });
 
     it('spends the refresh cookie and sets the renewed credentials', async () => {
@@ -109,7 +109,7 @@ describe('POST /api/v1/auth/session/refresh', () => {
     it('401s and clears the cookies when the refresh is rejected', async () => {
         // Expired, unknown, or replayed. Leaving the cookies would put the
         // client in a renew-fail-renew loop against a family that is dead.
-        vi.mocked(refreshServerSession).mockResolvedValue(null);
+        vi.mocked(refreshServerSession).mockResolvedValue({ ok: false, reason: 'rejected' });
 
         const res = await callRoute(refreshRequest({ vp_refresh: 'vpr_burned' }));
 
@@ -117,6 +117,15 @@ describe('POST /api/v1/auth/session/refresh', () => {
         expect(clearLoginCookies).toHaveBeenCalled();
         expect(res.cookies.get('__session')?.value).toBe('');
         expect(res.cookies.get('vp_refresh')?.value).toBe('');
+    });
+
+    it('503s without clearing cookies when refresh fails transiently', async () => {
+        vi.mocked(refreshServerSession).mockResolvedValue({ ok: false, reason: 'transient' });
+
+        const res = await callRoute(refreshRequest({ vp_refresh: 'vpr_live' }));
+
+        expect(res.status).toBe(503);
+        expect(clearLoginCookies).not.toHaveBeenCalled();
     });
 
     it('401s without calling the BFF when there is no refresh cookie', async () => {

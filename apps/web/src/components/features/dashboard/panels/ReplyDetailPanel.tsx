@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo, useCallback, useState } from 'react';
+import React, { memo, useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DashboardLink } from '@/components/layout/DashboardLink';
 import type { ReplyView } from 'shared/types/views';
@@ -22,6 +22,7 @@ import { RELATIONSHIPS_TAB_LABEL } from 'shared/types/people';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { phoneCallerLabel } from 'shared/utils/phone-mask';
 import { applyReplyNotesToCaches } from '@/hooks/reply-cache';
+import { preferredAudioUrl } from '@/lib/reply-audio';
 
 interface ReplyDetailPanelProps {
     reply: ReplyView | null;
@@ -63,13 +64,15 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
      * link needs the session bearer, which an anchor cannot carry. The first
      * download of a given recording may transcode, hence the pending state.
      */
+    const refreshedUrlRef = useRef<string | null>(null);
+
     const handleDownload = useCallback(async () => {
         if (!replyId) return;
         setIsPreparingDownload(true);
         setDownloadError(null);
 
         try {
-            const download = await authenticatedApi.getData<ReplyDownload>(`/replies/${replyId}/download`);
+            const download = await authenticatedApi.getData<ReplyDownload>(`/replies/${encodeURIComponent(replyId)}/download`);
 
             // `download` on the anchor is ignored cross-origin, which is fine:
             // the response sets `Content-Disposition: attachment` and wins, so
@@ -103,13 +106,26 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
             // but it was retired; this caller had been latently broken
             // since then). `patchData` returns null on the standard
             // `{success, data: null}` envelope for fire-and-forget ops.
-            await authenticatedApi.patchData(`/replies/${replyId}/notes`, { notes });
+            await authenticatedApi.patchData(`/replies/${encodeURIComponent(replyId)}/notes`, { notes });
         } catch (error) {
             console.error('[ReplyDetailPanel] Error saving notes:', error);
             throw error;
         }
         applyReplyNotesToCaches(queryClient, replyId, notes);
     }, [replyId, authenticatedApi, queryClient]);
+
+    const playbackAudioUrl = reply ? preferredAudioUrl(reply) : null;
+
+    const handlePlaybackError = useCallback((message: string | null) => {
+        if (!message || !replyId || !playbackAudioUrl) return;
+        // Refresh at most once per failing URL to replace an expired signed URL
+        // without looping on genuinely corrupt media.
+        if (refreshedUrlRef.current === playbackAudioUrl) return;
+        refreshedUrlRef.current = playbackAudioUrl;
+        void queryClient.invalidateQueries({ queryKey: ['replies-feed'] });
+        void queryClient.invalidateQueries({ queryKey: ['replies'] });
+        void queryClient.invalidateQueries({ queryKey: ['reply', replyId] });
+    }, [replyId, playbackAudioUrl, queryClient]);
 
     if (!reply) {
         return (
@@ -247,13 +263,14 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                         is required by ReplyRecordSchema, so the truthy guard is
                         defense-in-depth — it pairs the player with the same gate
                         protecting the download button below. */}
-                    {reply.record.audioUrl && (
+                    {playbackAudioUrl && (
                         <div className="flex flex-col items-center gap-4 py-2">
                             <AudioDot
                                 className={DOT_SIZE.panel}
-                                audioUrl={reply.record.audioUrl}
+                                audioUrl={playbackAudioUrl}
                                 peaks={reply.record.waveformPeaks}
                                 subject="this reply"
+                                onPlaybackError={handlePlaybackError}
                                 mediaSession={{
                                     title: reply.author.displayName || handle,
                                     artist: 'Vox Pop reply',

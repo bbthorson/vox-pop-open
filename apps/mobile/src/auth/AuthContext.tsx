@@ -5,6 +5,8 @@ import { API_URL } from '@/config/app';
 import { getDb } from '@/db';
 import { claimLocalData } from '@/db/account-scope';
 import { queryClient } from '@/lib/query-client';
+import { clearSignedAudioUrlCache } from '@/services/inbox';
+import { clearPromptDraft } from '@/services/prompt-draft';
 import {
     clearSession,
     loadSession,
@@ -17,11 +19,15 @@ import {
 } from './session-store';
 
 // Registered at import, so it is in place before `AuthProvider`'s first
-// `loadSession()`. A different account's session empties the local database
-// and the in-memory query cache before anything can render or sync from them;
-// see `db/account-scope.ts` for why.
+// `loadSession()`. A different account's session empties the local database,
+// in-memory caches, and any unpublished prompt draft before anything can render
+// or sync from them; see `db/account-scope.ts` for why.
 setAccountChangeHandler((uid) => {
-    if (claimLocalData(getDb(), uid) === 'wiped') queryClient.clear();
+    if (claimLocalData(getDb(), uid) === 'wiped') {
+        queryClient.clear();
+        clearSignedAudioUrlCache();
+        void clearPromptDraft();
+    }
 });
 
 /**
@@ -165,6 +171,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     }
                 }
 
+                clearSignedAudioUrlCache();
+                void clearPromptDraft();
                 await clearSession();
             },
         }),

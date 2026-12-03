@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
 const noop = { mutate: vi.fn(), isPending: false };
 vi.mock('@/hooks/use-inbox', () => ({
     useReply: () => ({ data: state.reply }),
+    useReplyAudioUrl: () => ({ data: null }),
     useAdjacentReplies: () => ({ prevId: null, nextId: null }),
     useMarkRead: () => noop,
     useMarkUnread: () => noop,

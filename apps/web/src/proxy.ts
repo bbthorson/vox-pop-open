@@ -26,7 +26,7 @@ import {
 // Routes that require authentication. Proxy-level gate — a cheap 307 before any
 // RSC renders. Must stay in sync with the route groups whose layouts call
 // `requireSession()`: (dashboard) and (focus). `/prompts` covers /prompts/new.
-const PROTECTED_PREFIXES = ['/onboard', '/settings', '/prompts', '/replies', '/relationships', '/people', '/performance'];
+const PROTECTED_PREFIXES = ['/inbox', '/onboard', '/settings', '/prompts', '/replies', '/relationships', '/people', '/performance'];
 
 // Routes that should never be processed by the proxy.
 //
@@ -45,15 +45,19 @@ const PUBLIC_PREFIXES = [
   '/icons/',
 ];
 
+type AdminRouteDecision =
+    | { kind: 'block'; response: NextResponse }
+    | { kind: 'admin'; rewriteUrl?: URL };
+
 /**
  * Bind the `(admin)` route group to its hostname, both ways.
  *
- * Returns a response when the request must not proceed as asked, and null to
+ * Returns a decision when the request is bound to admin handling, and null to
  * fall through to the normal pipeline.
  *
- *   - **On the admin host**, every path is rewritten under `/admin`, so
- *     `admin.voxpop.audio/users` serves `(admin)/admin/users`. The console gets
- *     clean URLs without a second copy of the app.
+ *   - **On the admin host**, every non-exempt path is rewritten under `/admin`,
+ *     so `admin.voxpop.audio/users` serves `(admin)/admin/users`. The console
+ *     gets clean URLs without a second copy of the app.
  *   - **Off the admin host**, `/admin*` 404s — a path prefix that used to work
  *     must stop working the moment the hostname exists, or the isolation the
  *     move buys is one bookmark away from being bypassed.
@@ -63,27 +67,30 @@ const PUBLIC_PREFIXES = [
  * break every asset and same-origin route on the console.
  *
  * A null `adminHost()` is the sanctioned interim — the console stays at
- * `/admin` on the inbox host and this whole function is a no-op. See
- * `@/lib/admin-host` for why the reader is shared with the OAuth client rather
- * than read from `process.env` twice.
+ * `/admin` on the inbox host, still receiving silent session refresh without
+ * redirecting to `/login` (preserving 404 stealth).
  */
-function routeAdminHost(request: NextRequest): NextResponse | null {
+function routeAdminHost(request: NextRequest): AdminRouteDecision | null {
     const host = adminHost();
-    if (!host) return null;
-
     const { pathname } = request.nextUrl;
+
+    if (!host) {
+        return pathname === '/admin' || pathname.startsWith('/admin/')
+            ? { kind: 'admin' }
+            : null;
+    }
 
     if (!isAdminHostRequest(request.headers.get('host'))) {
         // 404 rather than a redirect to the admin host: a prober on the inbox
         // host should learn nothing, and a redirect would announce both that
         // the console exists and where it lives.
         return pathname === '/admin' || pathname.startsWith('/admin/')
-            ? new NextResponse('Not Found', { status: 404 })
+            ? { kind: 'block', response: new NextResponse('Not Found', { status: 404 }) }
             : null;
     }
 
     if (PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null;
-    if (pathname === '/admin' || pathname.startsWith('/admin/')) return null;
+    if (pathname === '/admin' || pathname.startsWith('/admin/')) return { kind: 'admin' };
     // `/login` serves itself on the console's hostname rather than rewriting to
     // a `(admin)/admin/login` that does not exist.
     //
@@ -97,7 +104,7 @@ function routeAdminHost(request: NextRequest): NextResponse | null {
 
     const url = request.nextUrl.clone();
     url.pathname = pathname === '/' ? '/admin' : `/admin${pathname}`;
-    return NextResponse.rewrite(url);
+    return { kind: 'admin', rewriteUrl: url };
 }
 
 /**
@@ -241,7 +248,38 @@ export async function proxy(request: NextRequest) {
   // when the console has its own host, which host a request arrived on decides
   // what it may reach at all, and no later check should be able to override it.
   const adminRouting = routeAdminHost(request);
-  if (adminRouting) return denyFraming(adminRouting);
+  if (adminRouting?.kind === 'block') return denyFraming(adminRouting.response);
+
+  if (adminRouting?.kind === 'admin') {
+    const respondAdmin = () =>
+      adminRouting.rewriteUrl
+        ? NextResponse.rewrite(adminRouting.rewriteUrl, forwardRequest)
+        : NextResponse.next(forwardRequest);
+
+    // Silently refresh expired access tokens on admin document navigations so
+    // operators don't hit a 404 after 15 minutes. Never redirect to /login on
+    // sign-out or rejected refresh — `(admin)/layout.tsx` answers `notFound()`
+    // to preserve 404 stealth.
+    const cookies = readSessionCookies(request);
+    const decision = decideSession(cookies);
+
+    if (decision.action === 'refresh' && isDocumentNavigation(request)) {
+      const result = await refreshServerSession(decision.refreshToken);
+      if (result.ok) {
+        forwardFreshCredentials(request, requestHeaders, result.pair);
+        const response = respondAdmin();
+        attachRefreshedCookies(response, result.pair, request.nextUrl.protocol === 'https:');
+        return denyFraming(response);
+      }
+      if (result.reason === 'rejected') {
+        return clearLoginCookies(denyFraming(respondAdmin()));
+      }
+      // Transient BFF failure: preserve cookies and let the render proceed.
+      return denyFraming(respondAdmin());
+    }
+
+    return denyFraming(respondAdmin());
+  }
 
   if (pathname.startsWith('/login')) {
     return handleLoginRoute(request, forwardRequest);
@@ -279,19 +317,24 @@ export async function proxy(request: NextRequest) {
   // policy said `refresh`, not `sign-out`), and bouncing an RSC fetch to /login
   // would break soft navigation for a perfectly valid session.
   if (decision.action === 'refresh' && isDocumentNavigation(request)) {
-    const pair = await refreshServerSession(decision.refreshToken);
+    const result = await refreshServerSession(decision.refreshToken);
 
-    if (!pair) {
+    if (!result.ok) {
+      if (result.reason === 'transient') {
+        // Upstream blip / timeout: do not wipe a healthy refresh cookie.
+        // Forward the request so the page or client-side retry can recover.
+        return denyFraming(NextResponse.next(forwardRequest));
+      }
       // The refresh token is expired, unknown, or was replayed. This credential
       // can never work again, so end the session cleanly rather than looping on
       // it.
       return bounceToLogin(request);
     }
 
-    forwardFreshCredentials(request, requestHeaders, pair);
+    forwardFreshCredentials(request, requestHeaders, result.pair);
 
     const response = NextResponse.next(forwardRequest);
-    attachRefreshedCookies(response, pair, request.nextUrl.protocol === 'https:');
+    attachRefreshedCookies(response, result.pair, request.nextUrl.protocol === 'https:');
     return denyFraming(response);
   }
 

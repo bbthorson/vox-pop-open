@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { DotMark, type DotMarkVariant, type DotMarkTone } from './DotMark';
 import { ListenDot, type ListenDotMediaSession } from './ListenDot';
 
@@ -25,6 +25,7 @@ export interface AudioDotProps {
     /** See `ListenDot` — progress sink, end-of-clip hook, and autoplay. */
     onProgress?: (progress: number, isPlaying: boolean, positionMs: number) => void;
     onEnded?: () => void;
+    onPlaybackError?: (message: string | null) => void;
     autoPlay?: boolean;
 
     // ── DotMark passthrough ──────────────────────────────────────────────
@@ -61,6 +62,7 @@ export function AudioDot({
     fallback,
     onProgress,
     onEnded,
+    onPlaybackError,
     autoPlay,
     variant = 'filled',
     tone = 'primary',
@@ -71,6 +73,15 @@ export function AudioDot({
     layoutId,
 }: AudioDotProps) {
     const [playbackError, setPlaybackError] = useState<string | null>(null);
+
+    useEffect(() => {
+        setPlaybackError(null);
+    }, [audioUrl]);
+
+    const handleError = (message: string | null) => {
+        setPlaybackError(message);
+        onPlaybackError?.(message);
+    };
 
     return (
         // `relative` + an absolutely-positioned notice: the wrapper measures
@@ -92,7 +103,7 @@ export function AudioDot({
                         peaks={peaks}
                         mediaSession={mediaSession}
                         subject={subject}
-                        onError={setPlaybackError}
+                        onError={handleError}
                         onProgress={onProgress}
                         onEnded={onEnded}
                         autoPlay={autoPlay}

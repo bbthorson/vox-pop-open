@@ -234,11 +234,18 @@ self.addEventListener('push', (event) => {
 // mistaken absolute URL from leaving the app.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL(
-    (event.notification.data && event.notification.data.url) || '/',
-    self.location.origin
-  );
-  const destination = target.origin === self.location.origin ? target.href : self.location.origin + '/';
+  let destination = self.location.origin + '/';
+  try {
+    const target = new URL(
+      (event.notification.data && event.notification.data.url) || '/',
+      self.location.origin
+    );
+    if (target.origin === self.location.origin) {
+      destination = target.href;
+    }
+  } catch {
+    // Malformed notification URL — fall back to app root.
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {

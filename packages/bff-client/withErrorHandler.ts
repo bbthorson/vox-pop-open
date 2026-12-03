@@ -44,10 +44,12 @@ export function withErrorHandler<TContext = unknown>(handler: ApiHandler<TContex
         logger.warn({ ...meta, status: error.status, message: error.message }, 'Service error');
         return NextResponse.json(
           {
-            status: 'error',
-            message: error.message,
+            error: {
+              code: error.name,
+              message: error.message,
+              ...(error.details ? { details: error.details } : {}),
+            },
             requestId: reqId,
-            ...(error.details ? { details: error.details } : {}),
           },
           { status: error.status }
         );
@@ -57,7 +59,10 @@ export function withErrorHandler<TContext = unknown>(handler: ApiHandler<TContex
       if (error instanceof z.ZodError) {
         logger.warn({ ...meta, issues: error.issues }, 'Validation error');
         return NextResponse.json(
-          { status: 'error', message: 'Validation Error', requestId: reqId, issues: error.issues },
+          {
+            error: { code: 'VALIDATION_ERROR', message: 'Validation Error', issues: error.issues },
+            requestId: reqId,
+          },
           { status: 400 }
         );
       }
@@ -68,10 +73,12 @@ export function withErrorHandler<TContext = unknown>(handler: ApiHandler<TContex
       logger.error({ ...meta, error: err.message, stack: err.stack }, 'Unhandled API error');
       return NextResponse.json(
         {
-          status: 'error',
-          message: 'Internal Server Error',
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: 'Internal Server Error',
+            ...(isDev ? { details: err.message } : {}),
+          },
           requestId: reqId,
-          details: isDev ? err.message : undefined,
         },
         { status: 500 }
       );

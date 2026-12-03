@@ -33,12 +33,12 @@ describe('inlineAvatar', () => {
     it('inlines a PNG as a data URI, typed from the bytes not the header', async () => {
         // Object storage often answers octet-stream; the bytes are what count.
         const fetchImpl = fetchReturning(PNG, { headers: { 'content-type': 'application/octet-stream' } });
-        const uri = await inlineAvatar('https://cdn.example.com/a.png', { fetchImpl });
+        const uri = await inlineAvatar('https://avatars.voxpop.audio/a.png', { fetchImpl });
         expect(uri).toBe(`data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`);
     });
 
     it('inlines a JPEG', async () => {
-        const uri = await inlineAvatar('https://cdn.example.com/a.jpg', { fetchImpl: fetchReturning(JPEG) });
+        const uri = await inlineAvatar('https://avatars.voxpop.audio/a.jpg', { fetchImpl: fetchReturning(JPEG) });
         expect(uri?.startsWith('data:image/jpeg;base64,')).toBe(true);
     });
 
@@ -48,24 +48,25 @@ describe('inlineAvatar', () => {
         expect(await inlineAvatar('', { fetchImpl })).toBeNull();
         expect(await inlineAvatar('not a url', { fetchImpl })).toBeNull();
         expect(await inlineAvatar('http://cdn.example.com/a.png', { fetchImpl })).toBeNull();
+        expect(await inlineAvatar('https://evil.example.com/a.png', { fetchImpl })).toBeNull();
         expect(await inlineAvatar('data:image/png;base64,AAAA', { fetchImpl })).toBeNull();
         expect(fetchImpl).not.toHaveBeenCalled();
     });
 
     it('returns null for a WebP avatar, so the card draws initials', async () => {
         const fetchImpl = fetchReturning(WEBP, { headers: { 'content-type': 'image/webp' } });
-        expect(await inlineAvatar('https://cdn.example.com/a.webp', { fetchImpl })).toBeNull();
+        expect(await inlineAvatar('https://avatars.voxpop.audio/a.webp', { fetchImpl })).toBeNull();
     });
 
     it('returns null for an error page, even one claiming to be an image', async () => {
         const html = new TextEncoder().encode('<html>denied</html>');
         expect(
-            await inlineAvatar('https://cdn.example.com/a.png', {
+            await inlineAvatar('https://avatars.voxpop.audio/a.png', {
                 fetchImpl: fetchReturning(html, { status: 403, headers: { 'content-type': 'image/png' } }),
             }),
         ).toBeNull();
         expect(
-            await inlineAvatar('https://cdn.example.com/a.png', {
+            await inlineAvatar('https://avatars.voxpop.audio/a.png', {
                 fetchImpl: fetchReturning(html, { headers: { 'content-type': 'image/png' } }),
             }),
         ).toBeNull();
@@ -76,7 +77,7 @@ describe('inlineAvatar', () => {
         big.set(PNG);
         // Declared: refused on the header alone.
         expect(
-            await inlineAvatar('https://cdn.example.com/a.png', {
+            await inlineAvatar('https://avatars.voxpop.audio/a.png', {
                 fetchImpl: fetchReturning(big, { headers: { 'content-length': '64' } }),
                 maxBytes: 32,
             }),
@@ -90,7 +91,7 @@ describe('inlineAvatar', () => {
             },
         });
         expect(
-            await inlineAvatar('https://cdn.example.com/a.png', {
+            await inlineAvatar('https://avatars.voxpop.audio/a.png', {
                 fetchImpl: fetchReturning(stream),
                 maxBytes: 32,
             }),
@@ -105,7 +106,7 @@ describe('inlineAvatar', () => {
             });
         const started = Date.now();
         expect(
-            await inlineAvatar('https://cdn.example.com/a.png', {
+            await inlineAvatar('https://avatars.voxpop.audio/a.png', {
                 fetchImpl,
                 timeoutMs: 20,
             }),
@@ -117,6 +118,6 @@ describe('inlineAvatar', () => {
         const fetchImpl = vi.fn(async () => {
             throw new TypeError('network down');
         });
-        expect(await inlineAvatar('https://cdn.example.com/a.png', { fetchImpl })).toBeNull();
+        expect(await inlineAvatar('https://avatars.voxpop.audio/a.png', { fetchImpl })).toBeNull();
     });
 });

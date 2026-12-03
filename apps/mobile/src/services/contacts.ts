@@ -240,8 +240,8 @@ export function upsert(
             `INSERT INTO contacts (
                 id, name, phone_e164, phone_hash, avatar_uri, lifecycle_status,
                 last_interaction_ts, cadence_days, relationship_score, target_uid,
-                notes, updated_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                notes, tags, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 phone_e164 = excluded.phone_e164,

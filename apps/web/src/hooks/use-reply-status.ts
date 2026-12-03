@@ -41,7 +41,7 @@ export function useReplyStatusMutation({ activePromptId }: UseReplyStatusOptions
 
   return useMutation({
     mutationFn: async ({ replyId, status }: { replyId: string; status: ReplyStatus }) => {
-      await authenticatedApi.patchData(`/replies/${replyId}/status`, { status });
+      await authenticatedApi.patchData(`/replies/${encodeURIComponent(replyId)}/status`, { status });
       return { replyId, status };
     },
     onMutate: async ({ replyId, status }): Promise<{ snapshot: ReplyCacheSnapshot }> => {

@@ -83,7 +83,12 @@ const scalarConfig = JSON.stringify({
       data-url={PUBLIC_SPEC_PATH}
       data-configuration={scalarConfig}
     ></script>
-    <script is:inline src={`https://cdn.jsdelivr.net/npm/@scalar/api-reference@${SCALAR_VERSION}`}></script>
+    <script
+      is:inline
+      src={`https://cdn.jsdelivr.net/npm/@scalar/api-reference@${SCALAR_VERSION}`}
+      integrity="sha384-bnRzGcRYqM9jbXxeIbNDWWD8mNMY0p8qvmfAyfcT5S7/I6E7bsyLprA0uIP2gUu7"
+      crossorigin="anonymous"
+    ></script>
   </div>
 </MarketingLayout>
 

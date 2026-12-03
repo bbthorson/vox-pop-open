@@ -186,6 +186,12 @@ export async function mintMobileSession(uid: string): Promise<MintedMobileSessio
     if (!res.ok) {
         const body = await res.text().catch(() => '');
         logger.error({ status: res.status, body }, '[AT Proto] mobile session mint rejected');
+        if (res.status === 403 && /"(account_disabled|ACCOUNT_DISABLED)"/.test(body)) {
+            return { ok: false, reason: 'account_disabled' };
+        }
+        if (res.status === 403 && /"account_deactivated"/.test(body)) {
+            return { ok: false, reason: 'account_deactivated' };
+        }
         return { ok: false, reason: `upstream_${res.status}` };
     }
 

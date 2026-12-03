@@ -52,6 +52,7 @@
       "expo-notifications",
       "./plugins/with-gradle-wrapper-version",
       "./plugins/with-e2e-dev-menu",
+      "./plugins/with-no-backup",
       [
         "expo-build-properties",
         {

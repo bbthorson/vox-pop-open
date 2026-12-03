@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import logger from '@vox-pop/bff-client/logger';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 
 export const prerender = false;
 
@@ -9,6 +10,8 @@ const sanitize = (val: unknown, maxLen = 500): string => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
+  const rateLimitResult = await rateLimit(request, RATE_LIMITS.write);
+  if (rateLimitResult) return rateLimitResult;
   try {
     const body = await request.json();
     const report = body['csp-report'] || body;

@@ -12,8 +12,11 @@ import {
     ReplyDownloadSchema,
     ReplyFeedSchema,
     ReplySearchSchema,
+    ReplyWireSchema,
+    postIdFromUri,
     toInboxRows,
     type ReplyDownload,
+    type ReplyWire,
 } from './reply-wire';
 
 /**
@@ -328,6 +331,64 @@ export interface FeedSnapshot {
  * in the header for why the returned rows are the *whole* matching cache rather
  * than the page that was just fetched.
  */
+/**
+ * Ephemeral in-memory cache of short-lived signed playback URLs (`exp` + `sig`).
+ * Never persisted to SQLite (`cacheableAudioUrl()` strips them to `null` before
+ * writing `inbox_cache`). Cleared on account switch/sign-out.
+ */
+const signedAudioUrlCache = new Map<string, { url: string; expiresAtMs: number }>();
+const SIGNED_URL_EXPIRY_BUFFER_MS = 60_000;
+const DEFAULT_SIGNED_URL_TTL_MS = 45 * 60_000;
+
+function parseSignedUrlExpiryMs(url: string): number {
+    try {
+        const exp = new URL(url).searchParams.get('exp');
+        if (exp) {
+            const parsed = Number(exp);
+            if (Number.isFinite(parsed) && parsed > 0) {
+                // Antiphony `exp` is Unix seconds.
+                return parsed < 1e12 ? parsed * 1000 : parsed;
+            }
+        }
+    } catch {
+        // Fall through to conservative default TTL.
+    }
+    return Date.now() + DEFAULT_SIGNED_URL_TTL_MS;
+}
+
+function rememberSignedAudioUrls(items: readonly ReplyWire[]): void {
+    for (const item of items) {
+        const url = item.embed?.url;
+        if (!url) continue;
+        const id = postIdFromUri(item.uri);
+        signedAudioUrlCache.set(id, { url, expiresAtMs: parseSignedUrlExpiryMs(url) });
+    }
+}
+
+export function clearSignedAudioUrlCache(): void {
+    signedAudioUrlCache.clear();
+}
+
+/**
+ * Return a usable playback URL for a reply without persisting signed credentials
+ * to SQLite. Uses the in-memory cache when fresh, otherwise fetches a fresh
+ * signed URL from `GET /replies/{id}`.
+ */
+export async function fetchReplyAudioUrl(id: string): Promise<string | null> {
+    const cached = signedAudioUrlCache.get(id);
+    if (cached && cached.expiresAtMs - Date.now() > SIGNED_URL_EXPIRY_BUFFER_MS) {
+        return cached.url;
+    }
+
+    const raw = await apiClient.getData<unknown>(`/replies/${encodeURIComponent(id)}`);
+    const wire = ReplyWireSchema.parse(raw);
+    const url = wire.embed?.url ?? null;
+    if (url) {
+        signedAudioUrlCache.set(id, { url, expiresAtMs: parseSignedUrlExpiryMs(url) });
+    }
+    return url;
+}
+
 export async function pullFeed(
     filters: InboxFilters,
     cursor: string | null,
@@ -336,6 +397,7 @@ export async function pullFeed(
     // Validate at the boundary rather than trusting the wire — a shape change
     // upstream should surface here, not as an undefined deep inside a render.
     const feed = ReplyFeedSchema.parse(raw);
+    rememberSignedAudioUrls(feed.items);
     upsertCached(toInboxRows(feed.items));
     return { rows: listCachedFeed(filters), nextCursor: feed.nextCursor };
 }
@@ -355,6 +417,7 @@ export async function searchReplies(
 ): Promise<InboxRow[]> {
     const raw = await apiClient.getData<unknown>(buildSearchPath(query, filters));
     const result = ReplySearchSchema.parse(raw);
+    rememberSignedAudioUrls(result.items);
     const fetched = toInboxRows(result.items);
     upsertCached(fetched);
     const ids = fetched.map((row) => row.id);

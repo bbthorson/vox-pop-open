@@ -63,11 +63,14 @@ const SYSTEM_CALL_TIMEOUT_MS = 5_000;
 export class ServerLoginError extends Error {
     /** Short, non-sensitive tag suitable for a `?error=` query param. */
     readonly reason: string;
+    /** Upstream HTTP status when the BFF responded with a non-2xx status. */
+    readonly status?: number;
 
-    constructor(reason: string, message: string) {
+    constructor(reason: string, message: string, status?: number) {
         super(message);
         this.name = 'ServerLoginError';
         this.reason = reason;
+        this.status = status;
     }
 }
 
@@ -112,14 +115,14 @@ async function systemPost(path: string, body: unknown, reason: string): Promise<
         // and a web build ahead of its BFF would otherwise lose this message.
         // Drop `ACCOUNT_DISABLED` once both have shipped.
         if (res.status === 403 && /"(account_disabled|ACCOUNT_DISABLED)"/.test(text)) {
-            throw new ServerLoginError('account_disabled', `${path} refused a disabled account`);
+            throw new ServerLoginError('account_disabled', `${path} refused a disabled account`, res.status);
         }
         // Its owner deactivated this account. Restoring it is an operator's
         // job, so the sign-in page says to contact support rather than retry.
         if (res.status === 403 && /"account_deactivated"/.test(text)) {
-            throw new ServerLoginError('account_deactivated', `${path} refused a deactivated account`);
+            throw new ServerLoginError('account_deactivated', `${path} refused a deactivated account`, res.status);
         }
-        throw new ServerLoginError(reason, `${path} returned ${res.status}`);
+        throw new ServerLoginError(reason, `${path} returned ${res.status}`, res.status);
     }
 
     const json = (await res.json().catch(() => null)) as { data?: unknown } | null;
@@ -285,24 +288,32 @@ export async function completeServerLogin(uid: string): Promise<ServerLoginCrede
  * the readable cookie is now a copy of the access token this call already
  * returns.
  */
+export type RefreshSessionResult =
+    | { ok: true; pair: SessionResponse }
+    | { ok: false; reason: 'rejected' | 'transient' };
+
 export async function refreshServerSession(
     refreshToken: string,
-): Promise<SessionResponse | null> {
+): Promise<RefreshSessionResult> {
     const path = '/api/v1/system/auth/session/refresh';
     try {
         // Validated for the same reason the mint is, and it matters more here:
         // an unvalidated renewal rewrites the session cookie on every document
         // navigation, so a shape mismatch would overwrite a *live* credential
-        // with an empty one and keep doing it. Null routes the caller to
-        // `bounceToLogin`, which clears both cookies and ends the loop.
-        return parseSessionResponse(
+        // with an empty one and keep doing it.
+        const pair = parseSessionResponse(
             await systemPost(path, { refreshToken }, 'refresh_failed'),
             path,
             'refresh_failed',
         );
+        return { ok: true, pair };
     } catch (err) {
-        console.info('[auth] session refresh rejected', err);
-        return null;
+        if (err instanceof ServerLoginError && (err.status === 401 || err.status === 403)) {
+            console.info('[auth] session refresh rejected', err);
+            return { ok: false, reason: 'rejected' };
+        }
+        console.warn('[auth] session refresh failed transiently', err);
+        return { ok: false, reason: 'transient' };
     }
 }
 

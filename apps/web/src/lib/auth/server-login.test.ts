@@ -161,19 +161,46 @@ describe('refreshServerSession', () => {
         mockBffResponse(NEW_SHAPE);
 
         await expect(refreshServerSession('vpr_old')).resolves.toMatchObject({
-            accessToken: 'header.payload.signature',
-            refreshToken: 'vpr_abc',
+            ok: true,
+            pair: {
+                accessToken: 'header.payload.signature',
+                refreshToken: 'vpr_abc',
+            },
         });
     });
 
-    it('returns null on a pre-collapse response rather than a half-empty pair', async () => {
+    it('returns transient failure on a pre-collapse response rather than a half-empty pair', async () => {
         mockBffResponse(OLD_SHAPE);
 
-        // Null is what routes middleware to `bounceToLogin`, which CLEARS both
-        // cookies. Returning the unparsed object instead is what made this an
-        // unrecoverable loop: every document navigation rewrote `__session` as
-        // empty while `vp_refresh` stayed valid, so the policy said "refresh"
-        // forever and never "sign out".
-        await expect(refreshServerSession('vpr_old')).resolves.toBeNull();
+        await expect(refreshServerSession('vpr_old')).resolves.toEqual({
+            ok: false,
+            reason: 'transient',
+        });
+    });
+
+    it('returns rejected when the BFF responds with 401', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(
+                new Response(JSON.stringify({ error: { code: 'INVALID_TOKEN' } }), { status: 401 }),
+            ),
+        );
+
+        await expect(refreshServerSession('vpr_dead')).resolves.toEqual({
+            ok: false,
+            reason: 'rejected',
+        });
+    });
+
+    it('returns transient when the BFF responds with 503', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(new Response('Service Unavailable', { status: 503 })),
+        );
+
+        await expect(refreshServerSession('vpr_live')).resolves.toEqual({
+            ok: false,
+            reason: 'transient',
+        });
     });
 });

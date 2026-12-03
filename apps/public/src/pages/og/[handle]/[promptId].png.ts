@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { reportError } from 'shared/observability/report-error';
 import { promptCard, fallbackCard } from '@/lib/og/cards';
@@ -19,7 +20,10 @@ export const prerender = false;
  * primary distribution surface, and since the Astro migration every one of them
  * has unfurled with no image.
  */
-export const GET: APIRoute = async ({ params, url }) => {
+export const GET: APIRoute = async ({ params, url, request }) => {
+    const rateLimitResult = await rateLimit(request, RATE_LIMITS.read);
+    if (rateLimitResult) return rateLimitResult;
+
     const handle = normalizeHandle(params.handle);
     const promptId = params.promptId || '';
     const fetchAsset = assetFetcherFor(url.origin, env);

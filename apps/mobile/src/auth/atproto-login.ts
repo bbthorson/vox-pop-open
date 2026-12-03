@@ -45,8 +45,18 @@ const VERIFIER_BYTES = 32;
  * handlers, so a rename on that side should surface as a clear parse failure
  * and not as a session saved with an `undefined` token.
  */
+const isDevEnv = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
+
 const AuthorizeResponseSchema = z.object({
-    data: z.object({ url: z.string().min(1) }),
+    data: z.object({
+        url: z
+            .string()
+            .min(1)
+            .refine(
+                (u) => u.startsWith('https://') || (isDevEnv && u.startsWith('http://')),
+                'Authorize URL must use https://',
+            ),
+    }),
 });
 
 const ExchangeResponseSchema = z.object({

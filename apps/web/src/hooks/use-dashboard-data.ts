@@ -48,7 +48,9 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         queryFn: async ({ pageParam }) => {
             const items: PromptView[] = [];
             let cursor: string | undefined = pageParam;
+            let pages = 0;
             do {
+                if (++pages > 50) break;
                 const params = new URLSearchParams({ limit: '100' });
                 if (cursor) params.set('cursor', cursor);
                 // NOTE: `q` is accepted by the client but IGNORED by the BFF — its
@@ -79,7 +81,7 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
             if (!activePromptId) return null;
             try {
                 // `getData` unwraps the standard `{ success, data }` envelope.
-                return adaptPrompt(await authenticatedApi.getData<unknown>(`/prompts/${activePromptId}`));
+                return adaptPrompt(await authenticatedApi.getData<unknown>(`/prompts/${encodeURIComponent(activePromptId)}`));
             } catch {
                 return null;
             }

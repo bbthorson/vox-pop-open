@@ -14,6 +14,7 @@ import {
     useMarkRead,
     useMarkUnread,
     useReply,
+    useReplyAudioUrl,
     useReplyStatus,
     useSaveReplyNotes,
 } from '@/hooks/use-inbox';
@@ -43,6 +44,8 @@ export default function ReplyDetail() {
     const { id } = useLocalSearchParams<{ id: string }>();
     const router = useRouter();
     const { data: reply } = useReply(id ?? '');
+    const { data: resolvedAudioUrl } = useReplyAudioUrl(reply?.id ?? '', reply?.audio_url);
+    const playbackAudioUrl = reply?.audio_url ?? resolvedAudioUrl ?? null;
     const markRead = useMarkRead();
     const markUnread = useMarkUnread();
     const replyStatus = useReplyStatus();
@@ -263,10 +266,10 @@ export default function ReplyDetail() {
                     ) : null}
                 </View>
 
-                {reply.audio_url ? (
+                {playbackAudioUrl ? (
                     <View className="gap-3">
                         <AudioPlayer
-                            url={reply.audio_url}
+                            url={playbackAudioUrl}
                             durationMs={reply.duration_ms}
                             onPlay={armPushPrimer}
                             testID="reply-audio"

@@ -1,4 +1,4 @@
-import { clearSession, getSessionToken } from '@/auth/session-store';
+import { clearSession, getSessionToken, peekSession } from '@/auth/session-store';
 import { ApiError } from './api-client';
 import { unwrapEnvelope } from './envelope';
 
@@ -28,18 +28,17 @@ import { unwrapEnvelope } from './envelope';
  * burst spends one refresh token.
  */
 
+const isDevBuild = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
+
 // Strip trailing slash so paths like `/users/me/...` don't yield double-slash
 // URLs against an env-configured host that ends in `/`.
-const HOST = (process.env.EXPO_PUBLIC_TELEPHONY_URL || 'http://localhost:8092').replace(/\/$/, '');
+const HOST = (
+    process.env.EXPO_PUBLIC_TELEPHONY_URL || (isDevBuild ? 'http://localhost:8092' : '')
+).replace(/\/$/, '');
 
 // Bound mobile requests so a wedged telephony backend doesn't hang React Query
 // indefinitely on a flaky connection.
 const FETCH_TIMEOUT_MS = 15_000;
-
-async function getAuthHeaders(): Promise<Record<string, string>> {
-    const token = await getSessionToken();
-    return token ? { Authorization: `Bearer ${token}` } : {};
-}
 
 async function handleResponse<T>(response: Response): Promise<T> {
     if (!response.ok) {
@@ -47,7 +46,16 @@ async function handleResponse<T>(response: Response): Promise<T> {
         let message: string;
         try {
             const json = JSON.parse(body);
-            message = json.message || json.error || `Request failed: ${response.status}`;
+            const nested =
+                typeof json?.error === 'object' && json.error !== null && typeof json.error.message === 'string'
+                    ? json.error.message
+                    : typeof json?.error === 'string'
+                        ? json.error
+                        : undefined;
+            message =
+                (typeof json?.message === 'string' ? json.message : undefined) ||
+                nested ||
+                `Request failed: ${response.status}`;
         } catch {
             message = body || `Request failed: ${response.status}`;
         }
@@ -60,7 +68,11 @@ async function handleResponse<T>(response: Response): Promise<T> {
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-    const authHeaders = await getAuthHeaders();
+    if (!HOST) {
+        throw new ApiError('Telephony service URL is not configured', 503);
+    }
+    const token = await getSessionToken();
+    const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
     const url = `${HOST}${path}`;
 
     // AbortController bound to a shared timer so a wedged upstream can't hold the
@@ -83,10 +95,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
         clearTimeout(timer);
     }
 
-    // Same 401 handling as api-client.ts: clear, don't retry. Gated on there
-    // being a session so a call that raced sign-out doesn't emit a second
-    // signed-out event.
-    if (response.status === 401 && (await getSessionToken())) await clearSession();
+    // Same 401 handling as api-client.ts: compare against the failed token
+    // using peekSession() (never getSessionToken(), which proactively renews).
+    if (response.status === 401 && token && peekSession()?.accessToken === token) {
+        await clearSession();
+    }
 
     return handleResponse<T>(response);
 }

@@ -96,7 +96,7 @@ const freshPair = {
 
 beforeEach(() => {
     refreshServerSession.mockReset();
-    refreshServerSession.mockResolvedValue(freshPair);
+    refreshServerSession.mockResolvedValue({ ok: true, pair: freshPair });
 });
 
 describe('protected routes', () => {
@@ -178,7 +178,7 @@ describe('refresh', () => {
     it('clears every cookie when the refresh token is rejected', async () => {
         // Expired, unknown, or replayed. Leaving the cookies in place would
         // loop the user on a credential that can never work again.
-        refreshServerSession.mockResolvedValueOnce(null);
+        refreshServerSession.mockResolvedValueOnce({ ok: false, reason: 'rejected' });
 
         const res = await proxy(
             request('/', { __session: await sessionJwt(-60), vp_refresh: 'vpr_dead' }),
@@ -189,6 +189,28 @@ describe('refresh', () => {
         expect(res.status).toBe(307);
         expect(res.cookies.get('__session')?.value).toBe('');
         expect(res.cookies.get('vp_refresh')?.value).toBe('');
+    });
+
+    it('preserves cookies and does not redirect when refresh fails transiently', async () => {
+        refreshServerSession.mockResolvedValueOnce({ ok: false, reason: 'transient' });
+
+        const res = await proxy(
+            request('/', { __session: await sessionJwt(-60), vp_refresh: 'vpr_live' }),
+        );
+
+        expect(res.status).toBe(200);
+        expect(res.cookies.get('__session')).toBeUndefined();
+        expect(res.cookies.get('vp_refresh')).toBeUndefined();
+    });
+
+    it('silently refreshes expired sessions on /inbox', async () => {
+        const res = await proxy(
+            request('/inbox', { __session: await sessionJwt(-60), vp_refresh: 'vpr_old' }),
+        );
+
+        expect(res.status).toBe(200);
+        expect(refreshServerSession).toHaveBeenCalledWith('vpr_old');
+        expect(res.cookies.get('__session')?.value).toBe('new-session-jwt');
     });
 
     describe('writes the refreshed token, never the stale one', () => {

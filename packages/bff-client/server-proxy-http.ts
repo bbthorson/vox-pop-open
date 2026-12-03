@@ -125,6 +125,8 @@ type PartialHttpImpl = {
  * Every prompt behind a paginated BFF list route, `pageSize` at a time (the BFF
  * caps a page at 100), adapted to `PromptView`.
  */
+const MAX_PAGINATION_PAGES = 50;
+
 async function getAllPromptPages(
     path: string,
     pageSize: number,
@@ -133,7 +135,9 @@ async function getAllPromptPages(
 ): Promise<PromptView[]> {
     const prompts: PromptView[] = [];
     let cursor = startCursor;
+    let pages = 0;
     do {
+        if (++pages > MAX_PAGINATION_PAGES) break;
         const page = await getJson(
             withQuery(path, { limit: pageSize, cursor }),
             z.object({ items: z.array(z.unknown()), nextCursor: z.string().nullable() }),
@@ -222,7 +226,9 @@ export const httpImpl = {
         ): Promise<RepliesForPromptResult> => {
             const replies: RepliesForPromptResult = [];
             let cursor: string | undefined;
+            let pages = 0;
             do {
+                if (++pages > MAX_PAGINATION_PAGES) break;
                 const path = withQuery(`/api/v1/prompts/${encodeURIComponent(promptId)}/replies`, {
                     limit: 100,
                     cursor,

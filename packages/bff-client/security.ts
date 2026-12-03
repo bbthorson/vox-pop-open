@@ -20,17 +20,7 @@ import { NextRequest, NextResponse } from 'next/server';
  * as a valid origin.
  */
 function getTrustedOrigins(req: NextRequest): Set<string> {
-    const origins = new Set<string>();
-    origins.add(req.nextUrl.origin);
-
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL;
-    if (baseUrl) {
-        try {
-            origins.add(new URL(baseUrl).origin);
-        } catch { /* invalid URL — skip */ }
-    }
-
-    return origins;
+    return new Set<string>([req.nextUrl.origin]);
 }
 
 function matchesAnyOrigin(value: string, trusted: Set<string>): boolean {
@@ -58,7 +48,7 @@ export function verifyOrigin(req: NextRequest): NextResponse | null {
     if (origin) {
         if (!trusted.has(origin)) {
             console.warn(`[Security] CSRF Block: Origin mismatch. Got '${origin}', expected one of [${[...trusted].join(', ')}]`);
-            return NextResponse.json({ status: 'error', message: 'Invalid Origin' }, { status: 403 });
+            return NextResponse.json({ error: { code: 'INVALID_ORIGIN', message: 'Invalid Origin' } }, { status: 403 });
         }
         return null;
     }
@@ -72,12 +62,12 @@ export function verifyOrigin(req: NextRequest): NextResponse | null {
         // referer='https://site.com.evil.com' (BLOCK)
         if (!matchesAnyOrigin(referer, trusted)) {
             console.warn(`[Security] CSRF Block: Referer mismatch. Got '${referer}', expected one of [${[...trusted].join(', ')}]`);
-            return NextResponse.json({ status: 'error', message: 'Invalid Referer' }, { status: 403 });
+            return NextResponse.json({ error: { code: 'INVALID_REFERER', message: 'Invalid Referer' } }, { status: 403 });
         }
         return null;
     }
 
     // 3. Block if missing both (and relying on cookies)
     console.warn('[Security] CSRF Block: Missing Origin and Referer for cookie-authenticated request');
-    return NextResponse.json({ status: 'error', message: 'Missing Origin/Referer' }, { status: 403 });
+    return NextResponse.json({ error: { code: 'MISSING_ORIGIN', message: 'Missing Origin/Referer' } }, { status: 403 });
 }

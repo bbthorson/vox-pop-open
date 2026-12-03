@@ -63,7 +63,7 @@ export function statusOf(err: unknown): number | null {
  * at 20/min and a flush of a long offline session can walk straight into it.
  * Counting that against the rows would retire a backlog for being a backlog.
  */
-const TRANSIENT_STATUSES = new Set([408, 425, 429]);
+const TRANSIENT_STATUSES = new Set([401, 408, 425, 429]);
 
 export function classifyFailure(err: unknown): FailureKind {
     // A response we can't parse is a contract mismatch, not a network problem —

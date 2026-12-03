@@ -140,14 +140,22 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
         /**
          * Raw fetch with auth — for FormData uploads and custom requests.
          * Returns the raw Response (caller handles parsing).
+         * Refreshes the token and retries once on 401 (when the body is replayable).
          */
-        raw: (path: string, init?: RequestInit) =>
-            withAuth<Response>((headers) =>
+        raw: async (path: string, init?: RequestInit): Promise<Response> => {
+            const token = await getTokenOrThrow();
+            const send = (t: string) =>
                 api.raw(path, {
                     ...init,
-                    headers: { ...init?.headers as Record<string, string>, ...headers },
-                }),
-            ),
+                    headers: { ...(init?.headers as Record<string, string>), ...authHeaders(t) },
+                });
+            const res = await send(token);
+            if (res.status === 401 && !(init?.body instanceof ReadableStream)) {
+                const freshToken = await getTokenOrThrow(true);
+                return send(freshToken);
+            }
+            return res;
+        },
 
         /**
          * Get the current token directly — for cases that can't use the API client

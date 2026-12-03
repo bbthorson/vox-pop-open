@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
+import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
 import { reportError } from 'shared/observability/report-error';
 
 export const prerender = false;
@@ -12,6 +13,8 @@ const ClientErrorSchema = z.object({
 });
 
 export const POST: APIRoute = async ({ request }) => {
+  const rateLimitResult = await rateLimit(request, RATE_LIMITS.write);
+  if (rateLimitResult) return rateLimitResult;
   let body: unknown;
   try {
     body = await request.json();
