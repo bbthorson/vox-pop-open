@@ -19,6 +19,7 @@ import { composeWithoutAppState, makeAntiphonyPost, makeProfile, profileMap, wir
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
     callAntiphonyJson: vi.fn(),
+    putAntiphonySpace: vi.fn(),
 }));
 
 vi.mock('../../../lib/antiphony-xrpc.js', () => ({
@@ -74,7 +75,7 @@ vi.mock('../../outbound/postgres/user-profile-read.js', async (importOriginal) =
 });
 
 const { app } = await import('../../../app.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { callAntiphonyJson, putAntiphonySpace } = await import('../../../lib/antiphony-client.js');
 const { callAntiphonyXrpc } = await import('../../../lib/antiphony-xrpc.js');
 const createdPost = (id: string) => ({
     ok: true as const,
@@ -110,6 +111,7 @@ const getInit = (extra: Record<string, string> = {}) => ({
 
 beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(putAntiphonySpace).mockResolvedValue({ ok: true, status: 200, data: {} });
     vi.mocked(checkIdempotency).mockResolvedValue(null);
     vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, status: 'live' });
     vi.mocked(getPromptAppStates).mockResolvedValue(new Map());
@@ -162,24 +164,24 @@ describe('POST /api/v1/prompts', () => {
 
     it("creates the prompt's reply space after the prompt, and keeps the prompt itself flat", async () => {
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p-spaced'));
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
+        vi.mocked(putAntiphonySpace).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Who hears replies?' }));
 
         expect(res.status).toBe(200);
         const createCall = vi.mocked(callAntiphonyXrpc).mock.calls[0][1] as { input: object };
         expect('space' in createCall.input).toBe(false);
-        const put = vi.mocked(callAntiphonyJson).mock.calls[0];
-        expect(put.slice(1)).toEqual([
-            'PUT',
-            '/api/v1/spaces/audio.voxpop.space.replies/p-spaced',
-            { body: { readPolicy: 'managing-app', writePolicy: 'managing-app' } },
-        ]);
+        expect(putAntiphonySpace).toHaveBeenCalledWith(expect.anything(), {
+            type: 'audio.voxpop.space.replies',
+            skey: 'p-spaced',
+            readPolicy: 'managing-app',
+            writePolicy: 'managing-app',
+        });
     });
 
     it('drops a client-supplied space: a prompt is public, always', async () => {
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
+        vi.mocked(putAntiphonySpace).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         await app().request(
             '/api/v1/prompts',
@@ -193,7 +195,7 @@ describe('POST /api/v1/prompts', () => {
 
     it('still creates the prompt when its reply space cannot be made (the first reply retries)', async () => {
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p-nospace'));
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({
+        vi.mocked(putAntiphonySpace).mockResolvedValueOnce({
             ok: false,
             status: 503,
             errorBody: { success: false, error: { message: 'Spaces unavailable' }, requestId: 'up' },

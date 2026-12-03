@@ -6,6 +6,9 @@ import {
     getAntiphonyPost,
     listAntiphonyPosts,
     getAntiphonyThread,
+    getAntiphonySpace,
+    putAntiphonySpace,
+    deleteAntiphonySpace,
     uploadBlobToAntiphony,
     antiphonyAudioSource,
     antiphonyBaseUrl,
@@ -133,6 +136,74 @@ describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, 
         const res = await getAntiphonyPost(null, 'p1');
         expect(res.ok).toBe(false);
         expect(res.status).toBe(502);
+    });
+
+    it('calls /xrpc/dev.antiphony.space.getSpace with type and skey', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(
+            jsonUpstream({
+                uri: 'at:space/did:web:voxpop.audio/audio.voxpop.space.replies/p1',
+                type: 'audio.voxpop.space.replies',
+                skey: 'p1',
+                readPolicy: 'managing-app',
+                writePolicy: 'managing-app',
+            }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await getAntiphonySpace(null, { type: 'audio.voxpop.space.replies', skey: 'p1' });
+        expect(res.ok).toBe(true);
+        const [url] = fetchMock.mock.calls[0];
+        const parsed = new URL(url as string);
+        expect(parsed.pathname).toBe('/xrpc/dev.antiphony.space.getSpace');
+        expect(parsed.searchParams.get('type')).toBe('audio.voxpop.space.replies');
+        expect(parsed.searchParams.get('skey')).toBe('p1');
+    });
+
+    it('calls /xrpc/dev.antiphony.space.putSpace with JSON body', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(
+            jsonUpstream({
+                uri: 'at:space/did:web:voxpop.audio/audio.voxpop.space.replies/p1',
+                type: 'audio.voxpop.space.replies',
+                skey: 'p1',
+                readPolicy: 'managing-app',
+                writePolicy: 'managing-app',
+            }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await putAntiphonySpace(null, {
+            type: 'audio.voxpop.space.replies',
+            skey: 'p1',
+            readPolicy: 'managing-app',
+            writePolicy: 'managing-app',
+        });
+        expect(res.ok).toBe(true);
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://api.test/xrpc/dev.antiphony.space.putSpace');
+        expect(init.method).toBe('POST');
+        expect(JSON.parse(init.body as string)).toEqual({
+            type: 'audio.voxpop.space.replies',
+            skey: 'p1',
+            readPolicy: 'managing-app',
+            writePolicy: 'managing-app',
+        });
+    });
+
+    it('calls /xrpc/dev.antiphony.space.deleteSpace and preserves SpaceNotEmpty 409', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(
+            jsonUpstream({ error: 'SpaceNotEmpty', message: 'Space still holds posts' }, 409),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await deleteAntiphonySpace(null, { type: 'audio.voxpop.space.replies', skey: 'p1' });
+        expect(res).toMatchObject({
+            ok: false,
+            status: 409,
+            errorBody: { success: false, error: { code: 'SpaceNotEmpty' } },
+        });
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://api.test/xrpc/dev.antiphony.space.deleteSpace');
+        expect(init.method).toBe('POST');
     });
 });
 

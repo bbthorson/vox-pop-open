@@ -594,13 +594,59 @@ export async function getAntiphonyThread(
     }
 }
 
+/** Fetch a space over XRPC (`dev.antiphony.space.getSpace`) via `@antiphony/client`. */
+export async function getAntiphonySpace(
+    c: Context | null,
+    params: { type: string; skey: string; authority?: string },
+    opts: Pick<CallOptions, 'timeoutMs'> = {},
+): Promise<AntiphonyResult<unknown>> {
+    const requestId = c?.get('requestId');
+    try {
+        const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
+        const data = await client.getSpace(params, { requestId });
+        return { ok: true, status: 200, data };
+    } catch (err) {
+        return mapClientError(c, err, `/xrpc/${XRPC_NSID.GetSpace}`);
+    }
+}
+
+/** Create or update a space over XRPC (`dev.antiphony.space.putSpace`) via `@antiphony/client`. */
+export async function putAntiphonySpace(
+    c: Context | null,
+    input: Parameters<AntiphonyClient['putSpace']>[0],
+    opts: Pick<CallOptions, 'timeoutMs'> = {},
+): Promise<AntiphonyResult<unknown>> {
+    const requestId = c?.get('requestId');
+    try {
+        const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
+        const data = await client.putSpace(input, { requestId });
+        return { ok: true, status: 200, data };
+    } catch (err) {
+        return mapClientError(c, err, `/xrpc/${XRPC_NSID.PutSpace}`);
+    }
+}
+
+/** Delete an empty space over XRPC (`dev.antiphony.space.deleteSpace`) via `@antiphony/client`. */
+export async function deleteAntiphonySpace(
+    c: Context | null,
+    input: Parameters<AntiphonyClient['deleteSpace']>[0],
+    opts: Pick<CallOptions, 'timeoutMs'> = {},
+): Promise<AntiphonyResult<{ deleted: boolean }>> {
+    const requestId = c?.get('requestId');
+    try {
+        const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
+        const data = await client.deleteSpace(input, { requestId });
+        return { ok: true, status: 200, data };
+    } catch (err) {
+        return mapClientError(c, err, `/xrpc/${XRPC_NSID.DeleteSpace}`);
+    }
+}
+
 /**
  * Call the Antiphony platform and return a parsed, inspectable result.
  *
- * All `GET /api/v1/posts*` paths are automatically routed over XRPC via
- * `@antiphony/client` (`getPost`, `listPosts`, `getThread`), so no REST post
- * calls leave the process. Non-post calls (spaces) stay on `fetchUpstream`
- * until `@antiphony/client@0.2.0` ships space XRPC methods.
+ * All `GET /api/v1/posts*` and `/api/v1/spaces/{type}/{skey}` paths are routed
+ * over XRPC via `@antiphony/client`, so no legacy REST calls leave the process.
  */
 export async function callAntiphonyJson<T>(
     c: Context | null,
@@ -608,11 +654,11 @@ export async function callAntiphonyJson<T>(
     path: string,
     opts: CallOptions = {},
 ): Promise<AntiphonyResult<T>> {
-    if (method === 'GET') {
-        const qIdx = path.indexOf('?');
-        const pathname = qIdx === -1 ? path : path.slice(0, qIdx);
-        const query = new URLSearchParams(qIdx === -1 ? '' : path.slice(qIdx + 1));
+    const qIdx = path.indexOf('?');
+    const pathname = qIdx === -1 ? path : path.slice(0, qIdx);
+    const query = new URLSearchParams(qIdx === -1 ? '' : path.slice(qIdx + 1));
 
+    if (method === 'GET') {
         // GET /api/v1/posts/{id}/replies → XRPC dev.antiphony.audio.getThread
         const repliesMatch = pathname.match(/^\/api\/v1\/posts\/([^/]+)\/replies$/);
         if (repliesMatch) {
@@ -659,6 +705,37 @@ export async function callAntiphonyJson<T>(
                 },
                 opts,
             )) as unknown as AntiphonyResult<T>;
+        }
+    }
+
+    // /api/v1/spaces/{type}/{skey} → XRPC dev.antiphony.space.{getSpace,putSpace,deleteSpace}
+    const spaceMatch = pathname.match(/^\/api\/v1\/spaces\/([^/]+)\/([^/]+)$/);
+    if (spaceMatch) {
+        const type = decodeURIComponent(spaceMatch[1]);
+        const skey = decodeURIComponent(spaceMatch[2]);
+        if (method === 'GET') {
+            return (await getAntiphonySpace(c, { type, skey }, opts)) as unknown as AntiphonyResult<T>;
+        }
+        if (method === 'PUT') {
+            const body = (opts.body ?? {}) as {
+                readPolicy?: 'public' | 'member-list' | 'managing-app';
+                writePolicy?: 'public' | 'member-list' | 'managing-app';
+                managingAppEndpoint?: string;
+            };
+            return (await putAntiphonySpace(
+                c,
+                {
+                    type,
+                    skey,
+                    readPolicy: body.readPolicy ?? 'member-list',
+                    writePolicy: body.writePolicy ?? 'member-list',
+                    ...(body.managingAppEndpoint ? { managingAppEndpoint: body.managingAppEndpoint } : {}),
+                },
+                opts,
+            )) as unknown as AntiphonyResult<T>;
+        }
+        if (method === 'DELETE') {
+            return (await deleteAntiphonySpace(c, { type, skey }, opts)) as unknown as AntiphonyResult<T>;
         }
     }
 

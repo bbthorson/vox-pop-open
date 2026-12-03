@@ -1,8 +1,8 @@
 import type { Context } from 'hono';
 import { SPACE_NSID } from 'shared/nsid';
-import type { PutSpaceRequest, SpaceKey } from 'shared/types/spaces';
+import type { SpaceKey } from 'shared/types/spaces';
 import { DeleteSpaceResultSchema } from 'shared/types/deletion';
-import { callAntiphonyJson } from './antiphony-client.js';
+import { deleteAntiphonySpace, getAntiphonyPost, putAntiphonySpace } from './antiphony-client.js';
 import { postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
 import { logger } from './logger.js';
 
@@ -50,7 +50,7 @@ export function rootPromptIdOf(parentView: AntiphonyPostView): string | null {
 }
 
 /**
- * Spaces this isolate has already created or confirmed. `PUT` is idempotent,
+ * Spaces this isolate has already created or confirmed. `putSpace` is idempotent,
  * so this only saves a round trip per reply: a cold isolate re-confirms, which
  * is also how a prompt created before this change gets its space (lazily, on
  * its first reply). Bounded so a long-lived isolate can't grow it forever.
@@ -64,15 +64,14 @@ export function resetEnsuredReplySpaces(): void {
 }
 
 /**
- * Create the prompt's reply space on Antiphony, or confirm it exists:
- * `PUT /api/v1/spaces/audio.voxpop.space.replies/{promptRkey}` with both
- * policies `managing-app`. Idempotent; the authority is the calling tenant's
- * DID, which Antiphony takes from the service token.
+ * Create the prompt's reply space on Antiphony, or confirm it exists via
+ * `dev.antiphony.space.putSpace` with both policies `managing-app`. Idempotent;
+ * the authority is the calling tenant's DID, which Antiphony takes from the
+ * service token.
  *
- * Returns the space on success, null when it could not be had (logged). See
- * the module doc for why callers treat null as "reply flat".
+ * Returns the space on success, null when it could not be had (logged).
  *
- * `PUT` replaces the space's whole configuration, so anything else set on a
+ * `putSpace` replaces the space's whole configuration, so anything else set on a
  * reply space later must be sent here too, or this call clears it. Antiphony
  * stores the policies and never enforces or calls them: who may hear a reply
  * is decided in the BFF before a playback URL is handed out
@@ -83,13 +82,12 @@ export async function ensureReplySpace(c: Context | null, promptRkey: string): P
     const key = `${space.type}/${space.skey}`;
     if (ensured.has(key)) return space;
 
-    const body: PutSpaceRequest = { readPolicy: 'managing-app', writePolicy: 'managing-app' };
-    const result = await callAntiphonyJson<unknown>(
-        c,
-        'PUT',
-        `/api/v1/spaces/${encodeURIComponent(space.type)}/${encodeURIComponent(space.skey)}`,
-        { body },
-    );
+    const result = await putAntiphonySpace(c, {
+        type: space.type,
+        skey: space.skey,
+        readPolicy: 'managing-app',
+        writePolicy: 'managing-app',
+    });
     if (!result.ok) {
         logger.error(
             { status: result.status, promptRkey, requestId: c?.get('requestId'), error: result.errorBody?.error },
@@ -109,20 +107,14 @@ export async function ensureReplySpace(c: Context | null, promptRkey: string): P
  * before the reply exists (Antiphony fixes a blob's visibility at its first
  * upload). Reads the parent to find the thread's root prompt.
  *
- * Null when the parent can't be read or the space can't be had: the upload
- * then goes ahead flat, and `createReplyOrchestrated` places the reply to match.
+ * Null when the parent can't be read or the space can't be had.
  */
 export async function replySpaceForParent(
     c: Context,
     parentPostId: string,
     actingActor: string,
 ): Promise<SpaceKey | null> {
-    const parent = await callAntiphonyJson<AntiphonyPostView>(
-        c,
-        'GET',
-        `/api/v1/posts/${encodeURIComponent(parentPostId)}`,
-        { actingActor },
-    );
+    const parent = await getAntiphonyPost(c, parentPostId, { actingActor });
     if (!parent.ok || !parent.data) {
         logger.warn(
             { status: parent.status, parentPostId, requestId: c.get('requestId') },
@@ -152,28 +144,24 @@ export type ReplySpaceDeletion =
     | { ok: false; status: number };
 
 /**
- * Delete an erased prompt's reply space:
- * `DELETE /api/v1/spaces/audio.voxpop.space.replies/{promptRkey}` (contract
- * 0.10.0). Antiphony deletes only an empty space, so:
+ * Delete an erased prompt's reply space via `dev.antiphony.space.deleteSpace`.
+ * Antiphony deletes only an empty space, so:
  *
  * - `deleted` / `absent` (`{ deleted: true | false }`): done either way;
- * - `not-empty` (`409 SPACE_NOT_EMPTY`): a listener's kept reply is still in
- *   it (decision 2), so the space stays, closed in practice because its root
- *   is gone. Also done.
+ * - `not-empty` (`409 SpaceNotEmpty` / `SPACE_NOT_EMPTY`): a listener's kept
+ *   reply is still in it (decision 2), so the space stays, closed in practice
+ *   because its root is gone. Also done.
  *
  * Anything else is a failure the erasure job retries.
  */
 export async function deleteReplySpace(c: Context | null, promptRkey: string): Promise<ReplySpaceDeletion> {
     const space = replySpaceKey(promptRkey);
-    const result = await callAntiphonyJson<unknown>(
-        c,
-        'DELETE',
-        `/api/v1/spaces/${encodeURIComponent(space.type)}/${encodeURIComponent(space.skey)}`,
-    );
+    const result = await deleteAntiphonySpace(c, { type: space.type, skey: space.skey });
     // This isolate must not keep vouching for a space that is gone.
     ensured.delete(`${space.type}/${space.skey}`);
 
-    if (result.status === 409 && result.errorBody?.error.code === 'SPACE_NOT_EMPTY') {
+    const code = result.errorBody?.error.code;
+    if (result.status === 409 && (code === 'SpaceNotEmpty' || code === 'SPACE_NOT_EMPTY')) {
         return { ok: true, outcome: 'not-empty' };
     }
     const parsed = result.ok ? DeleteSpaceResultSchema.safeParse(result.data) : null;

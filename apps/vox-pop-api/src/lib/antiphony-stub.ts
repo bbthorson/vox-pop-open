@@ -621,6 +621,44 @@ function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCa
         return xrpcOk({ uri: uriFor(created), cid: cidFor(postId) });
     }
 
+    if (method === 'GET' && nsid === XRPC_NSID.GetSpace) {
+        const type = q.get('type');
+        const skey = q.get('skey');
+        if (!type || !skey) return xrpcError(400, 'InvalidRequest', 'type and skey are required');
+        const space = { type, skey };
+        const found = spaces.get(spaceId(space));
+        if (!found) return xrpcError(404, 'RecordNotFound', 'Space not found');
+        return xrpcOk({ uri: spaceUri(STUB_APP_DID, space), type, skey, ...found });
+    }
+
+    if (method === 'POST' && nsid === XRPC_NSID.PutSpace) {
+        const body = (opts.body ?? {}) as {
+            type?: string;
+            skey?: string;
+            readPolicy?: string;
+            writePolicy?: string;
+        };
+        if (!body.type || !body.skey) return xrpcError(400, 'InvalidRequest', 'type and skey are required');
+        const space = { type: body.type, skey: body.skey };
+        const policies = {
+            readPolicy: body.readPolicy ?? 'member-list',
+            writePolicy: body.writePolicy ?? 'member-list',
+        };
+        spaces.set(spaceId(space), policies);
+        return xrpcOk({ uri: spaceUri(STUB_APP_DID, space), type: space.type, skey: space.skey, ...policies });
+    }
+
+    if (method === 'POST' && nsid === XRPC_NSID.DeleteSpace) {
+        const body = (opts.body ?? {}) as { type?: string; skey?: string };
+        if (!body.type || !body.skey) return xrpcError(400, 'InvalidRequest', 'type and skey are required');
+        const space = { type: body.type, skey: body.skey };
+        if (!spaces.has(spaceId(space))) return xrpcOk({ deleted: false });
+        const occupied = [...posts.values()].some((p) => p.space && sameSpace(p.space, space));
+        if (occupied) return xrpcError(409, 'SpaceNotEmpty', 'Space is not empty');
+        spaces.delete(spaceId(space));
+        return xrpcOk({ deleted: true });
+    }
+
     logger.warn({ method, nsid }, '[antiphony-stub] unhandled XRPC method — returning 501');
     return xrpcError(501, 'MethodNotImplemented', `${nsid} is not implemented by the antiphony stub`);
 }

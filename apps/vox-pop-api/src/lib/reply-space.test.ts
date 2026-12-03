@@ -4,10 +4,12 @@ import type { AntiphonyPostView } from './antiphony-post-view.js';
 import type { AntiphonyResult } from './antiphony-client.js';
 
 vi.mock('./antiphony-client.js', () => ({
-    callAntiphonyJson: vi.fn(),
+    putAntiphonySpace: vi.fn(),
+    deleteAntiphonySpace: vi.fn(),
+    getAntiphonyPost: vi.fn(),
 }));
 
-const { callAntiphonyJson } = await import('./antiphony-client.js');
+const { putAntiphonySpace, deleteAntiphonySpace, getAntiphonyPost } = await import('./antiphony-client.js');
 const {
     deleteReplySpace,
     ensureReplySpace,
@@ -70,70 +72,61 @@ describe('rootPromptIdOf', () => {
 });
 
 describe('ensureReplySpace', () => {
-    it('PUTs the space with managing-app read and write policies', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
+    it('PUTs the space over XRPC with managing-app read and write policies', async () => {
+        vi.mocked(putAntiphonySpace).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         expect(await ensureReplySpace(ctx, 'p1')).toEqual({ type: 'audio.voxpop.space.replies', skey: 'p1' });
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
-            ctx,
-            'PUT',
-            '/api/v1/spaces/audio.voxpop.space.replies/p1',
-            { body: { readPolicy: 'managing-app', writePolicy: 'managing-app' } },
-        );
-    });
-
-    it('asserts no acting actor: managing the tenant’s own spaces needs none', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
-        await ensureReplySpace(ctx, 'p1');
-        const opts = vi.mocked(callAntiphonyJson).mock.calls[0][3] as Record<string, unknown>;
-        expect('actingActor' in opts).toBe(false);
+        expect(putAntiphonySpace).toHaveBeenCalledWith(ctx, {
+            type: 'audio.voxpop.space.replies',
+            skey: 'p1',
+            readPolicy: 'managing-app',
+            writePolicy: 'managing-app',
+        });
     });
 
     it('remembers a confirmed space, so the next reply costs no round trip', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
+        vi.mocked(putAntiphonySpace).mockResolvedValue({ ok: true, status: 200, data: {} });
         await ensureReplySpace(ctx, 'p1');
         await ensureReplySpace(ctx, 'p1');
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+        expect(putAntiphonySpace).toHaveBeenCalledTimes(1);
     });
 
     it('returns null when the space cannot be had, and tries again next time', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({
+        vi.mocked(putAntiphonySpace).mockResolvedValueOnce({
             ok: false,
             status: 503,
-            errorBody: { success: false, error: { message: 'Spaces unavailable', code: 'SPACES_UNAVAILABLE' }, requestId: 'up' },
+            errorBody: { success: false, error: { message: 'Spaces unavailable', code: 'SpacesUnavailable' }, requestId: 'up' },
         });
         expect(await ensureReplySpace(ctx, 'p1')).toBeNull();
 
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: true, status: 200, data: {} });
+        vi.mocked(putAntiphonySpace).mockResolvedValueOnce({ ok: true, status: 200, data: {} });
         expect(await ensureReplySpace(ctx, 'p1')).not.toBeNull();
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(2);
+        expect(putAntiphonySpace).toHaveBeenCalledTimes(2);
     });
 });
 
 describe('replySpaceForParent', () => {
     it("reads the parent as the uploader and ensures its prompt's space", async () => {
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: spacedReplyView() })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: {} });
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce({ ok: true, status: 200, data: spacedReplyView() });
+        vi.mocked(putAntiphonySpace).mockResolvedValueOnce({ ok: true, status: 200, data: {} });
 
         expect(await replySpaceForParent(ctx, 'r1', 'caller')).toEqual({
             type: 'audio.voxpop.space.replies',
             skey: 'p1',
         });
-        expect(callAntiphonyJson).toHaveBeenNthCalledWith(1, ctx, 'GET', '/api/v1/posts/r1', { actingActor: 'caller' });
-        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
-            2,
-            ctx,
-            'PUT',
-            '/api/v1/spaces/audio.voxpop.space.replies/p1',
-            expect.anything(),
-        );
+        expect(getAntiphonyPost).toHaveBeenCalledWith(ctx, 'r1', { actingActor: 'caller' });
+        expect(putAntiphonySpace).toHaveBeenCalledWith(ctx, {
+            type: 'audio.voxpop.space.replies',
+            skey: 'p1',
+            readPolicy: 'managing-app',
+            writePolicy: 'managing-app',
+        });
     });
 
-    it('is null when the parent cannot be read, so the upload goes ahead flat', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce({ ok: false, status: 404 });
+    it('is null when the parent cannot be read', async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce({ ok: false, status: 404 });
         expect(await replySpaceForParent(ctx, 'gone', 'caller')).toBeNull();
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+        expect(putAntiphonySpace).not.toHaveBeenCalled();
     });
 });
 
@@ -163,8 +156,12 @@ describe('readParentPostIdField', () => {
 });
 
 describe('deleteReplySpace', () => {
-    const ok = (data: unknown): AntiphonyResult<unknown> => ({ ok: true, status: 200, data });
-    const fail = (status: number, code?: string): AntiphonyResult<unknown> => ({
+    const ok = (data: unknown): AntiphonyResult<{ deleted: boolean }> => ({
+        ok: true,
+        status: 200,
+        data: data as { deleted: boolean },
+    });
+    const fail = (status: number, code?: string): AntiphonyResult<{ deleted: boolean }> => ({
         ok: false,
         status,
         errorBody: { success: false, error: { message: 'x', ...(code ? { code } : {}) }, requestId: 'r' },
@@ -173,25 +170,29 @@ describe('deleteReplySpace', () => {
     it.each([
         [ok({ deleted: true }), { ok: true, outcome: 'deleted' }],
         [ok({ deleted: false }), { ok: true, outcome: 'absent' }],
+        [fail(409, 'SpaceNotEmpty'), { ok: true, outcome: 'not-empty' }],
         [fail(409, 'SPACE_NOT_EMPTY'), { ok: true, outcome: 'not-empty' }],
         [fail(503), { ok: false, status: 503 }],
         [ok({ nope: 1 }), { ok: false, status: 502 }],
     ])('maps %j to %j', async (upstream, expected) => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(upstream);
+        vi.mocked(deleteAntiphonySpace).mockResolvedValue(upstream);
         await expect(deleteReplySpace(null, 'p1')).resolves.toEqual(expected);
-        expect(callAntiphonyJson).toHaveBeenCalledWith(null, 'DELETE', '/api/v1/spaces/audio.voxpop.space.replies/p1');
+        expect(deleteAntiphonySpace).toHaveBeenCalledWith(null, {
+            type: 'audio.voxpop.space.replies',
+            skey: 'p1',
+        });
     });
 
     it('stops vouching for the space, so a later reply re-creates it', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(ok({}));
+        vi.mocked(putAntiphonySpace).mockResolvedValue({ ok: true, status: 200, data: {} });
         await ensureReplySpace(ctx, 'p1');
-        vi.mocked(callAntiphonyJson).mockResolvedValue(ok({ deleted: true }));
+        vi.mocked(deleteAntiphonySpace).mockResolvedValue(ok({ deleted: true }));
         await deleteReplySpace(null, 'p1');
-        vi.mocked(callAntiphonyJson).mockClear();
-        vi.mocked(callAntiphonyJson).mockResolvedValue(ok({}));
+        vi.mocked(putAntiphonySpace).mockClear();
+        vi.mocked(putAntiphonySpace).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         await ensureReplySpace(ctx, 'p1');
 
-        expect(callAntiphonyJson).toHaveBeenCalledWith(ctx, 'PUT', expect.any(String), expect.anything());
+        expect(putAntiphonySpace).toHaveBeenCalledTimes(1);
     });
 });
