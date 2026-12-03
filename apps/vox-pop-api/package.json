@@ -26,9 +26,12 @@
   },
   "dependencies": {
     "@antiphony/client": "^0.2.0",
+    "@bbthorson/atproto-cf-auth": "^0.7.0",
     "@block65/webcrypto-web-push": "^2.0.0",
+    "@cloudflare/workers-oauth-provider": "^1.4.0",
     "@hono/node-server": "^2.1.6",
     "@hono/zod-openapi": "^1.6.3",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@neondatabase/serverless": "^1.1.0",
     "@vox-pop/hosted": "*",
     "@vox-pop/shared": "*",

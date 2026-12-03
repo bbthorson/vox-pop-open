@@ -114,6 +114,31 @@ export function matchesReplyFilters(r: ComposedReplyView, f: ReplyFilterParams):
     return true;
 }
 
+export interface ReplyEnrichmentFilterParams {
+    sentiment?: 'Positive' | 'Negative' | 'Neutral';
+    energyLevel?: 'High' | 'Low' | 'Neutral';
+    minEngagementScore?: number;
+}
+
+/**
+ * Optional Clef AI-enrichment filter predicate (used by MCP `search_replies`).
+ * Replies without a score never match a requested score filter.
+ */
+export function matchesReplyEnrichmentFilters(
+    r: ComposedReplyView,
+    f: ReplyEnrichmentFilterParams,
+): boolean {
+    if (f.sentiment !== undefined && r.sentiment !== f.sentiment) return false;
+    if (f.energyLevel !== undefined && r.energyLevel !== f.energyLevel) return false;
+    if (
+        f.minEngagementScore !== undefined &&
+        (r.engagementScore === undefined || r.engagementScore < f.minEngagementScore)
+    ) {
+        return false;
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // The fill loop
 // ---------------------------------------------------------------------------

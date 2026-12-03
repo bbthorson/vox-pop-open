@@ -90,8 +90,16 @@ import { runTtlSweep } from './lib/ttl-sweep.js';
 import { runPushReceiptSweep } from './lib/push-receipt-sweep.js';
 import { logger } from './lib/logger.js';
 import { bindWorkersAi } from './lib/workers-ai.js';
+import { withMcpOAuth, type McpExecutionContext } from './adapters/inbound/mcp/oauth.js';
 
 const app = createApp();
+
+const mcpWrapped = withMcpOAuth({
+    fetch(request: Request, env: Record<string, unknown>, ctx: McpExecutionContext) {
+        bindWorkersAi(env);
+        return app.fetch(request, env, ctx as Parameters<typeof app.fetch>[2]);
+    },
+});
 
 /**
  * Which cron fired. Typed structurally rather than by importing
@@ -108,13 +116,16 @@ const TTL_CRON = '7 * * * *';
 
 export default {
     /**
-     * `env` is read for one thing: the Workers AI binding, which has no
-     * `process.env` form (see `lib/workers-ai.ts`). Both handlers bind it,
-     * because scoring runs from the create seam AND from the sweep.
+     * `env` is read for Workers AI (`lib/workers-ai.ts`) and, when bound,
+     * `OAUTH_KV` for the MCP OAuth 2.1 provider (`adapters/inbound/mcp/oauth.ts`).
+     * Without `OAUTH_KV`, `withMcpOAuth` is a no-op pass-through.
      */
-    fetch(...args: Parameters<typeof app.fetch>) {
-        bindWorkersAi(args[1]);
-        return app.fetch(...args);
+    fetch(request: Request, env?: unknown, ctx?: unknown) {
+        return mcpWrapped.fetch(
+            request,
+            (env ?? {}) as Record<string, unknown>,
+            ctx as McpExecutionContext,
+        );
     },
 
     /**

@@ -51,6 +51,8 @@ import { authOtpRouter } from './adapters/inbound/rest/auth-otp.js';
 import { authAtprotoResponderRouter } from './adapters/inbound/rest/auth-atproto-responder.js';
 import { authSessionRoute } from './adapters/inbound/rest/auth-session.js';
 import { antiphonyWebhookRoute } from './adapters/inbound/rest/antiphony-webhook.js';
+import { mcpRoute } from './adapters/inbound/mcp/index.js';
+import { mcpOAuthRoute } from './adapters/inbound/mcp/authorize.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -485,6 +487,13 @@ export function app(): OpenAPIHono {
     // Gated by requireAuth() + requireAdmin() on every route; unauthorized
     // callers get 404 so a prober never learns the surface exists.
     a.route('/api/v1/admin', adminRouter);
+
+    // Read-only MCP server and OAuth 2.1 consent/callback routes
+    // (`specs/drafts/mcp-server.md`). Plain Hono routers, so they contribute
+    // nothing to `/openapi.json` or `openapi.public.json` by construction.
+    // Inactive (404) until `OAUTH_KV` is bound on the Worker.
+    a.route('/mcp', mcpRoute);
+    a.route('/oauth', mcpOAuthRoute);
 
     // 5. Error handler — last, via onError so it catches throws from any
     //    middleware or handler above.
