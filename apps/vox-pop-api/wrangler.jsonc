@@ -140,13 +140,10 @@
 
     // ── MCP OAuth KV (`specs/drafts/mcp-server.md`) ───────────────────────────
     // Stores MCP OAuth 2.1 clients, grants, and tokens (hashed and sealed by
-    // `@cloudflare/workers-oauth-provider`). Unbound by default so dev/CI run
-    // unchanged and `/mcp` returns 404 until provisioned:
-    //   npx wrangler kv namespace create vox-pop-oauth
-    // Then uncomment and paste the returned id:
-    // "kv_namespaces": [
-    //     { "binding": "OAUTH_KV", "id": "<namespace-id>" }
-    // ],
+    // `@cloudflare/workers-oauth-provider`). Activates `/mcp` and `/oauth/*`.
+    "kv_namespaces": [
+        { "binding": "OAUTH_KV", "id": "89fc3b928e184221a86f75686cc8e037" }
+    ],
 
     // ── Runtime, non-secret ───────────────────────────────────────────────────
     "vars": {
