@@ -432,9 +432,24 @@ describe('antiphonyAudioSource', () => {
         expect(antiphonyAudioSource(`${PROXY}&exp=1760003600`)?.signature).toBeNull();
     });
 
+    it('accepts AT Protocol DID tenant segments (did:web and did:plc)', () => {
+        const didProxy =
+            'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fdid%3Aweb%3Adid.voxpop.audio%2Fbafkreicid';
+        expect(antiphonyAudioSource(didProxy)).toEqual({
+            blobPath: 'blobs/did:web:did.voxpop.audio/bafkreicid',
+            signature: null,
+        });
+        expect(antiphonyAudioSource(`${didProxy}&exp=1760003600&sig=AbC_-123`)).toEqual({
+            blobPath: 'blobs/did:web:did.voxpop.audio/bafkreicid',
+            signature: { exp: '1760003600', sig: 'AbC_-123' },
+        });
+    });
+
     it('is null for anything that is not an Antiphony blob URL', () => {
         expect(antiphonyAudioSource('https://storage.googleapis.com/b/o?X-Goog-Signature=x')).toBeNull();
         expect(antiphonyAudioSource('https://api.antiphony.dev/api/v1/audio?url=blobs%2F..%2Fx')).toBeNull();
+        expect(antiphonyAudioSource('https://api.antiphony.dev/api/v1/audio?url=blobs%2Fdid:web:a..b%2Fx')).toBeNull();
+        expect(antiphonyAudioSource('https://api.antiphony.dev/api/v1/audio?url=blobs%2F.hidden%2Fx')).toBeNull();
         expect(antiphonyAudioSource('not a url')).toBeNull();
     });
 });

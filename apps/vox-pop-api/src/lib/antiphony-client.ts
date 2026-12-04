@@ -955,10 +955,20 @@ const ANTIPHONY_AUDIO_TIMEOUT_MS = 30_000;
 
 /**
  * A blob reference in Antiphony's content-addressed namespace,
- * `blobs/{originAppId}/{cid}`. Two segments of URL-safe characters and nothing
- * else: no dots (so no `..`), no further slashes, no query or fragment.
+ * `blobs/{originAppId}/{cid}`. `originAppId` is an AT Protocol DID (e.g.
+ * `did:web:did.voxpop.audio`, `did:plc:...`) or a legacy slug (`voxpop`).
+ * Mirrors Antiphony's `blobObjectPath` / `isSafeTenantSegment` rules: allows
+ * `:`, `.`, and `%` in the tenant segment while rejecting traversal (`..`),
+ * leading/trailing dots, and extra slashes.
  */
-const BLOB_PATH = /^blobs\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/;
+const BLOB_PATH = /^blobs\/([A-Za-z0-9._:%-]+)\/([A-Za-z0-9_-]+)$/;
+
+function isSafeBlobPath(value: string): boolean {
+    const match = BLOB_PATH.exec(value);
+    if (!match) return false;
+    const tenant = match[1];
+    return !tenant.includes('..') && !tenant.startsWith('.') && !tenant.endsWith('.');
+}
 
 /**
  * A playback signature, as Antiphony appends it to a spaced post's
@@ -1006,7 +1016,7 @@ export function antiphonyAudioSource(embedUrl: string): AntiphonyAudioSource | n
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
     if (!url.pathname.endsWith('/api/v1/audio')) return null;
     const blobPath = url.searchParams.get('url');
-    if (!blobPath || !BLOB_PATH.test(blobPath)) return null;
+    if (!blobPath || !isSafeBlobPath(blobPath)) return null;
     const exp = url.searchParams.get('exp');
     const sig = url.searchParams.get('sig');
     const signature = exp && sig && PLAYBACK_EXP.test(exp) && PLAYBACK_SIG.test(sig) ? { exp, sig } : null;
@@ -1087,7 +1097,7 @@ export async function fetchAntiphonyAudio(
     const requestId = c.get('requestId');
     const { blobPath, signature } = source;
     const notFound = { ok: false, status: 404, code: 'AUDIO_NOT_FOUND', message: 'Audio not found' } as const;
-    if (!BLOB_PATH.test(blobPath)) return notFound;
+    if (!isSafeBlobPath(blobPath)) return notFound;
     if (signature && (!PLAYBACK_EXP.test(signature.exp) || !PLAYBACK_SIG.test(signature.sig))) return notFound;
 
     // Same fail-closed PII check as `fetchUpstream`, and for the same reason:
