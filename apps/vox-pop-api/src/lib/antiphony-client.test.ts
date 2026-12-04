@@ -655,4 +655,104 @@ describe('registerWithAntiphony', () => {
         expect(claims.lxm).toBe('dev.antiphony.tenant.register');
         expect(claims.iss).toBe('did:web:did.voxpop.audio');
     });
+
+    it('auto-registers and retries once when fetchUpstream receives 403 unregistered tenant', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(
+                jsonUpstream(
+                    {
+                        success: false,
+                        error: {
+                            message: 'Application DID is not registered; call dev.antiphony.tenant.register first',
+                        },
+                    },
+                    403,
+                ),
+            )
+            .mockResolvedValueOnce(
+                jsonUpstream({
+                    did: 'did:web:did.voxpop.audio',
+                    displayName: 'VoxPop',
+                    webhookUrl: 'https://api.voxpop.audio/api/v1/webhooks/antiphony',
+                    registeredAt: '2026-12-01T00:00:00.000Z',
+                    updatedAt: '2026-12-01T00:00:00.000Z',
+                }),
+            )
+            .mockResolvedValueOnce(jsonUpstream({ success: true, data: { postId: 'p1' } }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await mkJsonApp('POST', '/api/v1/posts', { body: { text: 'hi' } }).request('/t');
+        const result = await res.json();
+
+        expect(result).toEqual({ ok: true, status: 200, data: { postId: 'p1' } });
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(fetchMock.mock.calls[0][0]).toBe('https://api.test/api/v1/posts');
+        expect(fetchMock.mock.calls[1][0]).toBe('https://api.test/xrpc/dev.antiphony.tenant.register');
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
+            displayName: 'VoxPop',
+            webhookUrl: 'https://api.voxpop.audio/api/v1/webhooks/antiphony',
+        });
+        expect(fetchMock.mock.calls[2][0]).toBe('https://api.test/api/v1/posts');
+    });
+
+    it('auto-registers and retries once when @antiphony/client XRPC call receives 403 unregistered tenant', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(
+                jsonUpstream(
+                    {
+                        error: 'Forbidden',
+                        message: 'Application DID is not registered; call dev.antiphony.tenant.register first',
+                    },
+                    403,
+                ),
+            )
+            .mockResolvedValueOnce(
+                jsonUpstream({
+                    did: 'did:web:did.voxpop.audio',
+                    displayName: 'VoxPop',
+                    webhookUrl: 'https://api.voxpop.audio/api/v1/webhooks/antiphony',
+                    registeredAt: '2026-12-01T00:00:00.000Z',
+                    updatedAt: '2026-12-01T00:00:00.000Z',
+                }),
+            )
+            .mockResolvedValueOnce(jsonUpstream({ uri: 'at://did:plc:x/dev.antiphony.audio.post/p1' }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await getAntiphonyPost(null, 'p1', { actingActor: 'u-1' });
+
+        expect(res.ok).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(fetchMock.mock.calls[0][0]).toBe('https://api.test/xrpc/dev.antiphony.audio.getPost?id=p1');
+        expect(fetchMock.mock.calls[1][0]).toBe('https://api.test/xrpc/dev.antiphony.tenant.register');
+        expect(fetchMock.mock.calls[2][0]).toBe('https://api.test/xrpc/dev.antiphony.audio.getPost?id=p1');
+    });
+
+    it('does not loop when auto-registration itself fails with 403', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(
+                jsonUpstream(
+                    {
+                        success: false,
+                        error: {
+                            message: 'Application DID is not registered; call dev.antiphony.tenant.register first',
+                        },
+                    },
+                    403,
+                ),
+            )
+            .mockResolvedValueOnce(
+                jsonUpstream({ error: 'Forbidden', message: 'Application DID is not allowed' }, 403),
+            );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await mkJsonApp('GET', '/api/v1/posts/p1').request('/t');
+        const result = await res.json();
+
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(403);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
 });

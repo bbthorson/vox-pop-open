@@ -285,11 +285,58 @@ export function looksLikePersonalIdentifier(value: string): boolean {
     return /^\+?\d{7,15}$/.test(compact);
 }
 
+const REGISTER_TENANT_PATH = '/xrpc/dev.antiphony.tenant.register';
+const DEFAULT_WEBHOOK_URL = 'https://api.voxpop.audio/api/v1/webhooks/antiphony';
+
+function isUnregisteredTenantResponse(status: number, bodyText: string): boolean {
+    return status === 403 && bodyText.includes('dev.antiphony.tenant.register');
+}
+
+function defaultRegistrationInput(): { displayName: string; webhookUrl?: string } {
+    const explicit = process.env.VOXPOP_WEBHOOK_URL?.trim();
+    if (explicit) {
+        return { displayName: 'VoxPop', webhookUrl: explicit };
+    }
+    const base = process.env.VOXPOP_PUBLIC_BASE_URL?.trim().replace(/\/+$/, '');
+    if (base) {
+        return base.startsWith('https://')
+            ? { displayName: 'VoxPop', webhookUrl: `${base}/api/v1/webhooks/antiphony` }
+            : { displayName: 'VoxPop' };
+    }
+    return { displayName: 'VoxPop', webhookUrl: DEFAULT_WEBHOOK_URL };
+}
+
+let pendingAutoRegister: Promise<boolean> | null = null;
+
+async function autoRegisterWithAntiphony(requestId?: string): Promise<boolean> {
+    if (pendingAutoRegister) return pendingAutoRegister;
+    pendingAutoRegister = (async () => {
+        const input = defaultRegistrationInput();
+        logger.info(
+            { requestId, webhookUrl: input.webhookUrl },
+            '[antiphony-client] tenant not yet registered; auto-registering with Antiphony',
+        );
+        const res = await fetchUpstreamInternal(null, 'POST', REGISTER_TENANT_PATH, { body: input }, false);
+        if (res.ok && res.status >= 200 && res.status < 300) {
+            logger.info({ requestId }, '[antiphony-client] auto-registration succeeded');
+            return true;
+        }
+        logger.warn(
+            { requestId, status: res.status },
+            '[antiphony-client] auto-registration failed',
+        );
+        return false;
+    })().finally(() => {
+        pendingAutoRegister = null;
+    });
+    return pendingAutoRegister;
+}
+
 /**
  * Shared fetch + auth + transport-error handling for
  * `proxyGetToAntiphony` (relays the raw body), `callAntiphonyJson` (parses the
  * REST envelope) and `callAntiphonyXrpc` (parses a bare XRPC body). Fail-closed
- * on a missing service token (503), a network failure (502), or a non-JSON
+ * on a missing signing key (503), a network failure (502), or a non-JSON
  * upstream body (502, e.g. a gateway's HTML error page) — identical posture
  * regardless of which caller is asking.
  */
@@ -298,6 +345,16 @@ export async function fetchUpstream(
     method: AntiphonyMethod,
     path: string,
     opts: CallOptions,
+): Promise<UpstreamOutcome> {
+    return fetchUpstreamInternal(c, method, path, opts, path !== REGISTER_TENANT_PATH);
+}
+
+async function fetchUpstreamInternal(
+    c: Context | null,
+    method: AntiphonyMethod,
+    path: string,
+    opts: CallOptions,
+    allowAutoRegister: boolean,
 ): Promise<UpstreamOutcome> {
     // `c` is nullable for callers that run OUTSIDE an inbound request — the
     // enrichment consumer's reconciliation pass has no Hono context to borrow.
@@ -386,6 +443,13 @@ export async function fetchUpstream(
         return { ok: false, status: 502, message: 'Upstream returned a malformed response' };
     }
 
+    if (allowAutoRegister && isUnregisteredTenantResponse(upstream.status, bodyText)) {
+        const registered = await autoRegisterWithAntiphony(requestId);
+        if (registered) {
+            return fetchUpstreamInternal(c, method, path, opts, false);
+        }
+    }
+
     return { ok: true, status: upstream.status, bodyText };
 }
 
@@ -469,11 +533,36 @@ export function createVoxPopAntiphonyClient(
         }
         rawHeaders.set('authorization', `Bearer ${bearerJwt}`);
 
-        return fetch(input, {
+        const res = await fetch(input, {
             ...init,
             headers: rawHeaders,
             signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
         });
+
+        if (res.status === 403 && parsedUrl.pathname !== REGISTER_TENANT_PATH) {
+            const peek = await res.clone().text().catch(() => '');
+            if (isUnregisteredTenantResponse(res.status, peek)) {
+                const registered = await autoRegisterWithAntiphony(requestId);
+                if (registered) {
+                    const freshJwt = await signAntiphonyServiceAuth({
+                        audienceDid: antiphonyServiceDid(),
+                        method,
+                        path: parsedUrl.pathname,
+                        requestId,
+                    });
+                    if (freshJwt) {
+                        rawHeaders.set('authorization', `Bearer ${freshJwt}`);
+                    }
+                    return fetch(input, {
+                        ...init,
+                        headers: rawHeaders,
+                        signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
+                    });
+                }
+            }
+        }
+
+        return res;
     };
 
     return createAntiphonyClient({
