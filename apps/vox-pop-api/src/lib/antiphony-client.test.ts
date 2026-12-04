@@ -94,12 +94,18 @@ describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, 
         expect(headers.get('x-request-id')).toBeTruthy();
     });
 
-    it('calls /xrpc/dev.antiphony.audio.listPosts with query params', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ items: [], nextCursor: null }));
+    it('calls /xrpc/dev.antiphony.audio.listPosts with query params and maps PostListView', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(
+            jsonUpstream({ posts: [{ uri: 'at://did:plc:x/dev.antiphony.audio.post/p1' }], cursor: 'c1' }),
+        );
         vi.stubGlobal('fetch', fetchMock);
 
         const res = await listAntiphonyPosts(null, { kind: 'prompt', limit: 10 }, { actingActor: 'u1' });
         expect(res.ok).toBe(true);
+        expect(res.data).toEqual({
+            items: [{ uri: 'at://did:plc:x/dev.antiphony.audio.post/p1' }],
+            nextCursor: 'c1',
+        });
         const [url] = fetchMock.mock.calls[0];
         const parsed = new URL(url as string);
         expect(parsed.pathname).toBe('/xrpc/dev.antiphony.audio.listPosts');

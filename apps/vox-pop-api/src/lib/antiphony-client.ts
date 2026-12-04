@@ -571,7 +571,10 @@ export async function listAntiphonyPosts(
         return {
             ok: true,
             status: 200,
-            data: data as unknown as { items: AntiphonyPostView[]; nextCursor: string | null },
+            data: {
+                items: (data.posts ?? []) as unknown as AntiphonyPostView[],
+                nextCursor: data.cursor ?? null,
+            },
         };
     } catch (err) {
         return mapClientError(c, err, `/xrpc/${XRPC_NSID.ListPosts}`);
@@ -676,7 +679,7 @@ export async function callAntiphonyJson<T>(
             return {
                 ok: true,
                 status: res.status,
-                data: { items: res.data!.replies, nextCursor: res.data!.cursor } as unknown as T,
+                data: { items: res.data!.replies, nextCursor: res.data!.cursor ?? null } as unknown as T,
             };
         }
 

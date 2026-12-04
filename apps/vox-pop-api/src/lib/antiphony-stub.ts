@@ -473,8 +473,8 @@ function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCa
             matches = [...posts.values()].filter((p) => p.authorId === actingActor);
         }
         matches.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-        const items = matches.slice(0, limit).map((p) => toPostView(p, actingActor));
-        return xrpcOk({ items, nextCursor: null });
+        const postsPage = matches.slice(0, limit).map((p) => toPostView(p, actingActor));
+        return xrpcOk({ posts: postsPage });
     }
 
     if (nsid === XRPC_NSID.GetThread) {
