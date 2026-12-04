@@ -25,12 +25,38 @@ const FILTERS: Record<AdminContentList['filter'], { label: string; explain: stri
     recent: {
         label: 'Recently active',
         explain:
-            'Prompts with recent replies or views. A prompt nobody has replied to or viewed yet is not listed here; find it on its creator’s Users page or paste its id above.',
+            'Prompts with any recorded activity — a reply, a view, a listen, or an owner archiving it — most recently active first. A prompt with none of those is not listed here; find it on its creator’s Users page or paste its id above.',
     },
 };
 
 function when(iso: string | null): string {
     return iso ? new Date(iso).toLocaleString() : '—';
+}
+
+function plural(n: number, one: string, many: string): string {
+    return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * One row's activity line. A prompt with no replies is on the "Recently
+ * active" list because of a view, a listen or an owner change; showing only
+ * "0 replies · last —" made it look listed by mistake. So the line names the
+ * reach counts it has, and when the row last changed.
+ *
+ * Reach counts are advisory (a public beacon feeds them): shown, never acted on.
+ */
+function activityLine(item: AdminContentList['items'][number]): string {
+    const parts = [
+        item.replyCount > 0
+            ? `${plural(item.replyCount, 'reply', 'replies')}, last ${when(item.lastReplyAt)}`
+            : 'No replies',
+    ];
+    if (item.viewCount != null) parts.push(plural(item.viewCount, 'view', 'views'));
+    if (item.listenCount != null) parts.push(plural(item.listenCount, 'listen', 'listens'));
+    // Absent from a BFF older than this console; then the line stops at counts.
+    if (item.lastActivityAt) parts.push(`active ${when(item.lastActivityAt)}`);
+    if (item.status === 'archived') parts.push('archived by owner');
+    return parts.join(' · ');
 }
 
 export default async function AdminContentPage(props: {
@@ -105,9 +131,7 @@ export default async function AdminContentPage(props: {
                                         <code>{item.postId}</code>
                                     </Link>
                                     <span className="text-xs text-muted-foreground">
-                                        {item.replyCount} {item.replyCount === 1 ? 'reply' : 'replies'} · last{' '}
-                                        {when(item.lastReplyAt)}
-                                        {item.status === 'archived' && ' · archived by owner'}
+                                        {activityLine(item)}
                                     </span>
                                 </div>
                                 {item.hidden && (

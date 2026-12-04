@@ -321,11 +321,12 @@
     //  - APP_DID_SIGNING_KEY is the ONLY one here with no Secret Manager
     //    original to copy from, because it is minted rather than migrated:
     //    `node scripts/generate-app-did-key.mjs --write --secret-only` pipes
-    //    straight into the command above (infra/did-web/README.md). It is also
-    //    the only optional one — unset, `lib/antiphony-service-auth.ts` returns
-    //    null and upstream calls authenticate with ANTIPHONY_SERVICE_TOKEN as
-    //    they do today, which is what makes the rollout additive rather than a
-    //    flag day. A *malformed* value still throws, deliberately.
+    //    straight into the command above (infra/did-web/README.md). It is
+    //    REQUIRED: since the ES256 switch (#1166) it is the only credential the
+    //    BFF presents to Antiphony, and unset or malformed, every upstream call
+    //    is refused with a 503. Its public half must match the key published at
+    //    did.voxpop.audio/.well-known/did.json (compare against GET /health).
+    //    ANTIPHONY_SERVICE_TOKEN above is no longer read and can be deleted.
     //  - ANTIPHONY_WEBHOOK_SECRET verifies the HMAC on Antiphony's webhooks
     //    (`POST /api/v1/webhooks/antiphony`, `adapters/inbound/rest/
     //    antiphony-webhook.ts`). At least 32 characters, and the same value

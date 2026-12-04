@@ -17,6 +17,7 @@ const ZERO_COUNTS: ReplyEnrichmentPipelineCounts = {
     pending: 0,
     stuck: 0,
     scoredRecently: 0,
+    scored: 0,
     retrying: 0,
     errors: 0,
     gated: 0,

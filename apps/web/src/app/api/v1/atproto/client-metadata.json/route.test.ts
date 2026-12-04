@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@vox-pop/bff-client/config/app', () => ({
-  APP_CONFIG: { BASE_URL: 'https://voxpop.app', NAME: 'VoxPop' },
+  APP_CONFIG: { BASE_URL: 'https://voxpop.app', NAME: 'Vox Pop' },
 }));
 
 import { GET } from './route';
@@ -27,7 +27,7 @@ describe('GET /api/v1/atproto/client-metadata.json', () => {
     const res = await GET(req());
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data.client_name).toBe('VoxPop');
+    expect(data.client_name).toBe('Vox Pop');
     expect(data.dpop_bound_access_tokens).toBe(true);
     expect(res.headers.get('cache-control')).toContain('public');
   });
@@ -73,7 +73,7 @@ describe('GET /api/v1/atproto/client-metadata.json', () => {
     ]);
     // Named on the consent screen so the operator can see which client they
     // are granting — the dashboard and the console must not look alike there.
-    expect(data.client_name).toBe('VoxPop Admin');
+    expect(data.client_name).toBe('Vox Pop Admin');
   });
 
   it('still serves the dashboard client on the inbox host after the split', async () => {
@@ -82,7 +82,7 @@ describe('GET /api/v1/atproto/client-metadata.json', () => {
     const data = await (await GET(req('voxpop.app'))).json();
 
     expect(data.client_id).toBe('https://voxpop.app/api/v1/atproto/client-metadata.json');
-    expect(data.client_name).toBe('VoxPop');
+    expect(data.client_name).toBe('Vox Pop');
   });
 
   it('varies on Host, since the body now depends on it', async () => {

@@ -283,6 +283,16 @@ describe('moderation', () => {
         expect((await listPromptStates('recent', 10)).map((r) => r.postId).sort()).toEqual(['p1', 'p2']);
     });
 
+    it('carries the reach counts and the activity time a reply-less row is listed for', async () => {
+        // A prompt with views but no replies is on the recent list; the row
+        // has to say why, or the console renders "0 replies · last —".
+        await startPromptReach('p1', 'view');
+
+        const [row] = await listPromptStates('recent', 10);
+        expect(row).toMatchObject({ postId: 'p1', replyCount: 0, lastReplyAt: null, viewCount: 1, listenCount: null });
+        expect(row?.updatedAt).toBeInstanceOf(Date);
+    });
+
     it('unhiding a prompt that was never touched writes nothing', async () => {
         await setPromptModeration('p9', { hidden: false });
         expect(await getPromptStateRow('p9')).toBeNull();

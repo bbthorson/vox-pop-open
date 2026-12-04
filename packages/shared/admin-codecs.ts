@@ -43,6 +43,11 @@ export const AdminPipelineCountsSchema = z.object({
    */
   retrying: z.number().int().min(0).optional(),
   scoredRecently: z.number().int().min(0),
+  /**
+   * Every scored reply, all time. Optional for the same deploy-skew reason as
+   * `retrying`: the console omits the all-time figure until the count arrives.
+   */
+  scored: z.number().int().min(0).optional(),
   errors: z.number().int().min(0),
   gated: z.number().int().min(0),
 });
@@ -302,6 +307,16 @@ export const AdminContentItemSchema = z.object({
   /** The owner's own `live` / `archived`. Independent of `hidden`. */
   status: z.enum(['live', 'archived']),
   hidden: AdminModerationSchema.nullable(),
+  /**
+   * What put a prompt with no replies on the "Recently active" list: the row
+   * exists because of a view, a listen or an owner change. Reach counts are
+   * null when never counted and advisory always. All three are optional so a
+   * web build ahead of the BFF still parses the list.
+   */
+  viewCount: z.number().int().min(0).nullable().optional(),
+  listenCount: z.number().int().min(0).nullable().optional(),
+  /** The row's last change of any kind; the "Recently active" order. */
+  lastActivityAt: z.string().nullable().optional(),
 });
 export type AdminContentItem = z.infer<typeof AdminContentItemSchema>;
 

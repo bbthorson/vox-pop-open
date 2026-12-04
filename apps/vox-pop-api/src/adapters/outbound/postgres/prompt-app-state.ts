@@ -176,6 +176,19 @@ export interface PromptStateListRow {
     hiddenAt: Date | null;
     hiddenReason: string | null;
     hiddenBy: string | null;
+    /**
+     * Reach counters (migration 0008). Null means never counted, not zero.
+     * Advisory, like every reach number: displayed to the operator, never
+     * ranked or gated on (`specs/prompt-reach-analytics.md`).
+     */
+    viewCount: number | null;
+    listenCount: number | null;
+    /**
+     * When anything last changed on the row: a reply, a view, a listen, an
+     * owner archive, a takedown. It is what "Recently active" orders by, so the
+     * console shows it beside a row that has no reply to explain its place.
+     */
+    updatedAt: Date;
 }
 
 /**
@@ -195,6 +208,9 @@ const ListRowSchema = z.object({
     moderation_hidden_at: sqlDate.nullable(),
     moderation_reason: z.string().nullable(),
     moderation_by: z.string().nullable(),
+    view_count: sqlNumber.nullable(),
+    listen_count: sqlNumber.nullable(),
+    updated_at: sqlDate,
 });
 type ListRow = z.infer<typeof ListRowSchema>;
 
@@ -207,6 +223,9 @@ function toListRow(r: ListRow): PromptStateListRow {
         hiddenAt: r.moderation_hidden_at,
         hiddenReason: r.moderation_reason,
         hiddenBy: r.moderation_by,
+        viewCount: r.view_count,
+        listenCount: r.listen_count,
+        updatedAt: r.updated_at,
     };
 }
 
@@ -214,7 +233,8 @@ function toListRow(r: ListRow): PromptStateListRow {
 export async function getPromptStateRow(postId: string): Promise<PromptStateListRow | null> {
     const rows = parseRows(ListRowSchema, await getSql()`
         SELECT post_id, reply_count, last_reply_at, status,
-               moderation_hidden_at, moderation_reason, moderation_by
+               moderation_hidden_at, moderation_reason, moderation_by,
+               view_count, listen_count, updated_at
         FROM prompt_app_state
         WHERE post_id = ${postId}
     `);
@@ -231,7 +251,8 @@ export async function listPromptStates(
         filter === 'hidden'
             ? await sql`
                 SELECT post_id, reply_count, last_reply_at, status,
-                       moderation_hidden_at, moderation_reason, moderation_by
+                       moderation_hidden_at, moderation_reason, moderation_by,
+                       view_count, listen_count, updated_at
                 FROM prompt_app_state
                 WHERE moderation_hidden_at IS NOT NULL
                 ORDER BY moderation_hidden_at DESC
@@ -239,7 +260,8 @@ export async function listPromptStates(
             `
             : await sql`
                 SELECT post_id, reply_count, last_reply_at, status,
-                       moderation_hidden_at, moderation_reason, moderation_by
+                       moderation_hidden_at, moderation_reason, moderation_by,
+                       view_count, listen_count, updated_at
                 FROM prompt_app_state
                 ORDER BY COALESCE(last_reply_at, updated_at) DESC
                 LIMIT ${limit}

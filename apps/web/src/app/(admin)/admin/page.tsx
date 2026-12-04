@@ -103,7 +103,14 @@ function PipelineBand({ overview }: { overview: AdminOverview }) {
             <Tile
                 label={`Scored, last ${windows.scoredWithinHours}h`}
                 value={pipeline.scoredRecently}
-                hint="Completed in the window"
+                // The all-time figure rides in the hint rather than a sixth
+                // tile: without it a settled pipeline reads as all zeros beside
+                // a non-zero reply count, with nothing saying where they went.
+                hint={
+                    pipeline.scored === undefined
+                        ? 'Completed in the window'
+                        : `Completed in the window · ${pipeline.scored} all time`
+                }
             />
             {/* Not "retryable": the only writer of `error` is a failed Antiphony
                 transcription, and the sweep claims `pending` only. The Ops

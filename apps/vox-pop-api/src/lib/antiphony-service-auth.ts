@@ -4,12 +4,12 @@ import { logger } from './logger.js';
 /**
  * Signed service auth to Antiphony — the app DID as a *credential*.
  *
- * ## What this replaces, and why
+ * ## What this replaced, and why
  *
- * Today `antiphony-client.ts` authenticates with `ANTIPHONY_SERVICE_TOKEN`: a
- * static shared secret matched against Antiphony's `ANTIPHONY_APP_TOKENS`
- * registry. It works, but it is a secret that exists in full on both sides, so
- * rotation is a two-service dance and Antiphony's compromise is our compromise.
+ * Until #1166 `antiphony-client.ts` authenticated with `ANTIPHONY_SERVICE_TOKEN`:
+ * a static shared secret matched against Antiphony's `ANTIPHONY_APP_TOKENS`
+ * registry. It worked, but it was a secret held in full on both sides, so
+ * rotation was a two-service dance and Antiphony's compromise was ours.
  *
  * The app DID (`did:web:did.voxpop.audio`) is already the `at://` authority for
  * every record we write — but it carried no key, so it asserted custody without
@@ -23,21 +23,15 @@ import { logger } from './logger.js';
  * keystore it did not have to build, and verification reads it — so this adds
  * no network I/O to Antiphony's request path.
  *
- * ## Rollout: additive, then collapse
+ * ## Status: this is the only credential
  *
- * The token stays the real credential and this rides alongside in
- * `X-Antiphony-Service-Auth`. Antiphony's verifier now exists but is
- * **observation-only** — it logs whether the token verifies and whether it names
- * the same tenant the bearer did, and changes no response. Once the agreement
- * rate is boring, flip the credential to the JWT and retire
- * `ANTIPHONY_SERVICE_TOKEN`. There is no window in which both sides must deploy
- * together — which is the whole reason for the extra header rather than
- * overloading `Authorization` from day one.
- *
- * That observation phase is what this module has to be correct *for*: a claim
- * the verifier cannot match shows up as a disagreement in those logs, not as a
- * failed request, so it can sit wrong indefinitely. See the query-string note on
- * `operationClaims`.
+ * It rode alongside the token in `X-Antiphony-Service-Auth` while Antiphony's
+ * verifier only observed. Both sides flipped on 2026-12-03 (Antiphony #279, Vox
+ * Pop #1166): the JWT now goes in `Authorization`, Antiphony enforces it, and the
+ * token is gone. So a token Antiphony cannot verify is now a failed request,
+ * not a log line. The observation phase also hid one real disagreement: see
+ * `toLowS`, which the verifier's AT Protocol crypto requires and `jose` does not
+ * produce.
  *
  * ## This is *our* scheme, not AT Protocol service auth
  *
@@ -76,6 +70,34 @@ const APP_DID = 'did:web:did.voxpop.audio';
  */
 const TOKEN_TTL_SECONDS = 60;
 
+/** The order of the P-256 group, and half of it: the low-S boundary. */
+const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+const P256_HALF_N = P256_N >> 1n;
+
+/**
+ * Rewrite a compact ES256 JWT's signature into low-S form.
+ *
+ * An ECDSA signature `(r, s)` has a twin, `(r, n - s)`, that verifies just as
+ * well. AT Protocol accepts only the one with `s <= n/2` (`@atproto/crypto`'s
+ * `verifySignature` refuses the other unless told to allow malleable
+ * signatures), and Antiphony verifies with exactly that. `jose`, like WebCrypto
+ * underneath it, returns whichever one the math produced, so about half of
+ * every token we signed was refused as `bad-signature`.
+ *
+ * Swapping `s` for `n - s` touches only the signature bytes. The header and
+ * payload, and so the signed input, are unchanged.
+ */
+export function toLowS(jwt: string): string {
+    const [header, payload, signature] = jwt.split('.');
+    const sig = Buffer.from(signature, 'base64url');
+    // ES256 in a JWT is raw r || s, 32 bytes each (RFC 7518 § 3.4).
+    if (sig.length !== 64) throw new Error(`unexpected ES256 signature length ${sig.length}`);
+    const s = BigInt(`0x${sig.subarray(32).toString('hex')}`);
+    if (s <= P256_HALF_N) return jwt;
+    const lowS = Buffer.from((P256_N - s).toString(16).padStart(64, '0'), 'hex');
+    return `${header}.${payload}.${Buffer.concat([sig.subarray(0, 32), lowS]).toString('base64url')}`;
+}
+
 interface AppDidKey {
     kid: string;
     privateKey: CryptoKey | Uint8Array;
@@ -87,7 +109,7 @@ let keyPromise: Promise<AppDidKey | null> | null = null;
  * Parse `APP_DID_SIGNING_KEY` — a private JWK, or an array of them during a
  * rotation window (index 0 signs, exactly as the session key ring works).
  *
- * Unset returns null, and the caller falls back to the service token. This is
+ * Unset returns null, and the caller refuses the upstream call (a 503). This is
  * the one place this module deliberately diverges from `session-jwt.ts`, which
  * generates an ephemeral key when unconfigured: an ephemeral key is useless
  * here, because the *published* half is what Antiphony verifies against. A
@@ -151,12 +173,11 @@ async function loadKey(): Promise<AppDidKey | null> {
  *
  * This exists because the pairing is otherwise unverifiable. A Worker secret
  * cannot be read back, `generate-app-did-key.mjs` mints a fresh keypair on
- * every run, and this module swallows every signing error and falls back to
- * `ANTIPHONY_SERVICE_TOKEN` — so a secret holding the private half of a
- * *different* keypair than the one published in did.json behaves exactly like a
- * correctly provisioned one, right up until Antiphony ships verification and
- * starts rejecting. Publishing what the running service actually holds turns
- * that into a string comparison against the DID document.
+ * every run, and a secret holding the private half of a *different* keypair
+ * than the one published in did.json signs without complaint here; only
+ * Antiphony notices, by refusing every call. Publishing what the running
+ * service actually holds turns that into a string comparison against the DID
+ * document.
  *
  * Safe to expose unauthenticated, for the same reason `SESSION_JWKS_PATH` is:
  * it is public key material, and its whole purpose is to be resolvable by
@@ -235,8 +256,8 @@ function operationClaims(method: string, path: string): { lxm: string } | { op: 
  * configured (every environment before the key is provisioned, plus local dev
  * and tests).
  *
- * Never throws on the request path: a signing failure must not take down a call
- * that the service token can still authenticate. It logs and returns null.
+ * Never throws on the request path: it logs and returns null, and the caller
+ * answers 503 rather than surfacing a signing exception.
  */
 export async function signAntiphonyServiceAuth(opts: {
     method: string;
@@ -257,24 +278,25 @@ export async function signAntiphonyServiceAuth(opts: {
         key = await keyPromise;
     } catch (err) {
         // A malformed secret throws out of loadKey. Surface it once per cached
-        // promise rather than per request, and keep serving on the token.
+        // promise rather than per request; the caller then refuses the upstream call.
         logger.error({ err }, '[antiphony-service-auth] signing key is misconfigured');
         return null;
     }
     if (!key) return null;
 
     try {
-        return await new SignJWT(operationClaims(opts.method, opts.path))
+        const jwt = await new SignJWT(operationClaims(opts.method, opts.path))
             .setProtectedHeader({ alg: 'ES256', kid: key.kid })
             .setIssuer(APP_DID)
             .setAudience(opts.audienceDid)
             .setIssuedAt()
             .setExpirationTime(`${TOKEN_TTL_SECONDS}s`)
             .sign(key.privateKey);
+        return toLowS(jwt);
     } catch (err) {
         logger.error(
             { err, requestId: opts.requestId },
-            '[antiphony-service-auth] failed to sign; falling back to the service token',
+            '[antiphony-service-auth] failed to sign; the upstream call will be refused',
         );
         return null;
     }

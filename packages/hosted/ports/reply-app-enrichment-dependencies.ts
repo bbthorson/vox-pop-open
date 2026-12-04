@@ -120,6 +120,14 @@ export interface ReplyEnrichmentPipelineCounts {
      */
     scoredRecently: number;
     /**
+     * Every `complete` record, whatever its age. `scoredRecently` is a 24h
+     * window, so without this a healthy, settled pipeline reads as five zero
+     * tiles beside a non-zero reply count, and the operator cannot tell where
+     * the replies went. Also catches `complete` rows with no `aiAttemptedAt`,
+     * which the windowed count can never see.
+     */
+    scored: number;
+    /**
      * Of `pending`, those whose latest attempt FAILED (an `aiError` is set) —
      * the model call threw, or the post could not be read. The sweep retries
      * them, so they never age into `stuck`; without this count a scorer that

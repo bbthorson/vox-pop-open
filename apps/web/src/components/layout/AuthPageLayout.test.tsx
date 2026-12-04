@@ -9,11 +9,15 @@ describe('AuthPageLayout', () => {
     expect(getByText('Test Content')).toBeDefined();
   });
 
-  it('exposes a focusable skip-link target', () => {
-    const { container } = render(<AuthPageLayout>x</AuthPageLayout>);
-    const target = container.querySelector('#main-content');
-    expect(target).not.toBeNull();
-    expect(target?.getAttribute('tabindex')).toBe('-1');
+  /*
+   * Regression: the login pages had two "Skip to main content" links and two
+   * elements with `id="main-content"`. AppLayout, which wraps these pages,
+   * owns the skip link and its `<main>` target; this layout must not add its own.
+   */
+  it('leaves the skip link and its target to AppLayout', () => {
+    const { container, queryByText } = render(<AuthPageLayout>x</AuthPageLayout>);
+    expect(container.querySelector('#main-content')).toBeNull();
+    expect(queryByText('Skip to main content')).toBeNull();
   });
 
   /*
@@ -33,7 +37,7 @@ describe('AuthPageLayout', () => {
    */
   it('grows to fill its parent and stays a flex column, so FocusCard can center', () => {
     const { container } = render(<AuthPageLayout>x</AuthPageLayout>);
-    const target = container.querySelector('#main-content');
+    const target = container.querySelector('[data-testid="auth-page-layout"]');
 
     // Claims the free height from `<main>` …
     expect(target?.classList.contains('flex-1')).toBe(true);

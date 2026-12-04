@@ -431,6 +431,9 @@ function toContentItem(row: PromptStateRow | null, postId: string) {
         hidden: row?.hiddenAt
             ? { hiddenAt: row.hiddenAt.toISOString(), reason: row.hiddenReason, by: row.hiddenBy }
             : null,
+        viewCount: row?.viewCount ?? null,
+        listenCount: row?.listenCount ?? null,
+        lastActivityAt: row ? row.updatedAt.toISOString() : null,
     } as const;
 }
 

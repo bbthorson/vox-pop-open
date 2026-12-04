@@ -241,6 +241,7 @@ export async function buildAdminOverview(c: Context | null = null): Promise<Admi
               stuck: counts.stuck,
               retrying: counts.retrying,
               scoredRecently: counts.scoredRecently,
+              scored: counts.scored,
               errors: counts.errors,
               gated: counts.gated,
           }

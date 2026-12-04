@@ -73,7 +73,11 @@ export default function RootLayout({
   return (
     <html lang="en" className={cn(fontSans.variable, fontHeading.variable)} suppressHydrationWarning>
       <body>
-        <main>
+        {/* A plain div, NOT a <main>. Every layout below supplies its own
+            `<main id="main-content">` (AppLayout, AdminChrome), and a <main>
+            here nested one inside the other: two main landmarks on every page,
+            the inner one invalid HTML, confusing screen readers. */}
+        <div>
           {/* The ClientProviders component wraps the app with the global,
               auth-agnostic providers:
               - ServiceWorkerRegister (PWA)
@@ -112,7 +116,7 @@ export default function RootLayout({
               </AuthAdapterScope>
             </ThemeProvider>
           </ClientProviders>
-        </main>
+        </div>
       </body>
     </html>
   );

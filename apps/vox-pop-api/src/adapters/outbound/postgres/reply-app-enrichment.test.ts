@@ -270,10 +270,24 @@ describe('countPipeline', () => {
             stuck: 1,
             retrying: 1,
             scoredRecently: 0,
+            scored: 0,
             errors: 0,
             gated: 1,
             total: 4,
         });
+    });
+
+    it('counts every complete reply as scored, however long ago or with no attempt time', async () => {
+        // The shape that made a settled pipeline read as all zeros: replies
+        // scored outside the window (or seeded `complete` with no attempt time)
+        // land in no windowed tile, only in the all-time count.
+        await deps.setEnrichment('today', { aiStatus: 'complete', aiAttemptedAt: fresh });
+        await deps.setEnrichment('last-month', { aiStatus: 'complete', aiAttemptedAt: new Date('2026-09-01T00:00:00.000Z') });
+        await deps.setEnrichment('never-stamped', { aiStatus: 'complete' });
+
+        const counts = await deps.countPipeline(window);
+        expect(counts.scoredRecently).toBe(1);
+        expect(counts.scored).toBe(3);
     });
 
     it('stops counting a reply as retrying once its next attempt clears the reason', async () => {

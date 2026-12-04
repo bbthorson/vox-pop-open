@@ -3,7 +3,7 @@ import { fakeBff } from '@/test/atproto-flow';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@vox-pop/bff-client/config/app', () => ({
-    APP_CONFIG: { BASE_URL: 'https://voxpop.app', PUBLIC_BASE_URL: 'https://voxpop.audio', NAME: 'VoxPop' },
+    APP_CONFIG: { BASE_URL: 'https://voxpop.app', PUBLIC_BASE_URL: 'https://voxpop.audio', NAME: 'Vox Pop' },
 }));
 vi.mock('@vox-pop/bff-client/logger', () => ({
     default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
@@ -88,7 +88,7 @@ describe('canonicalRequest', () => {
             headers: { host: 'admin.voxpop.audio' },
         });
         expect(new URL(canonicalRequest(req).url).origin).toBe('https://admin.voxpop.audio');
-        expect(getAtprotoAuth().clientMetadata('https://admin.voxpop.audio').client_name).toBe('VoxPop Admin');
+        expect(getAtprotoAuth().clientMetadata('https://admin.voxpop.audio').client_name).toBe('Vox Pop Admin');
     });
 
     it('leaves a request already on the dashboard origin alone', () => {

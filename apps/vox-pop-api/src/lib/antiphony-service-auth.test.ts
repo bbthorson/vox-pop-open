@@ -30,7 +30,7 @@ describe('signAntiphonyServiceAuth', () => {
         resetAppDidKeyForTests();
     });
 
-    it('returns null when no key is configured, so callers fall back to the service token', async () => {
+    it('returns null when no key is configured, so callers refuse the upstream call', async () => {
         expect(
             await signAntiphonyServiceAuth({
                 method: 'GET',
@@ -57,6 +57,29 @@ describe('signAntiphonyServiceAuth', () => {
         expect(payload.iss).toBe('did:web:did.voxpop.audio');
         // Short-lived by construction — the replay window, not a session.
         expect(payload.exp! - payload.iat!).toBe(60);
+    });
+
+    /*
+     * Regression: Antiphony verifies with `@atproto/crypto`, which refuses a
+     * high-S ECDSA signature, and `jose` emits one about half the time. In
+     * production that failed roughly every other upstream call with
+     * `bad-signature`. Forty signatures miss a 50% failure with odds of 1 in
+     * 2^40, and each must still verify with a standard ES256 verifier.
+     */
+    it('always emits a low-S signature that still verifies', async () => {
+        const { publicKey } = await configureKey();
+        const halfN = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n >> 1n;
+
+        for (let i = 0; i < 40; i++) {
+            const jwt = await signAntiphonyServiceAuth({
+                method: 'GET',
+                path: `/api/v1/posts/p${i}`,
+                audienceDid: AUDIENCE_DID,
+            });
+            const sig = Buffer.from(jwt!.split('.')[2], 'base64url');
+            expect(BigInt(`0x${sig.subarray(32).toString('hex')}`) <= halfN).toBe(true);
+            await expect(jwtVerify(jwt!, publicKey, { audience: AUDIENCE_DID })).resolves.toBeDefined();
+        }
     });
 
     it('names the verificationMethod in `kid` so a rotation window is resolvable', async () => {

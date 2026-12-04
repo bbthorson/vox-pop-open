@@ -243,6 +243,7 @@ describe('admin surface authorization matrix', () => {
                     stuck: 0,
                     retrying: 0,
                     scoredRecently: 0,
+                    scored: 0,
                     errors: 0,
                     gated: 0,
                     total: 0,
@@ -375,6 +376,7 @@ describe('GET /api/v1/admin/overview', () => {
             stuck: 3,
             retrying: 2,
             scoredRecently: 40,
+            scored: 55,
             errors: 1,
             gated: 5,
             total: 61,
@@ -391,6 +393,7 @@ describe('GET /api/v1/admin/overview', () => {
             stuck: 3,
             retrying: 2,
             scoredRecently: 40,
+            scored: 55,
             errors: 1,
             gated: 5,
         });
@@ -405,6 +408,7 @@ describe('GET /api/v1/admin/overview', () => {
             stuck: 0,
             retrying: 0,
             scoredRecently: 0,
+            scored: 0,
             errors: 0,
             gated: 0,
             total: 7,
@@ -450,6 +454,7 @@ describe('GET /api/v1/admin/overview', () => {
             stuck: 0,
             retrying: 0,
             scoredRecently: 0,
+            scored: 0,
             errors: 0,
             gated: 0,
             total: 3,
@@ -492,6 +497,7 @@ describe('GET /api/v1/admin/overview', () => {
             stuck: 0,
             retrying: 0,
             scoredRecently: 0,
+            scored: 0,
             errors: 0,
             gated: 0,
             total: 0,
@@ -943,6 +949,9 @@ describe('GET /api/v1/admin/content', () => {
                 hiddenAt: new Date('2026-09-25T00:00:00Z'),
                 hiddenReason: 'spam',
                 hiddenBy: ADMIN_DID,
+                viewCount: 12,
+                listenCount: null,
+                updatedAt: new Date('2026-09-25T00:00:00Z'),
             },
         ]);
 
@@ -957,6 +966,9 @@ describe('GET /api/v1/admin/content', () => {
             lastReplyAt: '2026-09-20T00:00:00.000Z',
             status: 'live',
             hidden: { hiddenAt: '2026-09-25T00:00:00.000Z', reason: 'spam', by: ADMIN_DID },
+            viewCount: 12,
+            listenCount: null,
+            lastActivityAt: '2026-09-25T00:00:00.000Z',
         });
         expect(callAntiphonyJson).not.toHaveBeenCalled();
     });

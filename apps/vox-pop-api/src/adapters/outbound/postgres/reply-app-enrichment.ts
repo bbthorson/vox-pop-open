@@ -48,6 +48,7 @@ const PipelineCountRowSchema = z.object({
     stuck: sqlNumber,
     retrying: sqlNumber,
     scored_recently: sqlNumber,
+    scored: sqlNumber,
     errors: sqlNumber,
     gated: sqlNumber,
     total: sqlNumber,
@@ -301,6 +302,7 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
                 count(*) FILTER (
                     WHERE ai_status = 'complete' AND ai_attempted_at >= ${window.scoredSince}
                 )::int AS scored_recently,
+                count(*) FILTER (WHERE ai_status = 'complete')::int AS scored,
                 count(*) FILTER (WHERE ai_status = 'error')::int AS errors,
                 count(*) FILTER (WHERE ai_status = 'gated')::int AS gated,
                 count(*)::int AS total
@@ -310,13 +312,14 @@ export const postgresReplyAppEnrichmentDependencies: ReplyAppEnrichmentDependenc
         // An aggregate with no GROUP BY always returns exactly one row, even
         // over an empty table. The guard is for the impossible case rather than
         // an expected one — better a zeroed band than a crashed console.
-        if (!row) return { pending: 0, stuck: 0, retrying: 0, scoredRecently: 0, errors: 0, gated: 0, total: 0 };
+        if (!row) return { pending: 0, stuck: 0, retrying: 0, scoredRecently: 0, scored: 0, errors: 0, gated: 0, total: 0 };
 
         return {
             pending: row.pending,
             stuck: row.stuck,
             retrying: row.retrying,
             scoredRecently: row.scored_recently,
+            scored: row.scored,
             errors: row.errors,
             gated: row.gated,
             total: row.total,
