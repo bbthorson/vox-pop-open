@@ -31,13 +31,21 @@
  */
 
 /**
- * `text-[10px]`, `text-[0.8125rem]`, `text-[13px]`, `text-[length:14px]`.
+ * `text-[10px]`, `text-[0.8125rem]`, `text-[13px]`, `text-[length:14px]`, and
+ * the fluid kind: `text-[clamp(1.5rem,3vw+1rem,2.25rem)]`, `calc(…)`, `min(…)`,
+ * `max(…)`.
  *
- * The unit is optional so bare numbers (`text-[14]`) are caught too, but the
- * value must start with a digit or `.` — that's what keeps `text-[hsl(...)]`,
- * `text-[#fff]`, and `text-[var(--x)]` out.
+ * The unit is optional so bare numbers (`text-[14]`) are caught too, but a
+ * plain value must start with a digit or `.` — that's what keeps
+ * `text-[hsl(...)]`, `text-[#fff]`, and `text-[var(--x)]` out.
+ *
+ * The size functions were added 2026-12-04. Until then a fluid size slipped
+ * past, and three headings each set their own `text-[clamp(…)]`, no two alike.
+ * They are named sizes in the preset now (`text-display`, `text-display-hero`,
+ * `text-display-compact`, `text-title`), which is where a new one goes.
  */
-const ARBITRARY_FONT_SIZE = /\btext-\[(?:length:)?\.?\d[\d.]*(?:px|rem|em|pt|ch|ex|vw|vh|%)?\]/;
+const ARBITRARY_FONT_SIZE =
+    /\btext-\[(?:length:)?(?:\.?\d[\d.]*(?:px|rem|em|pt|ch|ex|vw|vh|%)?|(?:clamp|calc|min|max)\([^\]]*\))\]/;
 
 /** @type {import("eslint").Rule.RuleModule} */
 const rule = {
@@ -49,7 +57,7 @@ const rule = {
         },
         messages: {
             arbitrarySize:
-                "`{{ match }}` is an arbitrary font size. Use the type scale — `text-xs`, `text-sm`, `text-base`, `text-lg`. If the size you need isn't on the scale, add it to the Tailwind preset in packages/design-tokens so every caller gets it, rather than hardcoding one call site. See specs/design-system.md § 6.",
+                "`{{ match }}` is an arbitrary font size. Use the type scale — `text-xs`, `text-sm`, `text-base`, `text-lg`, or for a fluid serif heading `text-display`, `text-display-hero`, `text-display-compact`, `text-title` (or `EditorialDisplay`'s `size`). If the size you need isn't on the scale, add it to the Tailwind preset in packages/design-tokens so every caller gets it, rather than hardcoding one call site. See specs/design-system.md § 6.",
         },
         schema: [],
     },

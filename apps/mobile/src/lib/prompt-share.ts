@@ -45,6 +45,14 @@ export function promptPublicUrl(target: PromptShareTarget): string {
 }
 
 /**
+ * A creator's public page on apps/public. The settings hub header and the
+ * Public profile screen both link here, so they share this one builder.
+ */
+export function profilePublicUrl(handle: string): string {
+    return `${PUBLIC_BASE_URL}/@${encodeURIComponent(handle)}`;
+}
+
+/**
  * Copy-pasteable embed snippet, identical to the one the dashboard hands out.
  *
  * `EMBED_BASE_URL`, not `PUBLIC_BASE_URL` — see the note on that constant, and

@@ -17,7 +17,7 @@ vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const item = settingsItemsFor(getSettingsSection('account'), 'web').find((i) => i.id === 'api-keys')!;
+const item = settingsItemsFor(getSettingsSection('developers'), 'web').find((i) => i.id === 'api-keys')!;
 
 const liveKey: ApiKeyView = {
   id: 'k1',

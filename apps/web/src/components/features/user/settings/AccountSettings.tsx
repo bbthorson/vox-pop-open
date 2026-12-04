@@ -26,16 +26,17 @@ import {
   type SettingsItemDescriptor,
 } from 'shared/types/settings';
 import { HelpText, SettingsGroup, SettingsRow } from './primitives';
-import ApiKeysPanel from './ApiKeysPanel';
 
 /**
- * Account & security — at `/settings/account`.
+ * Account — at `/settings/account`.
  *
  * Sign-in is AT Protocol only, so this screen holds no email, no password and
- * no second factor: the user's PDS does authentication. What is left is the
- * Bluesky identity you sign in with, the phone number that resolves to you
- * when it calls in, API keys, and deletion. Notifications have their own
- * section at `/settings/notifications`.
+ * no second factor: the user's PDS does authentication, and "security" left the
+ * section's name with them. What is left is the Bluesky identity you sign in
+ * with, the phone number that resolves to you when it calls in, and deletion.
+ * API keys moved to Developers (`/settings/developers`) and memberships to
+ * Organizations, so this stays an account screen rather than the place things
+ * go by default.
  *
  * Deletion sits in its own danger block at the bottom rather than being a row
  * among the ordinary ones. Sign-out is not here at all — it's on the hub, one
@@ -73,12 +74,6 @@ const GROUPS: readonly {
     description: 'Who you are to Vox Pop. Never shown publicly unless you choose to.',
     id: 'identity',
     itemIds: ['identity', 'phone-number'],
-  },
-  {
-    title: 'Developer',
-    description: 'Programmatic access for your own scripts.',
-    id: 'api-keys',
-    itemIds: ['api-keys'],
   },
 ];
 
@@ -139,8 +134,6 @@ function AccountItem({ item, initialData }: { item: SettingsItemDescriptor; init
       return <BlueskyIdentityRow item={item} initialData={initialData} />;
     case 'phone-number':
       return <PhoneNumberSection item={item} initialData={initialData} />;
-    case 'api-keys':
-      return <ApiKeysPanel item={item} />;
     default:
       return (
         <SettingsRow

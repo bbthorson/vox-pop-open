@@ -1,7 +1,7 @@
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import SettingsHub from './SettingsHub';
-import { settingsSectionsFor } from 'shared/types/settings';
+import { settingsGroupsFor, settingsSectionsFor } from 'shared/types/settings';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
@@ -15,7 +15,16 @@ vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
 
 async function renderHub(props: Partial<React.ComponentProps<typeof SettingsHub>> = {}) {
   await act(async () => {
-    render(<SettingsHub handle="testuser" isCreatorPro={false} organizationCount={0} {...props} />);
+    render(
+      <SettingsHub
+        handle="testuser"
+        displayName="Test User"
+        avatarUrl={null}
+        plan="free"
+        organizationCount={0}
+        {...props}
+      />,
+    );
   });
 }
 
@@ -24,10 +33,35 @@ describe('SettingsHub', () => {
     await renderHub({ organizationCount: 1 });
 
     for (const section of settingsSectionsFor('web')) {
-      expect(screen.getByTestId(`settings-section-${section.id}`)).toBeDefined();
-      expect(screen.getByText(section.label)).toBeDefined();
+      const row = screen.getByTestId(`settings-section-${section.id}`);
+      expect(within(row).getByText(section.label)).toBeDefined();
     }
     expect(screen.getByTestId('settings-logout-button')).toBeDefined();
+  });
+
+  it('sorts the rows into the registry\'s groups, in order', async () => {
+    await renderHub({ organizationCount: 1 });
+
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(settingsGroupsFor('web').map((g) => g.label));
+
+    // Each row sits under its own group's heading.
+    for (const group of settingsGroupsFor('web')) {
+      const region = screen.getByRole('region', { name: group.label });
+      for (const section of group.sections) {
+        expect(within(region).getByTestId(`settings-section-${section.id}`)).toBeDefined();
+      }
+    }
+  });
+
+  it('drops the Organizations group entirely for someone in none', async () => {
+    await renderHub({ organizationCount: 0 });
+    expect(screen.queryByTestId('settings-group-organizations')).toBeNull();
+  });
+
+  it('links Developers, where API keys live now', async () => {
+    await renderHub();
+    expect(screen.getByTestId('settings-section-developers').getAttribute('href')).toBe('/settings/developers');
   });
 
   it('always links Call routing, with no channel strip to depend on', async () => {
@@ -39,12 +73,12 @@ describe('SettingsHub', () => {
   });
 
   it('marks Call routing Creator Pro for a free account', async () => {
-    await renderHub({ isCreatorPro: false });
+    await renderHub({ plan: 'free' });
     expect(screen.getByText('Creator Pro')).toBeDefined();
   });
 
   it('drops the Creator Pro marker for a paid account', async () => {
-    await renderHub({ isCreatorPro: true });
+    await renderHub({ plan: 'creator_pro' });
     expect(screen.queryByText('Creator Pro')).toBeNull();
   });
 
@@ -67,6 +101,19 @@ describe('SettingsHub', () => {
   it('has one "Settings" heading, not two', async () => {
     await renderHub();
     expect(screen.getAllByText('Settings')).toHaveLength(1);
+  });
+
+  it('shows who you are at the top: name and handle', async () => {
+    await renderHub({ handle: 'alice', displayName: 'Alice Example' });
+    const header = screen.getByTestId('settings-identity');
+    expect(within(header).getByText('Alice Example')).toBeDefined();
+    expect(within(header).getByText('@alice')).toBeDefined();
+  });
+
+  it('falls back to the handle when there is no display name', async () => {
+    await renderHub({ handle: 'alice', displayName: null });
+    const header = screen.getByTestId('settings-identity');
+    expect(within(header).getAllByText('@alice')).toHaveLength(1);
   });
 
   it('links to the creator public page when a handle is set', async () => {

@@ -50,6 +50,22 @@ const mockProfile: ProfileView = {
 };
 
 describe('ProfileSettings', () => {
+  it('links to the live public page at the saved handle', async () => {
+    await act(async () => {
+      render(<ProfileSettings initialData={mockProfile} />);
+    });
+    const link = screen.getByTestId('profile-view-public-page');
+    expect(link.getAttribute('href')).toMatch(/\/@testuser$/);
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+
+  it('has no live-page link before a handle is saved', async () => {
+    await act(async () => {
+      render(<ProfileSettings initialData={{ ...mockProfile, handle: null }} />);
+    });
+    expect(screen.queryByTestId('profile-view-public-page')).toBeNull();
+  });
+
   it('renders the published-profile fields with standardized data-testids', async () => {
     await act(async () => {
       render(<ProfileSettings initialData={mockProfile} />);

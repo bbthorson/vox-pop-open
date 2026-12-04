@@ -8,13 +8,14 @@ import React from 'react';
 import { AccountSettingsScreen } from '@/components/settings/AccountSettingsScreen';
 import { CallRoutingScreen } from '@/components/settings/CallRoutingScreen';
 import { NotificationsSettingsScreen } from '@/components/settings/NotificationsSettingsScreen';
+import { OrganizationsSettingsScreen } from '@/components/settings/OrganizationsSettingsScreen';
 import { ProfileSettingsScreen } from '@/components/settings/ProfileSettingsScreen';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Text, View } from '@/tw';
 
 /**
- * One settings section — `/settings/profile`, `/settings/calls`,
- * `/settings/notifications`, `/settings/account`.
+ * One settings section — `/settings/profile`, `/settings/account`,
+ * `/settings/calls`, `/settings/notifications`, `/settings/organizations`.
  *
  * **Why one dynamic route rather than three files.** The set of segments is not
  * this app's to decide: it lives in `SETTINGS_SECTIONS`, shared with apps/web so
@@ -43,13 +44,14 @@ const SECTION_SCREENS: Record<
     notifications: (section) => <NotificationsSettingsScreen section={section} />,
     account: (section) => <AccountSettingsScreen section={section} />,
     // Web-only (`platforms: ['web']`), so the hub never links here — but a deep
-    // link written for web still resolves this segment, and the org list the
-    // app does have lives under Account. Say so rather than render nothing.
-    organizations: () => (
+    // link written for web still resolves this segment. Say so rather than
+    // render nothing.
+    developers: () => (
         <Text className="p-8 text-center text-muted-foreground">
-            Your organizations are listed under Account &amp; security. Managing them happens on the web.
+            API keys are managed on the web dashboard.
         </Text>
     ),
+    organizations: (section) => <OrganizationsSettingsScreen section={section} />,
 };
 
 export default function SettingsSectionScreen() {

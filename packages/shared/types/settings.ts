@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PLAN_LABELS, hasPlan, requiredPlanFor, type RequiredPlan, type UserPlan } from './features';
 import { httpsUrl } from './records';
 
 /**
@@ -50,6 +51,8 @@ export const SettingsIconKeySchema = z.enum([
     'phone',
     'trash',
     'key',
+    'circle-user',
+    'code',
 ]);
 export type SettingsIconKey = z.infer<typeof SettingsIconKeySchema>;
 
@@ -57,8 +60,53 @@ export type SettingsIconKey = z.infer<typeof SettingsIconKeySchema>;
 // Descriptors
 // ---------------------------------------------------------------------------
 
-export const SettingsSectionIdSchema = z.enum(['profile', 'calls', 'notifications', 'account', 'organizations']);
+export const SettingsSectionIdSchema = z.enum([
+    'profile',
+    'account',
+    'calls',
+    'notifications',
+    'developers',
+    'organizations',
+]);
 export type SettingsSectionId = z.infer<typeof SettingsSectionIdSchema>;
+
+/**
+ * The labelled groups the hub sorts its rows into.
+ *
+ * The hub used to be one flat list, and its rows were not the same kind of
+ * thing: what visitors see, one channel's configuration, this device's alerts,
+ * and an "Account & security" that held whatever was left. A new feature had no
+ * obvious row to join, so it either became another row or went into Account.
+ * Groups give it somewhere to go: a capability joins the group it belongs to,
+ * and the hub grows a row inside a heading rather than a longer list.
+ *
+ * - `you` — who you are: what visitors see, and the account behind it.
+ * - `calls` — how replies reach you and how you hear about them. Phone,
+ *   screening, in-app answering and callbacks all land here.
+ * - `developers` — programmatic access: API keys now, exports and webhooks next.
+ * - `organizations` — the orgs you belong to. Each org's own settings belong to
+ *   the org (`specs/organizations.md` § 11), so this group lists memberships and
+ *   is the way in to them, never a copy of them.
+ *
+ * Billing (`specs/future/billing-stripe.md` § 7) arrives as a `plan` group of
+ * its own between `calls` and `developers`, not as a row in Account.
+ */
+export const SettingsGroupIdSchema = z.enum(['you', 'calls', 'developers', 'organizations']);
+export type SettingsGroupId = z.infer<typeof SettingsGroupIdSchema>;
+
+export interface SettingsGroupDescriptor {
+    id: SettingsGroupId;
+    /** The small heading above the group's rows on the hub. */
+    label: string;
+}
+
+/** Hub group order. Sections inside a group keep `SETTINGS_SECTIONS` order. */
+export const SETTINGS_GROUPS: readonly SettingsGroupDescriptor[] = [
+    { id: 'you', label: 'You' },
+    { id: 'calls', label: 'Calls & replies' },
+    { id: 'developers', label: 'Developers' },
+    { id: 'organizations', label: 'Organizations' },
+];
 
 /**
  * One row inside a section — a concrete control or sub-screen.
@@ -78,6 +126,20 @@ export interface SettingsItemDescriptor {
     comingSoon: boolean;
     /** Which apps surface this item at all. */
     platforms: readonly SettingsPlatform[];
+    /**
+     * The `docs/features.yaml` id this row is the setting for, if it is one.
+     *
+     * The link that keeps settings and the feature catalog honest with each
+     * other. `features.test.ts` checks it: the id must exist; a row is
+     * `comingSoon` exactly when its feature is `planned` or `building`; and a
+     * feature that cites a settings screen as a surface must be linked from a
+     * row. A paid feature's plan comes from `FEATURE_REQUIRED_PLAN` through
+     * `settingsLock()`, so no client writes "Creator Pro" over a row by hand.
+     *
+     * A `string` rather than `FeatureId` because most linked features are free,
+     * and only gated ones are in that enum.
+     */
+    feature?: string;
 }
 
 export interface SettingsSectionDescriptor {
@@ -92,12 +154,23 @@ export interface SettingsSectionDescriptor {
      * for one platform resolve on the other.
      */
     segment: string;
+    /** Which hub group the section's row sits in. */
+    group: SettingsGroupId;
     platforms: readonly SettingsPlatform[];
     items: readonly SettingsItemDescriptor[];
+    /**
+     * The feature the whole section depends on, if one does: nothing in it
+     * acts without that feature. The hub marks the row locked from it (Phone &
+     * voicemail needs call forwarding, which is paid). Same checks as an
+     * item's `feature`.
+     */
+    feature?: string;
 }
 
 /**
- * The settings information architecture. Order here is display order.
+ * The settings information architecture. Order here is display order within a
+ * group; `SETTINGS_GROUPS` orders the groups. Keep each group's sections
+ * together here so the list reads the way the hub does.
  *
  * Personal settings only. Sign-in is AT Protocol (Bluesky) and nothing else, so
  * there is no email, no password and no second factor of our own here: the
@@ -113,9 +186,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
     {
         id: 'profile',
         label: 'Public profile',
-        blurb: 'Your name, handle, bio, and links — everything visitors see.',
+        blurb: 'Your name, photo, bio, and links — what visitors see.',
         icon: 'user',
         segment: 'profile',
+        group: 'you',
+        feature: 'identity.public-profile',
         platforms: ['web', 'mobile'],
         items: [
             {
@@ -137,11 +212,56 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
         ],
     },
     {
+        id: 'account',
+        label: 'Account',
+        blurb: 'Your Bluesky sign-in, your phone number, and deleting your account.',
+        icon: 'circle-user',
+        segment: 'account',
+        group: 'you',
+        platforms: ['web', 'mobile'],
+        items: [
+            {
+                id: 'identity',
+                label: 'Bluesky identity',
+                blurb: 'The account you sign in with.',
+                icon: 'globe',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+                feature: 'identity.atproto',
+            },
+            {
+                id: 'phone-number',
+                label: 'Phone number',
+                // NOT a second factor: nothing asks for it at sign-in. It is
+                // the number that resolves to this account when it calls in or
+                // verifies on a reply page (`findOrCreateAuthUserByPhone`), so
+                // a voicemail you leave and a reply you record land as you.
+                // Call forwarding does not use it — that wizard takes its own.
+                blurb: 'Calls and replies from this number count as you.',
+                icon: 'phone',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+                feature: 'identity.phone-number',
+            },
+            {
+                id: 'delete-account',
+                label: 'Delete account',
+                blurb: 'Deactivate your account and release your handle.',
+                icon: 'trash',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+                feature: 'identity.account-deactivation',
+            },
+        ],
+    },
+    {
         id: 'calls',
-        label: 'Call routing',
+        label: 'Phone & voicemail',
         blurb: 'How phone calls reach your inbox, and what callers hear.',
         icon: 'phone-forwarded',
         segment: 'calls',
+        group: 'calls',
+        feature: 'telephony.call-forwarding',
         platforms: ['web', 'mobile'],
         // Order follows a call: how it gets in first, then what the caller hears.
         // The greeting and the keypad menu do nothing until a call can arrive.
@@ -153,6 +273,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 icon: 'phone-forwarded',
                 comingSoon: false,
                 platforms: ['web', 'mobile'],
+                feature: 'telephony.call-forwarding',
             },
             {
                 id: 'voicemail-prompt',
@@ -165,6 +286,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 icon: 'voicemail',
                 comingSoon: false,
                 platforms: ['web', 'mobile'],
+                feature: 'telephony.ivr-door',
             },
             {
                 id: 'voicemail-pick-prompt',
@@ -176,6 +298,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 // eligibility rules are in ./voicemail.ts.
                 comingSoon: false,
                 platforms: ['web', 'mobile'],
+                feature: 'telephony.ivr-door',
             },
             {
                 id: 'ivr',
@@ -191,6 +314,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 // not a tier gate. See docs/feature-gates.md § One live prompt.
                 comingSoon: false,
                 platforms: ['web', 'mobile'],
+                feature: 'telephony.ivr-door',
             },
             {
                 id: 'screening',
@@ -202,6 +326,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 // dashboard concern.
                 comingSoon: false,
                 platforms: ['mobile'],
+                feature: 'inbox.screening',
             },
             {
                 id: 'sip',
@@ -217,6 +342,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 // § 4). `telephony.sip` in docs/features.yaml.
                 comingSoon: true,
                 platforms: ['mobile'],
+                feature: 'telephony.sip',
             },
         ],
     },
@@ -226,6 +352,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
         blurb: 'When and where Vox Pop tells you about new replies.',
         icon: 'bell',
         segment: 'notifications',
+        group: 'calls',
         platforms: ['web', 'mobile'],
         items: [
             {
@@ -241,45 +368,14 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
         ],
     },
     {
-        id: 'account',
-        label: 'Account & security',
-        blurb: 'Your Bluesky sign-in, your phone number, and your account.',
-        icon: 'shield-check',
-        segment: 'account',
-        platforms: ['web', 'mobile'],
+        id: 'developers',
+        label: 'Developers',
+        blurb: 'API keys for your own scripts and tools.',
+        icon: 'code',
+        segment: 'developers',
+        group: 'developers',
+        platforms: ['web'],
         items: [
-            {
-                id: 'identity',
-                label: 'Bluesky identity',
-                blurb: 'The account you sign in with.',
-                icon: 'globe',
-                comingSoon: false,
-                platforms: ['web', 'mobile'],
-            },
-            {
-                id: 'phone-number',
-                label: 'Phone number',
-                // NOT a second factor: nothing asks for it at sign-in. It is
-                // the number that resolves to this account when it calls in or
-                // verifies on a reply page (`findOrCreateAuthUserByPhone`), so
-                // a voicemail you leave and a reply you record land as you.
-                // Call forwarding does not use it — that wizard takes its own.
-                blurb: 'Calls and replies from this number count as you.',
-                icon: 'phone',
-                comingSoon: false,
-                platforms: ['web', 'mobile'],
-            },
-            {
-                id: 'organizations',
-                label: 'Organizations',
-                blurb: 'Teams and communities you belong to.',
-                icon: 'building',
-                comingSoon: false,
-                // Web lists memberships in its own `organizations` section
-                // (below). Mobile is the consumer call-app and is not getting
-                // org management, so a read-only list here is enough.
-                platforms: ['mobile'],
-            },
             {
                 id: 'api-keys',
                 label: 'API keys',
@@ -288,14 +384,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 comingSoon: false,
                 // Scripts are a desktop concern; the call-app has nowhere to paste a key.
                 platforms: ['web'],
-            },
-            {
-                id: 'delete-account',
-                label: 'Delete account',
-                blurb: 'Deactivate your account and release your handle.',
-                icon: 'trash',
-                comingSoon: false,
-                platforms: ['web', 'mobile'],
+                feature: 'inbox.bulk-export',
             },
         ],
     },
@@ -305,11 +394,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
         blurb: 'Teams you belong to, and your role in each.',
         icon: 'building',
         segment: 'organizations',
+        group: 'organizations',
         // Memberships only (2026-10-28). Managing an org — creating one,
         // members, its profile — is the org's own settings, not a row in a
-        // person's (`specs/organizations.md` § 11). The web hub lists this
+        // person's (`specs/organizations.md` § 11). Both hubs list this
         // section only to someone who already belongs to an org.
-        platforms: ['web'],
+        platforms: ['web', 'mobile'],
         items: [
             {
                 id: 'memberships',
@@ -317,7 +407,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 blurb: 'Teams and communities you belong to, and your role in each.',
                 icon: 'building',
                 comingSoon: false,
-                platforms: ['web'],
+                platforms: ['web', 'mobile'],
             },
         ],
     },
@@ -372,6 +462,53 @@ export function getSettingsSectionBySegment(segment: string): SettingsSectionDes
 /** The sections one platform surfaces, in display order. */
 export function settingsSectionsFor(platform: SettingsPlatform): SettingsSectionDescriptor[] {
     return SETTINGS_SECTIONS.filter((s) => s.platforms.includes(platform));
+}
+
+/** A hub group with the sections one platform surfaces in it. */
+export interface SettingsGroupWithSections extends SettingsGroupDescriptor {
+    sections: SettingsSectionDescriptor[];
+}
+
+/**
+ * The hub, as one platform draws it: groups in `SETTINGS_GROUPS` order, each
+ * holding its sections in `SETTINGS_SECTIONS` order. A group with nothing for
+ * the platform is left out, so mobile has no empty "Developers" heading.
+ *
+ * Both hubs render this rather than grouping `settingsSectionsFor()`
+ * themselves, so a section's group is decided once, here, for both apps.
+ */
+export function settingsGroupsFor(platform: SettingsPlatform): SettingsGroupWithSections[] {
+    const sections = settingsSectionsFor(platform);
+    return SETTINGS_GROUPS.map((group) => ({
+        ...group,
+        sections: sections.filter((s) => s.group === group.id),
+    })).filter((group) => group.sections.length > 0);
+}
+
+/**
+ * Why a settings row is locked for someone, if it is: the plan its feature
+ * needs and that plan's name. Derived from the row's `feature` and
+ * `FEATURE_REQUIRED_PLAN`, never written per client.
+ */
+export interface SettingsLock {
+    feature: string;
+    requiredPlan: RequiredPlan;
+    /** "Creator Pro" — what the hub prints under the row. */
+    label: string;
+}
+
+/**
+ * The lock on a section or item for someone on `plan`, or `null` when there is
+ * none: no linked feature, a free one, or a plan that already covers it.
+ */
+export function settingsLock(
+    descriptor: { feature?: string },
+    plan: UserPlan,
+): SettingsLock | null {
+    if (!descriptor.feature) return null;
+    const required = requiredPlanFor(descriptor.feature);
+    if (!required || hasPlan(plan, required)) return null;
+    return { feature: descriptor.feature, requiredPlan: required, label: PLAN_LABELS[required] };
 }
 
 /** The items of one section that a platform surfaces, in display order. */

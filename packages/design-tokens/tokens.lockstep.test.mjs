@@ -118,3 +118,15 @@ test('every custom property in tokens.css is exported from tokens.ts', () => {
         }
     }
 });
+
+/**
+ * The preset's added font sizes and `font-sizes.mjs`'s list of their names.
+ * A size missing from the list is one the `cn` helpers mistake for a colour,
+ * so `cn('text-display', 'text-ink-strong')` drops the size without a word.
+ */
+test('every font size the preset adds is listed in font-sizes.mjs', async () => {
+    const { preset } = await import('./dist/tailwind-preset.js');
+    const { FONT_SIZE_NAMES } = await import('./src/font-sizes.mjs');
+    const added = Object.keys(preset.theme?.extend?.fontSize ?? {}).sort();
+    assert.deepEqual([...FONT_SIZE_NAMES].sort(), added);
+});

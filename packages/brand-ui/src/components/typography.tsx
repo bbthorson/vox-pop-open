@@ -9,21 +9,41 @@ type EditorialProps<T extends React.ElementType> = {
 } & Omit<React.ComponentPropsWithoutRef<T>, 'as' | 'className' | 'children'>;
 
 /**
+ * The display sizes `EditorialDisplay` offers, each a named font size in the
+ * shared Tailwind preset (`@vox-pop/design-tokens`). A heading picks one by
+ * `size` rather than passing its own `text-[clamp(…)]`: three call sites used
+ * to, no two alike, and the lint rule could not see them.
+ *
+ * Full literal class names, so Tailwind's content scan finds them.
+ */
+const DISPLAY_SIZE_CLASS = {
+    /** Page and profile headings. 32–44px. */
+    default: 'text-display',
+    /** The public prompt hero: yields to the two dots on a short phone. 24–44px. */
+    hero: 'text-display-hero',
+    /** Inside the embed's small iframe. 16–24px. */
+    compact: 'text-display-compact',
+} as const;
+
+export type EditorialDisplaySize = keyof typeof DISPLAY_SIZE_CLASS;
+
+/**
  * Display-scale serif heading for public-page heroes.
- * Fluid size 32–44px, tight tracking, `ink-strong` color.
+ * Fluid size (see `size`), tight tracking, `ink-strong` color.
  */
 export function EditorialDisplay<T extends React.ElementType = 'h1'>({
     as,
+    size = 'default',
     className,
     children,
     ...rest
-}: EditorialProps<T>) {
+}: EditorialProps<T> & { size?: EditorialDisplaySize }) {
     const Component = (as || 'h1') as React.ElementType;
     return (
         <Component
             className={cn(
                 'font-heading font-bold text-ink-strong',
-                'text-[clamp(2rem,4vw+1rem,2.75rem)]',
+                DISPLAY_SIZE_CLASS[size],
                 'tracking-editorial leading-editorial',
                 'max-w-prose',
                 className
@@ -50,7 +70,7 @@ export function EditorialTitle<T extends React.ElementType = 'h2'>({
         <Component
             className={cn(
                 'font-heading font-bold text-ink-strong',
-                'text-[clamp(1.375rem,1.5vw+1rem,1.75rem)]',
+                'text-title',
                 'tracking-editorial leading-editorial',
                 className
             )}

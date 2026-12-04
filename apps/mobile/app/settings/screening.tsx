@@ -6,9 +6,9 @@ import { View } from '@/tw';
 
 /**
  * `/settings/screening` — a static route beside `[segment]`, which expo-router
- * ranks above the dynamic one. Screening is an *item* inside the Call routing
+ * ranks above the dynamic one. Screening is an *item* inside the Phone & voicemail
  * section (`SETTINGS_SECTIONS`), not a section of its own, so it has no segment
- * for `[segment]` to resolve; Call routing links here.
+ * for `[segment]` to resolve; Phone & voicemail links here.
  */
 export default function ScreeningRoute() {
     const colors = useThemeColors();

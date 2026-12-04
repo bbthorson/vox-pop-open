@@ -666,15 +666,12 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                             </span>
                                         </a>
 
-                                        {/* Override EditorialDisplay's 2rem floor — on
-                                            the prompt hero we compete with two dots
+                                        {/* `hero`: a lower floor than the default —
+                                            on the prompt hero we compete with two dots
                                             plus a footer in 100dvh, so the title has
-                                            to yield on short viewports. Keeps the
-                                            4vw+1rem fluid midpoint and 2.75rem ceiling. */}
-                                        <EditorialDisplay
-                                            as="h1"
-                                            className="text-[clamp(1.5rem,4vw+1rem,2.75rem)]"
-                                        >
+                                            to yield on short viewports. Same fluid
+                                            midpoint and 2.75rem ceiling. */}
+                                        <EditorialDisplay as="h1" size="hero">
                                             {prompt.record.title}
                                         </EditorialDisplay>
                                         <PromptCaptionSlot

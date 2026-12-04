@@ -125,6 +125,30 @@ export const preset: Partial<Config> = {
                  * comfortably starts at `text-xs`.
                  */
                 '2xs': ['0.6875rem', { lineHeight: '1rem' }],
+                /**
+                 * Serif display sizes: fluid, so a heading grows with the
+                 * screen between a floor and a ceiling. Font size only, no
+                 * line height: the editorial headings pair them with
+                 * `leading-editorial`, and a caller can still add `leading-*`.
+                 *
+                 * Before these, each heading that needed another size wrote
+                 * its own `text-[clamp(…)]` at the call site, and three did,
+                 * no two alike. `brand-ui`'s `EditorialDisplay` / `EditorialTitle`
+                 * pick from this list by a `size` prop rather than a class.
+                 *
+                 * Every name here must also be in `src/font-sizes.mjs`, or the
+                 * shared `cn` helpers mistake it for a colour and drop one of
+                 * the two (`tokens.lockstep.test.mjs` checks the pair).
+                 */
+                // Page and profile headings: EditorialDisplay's default. 32–44px.
+                display: 'clamp(2rem, 4vw + 1rem, 2.75rem)',
+                // The public prompt hero: same ceiling, a lower floor so the
+                // question yields to the two dots on a short phone. 24–44px.
+                'display-hero': 'clamp(1.5rem, 4vw + 1rem, 2.75rem)',
+                // Inside the embed's 340–480px iframe. 16–24px.
+                'display-compact': 'clamp(1rem, 3.5vw + 0.5rem, 1.5rem)',
+                // Section titles, profile names, card titles: EditorialTitle. 22–28px.
+                title: 'clamp(1.375rem, 1.5vw + 1rem, 1.75rem)',
             },
             borderRadius: {
                 xl: '0.75rem',

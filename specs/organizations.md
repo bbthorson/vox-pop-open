@@ -55,7 +55,7 @@ on AT Protocol, owns what it publishes, and decides who on the team hears what.
 | Membership denormalized onto the user (`UserRecord.orgMemberships`) | same |
 | Active-org claim + membership verification (`POST /api/v1/users/switch-org`) | `apps/vox-pop-api/src/adapters/inbound/rest/users-actions.ts` |
 | Org switcher in the dashboard header (renders at 2+ orgs) | `OrgContextSwitcher.tsx` |
-| A memberships list in personal settings, shown on the hub only to members | `/settings/organizations` (registered in `packages/shared/types/settings.ts`); see § 11 |
+| A memberships list in personal settings, shown on both hubs (web and mobile) only to members | `/settings/organizations` (registered in `packages/shared/types/settings.ts`); see § 11 |
 | Public org profile route + page | `GET /organizations/slug/{slug}/profile`, `OrgPublicProfile.tsx` |
 | A reply space per prompt; every reply's audio uploaded into it and the reply created there | `apps/vox-pop-api/src/lib/reply-space.ts`, `apps/vox-pop-api/src/lib/reply-creation.ts` |
 

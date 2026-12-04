@@ -150,7 +150,8 @@ export function EmbedPrompt({
                                 eating vertical space. */}
                             <EditorialDisplay
                                 as="h1"
-                                className="text-[clamp(1rem,3.5vw+0.5rem,1.5rem)] leading-tight"
+                                size="compact"
+                                className="leading-tight"
                             >
                                 {title}
                             </EditorialDisplay>

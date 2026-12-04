@@ -332,14 +332,17 @@ in `src/lib/prompt-share.ts`.
 **Settings.** The hub and `/settings/{segment}` routing are live, driven by
 `SETTINGS_SECTIONS` in `@vox-pop/shared/types/settings` — the same registry
 apps/web renders, so a deep link written for one platform resolves on the other.
-Public profile is fully wired (`GET`/`PATCH /users/me`, handle availability,
-avatar upload). Call routing is wired too: the forwarding setup/verify wizard
+The hub opens on an identity header (photo, name, handle, a link to the public
+page) and sorts its rows into the registry's groups: You (Public profile,
+Account), Calls & replies (Phone & voicemail, Notifications) and Organizations,
+shown only to a member. Public profile is fully wired (`GET`/`PATCH /users/me`, handle availability,
+avatar upload). Phone & voicemail (`/settings/calls`) is wired too: the forwarding setup/verify wizard
 against **apps/telephony** (`telephony-client.ts`'s first consumer), then the
 voicemail-prompt readout over `GET /users/me/voicemail`, the keypad menu and the
 screening allowlist, with "Answer in the app" (SIP) as a roadmap row.
-Notifications is the push switch for this device. Account & security holds the
-Bluesky identity and disconnect, the account's phone number, org memberships and
-deletion. There is no email anywhere: sign-in is AT Protocol only.
+Notifications is the push switch for this device. Account holds the Bluesky
+identity and disconnect, the account's phone number and deletion; Organizations
+lists memberships, read-only. There is no email anywhere: sign-in is AT Protocol only.
 
 > Avatar picking uses `expo-image-picker`, which ships native code — after
 > pulling this you need a fresh `npm run prebuild` + dev-client build, not just

@@ -216,10 +216,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // The previously-separate bottom-right FAB was retired in favor of this
     // single, always-visible button to the left of the settings icon.
     const dashboardActions = (
-        <Button size="sm" asChild data-testid="header-new-prompt-button" aria-label="New Prompt">
+        <Button size="sm" asChild data-testid="header-new-prompt-button" aria-label="New prompt">
             <Link href="/prompts/new">
                 <Plus className="h-4 w-4 md:mr-2" />
-                <span className="hidden md:inline">New Prompt</span>
+                <span className="hidden md:inline">New prompt</span>
             </Link>
         </Button>
     );

@@ -1,6 +1,8 @@
 import {
     Bell,
     Building2,
+    CircleUser,
+    Code,
     Globe,
     KeyRound,
     Link,
@@ -38,4 +40,6 @@ export const SETTINGS_ICONS: Record<SettingsIconKey, LucideIcon> = {
     phone: Phone,
     trash: Trash2,
     key: KeyRound,
+    'circle-user': CircleUser,
+    code: Code,
 };

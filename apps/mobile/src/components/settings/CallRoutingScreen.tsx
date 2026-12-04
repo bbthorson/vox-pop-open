@@ -24,7 +24,8 @@ import { KeypadExtensions } from './KeypadExtensions';
 import { ComingSoon, Field, SettingsGroup, SettingsRow } from './primitives';
 
 /**
- * Call routing — the telephony inbound channel, at `/settings/calls`.
+ * Phone & voicemail (the `calls` section, formerly "Call routing") — the
+ * telephony inbound channel, at `/settings/calls`.
  *
  * The mobile counterpart to apps/web's `CallRoutingSettings`, rendering the
  * same section from the same descriptor list, in the same order: forwarding

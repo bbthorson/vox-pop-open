@@ -6,6 +6,8 @@ import { ChevronLeft } from 'lucide-react';
 import {
   Bell,
   Building2,
+  CircleUser,
+  Code,
   Globe,
   KeyRound,
   Link as LinkIcon,
@@ -17,7 +19,16 @@ import {
   Voicemail,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import type { SettingsIconKey } from 'shared/types/settings';
+
+/**
+ * Your live public page on apps/public. One builder for the hub header and the
+ * Public profile screen, so the two links cannot point at different places.
+ */
+export function publicPageUrl(handle: string): string {
+  return `${APP_CONFIG.PUBLIC_BASE_URL}/@${encodeURIComponent(handle)}`;
+}
 
 /**
  * Shared chrome for the settings section pages.
@@ -47,6 +58,8 @@ export const SETTINGS_ICONS: Record<SettingsIconKey, LucideIcon> = {
   phone: Phone,
   trash: Trash2,
   key: KeyRound,
+  'circle-user': CircleUser,
+  code: Code,
 };
 
 /**

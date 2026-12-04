@@ -6,7 +6,7 @@ import {
 } from './account-wire';
 
 /**
- * Account & security service — the three BFF calls `/settings/account` makes.
+ * Account service — the three BFF calls `/settings/account` makes.
  *
  * All three already exist (`adapters/inbound/rest/atproto.ts`, `users-me.ts`,
  * `organizations.ts`); nothing here needed a new route.

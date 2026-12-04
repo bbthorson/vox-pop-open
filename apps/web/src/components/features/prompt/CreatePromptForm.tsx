@@ -215,8 +215,8 @@ export default function CreatePromptForm({
           register — apps/web never adopts `.theme-editorial` itself
           (`specs/design-system-public.md` § 1). */}
       <header className="text-center flex flex-col items-center gap-1">
-        <EditorialDisplay as="h1" className="text-[clamp(1.5rem,3vw+1rem,2.25rem)]">
-          New Prompt
+        <EditorialDisplay as="h1">
+          New prompt
         </EditorialDisplay>
         {!showDetails && (
           <EditorialLede className="text-sm md:text-base">
@@ -235,7 +235,7 @@ export default function CreatePromptForm({
       {permissionError && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Microphone Access Denied</AlertTitle>
+          <AlertTitle>Microphone access denied</AlertTitle>
           <AlertDescription>
             <span>{permissionError}</span>
           </AlertDescription>
@@ -466,7 +466,7 @@ export default function CreatePromptForm({
               disabled={!canSubmit}
               className="w-full h-12 text-base"
             >
-              {isLoading ? "Publishing..." : "Publish"}
+              {isLoading ? "Publishing…" : "Publish"}
             </Button>
           </motion.div>
         )}

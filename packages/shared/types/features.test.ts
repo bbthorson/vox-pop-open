@@ -3,11 +3,13 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, resolve, basename } from 'node:path';
 import { load } from 'js-yaml';
 import {
+    FEATURE_REQUIRED_PLAN,
     FeatureCatalogSchema,
     FeatureIdSchema,
     TierRequiredErrorSchema,
     type CatalogEntry,
 } from './features';
+import { SETTINGS_SECTIONS } from './settings';
 
 /**
  * The catalog's teeth.
@@ -209,6 +211,86 @@ describe('per-feature docs', () => {
                 );
             });
         expect(bad).toEqual([]);
+    });
+});
+
+describe('catalog ⇄ FEATURE_REQUIRED_PLAN', () => {
+    // The runtime copy of each gate's plan. Clients read it to name the plan
+    // over a locked row; the catalog's `tier:` is the source it must match.
+    it('names the plan the catalog names, for every gated feature', () => {
+        const mismatched = catalog
+            .filter((e) => e.paid)
+            .filter((e) => FEATURE_REQUIRED_PLAN[FeatureIdSchema.parse(e.id)] !== e.tier)
+            .map((e) => `${e.id}: catalog ${e.tier}, runtime ${FEATURE_REQUIRED_PLAN[FeatureIdSchema.parse(e.id)]}`);
+        expect(mismatched).toEqual([]);
+    });
+});
+
+/**
+ * Settings ⇄ catalog. Every settings section and row may name the feature it
+ * configures (`feature` in `packages/shared/types/settings.ts`); these are the
+ * checks that make that link worth having. Before it, a paid row's lock label
+ * was typed into each hub and a roadmap row's "Soon" was a boolean nobody
+ * compared with the feature's status.
+ */
+describe('settings ⇄ catalog', () => {
+    const byId = new Map(catalog.map((e) => [e.id, e]));
+    const links = SETTINGS_SECTIONS.flatMap((section) => [
+        ...(section.feature
+            ? [{ where: section.id, feature: section.feature, comingSoon: null as boolean | null }]
+            : []),
+        ...section.items.flatMap((item) =>
+            item.feature
+                ? [{ where: `${section.id}/${item.id}`, feature: item.feature, comingSoon: item.comingSoon }]
+                : [],
+        ),
+    ]);
+    const unbuilt = new Set(['planned', 'building']);
+
+    it('links only to features that exist and are not dead', () => {
+        const bad = links
+            .filter((l) => {
+                const entry = byId.get(l.feature);
+                return !entry || entry.status === 'removed' || entry.status === 'superseded';
+            })
+            .map((l) => `${l.where} → ${l.feature}`);
+        expect(bad).toEqual([]);
+    });
+
+    it('marks a row "coming soon" exactly when its feature is unbuilt', () => {
+        const wrong = links
+            .filter((l) => l.comingSoon !== null)
+            .filter((l) => l.comingSoon !== unbuilt.has(byId.get(l.feature)?.status ?? ''))
+            .map((l) => `${l.where}: comingSoon ${l.comingSoon}, ${l.feature} is ${byId.get(l.feature)?.status}`);
+        expect(wrong).toEqual([]);
+    });
+
+    it('gives every roadmap row the feature it is waiting on', () => {
+        const unnamed = SETTINGS_SECTIONS.flatMap((section) =>
+            section.items.filter((i) => i.comingSoon && !i.feature).map((i) => `${section.id}/${i.id}`),
+        );
+        expect(unnamed).toEqual([]);
+    });
+
+    it('never hangs a whole section off an unbuilt feature', () => {
+        // A section has no "Soon" state, so it would render as live.
+        const bad = SETTINGS_SECTIONS.filter((s) => s.feature && unbuilt.has(byId.get(s.feature)?.status ?? ''))
+            .map((s) => `${s.id} → ${s.feature}`);
+        expect(bad).toEqual([]);
+    });
+
+    // The other direction. A feature whose catalog surfaces include a settings
+    // screen IS a setting, so it needs a row that names it — otherwise the row
+    // can drift from the feature's status and plan with nothing to notice.
+    it('links every feature that cites a settings screen from a settings row', () => {
+        const linked = new Set(links.map((l) => l.feature));
+        const settingsSurface = /(^|\/)settings(\/|\.ts$)/;
+        const orphaned = catalog
+            .filter((e) => e.status !== 'removed' && e.status !== 'superseded')
+            .filter((e) => e.surfaces.some((p) => settingsSurface.test(p)))
+            .filter((e) => !linked.has(e.id))
+            .map((e) => e.id);
+        expect(orphaned).toEqual([]);
     });
 });
 

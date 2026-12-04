@@ -32,6 +32,15 @@ ruleTester.run("no-arbitrary-font-size", rule, {
 
         // A color token that happens to start with `text-`.
         "const c = 'text-ink-subtle text-primary';",
+
+        // The preset's named fluid sizes.
+        "const c = 'text-display text-ink-strong';",
+        "const c = 'text-display-hero';",
+        "const c = 'text-title leading-editorial';",
+
+        // Size functions on non-font-size utilities are out of scope.
+        "const c = 'w-[clamp(10rem,50vw,20rem)] h-[calc(100dvh-4rem)]';",
+        "const c = 'size-[min(78vw,22rem)]';",
     ],
     invalid: [
         {
@@ -68,6 +77,23 @@ ruleTester.run("no-arbitrary-font-size", rule, {
         },
         {
             code: "const c = cn('text-[10px] uppercase tracking-wider', textClass[status]);",
+            errors: [{ messageId: "arbitrarySize" }],
+        },
+        // Fluid sizes: the kind that used to slip past.
+        {
+            code: "const c = 'text-[clamp(1.5rem,3vw+1rem,2.25rem)]';",
+            errors: [{ messageId: "arbitrarySize", data: { match: "text-[clamp(1.5rem,3vw+1rem,2.25rem)]" } }],
+        },
+        {
+            code: "const c = 'leading-tight text-[calc(1rem+2vw)]';",
+            errors: [{ messageId: "arbitrarySize" }],
+        },
+        {
+            code: "const c = 'md:text-[min(4vw,2rem)]';",
+            errors: [{ messageId: "arbitrarySize" }],
+        },
+        {
+            code: "const c = 'text-[length:max(1rem,2vw)]';",
             errors: [{ messageId: "arbitrarySize" }],
         },
     ],

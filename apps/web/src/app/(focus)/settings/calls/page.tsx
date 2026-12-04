@@ -8,7 +8,7 @@ import { getSettingsSection } from 'shared/types/settings';
 import type { VoicemailPromptCandidate } from 'shared/types/voicemail';
 
 /**
- * Call routing — the telephony inbound channel.
+ * Phone & voicemail (formerly "Call routing") — the telephony inbound channel.
  *
  * The profile supplies the tier (forwarding is Creator Pro, so a free account
  * is told up front), and the prompt list populates the voicemail-greeting

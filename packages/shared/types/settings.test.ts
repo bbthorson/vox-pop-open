@@ -4,12 +4,15 @@ import {
     HANDLE_PATTERN,
     PROFILE_LIMITS,
     ProfileFormSchema,
+    SETTINGS_GROUPS,
     SETTINGS_SECTIONS,
     getSettingsItem,
     getSettingsSection,
     getSettingsSectionBySegment,
     isAllowedAvatarType,
     normalizeHandle,
+    settingsGroupsFor,
+    settingsLock,
     settingsItemsFor,
     settingsSectionsFor,
     shouldCheckHandle,
@@ -58,26 +61,57 @@ describe('settings descriptors', () => {
     });
 
     it('filters sections and items by platform', () => {
-        // Both apps surface the core sections; the memberships list is web-only.
-        // Below that the divergence is at item level (screening and the SIP
-        // roadmap row are mobile-only, mobile keeps its org list under Account,
-        // API keys are web-only).
+        // Both apps surface the core sections and the memberships list;
+        // Developers (API keys) is web-only. Below that the divergence is at
+        // item level: screening and the SIP roadmap row are mobile-only.
         expect(settingsSectionsFor('web').map((s) => s.id)).toEqual([
             'profile',
+            'account',
             'calls',
             'notifications',
-            'account',
+            'developers',
             'organizations',
         ]);
-        expect(settingsSectionsFor('mobile').map((s) => s.id)).toEqual(['profile', 'calls', 'notifications', 'account']);
-
-        const account = getSettingsSection('account');
-        expect(settingsItemsFor(account, 'mobile').map((i) => i.id)).toContain('organizations');
-        expect(settingsItemsFor(account, 'web').map((i) => i.id)).not.toContain('organizations');
+        expect(settingsSectionsFor('mobile').map((s) => s.id)).toEqual([
+            'profile',
+            'account',
+            'calls',
+            'notifications',
+            'organizations',
+        ]);
 
         const calls = getSettingsSection('calls');
         expect(settingsItemsFor(calls, 'web').map((i) => i.id)).not.toContain('screening');
         expect(settingsItemsFor(calls, 'mobile').map((i) => i.id)).toContain('screening');
+    });
+
+    it('keeps each group\'s sections together, in group order', () => {
+        // The registry is meant to read the way the hub does.
+        const groupOrder = SETTINGS_GROUPS.map((g) => g.id);
+        const seen = SETTINGS_SECTIONS.map((s) => groupOrder.indexOf(s.group));
+        expect(seen.every((g) => g >= 0)).toBe(true);
+        expect([...seen].sort((a, b) => a - b)).toEqual(seen);
+    });
+
+    it('groups the hub per platform, leaving out a group with nothing in it', () => {
+        expect(settingsGroupsFor('web').map((g) => [g.id, g.sections.map((s) => s.id)])).toEqual([
+            ['you', ['profile', 'account']],
+            ['calls', ['calls', 'notifications']],
+            ['developers', ['developers']],
+            ['organizations', ['organizations']],
+        ]);
+        expect(settingsGroupsFor('mobile').map((g) => g.id)).toEqual(['you', 'calls', 'organizations']);
+    });
+
+    it('keeps Account to identity and deletion', () => {
+        // API keys moved to Developers and memberships to Organizations, so
+        // Account does not turn back into the place things go by default.
+        expect(getSettingsSection('account').items.map((i) => i.id)).toEqual([
+            'identity',
+            'phone-number',
+            'delete-account',
+        ]);
+        expect(getSettingsSection('developers').items.map((i) => i.id)).toEqual(['api-keys']);
     });
 
     it('signs in with AT Protocol only: no email, no second factor of our own', () => {
@@ -106,6 +140,31 @@ describe('settings descriptors', () => {
     it('orders call routing the way a call arrives: forwarding before the greeting', () => {
         const ids = getSettingsSection('calls').items.map((i) => i.id);
         expect(ids.indexOf('call-forwarding')).toBeLessThan(ids.indexOf('voicemail-prompt'));
+    });
+});
+
+describe('settingsLock', () => {
+    it('locks Phone & voicemail for a free account, naming the plan', () => {
+        // Call forwarding is paid, and nothing else in the section acts without it.
+        expect(settingsLock(getSettingsSection('calls'), 'free')).toEqual({
+            feature: 'telephony.call-forwarding',
+            requiredPlan: 'creator_pro',
+            label: 'Creator Pro',
+        });
+    });
+
+    it('unlocks it for Creator Pro', () => {
+        expect(settingsLock(getSettingsSection('calls'), 'creator_pro')).toBeNull();
+    });
+
+    it('never locks a row whose feature is free, or that names none', () => {
+        expect(settingsLock(getSettingsItem('calls', 'screening'), 'free')).toBeNull();
+        expect(settingsLock(getSettingsSection('notifications'), 'free')).toBeNull();
+    });
+
+    it('locks no section but calls today', () => {
+        const locked = SETTINGS_SECTIONS.filter((s) => settingsLock(s, 'free')).map((s) => s.id);
+        expect(locked).toEqual(['calls']);
     });
 });
 

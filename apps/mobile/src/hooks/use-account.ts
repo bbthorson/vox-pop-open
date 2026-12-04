@@ -5,7 +5,8 @@ import * as account from '@/services/account';
 import type { OrganizationItem } from '@/services/account-wire';
 
 /**
- * Account & security hooks — the data layer behind `/settings/account`.
+ * Account hooks — the data layer behind `/settings/account`, plus the
+ * memberships list behind `/settings/organizations`.
  *
  * The two mutations here are the destructive pair. Neither is wrapped in an
  * optimistic update: an identity unlink and a deactivation are exactly the

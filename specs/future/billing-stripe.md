@@ -238,7 +238,9 @@ is a **platform-agnostic descriptor registry read by both `apps/web` and
 `apps/mobile`**. Adding billing means:
 
 1. Add `'billing'` to `SettingsSectionIdSchema` (currently
-   `['profile', 'calls', 'notifications', 'account', 'organizations']`).
+   `['profile', 'account', 'calls', 'notifications', 'developers', 'organizations']`),
+   and a `'plan'` group to `SettingsGroupIdSchema` and `SETTINGS_GROUPS`,
+   between `calls` and `developers`. The section names it as its `group`.
 2. Add `'credit-card'` to `SettingsIconKeySchema` — and to **both**
    `SETTINGS_ICONS` maps (`apps/web/.../settings/primitives.tsx` and
    `apps/mobile/src/components/settings-icons.ts`). The schema comment says
@@ -267,7 +269,8 @@ RSC — see CLAUDE.md), passes `tier` + the Stripe mirror fields down, and the
 client component owns only the two buttons that redirect to Stripe.
 
 **Put it in its own section rather than a row inside Account.** Account is
-"Bluesky sign-in, phone number, API keys, deletion" — adding money to that list
+"Bluesky sign-in, phone number, deletion" (API keys moved to Developers on
+2026-12-04 for the same reason) — adding money to that list
 makes it a junk drawer, and billing is the section people will deep-link to from
 a failed-payment email.
 

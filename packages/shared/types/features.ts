@@ -53,6 +53,56 @@ export const FeatureIdSchema = z.enum([
 export type FeatureId = z.infer<typeof FeatureIdSchema>;
 
 /**
+ * The plans a *person* can hold — `UserRecord.tier`. Not an org's plan, and not
+ * a forwarding number's kind: "tier" means three different things in this repo
+ * (CLAUDE.md § Paid Features), and this is the user-plan one.
+ */
+export const UserPlanSchema = z.enum(['free', 'creator_pro']);
+export type UserPlan = z.infer<typeof UserPlanSchema>;
+
+/** A plan a gated feature can require: any user plan but the free one. */
+export type RequiredPlan = Exclude<UserPlan, 'free'>;
+
+/**
+ * Which plan unlocks each gated feature, as runtime data.
+ *
+ * `docs/features.yaml` holds the same fact as `tier:`, but the YAML is never
+ * loaded at runtime (see the top of this file), so a client that wants to say
+ * "Creator Pro" over a locked settings row had nowhere to read it and wrote it
+ * by hand instead. This is that place. `features.test.ts` asserts it agrees
+ * with the catalog, entry for entry, so the two cannot drift.
+ *
+ * Keyed by `FeatureId`, so a new gated feature without a plan is a type error.
+ */
+export const FEATURE_REQUIRED_PLAN: Record<FeatureId, RequiredPlan> = {
+    'telephony.call-forwarding': 'creator_pro',
+    'telephony.dedicated-numbers': 'creator_pro',
+    'enrichment.ai-metadata': 'creator_pro',
+    'audio.voice-isolation': 'creator_pro',
+    'organizations.create': 'creator_pro',
+    'mobile.capture-all-calling': 'creator_pro',
+    'mobile.scheduled-callbacks': 'creator_pro',
+};
+
+/** How a plan is named to the person who doesn't have it. */
+export const PLAN_LABELS: Record<RequiredPlan, string> = {
+    creator_pro: 'Creator Pro',
+};
+
+const PLAN_RANK: Record<UserPlan, number> = { free: 0, creator_pro: 1 };
+
+/** Whether someone on `plan` has what `required` asks for. */
+export function hasPlan(plan: UserPlan, required: RequiredPlan): boolean {
+    return PLAN_RANK[plan] >= PLAN_RANK[required];
+}
+
+/** The plan a feature needs, or `null` for a feature anyone can use. */
+export function requiredPlanFor(featureId: string): RequiredPlan | null {
+    const parsed = FeatureIdSchema.safeParse(featureId);
+    return parsed.success ? FEATURE_REQUIRED_PLAN[parsed.data] : null;
+}
+
+/**
  * Which of the three openness tiers serves a feature — the axis
  * `docs/FEATURES.md` is organized on (`specs/data-separation.md` § 1 defines
  * them). Carried here so that map stays derivable from the catalog rather than

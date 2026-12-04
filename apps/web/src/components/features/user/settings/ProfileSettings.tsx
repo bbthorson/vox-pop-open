@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Camera, Link as LinkIcon, Loader2, User, X } from 'lucide-react';
+import { Camera, ExternalLink, Link as LinkIcon, Loader2, User, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
@@ -26,7 +26,7 @@ import {
 } from 'shared/types/settings';
 import { ProfilePreview } from '../ProfilePreview';
 import { HandleInput, useHandleAvailability } from '../HandleInput';
-import { Field, HelpText, SettingsGroup } from './primitives';
+import { Field, HelpText, SettingsGroup, publicPageUrl } from './primitives';
 
 /**
  * Public profile settings — the "how others see you" half of the old
@@ -149,7 +149,18 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
         ...(newAvatarUrl && { avatarUrl: newAvatarUrl }),
       });
 
-      toast.success('Profile updated!');
+      // The way to check a change is to look at it, so the confirmation offers
+      // the live page. `data.handle` is the handle just saved, which is the one
+      // the page now answers on.
+      const savedHandle = data.handle;
+      toast.success('Profile updated!', {
+        action: savedHandle
+          ? {
+              label: 'View',
+              onClick: () => window.open(publicPageUrl(savedHandle), '_blank', 'noopener,noreferrer'),
+            }
+          : undefined,
+      });
       setAvatarFile(null);
       setAvatarPreview(null);
       router.refresh();
@@ -170,7 +181,26 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
       )}
 
       {/* The preview leads, because on this screen it is a complete rendering of
-          the form's output — every control below feeds it. */}
+          the form's output — every control below feeds it. The link beside it
+          opens the live page, which shows what is SAVED: it reads
+          `initialData.handle`, not the field being edited, so it never points
+          at a handle that does not exist yet. */}
+      {initialData.handle && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">Preview updates as you type.</p>
+          <a
+            href={publicPageUrl(initialData.handle)}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="profile-view-public-page"
+            className="inline-flex flex-shrink-0 items-center gap-1.5 text-xs font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            View your live page
+            <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </div>
+      )}
       <ProfilePreview
         handle={handle}
         displayName={displayName}

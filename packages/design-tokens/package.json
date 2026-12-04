@@ -43,6 +43,10 @@
     "./classes": {
       "types": "./src/classes.d.ts",
       "default": "./src/classes.mjs"
+    },
+    "./font-sizes": {
+      "types": "./src/font-sizes.d.ts",
+      "default": "./src/font-sizes.mjs"
     }
   },
   "files": [
@@ -50,7 +54,9 @@
     "src/tokens.css",
     "src/motion.css",
     "src/classes.mjs",
-    "src/classes.d.ts"
+    "src/classes.d.ts",
+    "src/font-sizes.mjs",
+    "src/font-sizes.d.ts"
   ],
   "scripts": {
     "build": "tsc",

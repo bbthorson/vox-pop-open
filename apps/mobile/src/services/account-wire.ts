@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Account & security wire shapes — the pure half of `account.ts`.
+ * Account wire shapes — the pure half of `account.ts`.
  *
  * Split for the same reason as `voicemail-wire.ts` / `prompt-wire.ts`: the
  * service module imports `apiClient`, and the parsing is what is worth asserting

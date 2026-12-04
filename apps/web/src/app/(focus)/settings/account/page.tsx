@@ -5,8 +5,9 @@ import FocusCard from '@/components/layout/FocusCard';
 import { getSettingsSection } from 'shared/types/settings';
 
 /**
- * Account & security. Organizations used to be listed here too; they have
- * their own section now, at `/settings/organizations`.
+ * Account. Organizations and API keys used to be listed here too; they have
+ * their own sections now, at `/settings/organizations` and
+ * `/settings/developers`.
  */
 export default async function AccountSettingsPage() {
   const { profile } = await requireProfile();

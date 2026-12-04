@@ -33,7 +33,9 @@ export default async function SettingsPage() {
     <FocusCard size="compact">
       <SettingsHub
         handle={profile.handle || null}
-        isCreatorPro={profile.tier === 'creator_pro'}
+        displayName={profile.displayName || null}
+        avatarUrl={profile.avatarUrl || null}
+        plan={profile.tier ?? 'free'}
         organizationCount={userOrgs.length}
       />
     </FocusCard>

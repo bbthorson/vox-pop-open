@@ -9,22 +9,20 @@ import { CheckCircle, Phone } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { useAuth } from '@/auth/AuthContext';
-import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { LinkPhoneCard } from '@/components/LinkPhoneCard';
 import { SETTINGS_ICONS } from '@/components/settings-icons';
 import { toast } from '@/components/Toast';
-import { useDeleteAccount, useDisconnectBluesky, useOrganizations } from '@/hooks/use-account';
+import { useDeleteAccount, useDisconnectBluesky } from '@/hooks/use-account';
 import { useProfile } from '@/hooks/use-profile';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { cn } from '@/lib/cn';
-import type { OrganizationItem } from '@/services/account-wire';
 import { ScrollView, Text, View } from '@/tw';
 import { ComingSoon, HelpText } from './primitives';
 
 /**
- * Account & security — the mobile port of apps/web's `AccountSettings.tsx`,
+ * Account — the mobile port of apps/web's `AccountSettings.tsx`,
  * at `/settings/account`.
  *
  * **Rendered from the descriptor list, in descriptor order.** `AccountItem`
@@ -122,8 +120,6 @@ function AccountItem({
             return <PhoneNumberSection item={item} profile={profile} />;
         case 'identity':
             return <BlueskyIdentitySection item={item} profile={profile} />;
-        case 'organizations':
-            return <OrganizationsSection item={item} />;
         case 'delete-account':
             return <DeleteAccountSection item={item} />;
         default:
@@ -348,66 +344,6 @@ function BlueskyIdentitySection({
                 testID="settings-disconnect-bluesky-dialog"
             />
         </AccountSection>
-    );
-}
-
-/**
- * Organizations — read-only, matching web.
- *
- * The list is `GET /api/v1/organizations`. Everything that *changes* an org —
- * `POST /organizations`, `PATCH /organizations/{orgId}`,
- * `POST /organizations/{orgId}/invites`,
- * `GET|POST /organizations/{orgId}/members`,
- * `PATCH|DELETE /organizations/{orgId}/members/{userId}` — is a larger slice
- * with a role model behind it and is not built on either client's Account
- * screen. Reading is what this section is for: knowing which teams you are in.
- */
-function OrganizationsSection({ item }: { item: SettingsItemDescriptor }) {
-    const { data: organizations, isLoading, isError, refetch } = useOrganizations();
-
-    return (
-        <AccountSection item={item}>
-            <Card>
-                {isLoading ? (
-                    <ActivityIndicator />
-                ) : isError ? (
-                    <View className="gap-3">
-                        <Text className="text-sm text-muted-foreground">
-                            Couldn&apos;t load your organizations.
-                        </Text>
-                        <Button variant="outline" size="sm" onPress={() => void refetch()}>
-                            Try again
-                        </Button>
-                    </View>
-                ) : !organizations || organizations.length === 0 ? (
-                    <Text className="text-sm text-muted-foreground">
-                        You&apos;re not a member of any organization.
-                    </Text>
-                ) : (
-                    organizations.map((org) => <OrganizationRow key={org.id} org={org} />)
-                )}
-                <HelpText>
-                    Membership shows on team pages, not your personal profile. Manage teams on the
-                    web dashboard.
-                </HelpText>
-            </Card>
-        </AccountSection>
-    );
-}
-
-function OrganizationRow({ org }: { org: OrganizationItem }) {
-    return (
-        <View className="flex-row items-center gap-3">
-            <Avatar uri={org.avatarUrl} name={org.name} size={36} />
-            <View className="min-w-0 flex-1">
-                <Text className="text-sm font-medium text-foreground" numberOfLines={1}>
-                    {org.name}
-                </Text>
-                <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-                    @{org.slug} · {org.role}
-                </Text>
-            </View>
-        </View>
     );
 }
 

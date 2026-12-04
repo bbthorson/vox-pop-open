@@ -6,9 +6,9 @@ import {
 } from '@vox-pop/shared/types/settings';
 import type { ProfileViewSelf } from '@vox-pop/shared/types/views';
 import * as ImagePicker from 'expo-image-picker';
-import { AlertCircle, Camera, Link as LinkIcon, X } from 'lucide-react-native';
+import { AlertCircle, Camera, ExternalLink, Link as LinkIcon, X } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Switch } from 'react-native';
+import { ActivityIndicator, Linking, Switch } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { Button, IconButton } from '@/components/Button';
 import { HandleStatusIcon } from '@/components/HandleStatusIcon';
@@ -19,6 +19,7 @@ import { PUBLIC_HOST } from '@/config/app';
 import { useHandleAvailability, useProfile, useSaveProfile } from '@/hooks/use-profile';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { fieldErrorsFromZod, errorFor, type FieldErrors } from '@/lib/form-errors';
+import { profilePublicUrl } from '@/lib/prompt-share';
 import { uploadAvatar } from '@/services/profile';
 import {
     buildProfilePatch,
@@ -208,6 +209,8 @@ function ProfileForm({ profile }: { profile: ProfileViewSelf }) {
     }
 
     const displayAvatar = avatarPick?.uri ?? profile.avatarUrl;
+    /** The handle the live page answers on — saved, not the one being typed. */
+    const savedHandle = profile.handle || null;
 
     return (
         <ScrollView
@@ -217,7 +220,7 @@ function ProfileForm({ profile }: { profile: ProfileViewSelf }) {
             // dismissing the keyboard — so "Save" needs two taps.
             keyboardShouldPersistTaps="handled"
         >
-            {!profile.handle ? (
+            {!savedHandle ? (
                 <View className="flex-row items-start gap-3 rounded-lg border border-warning/20 bg-warning/10 p-4">
                     <AlertCircle color={colors.warning} size={20} />
                     <View className="flex-1">
@@ -228,7 +231,27 @@ function ProfileForm({ profile }: { profile: ProfileViewSelf }) {
                         </Text>
                     </View>
                 </View>
-            ) : null}
+            ) : (
+                // The live page, at the SAVED handle (`profile.handle`, not the
+                // field being edited), so it never opens a handle that does not
+                // exist yet. Mobile has no live preview (see above), which makes
+                // this the only way to see the result of an edit.
+                <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel="View your live public page"
+                    testID="profile-view-public-page"
+                    className="flex-row items-center justify-between gap-3 rounded-xl border border-border p-4 active:bg-muted"
+                    onPress={() => void Linking.openURL(profilePublicUrl(savedHandle))}
+                >
+                    <View className="min-w-0 flex-1">
+                        <Text className="text-sm font-medium text-foreground">View your live page</Text>
+                        <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+                            {PUBLIC_HOST}/@{savedHandle}
+                        </Text>
+                    </View>
+                    <ExternalLink color={colors.mutedForeground} size={18} />
+                </Pressable>
+            )}
 
             <SettingsGroup
                 title="Name & handle"

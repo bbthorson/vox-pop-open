@@ -34,7 +34,7 @@ function formatDate(iso: string): string {
 }
 
 /**
- * API keys — the `api-keys` item in Account & security.
+ * API keys — the `api-keys` item in Developers (`/settings/developers`).
  *
  * A key lets a creator's own script call the bulk export
  * (`GET /api/v1/exports/replies`): the script swaps it at

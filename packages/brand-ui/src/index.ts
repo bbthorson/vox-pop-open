@@ -69,6 +69,7 @@ export {
     EditorialLede,
     EditorialMeta,
 } from './components/typography';
+export type { EditorialDisplaySize } from './components/typography';
 
 // Hooks (exposed because apps may render auxiliary surfaces that
 // need them — e.g., apps/web's TwoDotsAuthProvider uses

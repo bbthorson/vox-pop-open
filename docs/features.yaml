@@ -419,6 +419,7 @@
     - apps/vox-pop-api/src/adapters/inbound/rest/users-api-keys.ts
     - apps/vox-pop-api/src/adapters/inbound/rest/auth-token.ts
     - apps/web/src/components/features/user/settings/ApiKeysPanel.tsx
+    - apps/web/src/components/features/user/settings/DeveloperSettings.tsx
   status: shipped
   paid: false
   ties_into: [inbox.replies]
@@ -426,7 +427,7 @@
     API-only by design: a paginated manifest of download links, fetched by the
     caller, so nothing zips or queues. Free on every plan because it is the
     no-lock-in promise. Scripts authenticate with a personal API key (Settings,
-    Account & security), exchanged for a 15-minute token only the export route
+    Developers), exchanged for a 15-minute token only the export route
     accepts. Audio only; listener-CRM export is a later addition.
 
 - id: developers.docs

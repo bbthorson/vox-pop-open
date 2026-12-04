@@ -10,7 +10,8 @@ import VoicemailPromptPicker from './VoicemailPromptPicker';
 import { SettingsGroup } from './primitives';
 
 /**
- * Call routing — the telephony inbound channel, at `/settings/calls`.
+ * Phone & voicemail (the `calls` section, formerly "Call routing") — the
+ * telephony inbound channel, at `/settings/calls`.
  *
  * Ordered the way a call arrives: forwarding first, because it is the only way
  * a call reaches the inbox, then what the caller hears (the greeting) and what

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-14
+last_validated: 2026-12-04
 ---
 
 # Feature gates
@@ -151,7 +151,13 @@ One row remains ungated, and it is not pending work:
 ### Checklist, for the next gate
 
 1. Add the gate at the route that **spends**, server-side.
-2. Add the row's `enforced_at` in [`docs/features.yaml`](features.yaml).
+2. Add the row's `enforced_at` in [`docs/features.yaml`](features.yaml), and
+   its plan in `FEATURE_REQUIRED_PLAN` (`packages/shared/types/features.ts`;
+   a new `FeatureId` without one is a type error). If the feature has a
+   settings row, set that row's `feature` in
+   `packages/shared/types/settings.ts`: both hubs then print the plan over it
+   from there, and `features.test.ts` fails if the link is missing or the row's
+   "Soon" disagrees with the feature's status.
 3. Render [`FeatureUpsell`](../apps/web/src/components/features/billing/FeatureUpsell.tsx)
    with the feature id — add its copy there, not at the call site.
 4. Surface it *before* the flow (`useViewerTier`), and handle the server's
