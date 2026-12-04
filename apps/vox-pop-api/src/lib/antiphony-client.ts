@@ -101,28 +101,22 @@ export function antiphonyServiceDid(): string {
  * Must match the `vox-pop` entry Antiphony is configured with — rotation is
  * add-new-alongside-old on both sides, then drop the old entry.
  */
-function antiphonyServiceToken(): string | undefined {
-    return process.env.ANTIPHONY_SERVICE_TOKEN;
-}
-
-/**
- * Authorization header for direct Antiphony audio GET/HEAD calls (`media.ts`,
- * `audio-rendition.ts`, `reply-download.ts`). Only attached when `targetUrl`
- * matches the configured `antiphonyBaseUrl()` origin so the service token is
- * never leaked to a third-party/legacy host, while granting Antiphony's
- * `exemptServiceCallers: true` rate-limit exemption on the shared Worker IP.
- */
-export function antiphonyAudioAuthHeaders(targetUrl: string): Record<string, string> {
-    const token = antiphonyServiceToken();
-    if (!token) return {};
+export async function antiphonyAudioAuthHeaders(
+    targetUrl: string,
+    method: 'GET' | 'HEAD' = 'GET',
+): Promise<Record<string, string>> {
     try {
-        if (new URL(targetUrl).origin === new URL(antiphonyBaseUrl()).origin) {
-            return { Authorization: `Bearer ${token}` };
-        }
+        const parsed = new URL(targetUrl);
+        if (parsed.origin !== new URL(antiphonyBaseUrl()).origin) return {};
+        const jwt = await signAntiphonyServiceAuth({
+            method,
+            path: parsed.pathname,
+            audienceDid: antiphonyServiceDid(),
+        });
+        return jwt ? { Authorization: `Bearer ${jwt}` } : {};
     } catch {
-        // Malformed URL — send no credentials.
+        return {};
     }
-    return {};
 }
 
 /**
@@ -242,32 +236,25 @@ function isTimeout(err: unknown): boolean {
  * (`fetchAntiphonyAudio`) cannot drift into authenticating differently.
  */
 async function upstreamHeaders(
-    serviceToken: string,
     requestId: string | undefined,
     method: AntiphonyMethod,
     path: string,
     opts: CallOptions,
     accept: string,
-): Promise<Record<string, string>> {
-    const headers: Record<string, string> = {
-        Accept: accept,
-        Authorization: `Bearer ${serviceToken}`,
-    };
-    if (requestId) headers['X-Request-ID'] = requestId;
-
-    // Signed service auth (`lib/antiphony-service-auth.ts`), riding *alongside*
-    // the shared-secret bearer rather than replacing it. Antiphony verifies it
-    // against the `verificationMethod` in our DID document, which it already
-    // snapshots at deploy time — but until that verification ships upstream the
-    // header is inert and the token is still the real credential. Null whenever
-    // no signing key is provisioned, which is every environment today.
-    const serviceAuth = await signAntiphonyServiceAuth({
+): Promise<Record<string, string> | null> {
+    const jwt = await signAntiphonyServiceAuth({
         method,
         path,
         audienceDid: antiphonyServiceDid(),
         requestId,
     });
-    if (serviceAuth) headers['X-Antiphony-Service-Auth'] = serviceAuth;
+    if (!jwt) return null;
+
+    const headers: Record<string, string> = {
+        Accept: accept,
+        Authorization: `Bearer ${jwt}`,
+    };
+    if (requestId) headers['X-Request-ID'] = requestId;
     if (opts.actingActor) headers['X-Antiphony-Acting-Actor'] = opts.actingActor;
     if (opts.actingActorDid) headers['X-Antiphony-Acting-Actor-Did'] = opts.actingActorDid;
     if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
@@ -340,25 +327,17 @@ export async function fetchUpstream(
         return { ok: true, status: stubbed.status, bodyText: stubbed.bodyText };
     }
 
-    const serviceToken = antiphonyServiceToken();
-    if (!serviceToken || serviceToken.trim().length === 0) {
-        // Fail-closed — same posture as SYSTEM_AUTH_TOKEN (system-auth.ts):
-        // a misconfigured deployment should refuse the call, not silently
-        // drop the auth the upstream expects.
-        logger.error(
-            { requestId },
-            '[antiphony-client] ANTIPHONY_SERVICE_TOKEN is unset; refusing upstream call',
-        );
-        return { ok: false, status: 503, message: 'Antiphony client not configured' };
-    }
-
-    // Provide a base so a relative `c.req.url` (possible in some test / serverless
-    // runtimes) can't throw `TypeError: Invalid URL`. Only `.search` is read, so
-    // the base is otherwise irrelevant.
     const qs = opts.forwardQuery && c ? new URL(c.req.url, 'http://localhost').search : '';
     const url = `${antiphonyBaseUrl()}${path}${qs}`;
 
-    const headers = await upstreamHeaders(serviceToken, requestId, method, path, opts, 'application/json');
+    const headers = await upstreamHeaders(requestId, method, path, opts, 'application/json');
+    if (!headers) {
+        logger.error(
+            { requestId },
+            '[antiphony-client] APP_DID_SIGNING_KEY is unset or invalid; refusing upstream call',
+        );
+        return { ok: false, status: 503, message: 'Antiphony client not configured' };
+    }
     // Raw binary sets its explicit MIME type; JSON sets application/json. A
     // multipart body must let `fetch` set Content-Type itself so it can append
     // the generated boundary.
@@ -420,7 +399,6 @@ export function createVoxPopAntiphonyClient(
     opts: { timeoutMs?: number } = {},
 ): AntiphonyClient {
     const requestId = c?.get('requestId') ?? 'no-request-context';
-    const serviceToken = antiphonyServiceToken();
     const timeoutMs = opts.timeoutMs ?? ANTIPHONY_TIMEOUT_MS;
 
     const guardedFetch: typeof fetch = async (input, init) => {
@@ -444,10 +422,8 @@ export function createVoxPopAntiphonyClient(
             );
         }
 
-        // Drop empty service-auth header when APP_DID_SIGNING_KEY is unset.
-        if (rawHeaders.get('x-antiphony-service-auth') === '') {
-            rawHeaders.delete('x-antiphony-service-auth');
-        }
+        const signedHeader = rawHeaders.get('x-antiphony-service-auth');
+        rawHeaders.delete('x-antiphony-service-auth');
 
         if (antiphonyStubEnabled()) {
             let body: unknown;
@@ -474,16 +450,24 @@ export function createVoxPopAntiphonyClient(
             });
         }
 
-        if (!serviceToken) {
+        const authHeader = rawHeaders.get('authorization');
+        const bearerJwt =
+            signedHeader && signedHeader.length > 0
+                ? signedHeader
+                : authHeader?.startsWith('Bearer ')
+                  ? authHeader.slice('Bearer '.length).trim()
+                  : '';
+        if (!bearerJwt) {
             logger.error(
                 { requestId, method, path: parsedUrl.pathname },
-                '[antiphony-client] ANTIPHONY_SERVICE_TOKEN is unset; refusing upstream call',
+                '[antiphony-client] APP_DID_SIGNING_KEY is unset or invalid; refusing upstream call',
             );
             return new Response(
                 JSON.stringify({ error: 'ServiceUnavailable', message: 'Audio service not configured' }),
                 { status: 503, headers: { 'content-type': 'application/json' } },
             );
         }
+        rawHeaders.set('authorization', `Bearer ${bearerJwt}`);
 
         return fetch(input, {
             ...init,
@@ -494,7 +478,6 @@ export function createVoxPopAntiphonyClient(
 
     return createAntiphonyClient({
         baseUrl: antiphonyBaseUrl(),
-        serviceToken,
         signServiceAuth: async (op) => {
             const jwt = await signAntiphonyServiceAuth({
                 audienceDid: antiphonyServiceDid(),
@@ -1037,12 +1020,6 @@ export async function fetchAntiphonyAudio(
         };
     }
 
-    const serviceToken = antiphonyServiceToken();
-    if (!serviceToken || serviceToken.trim().length === 0) {
-        logger.error({ requestId }, '[antiphony-client] ANTIPHONY_SERVICE_TOKEN is unset; refusing audio fetch');
-        return { ok: false, status: 503, code: 'UPSTREAM_NOT_CONFIGURED', message: 'Antiphony client not configured' };
-    }
-
     // The signature rides along when there is one: audio in a space is a 404
     // without it, whatever credentials the request carries.
     const query = new URLSearchParams({ url: blobPath });
@@ -1051,7 +1028,11 @@ export async function fetchAntiphonyAudio(
         query.set('sig', signature.sig);
     }
     const path = `/api/v1/audio?${query.toString()}`;
-    const headers = await upstreamHeaders(serviceToken, requestId, 'GET', path, { actingActor: opts.actingActor }, 'audio/*');
+    const headers = await upstreamHeaders(requestId, 'GET', path, { actingActor: opts.actingActor }, 'audio/*');
+    if (!headers) {
+        logger.error({ requestId }, '[antiphony-client] APP_DID_SIGNING_KEY is unset or invalid; refusing audio fetch');
+        return { ok: false, status: 503, code: 'UPSTREAM_NOT_CONFIGURED', message: 'Antiphony client not configured' };
+    }
     const signal = AbortSignal.timeout(ANTIPHONY_AUDIO_TIMEOUT_MS);
     const unavailable = {
         ok: false,
@@ -1108,4 +1089,18 @@ export async function fetchAntiphonyAudio(
     }
 
     return { ok: true, body: capBytes(upstream.body, opts.maxBytes), contentType, contentLength };
+}
+
+/**
+ * Self-register VoxPop's app DID (`did:web:did.voxpop.audio`) with Antiphony
+ * via `POST /xrpc/dev.antiphony.tenant.register`, authenticated with an
+ * ATProto inter-service JWT signed by `APP_DID_SIGNING_KEY`.
+ */
+export async function registerWithAntiphony(
+    c: Context | null,
+    input: { displayName?: string; webhookUrl?: string } = {},
+): Promise<UpstreamOutcome> {
+    return fetchUpstream(c, 'POST', '/xrpc/dev.antiphony.tenant.register', {
+        body: input,
+    });
 }

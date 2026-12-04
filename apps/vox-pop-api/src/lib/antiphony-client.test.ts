@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
+import { decodeJwt, exportJWK, generateKeyPair } from 'jose';
 import { requestId } from '../middleware/request-id.js';
+import { resetAppDidKeyForTests } from './antiphony-service-auth.js';
 import {
     callAntiphonyJson,
     getAntiphonyPost,
@@ -10,12 +12,27 @@ import {
     putAntiphonySpace,
     deleteAntiphonySpace,
     uploadBlobToAntiphony,
+    registerWithAntiphony,
     antiphonyAudioSource,
     antiphonyBaseUrl,
     antiphonyServiceDid,
     looksLikePersonalIdentifier,
     type CallOptions,
 } from './antiphony-client.js';
+
+let cachedTestSigningKeyJson: string | null = null;
+async function testSigningKeyJson(): Promise<string> {
+    if (!cachedTestSigningKeyJson) {
+        const { privateKey } = await generateKeyPair('ES256', { extractable: true });
+        cachedTestSigningKeyJson = JSON.stringify({ ...(await exportJWK(privateKey)), kid: '#atproto', alg: 'ES256' });
+    }
+    return cachedTestSigningKeyJson;
+}
+
+async function stubSigningKey(): Promise<void> {
+    vi.stubEnv('APP_DID_SIGNING_KEY', await testSigningKeyJson());
+    resetAppDidKeyForTests();
+}
 
 /**
  * Unit tests for the Antiphony HTTP/XRPC client helper. Drives the helper
@@ -68,12 +85,12 @@ describe('antiphonyServiceDid', () => {
 });
 
 describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, getAntiphonyThread)', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
+        await stubSigningKey();
     });
 
-    it('calls /xrpc/dev.antiphony.audio.getPost with service token and acting actor', async () => {
+    it('calls /xrpc/dev.antiphony.audio.getPost with ATProto service JWT and acting actor', async () => {
         const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ uri: 'at://did:plc:x/dev.antiphony.audio.post/p1' }));
         vi.stubGlobal('fetch', fetchMock);
 
@@ -89,7 +106,11 @@ describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, 
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://api.test/xrpc/dev.antiphony.audio.getPost?id=p1');
         const headers = init.headers as Headers;
-        expect(headers.get('authorization')).toBe(`Bearer ${'a'.repeat(32)}`);
+        const auth = headers.get('authorization') ?? '';
+        expect(auth).toMatch(/^Bearer [^.]+\.[^.]+\.[^.]+$/);
+        const claims = decodeJwt(auth.slice('Bearer '.length));
+        expect(claims.lxm).toBe('dev.antiphony.audio.getPost');
+        expect(headers.get('x-antiphony-service-auth')).toBeNull();
         expect(headers.get('x-antiphony-acting-actor')).toBe('u-viewer');
         expect(headers.get('x-request-id')).toBeTruthy();
     });
@@ -126,8 +147,9 @@ describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, 
         expect(parsed.searchParams.get('limit')).toBe('25');
     });
 
-    it('returns 503 without calling fetch when ANTIPHONY_SERVICE_TOKEN is unset', async () => {
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', undefined);
+    it('returns 503 without calling fetch when APP_DID_SIGNING_KEY is unset', async () => {
+        vi.stubEnv('APP_DID_SIGNING_KEY', undefined);
+        resetAppDidKeyForTests();
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
 
@@ -221,9 +243,9 @@ function mkJsonApp<T>(method: 'GET' | 'POST', upstreamPath: string, opts?: CallO
 }
 
 describe('callAntiphonyJson', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
+        await stubSigningKey();
     });
 
     it('reads a deleted post (410 PostDeleted) as a 404, flagged deleted', async () => {
@@ -341,8 +363,9 @@ describe('callAntiphonyJson', () => {
         expect(result.errorBody.error.message).toBe('Only the thread participants can reply here');
     });
 
-    it('returns { ok: false, status: 503 } without calling fetch when ANTIPHONY_SERVICE_TOKEN is unset', async () => {
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', undefined);
+    it('returns { ok: false, status: 503 } without calling fetch when APP_DID_SIGNING_KEY is unset', async () => {
+        vi.stubEnv('APP_DID_SIGNING_KEY', undefined);
+        resetAppDidKeyForTests();
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
 
@@ -417,13 +440,13 @@ describe('antiphonyAudioSource', () => {
 });
 
 describe('uploadBlobToAntiphony', () => {
-    beforeEach(() => {
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
+    beforeEach(async () => {
+        await stubSigningKey();
     });
 
     const BLOB = { $type: 'blob', ref: { $link: 'bafyaudio' }, mimeType: 'audio/webm', size: 3 };
 
-    it('POSTs raw audio bytes to /xrpc/dev.antiphony.audio.uploadAudio with the service token + acting actor, and returns the blob', async () => {
+    it('POSTs raw audio bytes to /xrpc/dev.antiphony.audio.uploadAudio with an ATProto service JWT + acting actor, and returns the blob', async () => {
         const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ blob: BLOB }));
         vi.stubGlobal('fetch', fetchMock);
 
@@ -444,7 +467,7 @@ describe('uploadBlobToAntiphony', () => {
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toContain('/xrpc/dev.antiphony.audio.uploadAudio');
         expect(init.method).toBe('POST');
-        expect(init.headers.Authorization).toBe(`Bearer ${'a'.repeat(32)}`);
+        expect(init.headers.Authorization).toMatch(/^Bearer [^.]+\.[^.]+\.[^.]+$/);
         expect(init.headers['X-Antiphony-Acting-Actor']).toBe('u-1');
         expect(init.headers['Content-Type']).toBe('audio/webm');
         expect(init.body).toBeInstanceOf(Blob);
@@ -508,16 +531,17 @@ describe('uploadBlobToAntiphony', () => {
 // The local-dev stub short-circuit (tech-debt #10, archived to
 // docs/archive/tech-debt-resolved-2026H1.md). Proves the funnel hook in
 // `fetchUpstream`: with VOXPOP_ANTIPHONY_STUB=true, calls resolve from the
-// in-memory fixture with NO service token and NO network — the branch a deployed
+// in-memory fixture with NO signing key and NO network — the branch a deployed
 // env (flag unset) never enters. Stub-internal behaviour is covered in
 // antiphony-stub.test.ts; this only locks the wiring + gating.
 describe('callAntiphonyJson — VOXPOP_ANTIPHONY_STUB short-circuit', () => {
     beforeEach(() => {
         vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', undefined); // deliberately absent — the stub needs none
+        vi.stubEnv('APP_DID_SIGNING_KEY', undefined); // deliberately absent — the stub needs none
+        resetAppDidKeyForTests();
     });
 
-    it('serves fixture data without a token and without calling fetch', async () => {
+    it('serves fixture data without a signing key and without calling fetch', async () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
 
@@ -530,7 +554,7 @@ describe('callAntiphonyJson — VOXPOP_ANTIPHONY_STUB short-circuit', () => {
 
     it('is inert when the flag is unset (falls through to the real client)', async () => {
         vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
-        // No token set ⇒ the real client fails closed with 503, proving the stub
+        // No signing key set ⇒ the real client fails closed with 503, proving the stub
         // branch was NOT taken.
         const res = await mkJsonApp('GET', '/api/v1/posts/seed-prompt-audio').request('/t');
         await expect(res.json()).resolves.toMatchObject({ ok: false, status: 503 });
@@ -564,9 +588,9 @@ describe('looksLikePersonalIdentifier', () => {
 });
 
 describe('callAntiphonyJson — personal-identifier guard', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
+        await stubSigningKey();
     });
 
     it('refuses a phone-shaped acting actor without calling Antiphony', async () => {
@@ -590,5 +614,45 @@ describe('callAntiphonyJson — personal-identifier guard', () => {
         }).request('/t');
 
         await expect(res.json()).resolves.toMatchObject({ ok: false, status: 500 });
+    });
+});
+
+describe('registerWithAntiphony', () => {
+    beforeEach(async () => {
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
+        await stubSigningKey();
+    });
+
+    it('POSTs to /xrpc/dev.antiphony.tenant.register with an ATProto service JWT bound to the NSID', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(
+            jsonUpstream({
+                did: 'did:web:did.voxpop.audio',
+                displayName: 'VoxPop',
+                webhookUrl: 'https://api.voxpop.audio/api/v1/webhooks/antiphony',
+                registeredAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+            }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const outcome = await registerWithAntiphony(null, {
+            displayName: 'VoxPop',
+            webhookUrl: 'https://api.voxpop.audio/api/v1/webhooks/antiphony',
+        });
+
+        expect(outcome.ok).toBe(true);
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://api.test/xrpc/dev.antiphony.tenant.register');
+        expect(init.method).toBe('POST');
+        expect(JSON.parse(init.body as string)).toEqual({
+            displayName: 'VoxPop',
+            webhookUrl: 'https://api.voxpop.audio/api/v1/webhooks/antiphony',
+        });
+        const headers = init.headers as Record<string, string>;
+        expect(headers.Authorization).toMatch(/^Bearer [^.]+\.[^.]+\.[^.]+$/);
+        const claims = decodeJwt(headers.Authorization.slice('Bearer '.length));
+        expect(claims.lxm).toBe('dev.antiphony.tenant.register');
+        expect(claims.iss).toBe('did:web:did.voxpop.audio');
     });
 });

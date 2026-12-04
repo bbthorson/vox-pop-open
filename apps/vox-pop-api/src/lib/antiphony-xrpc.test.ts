@@ -15,8 +15,6 @@ import { callAntiphonyXrpc, xrpcPath, XRPC_UNKNOWN_ERROR, type XrpcCall } from '
  * `antiphony-client.test.ts` drives the REST helpers.
  */
 
-const TOKEN = 'a'.repeat(32);
-
 const STATS = {
     posts: {
         totals: { posts: 12, prompts: 4, replies: 8 },
@@ -44,13 +42,21 @@ async function run<T>(call: XrpcCall, schema: z.ZodType<T>) {
     return res.json();
 }
 
+let cachedSigningKeyJson: string | null = null;
+async function testSigningKeyJson(): Promise<string> {
+    if (!cachedSigningKeyJson) {
+        const { privateKey } = await generateKeyPair('ES256', { extractable: true });
+        cachedSigningKeyJson = JSON.stringify({ ...(await exportJWK(privateKey)), kid: '#atproto', alg: 'ES256' });
+    }
+    return cachedSigningKeyJson;
+}
+
 const getStats: XrpcCall = { type: 'query', nsid: XRPC_NSID.GetStats };
 
-beforeEach(() => {
+beforeEach(async () => {
     vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
-    vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', TOKEN);
     vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
-    vi.stubEnv('APP_DID_SIGNING_KEY', undefined);
+    vi.stubEnv('APP_DID_SIGNING_KEY', await testSigningKeyJson());
     resetAppDidKeyForTests();
 });
 
@@ -67,7 +73,7 @@ describe('xrpcPath', () => {
 });
 
 describe('callAntiphonyXrpc — request shape', () => {
-    it('sends a query as GET to /xrpc/{nsid} with the service token and request id, no body', async () => {
+    it('sends a query as GET to /xrpc/{nsid} with an ATProto service JWT and request id, no body', async () => {
         const fetchMock = vi.fn().mockResolvedValue(json(STATS));
         vi.stubGlobal('fetch', fetchMock);
 
@@ -78,7 +84,7 @@ describe('callAntiphonyXrpc — request shape', () => {
         expect(init.method).toBe('GET');
         expect(init.body).toBeUndefined();
         const headers = init.headers as Record<string, string>;
-        expect(headers.Authorization).toBe(`Bearer ${TOKEN}`);
+        expect(headers.Authorization).toMatch(/^Bearer [^.]+\.[^.]+\.[^.]+$/);
         expect(headers['X-Request-ID']).toBeTruthy();
         // getStats is tenant-level: no acting actor is asserted.
         expect(headers['X-Antiphony-Acting-Actor']).toBeUndefined();
@@ -109,17 +115,15 @@ describe('callAntiphonyXrpc — request shape', () => {
         expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
     });
 
-    it('binds the signed service-auth token to the method NSID in `lxm`', async () => {
-        const { privateKey } = await generateKeyPair('ES256', { extractable: true });
-        vi.stubEnv('APP_DID_SIGNING_KEY', JSON.stringify({ ...(await exportJWK(privateKey)), kid: '#atproto' }));
-        resetAppDidKeyForTests();
+    it('binds the signed service-auth JWT in Authorization to the method NSID in `lxm`', async () => {
         const fetchMock = vi.fn().mockResolvedValue(json(STATS));
         vi.stubGlobal('fetch', fetchMock);
 
         await run(getStats, TenantStatsSchema);
 
         const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
-        const claims = decodeJwt(headers['X-Antiphony-Service-Auth']);
+        expect(headers['X-Antiphony-Service-Auth']).toBeUndefined();
+        const claims = decodeJwt(headers.Authorization.slice('Bearer '.length));
         expect(claims.lxm).toBe('dev.antiphony.tenant.getStats');
         expect(claims.op).toBeUndefined();
     });
@@ -203,8 +207,9 @@ describe('callAntiphonyXrpc — failures before an answer', () => {
         expect(await run(getStats, TenantStatsSchema)).toMatchObject({ kind: 'transport', status: 502 });
     });
 
-    it('fails closed without calling fetch when the service token is unset', async () => {
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', undefined);
+    it('fails closed without calling fetch when APP_DID_SIGNING_KEY is unset', async () => {
+        vi.stubEnv('APP_DID_SIGNING_KEY', undefined);
+        resetAppDidKeyForTests();
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
 
@@ -226,7 +231,8 @@ describe('callAntiphonyXrpc — failures before an answer', () => {
 describe('callAntiphonyXrpc — VOXPOP_ANTIPHONY_STUB', () => {
     beforeEach(() => {
         vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', undefined); // the stub needs none
+        vi.stubEnv('APP_DID_SIGNING_KEY', undefined); // the stub needs none
+        resetAppDidKeyForTests();
         resetAntiphonyStub();
     });
 

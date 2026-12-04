@@ -176,7 +176,7 @@ app.openapi(streamRoute, async (c) => {
     let upstream: Response;
     try {
         upstream = await fetch(upstreamUrl, {
-            headers: antiphonyAudioAuthHeaders(upstreamUrl),
+            headers: await antiphonyAudioAuthHeaders(upstreamUrl),
             redirect: 'manual',
             signal: AbortSignal.timeout(30_000),
         });

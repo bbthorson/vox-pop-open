@@ -428,7 +428,11 @@ describe('GET /api/v1/admin/overview', () => {
         asAdmin();
         vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
         vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'a'.repeat(32));
+        const { generateKeyPair, exportJWK } = await import('jose');
+        const { resetAppDidKeyForTests } = await import('../../../lib/antiphony-service-auth.js');
+        const { privateKey } = await generateKeyPair('ES256', { extractable: true });
+        vi.stubEnv('APP_DID_SIGNING_KEY', JSON.stringify({ ...(await exportJWK(privateKey)), kid: '#atproto', alg: 'ES256' }));
+        resetAppDidKeyForTests();
         // Health answers; the stats method is rate limited.
         vi.stubGlobal(
             'fetch',

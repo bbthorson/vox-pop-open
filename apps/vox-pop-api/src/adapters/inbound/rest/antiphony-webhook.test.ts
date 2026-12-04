@@ -1,15 +1,42 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createHmac } from 'node:crypto';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { resetAntiphonyWebhookKeyCache } from '../../../lib/antiphony-webhook-verify.js';
 
-/**
- * `POST /api/v1/webhooks/antiphony` — Antiphony's signed webhooks.
- *
- * Driven through the real app and the real `verifyWebhookSignature`: every
- * signature here is a real HMAC-SHA256 computed with `node:crypto`, so a test
- * that passes proves the receiver checks the bytes it was sent. Only the work
- * behind the response is faked (the enrichment pull and the Postgres deletes),
- * and `runAfterResponse` is captured so a test can await that work.
- */
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function encodeBase58Btc(bytes: Uint8Array): string {
+    const digits = [0];
+    for (const byte of bytes) {
+        let carry = byte;
+        for (let j = 0; j < digits.length; j++) {
+            carry += digits[j] << 8;
+            digits[j] = carry % 58;
+            carry = (carry / 58) | 0;
+        }
+        while (carry > 0) {
+            digits.push(carry % 58);
+            carry = (carry / 58) | 0;
+        }
+    }
+    let out = 'z';
+    for (let i = 0; i < bytes.length && bytes[i] === 0; i++) out += '1';
+    for (let i = digits.length - 1; i >= 0; i--) out += BASE58_ALPHABET[digits[i]];
+    return out;
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function multikeyFromPublicKey(publicKey: CryptoKey): Promise<string> {
+    const raw = new Uint8Array(await crypto.subtle.exportKey('raw', publicKey));
+    const multicodec = new Uint8Array(35);
+    multicodec[0] = 0x80;
+    multicodec[1] = 0x24;
+    multicodec[2] = (raw[64] & 1) === 0 ? 0x02 : 0x03;
+    multicodec.set(raw.subarray(1, 33), 3);
+    return encodeBase58Btc(multicodec);
+}
 
 vi.mock('../../../lib/reply-enrichment.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/reply-enrichment.js')>()),
@@ -38,16 +65,32 @@ const { deletePostAppState, forgetReplyCounters, replyAppEnrichmentService } = a
 const { runAfterResponse } = await import('../../../lib/after-response.js');
 
 const PATH = '/api/v1/webhooks/antiphony';
-const SECRET = 's'.repeat(40);
 const URI = 'at://did:plc:author/dev.antiphony.audio.post/r1';
 const SPACE_URI = 'at:space/did:plc:org/audio.voxpop.space.replies/p1';
 
-const sign = (body: string, secret = SECRET) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+let keypair: CryptoKeyPair;
+let otherKeypair: CryptoKeyPair;
+let publicMultikey: string;
 
-/** POST a raw body, signed with the real secret unless `signature` says otherwise. */
-function post(body: string, opts: { signature?: string | null } = {}) {
+beforeAll(async () => {
+    keypair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    otherKeypair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    publicMultikey = await multikeyFromPublicKey(keypair.publicKey);
+});
+
+async function sign(body: string, priv = keypair.privateKey): Promise<string> {
+    const sig = await crypto.subtle.sign(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        priv,
+        new TextEncoder().encode(body),
+    );
+    return `es256=${bytesToBase64Url(new Uint8Array(sig))}`;
+}
+
+/** POST a raw body, signed with the real P-256 key unless `signature` says otherwise. */
+async function post(body: string, opts: { signature?: string | null } = {}) {
     const headers: Record<string, string> = { 'content-type': 'application/json', 'X-Antiphony-Event-Id': 'evt-1' };
-    const signature = opts.signature === undefined ? sign(body) : opts.signature;
+    const signature = opts.signature === undefined ? await sign(body) : opts.signature;
     if (signature !== null) headers['X-Antiphony-Signature'] = signature;
     return app().request(PATH, { method: 'POST', headers, body });
 }
@@ -58,7 +101,7 @@ const stageSettled = (over: Record<string, unknown> = {}) => ({
     type: 'stage.settled',
     postId: 'r1',
     uri: URI,
-    originAppId: 'vox-pop',
+    originAppId: 'did:web:did.voxpop.audio',
     stage: 'transcribe',
     status: 'ready',
     occurredAt: now(),
@@ -70,7 +113,7 @@ const postDeleted = (over: Record<string, unknown> = {}) => ({
     postId: 'r1',
     uri: URI,
     kind: 'reply',
-    originAppId: 'vox-pop',
+    originAppId: 'did:web:did.voxpop.audio',
     occurredAt: now(),
     ...over,
 });
@@ -81,7 +124,8 @@ async function afterResponseWork(): Promise<void> {
 }
 
 beforeEach(() => {
-    vi.stubEnv('ANTIPHONY_WEBHOOK_SECRET', SECRET);
+    resetAntiphonyWebhookKeyCache();
+    vi.stubEnv('ANTIPHONY_SERVICE_PUBLIC_KEY', publicMultikey);
     vi.mocked(runReplyEnrichment).mockResolvedValue({ status: 'scored' });
     vi.mocked(replyAppEnrichmentService.get).mockResolvedValue({ id: 'r1', aiStatus: 'pending' });
 });
@@ -96,7 +140,7 @@ describe('POST /api/v1/webhooks/antiphony — authentication', () => {
 
     it('rejects a wrong signature with 401 and does no work', async () => {
         const body = JSON.stringify(stageSettled());
-        const res = await post(body, { signature: sign(body, 'w'.repeat(40)) });
+        const res = await post(body, { signature: await sign(body, otherKeypair.privateKey) });
 
         expect(res.status).toBe(401);
         expect((await res.json()).error.code).toBe('invalid_signature');
@@ -112,16 +156,14 @@ describe('POST /api/v1/webhooks/antiphony — authentication', () => {
 
     it('rejects a signature over different bytes (a body edited after signing)', async () => {
         const signed = JSON.stringify(stageSettled());
-        const res = await post(JSON.stringify(stageSettled({ postId: 'r2' })), { signature: sign(signed) });
+        const res = await post(JSON.stringify(stageSettled({ postId: 'r2' })), { signature: await sign(signed) });
 
         expect(res.status).toBe(401);
     });
 
-    it.each([
-        ['unset', undefined],
-        ['shorter than 32 characters', 'x'.repeat(31)],
-    ])('answers 503 and processes nothing when the secret is %s', async (_label, value) => {
-        vi.stubEnv('ANTIPHONY_WEBHOOK_SECRET', value);
+    it('answers 503 and processes nothing when Antiphony public key cannot be resolved', async () => {
+        resetAntiphonyWebhookKeyCache();
+        vi.stubEnv('ANTIPHONY_SERVICE_PUBLIC_KEY', 'invalid-key');
         const res = await post(JSON.stringify(stageSettled()));
 
         expect(res.status).toBe(503);

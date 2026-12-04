@@ -130,7 +130,7 @@ async function probeOriginalContentType(sourceUrl: string): Promise<string | nul
     try {
         const res = await fetch(sourceUrl, {
             method: 'HEAD',
-            headers: antiphonyAudioAuthHeaders(sourceUrl),
+            headers: await antiphonyAudioAuthHeaders(sourceUrl, 'HEAD'),
             redirect: 'manual',
             signal: controller.signal,
         });

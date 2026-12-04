@@ -192,7 +192,7 @@ export async function isRenditionReady(renditionUrl: string): Promise<boolean> {
     try {
         const res = await fetch(renditionUrl, {
             method: 'HEAD',
-            headers: antiphonyAudioAuthHeaders(renditionUrl),
+            headers: await antiphonyAudioAuthHeaders(renditionUrl, 'HEAD'),
             redirect: 'manual',
             signal: controller.signal,
         });

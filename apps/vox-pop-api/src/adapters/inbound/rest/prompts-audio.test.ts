@@ -66,12 +66,16 @@ const upstreamCall = (i = 0) => {
     return { url: String(input), headers: new Headers(init?.headers) };
 };
 
-beforeEach(() => {
+beforeEach(async () => {
     vi.resetAllMocks();
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     vi.stubEnv('ANTIPHONY_API_BASE_URL', BASE);
-    vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', 'svc-token');
+    const { generateKeyPair, exportJWK } = await import('jose');
+    const { resetAppDidKeyForTests } = await import('../../../lib/antiphony-service-auth.js');
+    const { privateKey } = await generateKeyPair('ES256', { extractable: true });
+    vi.stubEnv('APP_DID_SIGNING_KEY', JSON.stringify({ ...(await exportJWK(privateKey)), kid: '#atproto', alg: 'ES256' }));
+    resetAppDidKeyForTests();
     vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
 });
 
@@ -106,7 +110,7 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         // Configured base, not the embed URL's public host.
         expect(url).toBe(`${BASE}/api/v1/audio?url=${encodeURIComponent(BLOB)}`);
         expect(url).not.toContain('api.antiphony.dev');
-        expect(headers.get('authorization')).toBe('Bearer svc-token');
+        expect(headers.get('authorization')).toMatch(/^Bearer [^.]+\.[^.]+\.[^.]+$/);
         expect(headers.get('x-antiphony-acting-actor')).toBe('owner-uid');
     });
 
@@ -306,9 +310,11 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('503s when the Antiphony service token is not configured', async () => {
+    it('503s when APP_DID_SIGNING_KEY is not configured', async () => {
         postRead(promptPost());
-        vi.stubEnv('ANTIPHONY_SERVICE_TOKEN', undefined);
+        vi.stubEnv('APP_DID_SIGNING_KEY', undefined);
+        const { resetAppDidKeyForTests } = await import('../../../lib/antiphony-service-auth.js');
+        resetAppDidKeyForTests();
 
         const res = await get();
         expect(res.status).toBe(503);

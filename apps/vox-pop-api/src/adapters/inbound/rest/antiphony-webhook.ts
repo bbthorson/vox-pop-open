@@ -5,77 +5,19 @@ import {
     WEBHOOK_EVENT_TYPES,
     WEBHOOK_SIGNATURE_HEADER,
     WebhookEventSchema,
-    verifyWebhookSignature,
     type PostDeletedWebhook,
     type StageSettledWebhook,
     type WebhookEvent,
 } from 'shared/types/webhooks';
 import { runAfterResponse } from '../../../lib/after-response.js';
+import {
+    resolveAntiphonyWebhookPublicKey,
+    verifyAntiphonyWebhookEs256,
+} from '../../../lib/antiphony-webhook-verify.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { deletePostAppState, replyAppEnrichmentService } from '../../../lib/ports/bindings.js';
 import { runReplyEnrichment } from '../../../lib/reply-enrichment.js';
-
-/**
- * `POST /api/v1/webhooks/antiphony` — the receiver for Antiphony's signed
- * webhooks (`specs/enrichment-webhooks.md` in `bbthorson/antiphony`; the
- * payload schemas are re-exported in `packages/shared/types/webhooks.ts`).
- *
- * ## What a webhook is here: an accelerator, never the truth
- *
- * Delivery is at most 3 attempts, unordered, with no redelivery, and a stage
- * can legitimately settle twice (a recompute goes `ready → pending → ready`).
- * So nothing here stores an event, trusts its `status`, or skips one as "seen
- * before". Every event that leads to work just causes a re-read of the post
- * from Antiphony, through the same function the create seam and the sweep
- * already call. A lost event costs latency (the sweep in
- * `lib/enrichment-sweep.ts` still catches it); a duplicate costs one upstream
- * read; an out-of-order one reads the same current state as the rest. That
- * gives latest-wins without a dedupe table.
- *
- * ## Authentication: the HMAC alone
- *
- * No `requireAuth`, no system-auth token: Antiphony holds neither. The body is
- * signed with `ANTIPHONY_WEBHOOK_SECRET` (`X-Antiphony-Signature: sha256=…`
- * over the raw bytes), and that is the whole check. The timestamp and event-id
- * headers are NOT signed, so neither decides anything: staleness is judged
- * from `occurredAt` inside the signed body, and the event id is only logged.
- *
- * ## Order of checks, and why each answers what it does
- *
- * 1. Secret unset or short → 503, nothing read. Fail closed: a receiver with
- *    no secret must not accept anything, and 503 is retried, so a deploy that
- *    forgot the secret loses latency rather than events it could have checked.
- * 2. Raw body read once as bytes, then the signature checked → 401. Parsing
- *    first would change the bytes (key order, whitespace) and nothing in an
- *    unverified body is trustworthy anyway.
- * 3. JSON → 400 if unparseable. An unknown `type` → 2xx and ignored: new event
- *    types are additive, and a 4xx would be logged upstream as a rejection, a
- *    5xx retried, for an event this build will never handle. A known type
- *    that fails its schema → 400.
- * 4. `occurredAt` older than 10 minutes or more than 2 minutes ahead → 400.
- *    Retries span seconds, so this only refuses a replayed capture; 400 is not
- *    retried.
- * 5. Acknowledge, then work. Antiphony waits 3 seconds per attempt inside its
- *    own processing pass, so every slow step (the Antiphony re-read, scoring,
- *    the Postgres deletes) runs after the response via `runAfterResponse`.
- *    Failures there are logged, never thrown: the response has already gone.
- *
- * ## No per-IP rate limit, deliberately
- *
- * Every request comes from Antiphony, so a per-IP bucket would be one bucket
- * for the whole platform, and a 429 makes the sender retry. The body cap below
- * bounds what an unauthenticated caller can make this read before the HMAC
- * rejects it.
- *
- * A plain Hono router like the `/system/*` callbacks, not an OpenAPI route: it
- * is a service-to-service endpoint with no client, written up in
- * `docs/system-api.md`, and declaring a JSON request body would make the
- * framework parse it before the signature is checked.
- */
-
-/** Below 32 characters the secret is treated as unset. */
-const MIN_SECRET_LENGTH = 32;
 
 /** Antiphony's bodies are a few hundred bytes; anything near this is not one. */
 export const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
@@ -86,20 +28,7 @@ export const MAX_EVENT_AGE_MS = 10 * 60 * 1000;
 /** How far ahead of this clock an event may claim to be (clock skew). */
 export const MAX_EVENT_SKEW_MS = 2 * 60 * 1000;
 
-/**
- * The processing stages whose settling can change what reply enrichment
- * computes. `runReplyEnrichment` reads `embed.processing.transcribe` and
- * `embed.transcript` and nothing else, so `denoise`, `trim` and `waveform`
- * settling cannot change its outcome. (A byte-mutating stage that makes
- * Antiphony re-transcribe settles `transcribe` again, which arrives as its own
- * event.)
- */
 const ENRICHMENT_STAGES: ReadonlySet<StageSettledWebhook['stage']> = new Set(['transcribe']);
-
-function webhookSecret(): string | undefined {
-    const secret = process.env.ANTIPHONY_WEBHOOK_SECRET;
-    return secret && secret.length >= MIN_SECRET_LENGTH ? secret : undefined;
-}
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set(WEBHOOK_EVENT_TYPES);
 
@@ -121,17 +50,18 @@ app.post(
         const requestId = c.get('requestId');
         const eventId = c.req.header(WEBHOOK_EVENT_ID_HEADER);
 
-        // 1. Fail closed before reading anything.
-        const secret = webhookSecret();
-        if (!secret) {
-            logger.error({ requestId }, '[antiphony-webhook] ANTIPHONY_WEBHOOK_SECRET is unset or too short; refusing');
+        // 1. Resolve Antiphony's #atproto public key (cached from /.well-known/did.json
+        //    or ANTIPHONY_SERVICE_PUBLIC_KEY). Fail closed with 503 if unavailable.
+        const publicKey = await resolveAntiphonyWebhookPublicKey();
+        if (!publicKey) {
+            logger.error({ requestId }, '[antiphony-webhook] Antiphony #atproto public key unavailable; refusing');
             return c.json(errorEnvelope(c, 'Webhook receiver not configured', { code: 'service_unavailable' }), 503);
         }
 
-        // 2. The exact bytes, once, then the signature over them.
+        // 2. The exact bytes, once, then the ES256 signature over them.
         const rawBody = new Uint8Array(await c.req.arrayBuffer());
-        const valid = await verifyWebhookSignature({
-            secret,
+        const valid = await verifyAntiphonyWebhookEs256({
+            publicKey,
             rawBody,
             signatureHeader: c.req.header(WEBHOOK_SIGNATURE_HEADER),
         });
