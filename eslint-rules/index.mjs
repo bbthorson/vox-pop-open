@@ -26,6 +26,9 @@
  *     `vi.stubEnv` / `vi.stubGlobal`, which the shared vitest presets undo
  *     before every test — no hand-rolled save/restore. Enabled for every
  *     test file by `eslint-config/base.mjs`.
+ *   - `no-fetch-redirect-error`: forbids `redirect: 'error'` in fetch
+ *     options, which workerd throws on while Node accepts it. Enabled
+ *     repo-wide by `eslint-config/base.mjs`.
  *
  * Add new rules by importing them here and registering them in the
  * `rules` map below — the import path stays stable (`../../eslint-rules/`)
@@ -40,6 +43,7 @@ import noFirebaseDataAccess from "./no-firebase-data-access.mjs";
 import noHardcodedColors from "./no-hardcoded-colors.mjs";
 import noArbitraryFontSize from "./no-arbitrary-font-size.mjs";
 import preferViStub from "./prefer-vi-stub.mjs";
+import noFetchRedirectError from "./no-fetch-redirect-error.mjs";
 
 /** @type {import("eslint").ESLint.Plugin} */
 const plugin = {
@@ -53,6 +57,7 @@ const plugin = {
         "no-hardcoded-colors": noHardcodedColors,
         "no-arbitrary-font-size": noArbitraryFontSize,
         "prefer-vi-stub": preferViStub,
+        "no-fetch-redirect-error": noFetchRedirectError,
     },
 };
 

@@ -1141,7 +1141,10 @@ export async function fetchAntiphonyAudio(
                 logger.error({ status: upstream.status, requestId }, '[antiphony-client] audio redirect without an https location');
                 return unavailable;
             }
-            upstream = await fetch(next, { signal, redirect: 'error' });
+            // A second redirect is not followed. `manual`, not `error`: workerd
+            // throws on `redirect: 'error'`, which failed every redirected audio
+            // fetch. A 3xx answer here is not `ok`, so it falls to `unavailable`.
+            upstream = await fetch(next, { signal, redirect: 'manual' });
         }
     } catch (err) {
         logger.error({ err, blobPath, requestId }, '[antiphony-client] audio fetch failed');

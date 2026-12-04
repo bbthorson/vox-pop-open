@@ -47,6 +47,11 @@ function vapidFromEnv(): VapidKeys | null {
  */
 export const WEB_PUSH_GONE = new Set(['404', '410']);
 
+/** A redirect answered under `redirect: 'manual'`: a 3xx, or an opaque redirect where the runtime hides it. */
+function isRedirect(res: Response): boolean {
+    return res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400);
+}
+
 async function sendOne(target: WebPushTarget, message: WebPushMessage, vapid: VapidKeys): Promise<PushSendResult> {
     const subscription: PushSubscription = { endpoint: target.endpoint, expirationTime: null, keys: target.keys };
     try {
@@ -59,10 +64,17 @@ async function sendOne(target: WebPushTarget, message: WebPushMessage, vapid: Va
             subscription,
             vapid,
         );
-        // `redirect: 'error'`: a push service answers directly. Following a
-        // redirect would carry the VAPID-signed request to a host the endpoint
-        // allowlist (`isKnownPushServiceEndpoint`) never approved.
-        const res = await fetch(target.endpoint, { ...payload, redirect: 'error' });
+        // Never follow a redirect: a push service answers directly, and following
+        // one would carry the VAPID-signed request to a host the endpoint
+        // allowlist (`isKnownPushServiceEndpoint`) never approved. `manual`, not
+        // `error`: workerd throws on `redirect: 'error'` (it only implements
+        // `follow` and `manual`), which failed every send. A 3xx is refused here
+        // instead. Its code is not in WEB_PUSH_GONE, so it never prunes.
+        const res = await fetch(target.endpoint, { ...payload, redirect: 'manual' });
+        if (isRedirect(res)) {
+            await res.body?.cancel().catch(() => undefined);
+            return { success: false, errorCode: String(res.status), message: `Push service redirected (${res.status}); not followed` };
+        }
         if (res.ok) return { success: true };
         return { success: false, errorCode: String(res.status), message: `Push service answered ${res.status}` };
     } catch (err) {

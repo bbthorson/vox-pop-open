@@ -44,8 +44,9 @@ describe('sendWebPush', () => {
         expect(results).toEqual([{ success: true }]);
         const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
         expect(url).toBe('https://push.example/abc');
-        // Never followed: a redirect would carry the signed request off the allowlist.
-        expect(init.redirect).toBe('error');
+        // Never followed: a redirect would carry the signed request off the
+        // allowlist. `manual`, because workerd throws on `redirect: 'error'`.
+        expect(init.redirect).toBe('manual');
         const headers = new Headers(init.headers);
         expect(headers.get('content-encoding')).toBe('aes128gcm');
         expect(headers.get('authorization')).toMatch(new RegExp(`^vapid t=\\S+, k=${vapid.publicKey}$`));
@@ -71,6 +72,20 @@ describe('sendWebPush', () => {
         expect(results.map((r) => (r.success ? 'ok' : r.errorCode))).toEqual(['ok', '410', '503']);
         expect(WEB_PUSH_GONE.has('410')).toBe(true);
         expect(WEB_PUSH_GONE.has('503')).toBe(false);
+    });
+
+    it('refuses a redirect without following it or pruning the subscription', async () => {
+        configure();
+        const fetchMock = vi.fn(
+            async () => new Response(null, { status: 307, headers: { location: 'https://elsewhere.example/x' } }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const [result] = await sendWebPush([subscription()], message);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(result).toMatchObject({ success: false, errorCode: '307' });
+        expect(WEB_PUSH_GONE.has('307')).toBe(false);
     });
 
     it('is off, without throwing or pruning, when VAPID config is incomplete', async () => {

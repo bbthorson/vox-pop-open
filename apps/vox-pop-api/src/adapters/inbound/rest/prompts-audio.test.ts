@@ -289,6 +289,23 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         expect(second.url).toBe('https://storage.example/signed?sig=1');
         expect(second.headers.get('authorization')).toBeNull();
         expect(second.headers.get('x-antiphony-acting-actor')).toBeNull();
+        // Both hops `manual`: workerd throws on `redirect: 'error'`.
+        expect(fetchMock.mock.calls.map(([, init]) => init?.redirect)).toEqual(['manual', 'manual']);
+    });
+
+    it('does not follow a second redirect', async () => {
+        postRead(promptPost());
+        fetchMock
+            .mockResolvedValueOnce(
+                new Response(null, { status: 302, headers: { location: 'https://storage.example/signed?sig=1' } }),
+            )
+            .mockResolvedValueOnce(
+                new Response(null, { status: 302, headers: { location: 'https://storage.example/again' } }),
+            );
+
+        const res = await get();
+        expect(res.status).toBe(502);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('refuses a redirect to a non-https location', async () => {

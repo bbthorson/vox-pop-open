@@ -20,10 +20,10 @@ import voxPop from "../eslint-rules/index.mjs";
  * defends — stays in that package's config, where the rationale lives next to
  * the rule. This file is only the floor.
  *
- * ## The two repo-wide vox-pop rules
+ * ## The repo-wide vox-pop rules
  *
- * `prefer-https-url` and `no-firebase-data-access` are here rather than opted
- * into per workspace, because both encode invariants CLAUDE.md states about the
+ * `prefer-https-url`, `no-firebase-data-access` and `no-fetch-redirect-error`
+ * are here rather than opted into per workspace, because all three encode invariants CLAUDE.md states about the
  * *repository*, not about one layer:
  *
  *   - **`no-firebase-data-access`** was enabled in **zero** configs before this
@@ -38,6 +38,10 @@ import voxPop from "../eslint-rules/index.mjs";
  *   - **`prefer-https-url`** ran only in `packages/shared`, so the bare
  *     `z.string().url()` it exists to forbid — it accepts `javascript:` and
  *     `data:` — was unpoliced in every app.
+ *
+ *   - **`no-fetch-redirect-error`** forbids `redirect: 'error'`, which workerd
+ *     throws on and Node accepts, so tests pass and every production call
+ *     fails. Every deployable here is a Worker, so the floor is the right level.
  *
  * A rule that is enabled nowhere is documentation, not enforcement.
  *
@@ -131,6 +135,7 @@ export const baseConfig = [
         plugins: { "vox-pop": voxPop },
         rules: {
             "vox-pop/prefer-https-url": "error",
+            "vox-pop/no-fetch-redirect-error": "error",
             // Repo-wide the answer is not "move it" but "there is nowhere to
             // move it to" — firebase-admin does not run on workerd at all.
             "vox-pop/no-firebase-data-access": ["error", {
