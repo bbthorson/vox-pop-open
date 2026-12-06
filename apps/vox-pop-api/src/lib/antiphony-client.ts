@@ -486,9 +486,6 @@ export function createVoxPopAntiphonyClient(
             );
         }
 
-        const signedHeader = rawHeaders.get('x-antiphony-service-auth');
-        rawHeaders.delete('x-antiphony-service-auth');
-
         if (antiphonyStubEnabled()) {
             let body: unknown;
             let rawBody: { bytes: Blob; contentType: string } | undefined;
@@ -515,12 +512,9 @@ export function createVoxPopAntiphonyClient(
         }
 
         const authHeader = rawHeaders.get('authorization');
-        const bearerJwt =
-            signedHeader && signedHeader.length > 0
-                ? signedHeader
-                : authHeader?.startsWith('Bearer ')
-                  ? authHeader.slice('Bearer '.length).trim()
-                  : '';
+        const bearerJwt = authHeader?.startsWith('Bearer ')
+            ? authHeader.slice('Bearer '.length).trim()
+            : '';
         if (!bearerJwt) {
             logger.error(
                 { requestId, method, path: parsedUrl.pathname },
@@ -571,7 +565,7 @@ export function createVoxPopAntiphonyClient(
             const jwt = await signAntiphonyServiceAuth({
                 audienceDid: antiphonyServiceDid(),
                 method: 'POST',
-                path: `/xrpc/${op.kind === 'xrpc' ? op.lxm : ''}`,
+                path: `/xrpc/${op.lxm}`,
                 requestId,
             });
             return jwt ?? '';

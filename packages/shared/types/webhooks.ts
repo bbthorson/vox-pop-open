@@ -23,6 +23,7 @@
  */
 export {
     WEBHOOK_SIGNATURE_HEADER,
+    WEBHOOK_ISSUER_HEADER,
     WEBHOOK_TIMESTAMP_HEADER,
     WEBHOOK_EVENT_ID_HEADER,
     WEBHOOK_EVENT_TYPES,
@@ -40,4 +41,9 @@ export {
     type WebhookEvent,
     type WebhookEventType,
 } from '@antiphony/shared/types/webhooks';
-export { verifyWebhookSignature, type VerifyWebhookSignatureInput } from '@antiphony/shared/utils';
+export {
+    extractAtprotoMultikey,
+    importP256Multikey,
+    verifyWebhookSignature,
+    type VerifyWebhookSignatureInput,
+} from '@antiphony/shared/utils';

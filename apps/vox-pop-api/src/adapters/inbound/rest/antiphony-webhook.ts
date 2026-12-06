@@ -5,15 +5,13 @@ import {
     WEBHOOK_EVENT_TYPES,
     WEBHOOK_SIGNATURE_HEADER,
     WebhookEventSchema,
+    verifyWebhookSignature,
     type PostDeletedWebhook,
     type StageSettledWebhook,
     type WebhookEvent,
 } from 'shared/types/webhooks';
 import { runAfterResponse } from '../../../lib/after-response.js';
-import {
-    resolveAntiphonyWebhookPublicKey,
-    verifyAntiphonyWebhookEs256,
-} from '../../../lib/antiphony-webhook-verify.js';
+import { resolveAntiphonyWebhookPublicKey } from '../../../lib/antiphony-webhook-verify.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { deletePostAppState, replyAppEnrichmentService } from '../../../lib/ports/bindings.js';
@@ -60,7 +58,7 @@ app.post(
 
         // 2. The exact bytes, once, then the ES256 signature over them.
         const rawBody = new Uint8Array(await c.req.arrayBuffer());
-        const valid = await verifyAntiphonyWebhookEs256({
+        const valid = await verifyWebhookSignature({
             publicKey,
             rawBody,
             signatureHeader: c.req.header(WEBHOOK_SIGNATURE_HEADER),
