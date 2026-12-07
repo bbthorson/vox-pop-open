@@ -41,7 +41,7 @@
     "expo-router": "~55.0.17",
     "expo-status-bar": "~55.0.6",
     "expo-web-browser": "~55.0.18",
-    "lucide-react-native": "^1.48.0",
+    "lucide-react-native": "^1.88.0",
     "nativewind": "5.0.0-preview.4",
     "react": "19.3.0",
     "react-native": "0.83.10",

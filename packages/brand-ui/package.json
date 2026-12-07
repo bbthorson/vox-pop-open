@@ -41,8 +41,8 @@
     "@antiphony/capture-kit": "^0.2.2",
     "@vox-pop/design-tokens": "*",
     "clsx": "^2.1.1",
-    "framer-motion": "^11.15.0",
-    "lucide-react": "^0.470.0",
+    "framer-motion": "^15.0.1",
+    "lucide-react": "^1.88.0",
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {

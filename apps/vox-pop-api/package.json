@@ -43,7 +43,7 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.17",
+    "@electric-sql/pglite": "^0.6.1",
     "@eslint/js": "^9.39.5",
     "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
