@@ -1,4 +1,16 @@
-import { vi } from 'vitest';
+import { vi, type Mock } from 'vitest';
+
+export interface LoggerMock {
+    trace: Mock;
+    debug: Mock;
+    info: Mock;
+    warn: Mock;
+    error: Mock;
+    fatal: Mock;
+    silent: Mock;
+    child: Mock<() => LoggerMock>;
+    level: string;
+}
 
 /**
  * Stand-in for the default export of `./logger`, covering pino's whole level
@@ -16,7 +28,7 @@ import { vi } from 'vitest';
  * today, so this only needs to keep a future caller from crashing. If something
  * starts asserting on child-logger output, give it a real fixture then.
  */
-export function loggerMock() {
+export function loggerMock(): LoggerMock {
     return {
         trace: vi.fn(),
         debug: vi.fn(),
