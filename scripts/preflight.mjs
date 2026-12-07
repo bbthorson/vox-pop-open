@@ -46,7 +46,7 @@ function checkNode() {
     const nvmrcPath = join(repoRoot, '.nvmrc');
     const wanted = existsSync(nvmrcPath)
         ? parseInt(readFileSync(nvmrcPath, 'utf8').trim().replace(/^v/, ''), 10)
-        : 22;
+        : 26;
     const current = parseInt(process.versions.node.split('.')[0], 10);
     if (current === wanted) {
         ok(`Node ${process.versions.node} (matches .nvmrc → ${wanted})`);

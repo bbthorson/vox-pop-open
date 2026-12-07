@@ -52,7 +52,7 @@ pins `ASTRO_DEV_BACKGROUND=1`; see
 
 | Requirement | Why | Check |
 | :--- | :--- | :--- |
-| **Node 22** (see `.nvmrc`) | Node 25 crashes the BFF's dev server on an ESM/CJS interop error | `node -v` |
+| **Node 26** (see `.nvmrc`) | Node 25 crashes the BFF's dev server on an ESM/CJS interop error | `node -v` |
 | Free ports | 8091 (BFF), 8092 (telephony), 3000 (web), 3002 (public) | `npm run doctor` |
 
 That is the whole list. A JDK and the Firebase CLI used to be here and are not
@@ -551,8 +551,8 @@ enough. The history is in
 ## Troubleshooting
 
 - **`npm run doctor` fails on Node** — it checks your Node *major* against
-  `.nvmrc` (22). Volta users get the exact pin, `22.22.3`, from the `volta`
-  field in the root `package.json`. Anyone else can install any Node 22.
+  `.nvmrc` (26.13.1). Volta users get the exact pin, `26.13.1`, from the `volta`
+  field in the root `package.json`. Anyone else can install any Node 26.
 - **BFF exits with "DATABASE_URL is not set"** — it refuses to boot without a
   datastore, deliberately: there is no fallback any more, so the alternative is
   a green start that 500s on the first read. Running it outside `dev:stack`?

@@ -29,7 +29,7 @@ monorepo; they aren't in this repository.
 
 ## Quick start
 
-Requires Node 22 (see `.nvmrc`).
+Requires Node 26 (see `.nvmrc`).
 
 ```bash
 npm install

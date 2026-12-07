@@ -67,11 +67,11 @@ podcasters. It captures high-quality audio responses from their audience.
 **Dev servers:**
 ```bash
 npm run dev:stack                               # migrate + seed + BFF + web + public (preferred)
-npm run doctor                                  # preflight: Node 22, free ports
+npm run doctor                                  # preflight: Node 26, free ports
 npm run dev                                     # apps/web only — http://localhost:3000
 npm run seed:dev -w @vox-pop/api                # migrate + seed the local database
 ```
-Requires Node 22 (not 25 — breaks the tsx dev runner) and **nothing else**: no
+Requires Node 26 (not 25 — breaks the tsx dev runner) and **nothing else**: no
 JDK, no emulators, no cloud account. `dev:stack` points `DATABASE_URL` at an
 in-process PGlite database (`apps/vox-pop-api/src/lib/pglite-driver.ts`); export
 your own `DATABASE_URL` to run against a Neon branch. The BFF runs on :8091. Dev

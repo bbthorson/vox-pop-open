@@ -78,4 +78,60 @@ if (typeof window !== 'undefined') {
             dispatchEvent: vi.fn(),
         }));
     }
+
+    // Node 25+ defines a `localStorage` getter on `globalThis` that returns
+    // `undefined` unless `--localstorage-file` is passed, which shadows jsdom's
+    // Web Storage under Vitest 4. Install an in-memory `Storage` when absent.
+    const createMemoryStorage = (): Storage => {
+        const store = new Map<string, string>();
+        return {
+            get length() {
+                return store.size;
+            },
+            clear() {
+                store.clear();
+            },
+            getItem(key: string) {
+                return store.has(key) ? (store.get(key) ?? null) : null;
+            },
+            key(index: number) {
+                return [...store.keys()][index] ?? null;
+            },
+            removeItem(key: string) {
+                store.delete(key);
+            },
+            setItem(key: string, value: string) {
+                store.set(key, String(value));
+            },
+        };
+    };
+
+    for (const prop of ['localStorage', 'sessionStorage'] as const) {
+        if (typeof window[prop]?.getItem !== 'function') {
+            const storage = createMemoryStorage();
+            Object.defineProperty(window, prop, {
+                value: storage,
+                configurable: true,
+                writable: true,
+            });
+            Object.defineProperty(globalThis, prop, {
+                value: storage,
+                configurable: true,
+                writable: true,
+            });
+        }
+    }
+
+    // jsdom 25's Blob lacks `.arrayBuffer()`, which Node 26's Response.blob()
+    // surfaces when it constructs via jsdom's global Blob.
+    if (typeof window.Blob !== 'undefined' && typeof window.Blob.prototype.arrayBuffer !== 'function') {
+        window.Blob.prototype.arrayBuffer = function arrayBuffer(): Promise<ArrayBuffer> {
+            return new Promise<ArrayBuffer>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result as ArrayBuffer);
+                reader.onerror = () => reject(reader.error ?? new Error('Failed to read Blob'));
+                reader.readAsArrayBuffer(this);
+            });
+        };
+    }
 }

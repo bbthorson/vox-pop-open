@@ -55,10 +55,10 @@
     "zod": "^4.0.0"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=26"
   },
   "volta": {
-    "node": "22.22.3"
+    "node": "26.13.1"
   },
   "//jest-dom": "A ROOT devDependency for the same reason as @vitejs/plugin-react below: `vitest-config/jsdom-setup.ts` is a root-level file (not a workspace), shared by every React vitest preset, so `@testing-library/jest-dom` resolves from the root node_modules. The workspaces that also declare it keep theirs; this one guarantees the root slot. `@testing-library/react` is a root devDependency for the same reason: jsdom-setup.ts calls its `cleanup()` after every test, because the presets run with `globals: false` and Testing Library only auto-registers that hook when it finds a global `afterEach`.",
   "//oxlint": "A ROOT devDependency because it runs once over the whole tree from the root (`npm run lint:ox`, first step of `npm run lint`); lint never runs in a scoped Workers Build, so nothing there needs it. PINNED EXACTLY: a minor Oxlint release adds rules, and `.oxlintrc.json` names its rules one by one precisely so that an upgrade cannot start reporting something ESLint already owns. Raise the pin deliberately and re-run the overlap check its header describes. ESLint is authoritative; Oxlint only adds the correctness rules ESLint does not run.",
