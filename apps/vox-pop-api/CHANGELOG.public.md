@@ -18,6 +18,26 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.4.1] — 2026-12-06
+
+Promoted audio ingestion to the public API so scripts, PBXs, and external phone
+providers can push audio replies into a creator's inbox without going through
+Vox Pop's Twilio infrastructure. A patch bump: all three operations are
+additive.
+
+### Added
+
+- `POST /api/v1/audio/upload` (`uploadAudio`): now accepts `api`-audience
+  access tokens (from `POST /api/v1/auth/token`) so scripts can upload audio
+  bytes and receive a content-addressed `BlobRef`.
+- `POST /api/v1/replies` (`createReply`): now accepts `api`-audience access
+  tokens so scripts can create replies referencing an uploaded `BlobRef`.
+- `POST /api/v1/ingest/{id}` (`ingestInboundWebhookAudio`): single-shot
+  `multipart/form-data` inbound audio webhook authenticated with a per-webhook
+  bearer token (`vpwh_…`, created in Settings → Developers) for phone
+  providers, PBXs, and automation tools that post to one static URL. Replies
+  are attributed anonymously and rate-limited hourly.
+
 ## [0.4.0] — 2026-11-25
 
 `reply.root.uri` and `reply.parent.uri` may now be `at:space/…` URIs, following

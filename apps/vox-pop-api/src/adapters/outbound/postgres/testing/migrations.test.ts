@@ -122,7 +122,8 @@ describe('the DDL', () => {
             // admin console (0009): admin_audit. Personal API keys (0012):
             // api_keys. Push devices (0013): push_tokens, replacing fcm_tokens.
             // Expo tickets awaiting a receipt (0014): push_receipts. AT Protocol
-            // sign-in for repliers (0017): atproto_responder_handoffs.
+            // sign-in for repliers (0017): atproto_responder_handoffs. Inbound
+            // audio webhooks (0021): inbound_webhooks.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
                 'api_keys',
@@ -132,6 +133,7 @@ describe('the DDL', () => {
                 'connector_configs',
                 'handles',
                 'idempotency_keys',
+                'inbound_webhooks',
                 'organization_invites',
                 'organization_members',
                 'organizations',
@@ -180,14 +182,16 @@ describe('the DDL', () => {
                  WHERE c.contype = 'f' AND ref.relname = 'users'
                  ORDER BY c.conname`,
             );
-            // `api_keys` (0012), `push_tokens` (0013), `push_receipts` (0014) and
-            // `atproto_responder_handoffs` (0017) declare their constraint inline, being newer
-            // than the backfill that made the others deferred.
+            // `api_keys` (0012), `push_tokens` (0013), `push_receipts` (0014),
+            // `atproto_responder_handoffs` (0017), and `inbound_webhooks` (0021)
+            // declare their constraint inline, being newer than the backfill
+            // that made the others deferred.
             expect(rows.map((r) => r.conname)).toEqual([
                 'api_keys_uid_fkey',
                 'atproto_handoff_codes_uid_fkey',
                 'atproto_responder_handoffs_uid_fkey',
                 'connector_configs_owner_id_fkey',
+                'inbound_webhooks_uid_fkey',
                 'organization_members_uid_fkey',
                 'people_owner_uid_fkey',
                 'person_enrichments_viewer_uid_fkey',

@@ -111,7 +111,7 @@ describe('settings descriptors', () => {
             'phone-number',
             'delete-account',
         ]);
-        expect(getSettingsSection('developers').items.map((i) => i.id)).toEqual(['api-keys']);
+        expect(getSettingsSection('developers').items.map((i) => i.id)).toEqual(['api-keys', 'inbound-webhooks']);
     });
 
     it('signs in with AT Protocol only: no email, no second factor of our own', () => {

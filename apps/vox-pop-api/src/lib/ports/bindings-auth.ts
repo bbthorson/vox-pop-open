@@ -1,5 +1,6 @@
 import * as postgresRefreshTokens from '../../adapters/outbound/postgres/refresh-tokens.js';
 import * as postgresApiKeys from '../../adapters/outbound/postgres/api-keys.js';
+import * as postgresInboundWebhooks from '../../adapters/outbound/postgres/inbound-webhooks.js';
 import * as postgresAtproto from '../../adapters/outbound/postgres/atproto-oauth-store.js';
 
 // ===========================================================================
@@ -83,3 +84,36 @@ export const redeemApiKey = (key: string): ReturnType<typeof postgresApiKeys.red
     postgresApiKeys.redeemApiKey(key);
 
 export type { ApiKeySummary } from '../../adapters/outbound/postgres/api-keys.js';
+
+// ===========================================================================
+// Inbound audio webhooks (`migrations/0021_inbound_webhooks.sql`)
+// ===========================================================================
+
+export const createInboundWebhook = (
+    ...args: Parameters<typeof postgresInboundWebhooks.createInboundWebhook>
+): ReturnType<typeof postgresInboundWebhooks.createInboundWebhook> =>
+    postgresInboundWebhooks.createInboundWebhook(...args);
+
+export const listInboundWebhooks = (
+    uid: string,
+): ReturnType<typeof postgresInboundWebhooks.listInboundWebhooks> =>
+    postgresInboundWebhooks.listInboundWebhooks(uid);
+
+export const updateInboundWebhook = (
+    ...args: Parameters<typeof postgresInboundWebhooks.updateInboundWebhook>
+): ReturnType<typeof postgresInboundWebhooks.updateInboundWebhook> =>
+    postgresInboundWebhooks.updateInboundWebhook(...args);
+
+export const revokeInboundWebhook = (uid: string, id: string): Promise<boolean> =>
+    postgresInboundWebhooks.revokeInboundWebhook(uid, id);
+
+export const verifyInboundWebhook = (
+    id: string,
+    token: string,
+): ReturnType<typeof postgresInboundWebhooks.verifyInboundWebhook> =>
+    postgresInboundWebhooks.verifyInboundWebhook(id, token);
+
+export type {
+    InboundWebhookSummary,
+    VerifiedInboundWebhook,
+} from '../../adapters/outbound/postgres/inbound-webhooks.js';

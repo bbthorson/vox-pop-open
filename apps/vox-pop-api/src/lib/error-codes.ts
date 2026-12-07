@@ -42,9 +42,21 @@ export const ERROR_CODES = {
         statuses: [403],
         description: 'The account has been disabled.',
     },
+    forbidden: {
+        statuses: [403],
+        description: 'The operation is not permitted for the target resource.',
+    },
     not_found: {
         statuses: [404],
         description: 'The resource does not exist, or the link to it has expired.',
+    },
+    conflict: {
+        statuses: [409],
+        description: 'A request with this idempotency key is already in progress.',
+    },
+    unprocessable_entity: {
+        statuses: [422],
+        description: 'The request was well-formed, but no target prompt is available to receive the recording.',
     },
     rate_limited: {
         statuses: [429],

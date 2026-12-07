@@ -430,6 +430,20 @@
     Developers), exchanged for a 15-minute token only the export route
     accepts. Audio only; listener-CRM export is a later addition.
 
+- id: inbox.inbound-webhooks
+  name: Inbound audio webhooks
+  description: Per-user POST endpoint and bearer token so any phone provider, PBX, or script can drop audio replies straight into your inbox without using Vox Pop's Twilio infrastructure.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/outbound/postgres/inbound-webhooks.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/users-inbound-webhooks.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/ingest-webhook.ts
+    - apps/web/src/components/features/user/settings/InboundWebhooksPanel.tsx
+    - apps/web/src/components/features/user/settings/DeveloperSettings.tsx
+  status: shipped
+  paid: false
+  ties_into: [inbox.replies]
+
 - id: developers.docs
   name: Developer docs
   description: >-

@@ -3,6 +3,7 @@
 import React from 'react';
 import { getSettingsSection, settingsItemsFor, type SettingsItemDescriptor } from 'shared/types/settings';
 import ApiKeysPanel from './ApiKeysPanel';
+import InboundWebhooksPanel from './InboundWebhooksPanel';
 import { SettingsRow } from './primitives';
 
 /**
@@ -42,6 +43,8 @@ function DeveloperItem({ item }: { item: SettingsItemDescriptor }) {
   switch (item.id) {
     case 'api-keys':
       return <ApiKeysPanel item={item} />;
+    case 'inbound-webhooks':
+      return <InboundWebhooksPanel item={item} />;
     default:
       return (
         <SettingsRow

@@ -67,20 +67,36 @@ const uploadRoute = createAppRoute({
         'For a reply, also send `parentPostId` (the post being replied to): the audio is then stored ' +
         "privately in the prompt's reply space, where the reply will live, and plays only from signed, " +
         'expiring URLs. Omit it for a prompt.',
-    // Responders reach this. apps/public uploads the recorded reply here
-    // (`uploadAudioViaBff`) with the 12-hour token `POST /auth/otp/verify`
-    // minted, before posting the reply itself. One of three routes that tier
-    // may touch — see `requireAuth` in middleware/auth.ts.
+    'x-voxpop-public-description':
+        'Upload an audio file as `multipart/form-data` with a `file` field (max 25 MB; m4a, mp4, mpeg, webm, ogg, or wav). ' +
+        'Returns a content-addressed `blob` reference you can embed when calling `POST /api/v1/replies`.\n\n' +
+        'When uploading audio for a reply, include `parentPostId` so the audio is stored in the prompt’s reply space. ' +
+        'Authenticate with the `accessToken` from `POST /api/v1/auth/token` as a Bearer token.',
+    'x-voxpop-error-codes': ['validation_failed', 'service_unavailable'],
+    // Responders and API scripts reach this.
     middleware: [
-        requireAuth({ audiences: ['creator', 'responder'] }),
+        requireAuth({ audiences: ['creator', 'responder', 'api'] }),
         rateLimit(RATE_LIMITS.hourly),
     ] as const,
     responses: {
-        200: jsonResponse(UploadResponseSchema, 'Stored audio blob ref'),
+        200: jsonResponse(UploadResponseSchema, 'Stored audio blob ref', {
+            example: {
+                success: true,
+                data: {
+                    blob: {
+                        $type: 'blob',
+                        ref: { $link: 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku' },
+                        mimeType: 'audio/mpeg',
+                        size: 184320,
+                    },
+                },
+            },
+        }),
         400: errorResponse('Missing/oversized file, unsupported audio type, or malformed `parentPostId`'),
         401: errorResponse('Not authenticated'),
-        502: errorResponse('Antiphony upstream error'),
-        503: errorResponse('Antiphony client not configured'),
+        403: errorResponse('Account disabled or token audience not permitted'),
+        502: errorResponse('Audio service error'),
+        503: errorResponse('Audio service unavailable'),
     },
 });
 

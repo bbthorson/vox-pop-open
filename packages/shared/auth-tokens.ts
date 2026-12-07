@@ -289,6 +289,9 @@ export const REFRESH_TOKEN_PREFIX = 'vpr_';
  */
 export const API_KEY_PREFIX = 'vpk_';
 
+/** Prefix for per-user inbound audio webhook bearer tokens (`POST /api/v1/ingest/:id`). */
+export const INBOUND_WEBHOOK_TOKEN_PREFIX = 'vpwh_';
+
 /**
  * How long a just-rotated refresh token keeps working: 30 seconds.
  *

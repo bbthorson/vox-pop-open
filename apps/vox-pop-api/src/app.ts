@@ -16,6 +16,8 @@ import { usersActionsRoute } from './adapters/inbound/rest/users-actions.js';
 import { usersMeRoute } from './adapters/inbound/rest/users-me.js';
 import { usersAvatarRoute } from './adapters/inbound/rest/users-avatar.js';
 import { usersApiKeysRoute } from './adapters/inbound/rest/users-api-keys.js';
+import { usersInboundWebhooksRoute } from './adapters/inbound/rest/users-inbound-webhooks.js';
+import { ingestWebhookRoute } from './adapters/inbound/rest/ingest-webhook.js';
 import { authTokenRoute } from './adapters/inbound/rest/auth-token.js';
 import { devAvatarsRoute } from './adapters/inbound/rest/dev-avatars.js';
 import { usersPublicRoute } from './adapters/inbound/rest/users-public.js';
@@ -173,6 +175,7 @@ export const OPENAPI_INFO = {
         { name: 'Connectors', description: 'Per-connector control plane: config, status, and enable/disable.' },
         { name: 'Notifications', description: 'Push device registration (Expo and Web Push).' },
         { name: 'API keys', description: 'Personal API keys for scripted access, exchanged at `POST /api/v1/auth/token`.' },
+        { name: 'Inbound webhooks', description: 'Per-user provider-agnostic audio ingestion URLs and bearer tokens.' },
         { name: 'Exports', description: 'Bulk export of reply audio as a paginated manifest of download links.' },
     ],
 };
@@ -316,6 +319,12 @@ export function app(): OpenAPIHono {
     // Personal API keys (`users/me/api-keys`) — create/list/revoke from settings.
     // Creator-session only, so an api-audience token can never mint more keys.
     a.route('/api/v1/users/me/api-keys', usersApiKeysRoute);
+    // Per-user inbound audio webhooks (`users/me/inbound-webhooks`) — manage
+    // provider-agnostic audio ingestion URLs and bearer tokens.
+    a.route('/api/v1/users/me/inbound-webhooks', usersInboundWebhooksRoute);
+    // Provider-agnostic inbound audio webhook (`POST /api/v1/ingest/{id}`).
+    // Authenticated by the per-webhook bearer token (`vpwh_…`), not a user session.
+    a.route('/api/v1/ingest', ingestWebhookRoute);
 
     // Serves the in-memory dev avatar store. Mounted unconditionally and gated
     // inside the handler on `VOXPOP_LOCAL_DEV`, so it 404s in every deployed

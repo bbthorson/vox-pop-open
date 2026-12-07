@@ -177,6 +177,8 @@ describe('OpenAPI contract', () => {
             'POST /api/v1/auth/otp/send',
             'POST /api/v1/auth/otp/verify',
             'POST /api/v1/auth/token',
+            // Per-webhook bearer token (`vpwh_…`), not a user session JWT.
+            'POST /api/v1/ingest/{id}',
             // the reach beacon counts anonymous responders, who are the
             // majority of the people it exists to count
             'POST /api/v1/reach',
@@ -209,6 +211,7 @@ describe('OpenAPI contract', () => {
             // missing from the public document.
             'getPrompt',
             'getPublicProfile',
+            'ingestInboundWebhookAudio',
             'streamReplyDownload',
             'uploadPendingAudio',
         ]);
@@ -305,6 +308,7 @@ describe('OpenAPI contract', () => {
             'POST /api/v1/auth/otp/send',
             'POST /api/v1/auth/otp/verify',
             'POST /api/v1/auth/token',
+            'POST /api/v1/ingest/{id}',
             'POST /api/v1/reach',
         ]);
     });
@@ -412,11 +416,14 @@ describe('public OpenAPI document', () => {
             .sort();
         expect(ids).toEqual(derived);
         expect(ids).toEqual([
+            'createReply',
             'exchangeApiKey',
             'exportReplies',
             'getPrompt',
             'getPublicProfile',
+            'ingestInboundWebhookAudio',
             'streamReplyDownload',
+            'uploadAudio',
             'uploadPendingAudio',
         ]);
     });
@@ -625,7 +632,7 @@ describe('public OpenAPI document', () => {
                 if (v && typeof v === 'object') {
                     return Object.fromEntries(
                         Object.entries(v)
-                            .filter(([k]) => k !== 'example' && k !== 'examples')
+                            .filter(([k]) => k !== 'example' && k !== 'examples' && k !== '$type')
                             .map(([k, x]) => [k, withoutExamples(x)]),
                     );
                 }

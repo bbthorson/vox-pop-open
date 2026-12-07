@@ -16,11 +16,12 @@ const entries = [...developerGuides, developerReference];
 
 <DevelopersLayout title={developersIntro.title} description={developersIntro.subtitle} slug="">
   <p>
-    The API is in preview. Today it covers two jobs. A script can download the audio of every reply
-    to your prompts without opening the dashboard. And the calls the{' '}
-    <a href="/developers/embed">embed widget</a> makes are documented: reading a prompt, reading a
-    public profile, and holding a visitor's recording. Requests go to <code>{apiBaseUrl}</code>, and
-    every response comes back as JSON.
+    The API is in preview. Today it covers three jobs: a script can download the audio of every
+    reply to your prompts without opening the dashboard, push audio recordings into your inbox
+    through an <a href="/developers/inbound-webhooks">inbound webhook or the API</a>, and make the
+    same calls the <a href="/developers/embed">embed widget</a> makes (reading a prompt, reading a
+    public profile, and holding a visitor's recording). Requests go to <code>{apiBaseUrl}</code>,
+    and every response comes back as JSON.
   </p>
   <p>
     Preview means request and response shapes can still change from one version to the next. The

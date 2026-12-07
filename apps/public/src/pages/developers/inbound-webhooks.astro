@@ -1,0 +1,155 @@
+---
+export const prerender = true;
+
+import DevelopersLayout from '@/layouts/DevelopersLayout.astro';
+import CodeBlock from '@/components/developers/CodeBlock.astro';
+import { developerGuides, apiUrl } from '@/copy/developers';
+import { apiBaseUrl, referenceHref } from '@/lib/developers/public-spec';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+
+const page = developerGuides.find((g) => g.slug === 'inbound-webhooks')!;
+const ingestUrl = apiUrl(apiBaseUrl, 'ingestWebhook').replace('{id}', '$WEBHOOK_ID');
+const uploadUrl = apiUrl(apiBaseUrl, 'uploadAudio');
+const repliesUrl = apiUrl(apiBaseUrl, 'createReply');
+const settingsUrl = `${APP_CONFIG.INBOX_BASE_URL}/settings/developers`;
+
+const ingestRef = referenceHref('post', '/api/v1/ingest/{id}');
+const uploadRef = referenceHref('post', '/api/v1/audio/upload');
+const repliesRef = referenceHref('post', '/api/v1/replies');
+
+const webhookCurl = `curl -X POST "${ingestUrl}" \\
+  -H "Authorization: Bearer $VOXPOP_WEBHOOK_TOKEN" \\
+  -F "file=@voicemail.mp3" \\
+  -F "text=Optional note or transcript"`;
+
+const webhookResponse = `{
+  "success": true,
+  "data": {
+    "replyId": "3l6zq2mxk4s2a",
+    "promptId": "3l6yhw7b2fk2c"
+  }
+}`;
+
+const twoStepUploadCurl = `curl -X POST "${uploadUrl}" \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -F "file=@voicemail.mp3" \\
+  -F "parentPostId=$PROMPT_ID"`;
+
+const twoStepReplyCurl = `curl -X POST "${repliesUrl}" \\
+  -H "Authorization: Bearer $ACCESS_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "parentPostId": "'"$PROMPT_ID"'",
+    "text": "Optional note",
+    "embed": {
+      "$type": "dev.antiphony.embed.audio",
+      "audio": {
+        "$type": "blob",
+        "ref": { "$link": "bafkrei..." },
+        "mimeType": "audio/mpeg",
+        "size": 184320
+      }
+    }
+  }'`;
+---
+
+<DevelopersLayout title={page.title} description={page.summary} slug={page.slug}>
+  <p>
+    You don't have to route calls through Vox Pop's phone numbers to collect audio in your inbox.
+    There are two ways to push recordings in from your own Twilio number, PBX, automation workflow,
+    or custom script:
+  </p>
+  <ul>
+    <li>
+      <strong>Inbound webhook</strong> (<code>POST /api/v1/ingest/{'{id}'}</code>): one static URL
+      and a per-webhook token. Best for phone providers, PBXs, and tools like Zapier, Make, or n8n.
+    </li>
+    <li>
+      <strong>Standard API</strong> (<code>POST /api/v1/audio/upload</code> +{' '}
+      <code>POST /api/v1/replies</code>): uses your personal API key and 15-minute access token.
+      Best for scripts that already talk to the API.
+    </li>
+  </ul>
+
+  <h2>Option 1: Inbound webhook (single request)</h2>
+  <ol>
+    <li>
+      Sign in to Vox Pop and open <a href={settingsUrl}>Settings → Developers</a>.
+    </li>
+    <li>
+      Under <strong>Inbound webhooks</strong>, create a webhook, give it a name, and pick the
+      default prompt recordings should land in.
+    </li>
+    <li>
+      Copy both the <strong>webhook URL</strong> and the <strong>bearer token</strong> straight
+      away. The token starts with <code>vpwh_</code> and is shown once; Vox Pop stores only a hash
+      of it.
+    </li>
+  </ol>
+  <p>
+    Send a <code>multipart/form-data</code> POST with a <code>file</code> field (up to 25 MB;
+    <code>m4a</code>, <code>mp4</code>, <code>mpeg</code>, <code>webm</code>, <code>ogg</code>,
+    or <code>wav</code>) and your webhook token in either <code>Authorization: Bearer</code> or{' '}
+    <code>X-VoxPop-Webhook-Token</code>:
+  </p>
+  <CodeBlock label="curl" code={webhookCurl} />
+  <p>A successful upload returns <code>201 Created</code> with the new reply's ID:</p>
+  <CodeBlock label="Response" code={webhookResponse} />
+
+  <h3>Optional fields and headers</h3>
+  <ul>
+    <li>
+      <code>promptId</code>: route this recording to a specific prompt you own instead of the
+      webhook's default prompt.
+    </li>
+    <li><code>text</code>: optional note or transcript (up to 3,000 characters).</li>
+    <li><code>durationSec</code>: optional recording length in seconds.</li>
+    <li>
+      <code>Idempotency-Key</code> header: pass a unique key per recording (such as a provider call
+      or recording SID) so retries don't create duplicate replies.
+    </li>
+  </ul>
+
+  <h3>Attribution and rate limits</h3>
+  <ul>
+    <li>
+      Replies pushed through an inbound webhook are always attributed anonymously (they do not look
+      up or create Vox Pop user accounts).
+    </li>
+    <li>
+      Each webhook endpoint is limited to 20 requests per hour per IP (<code>429</code> when
+      exceeded).
+    </li>
+    <li>
+      You can revoke a webhook at any time from <a href={settingsUrl}>Settings → Developers</a>;
+      revoked tokens immediately return <code>401</code>.
+    </li>
+  </ul>
+  <p>
+    Full schema and error codes: <a href={ingestRef}><code>POST /api/v1/ingest/{'{id}'}</code></a>.
+  </p>
+
+  <h2>Option 2: Standard API (upload + create reply)</h2>
+  <p>
+    If your script already exchanges a personal API key for an access token (see{' '}
+    <a href="/developers/authentication">Authentication</a>), you can upload audio and create a
+    reply in two calls:
+  </p>
+  <ol>
+    <li>
+      Upload the audio file to <a href={uploadRef}><code>POST /api/v1/audio/upload</code></a> with{' '}
+      <code>parentPostId</code> set to the target prompt ID. This returns a content-addressed{' '}
+      <code>data.blob</code> reference.
+    </li>
+    <li>
+      Create the reply with <a href={repliesRef}><code>POST /api/v1/replies</code></a>, passing
+      that <code>blob</code> inside <code>embed.audio</code>.
+    </li>
+  </ol>
+  <CodeBlock label="1. Upload audio" code={twoStepUploadCurl} />
+  <CodeBlock label="2. Create reply" code={twoStepReplyCurl} />
+  <p>
+    Replies created with your API key are attributed to your account and support{' '}
+    <code>Idempotency-Key</code>.
+  </p>
+</DevelopersLayout>

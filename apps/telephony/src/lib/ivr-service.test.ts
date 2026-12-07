@@ -22,13 +22,11 @@ vi.mock('./forwarding.js', () => ({
     findUserByForwardedPhone: vi.fn(),
     findUserByDedicatedNumber: vi.fn(),
 }));
-vi.mock('./sms.js', () => ({ sendCallerInviteSms: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('./playable-audio.js', () => ({ isTwilioPlayable: vi.fn() }));
 
 const { IvrService } = await import('./ivr-service.js');
 const { apiRequest } = await import('./api-client.js');
 const { fetchTwilioRecording } = await import('./twilio-recording.js');
-const { sendCallerInviteSms } = await import('./sms.js');
 const { isTwilioPlayable } = await import('./playable-audio.js');
 
 const ivr = new IvrService();
@@ -421,61 +419,36 @@ describe('handleRecordingComplete', () => {
         expect(vi.mocked(apiRequest)).not.toHaveBeenCalled();
     });
 
-    it('SMS-invites a caller who is not already a Vox Pop user', async () => {
-        await ivr.handleRecordingComplete(ctx);
-        expect(sendCallerInviteSms).toHaveBeenCalledWith('+15551234567', 'Alice');
-    });
-
-    it('keeps the invite alive past the response, since first sight is already spent', async () => {
-        const defer = vi.fn();
-        await ivr.handleRecordingComplete({ ...ctx, defer });
-        expect(defer).toHaveBeenCalledWith(expect.any(Promise));
-    });
-
-    it('does NOT invite a caller we have seen before', async () => {
-        // The invite used to go out on every voicemail from anyone without a
-        // Vox Pop *SIP handle* — which is almost everyone dialling a phone. A
-        // repeat caller was spammed with billed SMS, and a dialer looping the
-        // IVR could burn our SMS spend on a number of its choosing. `isNewUser`
-        // is the BFF's answer to "have we ever seen this number", and it is the
-        // only thing that can answer it.
+    it('writes the reply without sending any invite SMS', async () => {
         routeApi({
             '/api/v1/system/users/by-phone': {
                 success: true,
-                data: { uid: 'uid_from_phone', isNewUser: false },
+                data: { uid: 'uid_from_phone', isNewUser: true },
             },
         });
 
-        await ivr.handleRecordingComplete(ctx);
-
-        expect(sendCallerInviteSms).not.toHaveBeenCalled();
-    });
-
-    it('does not invite when the BFF cannot say whether the caller is new', async () => {
-        // An older BFF omits the field. No invite is the conservative direction:
-        // the failure mode of the other one is unbounded SMS.
-        routeApi({
-            '/api/v1/system/users/by-phone': { success: true, data: { uid: 'uid_from_phone' } },
-        });
-
-        await ivr.handleRecordingComplete(ctx);
-
-        expect(sendCallerInviteSms).not.toHaveBeenCalled();
-    });
-
-    it('still writes the reply when the caller gets no invite', async () => {
-        // The invite is fire-and-forget garnish; the voicemail is the product.
-        routeApi({
-            '/api/v1/system/users/by-phone': {
-                success: true,
-                data: { uid: 'uid_from_phone', isNewUser: false },
-            },
-        });
-
-        await ivr.handleRecordingComplete(ctx);
+        const actions = await ivr.handleRecordingComplete(ctx);
 
         expect(callTo('/api/v1/system/replies').options).toMatchObject({
             body: { authorUid: 'uid_from_phone' },
         });
+        expect(actions).toContainEqual({ type: 'hangup' });
+    });
+
+    it('resolves dotted ATProto handles in sip: and sips: URIs', async () => {
+        routeApi({
+            '/api/v1/users/bbthorson.bsky.social': {
+                success: true,
+                data: { id: 'u-bb', handle: 'bbthorson.bsky.social', displayName: 'Ben' },
+            },
+        });
+
+        expect(
+            await ivr.resolveUserFromCall({ toAddress: 'sip:bbthorson.bsky.social@sip.voxpop.audio' }),
+        ).toEqual({ id: 'u-bb', handle: 'bbthorson.bsky.social', displayName: 'Ben' });
+
+        expect(
+            await ivr.resolveUserFromCall({ toAddress: 'sips:bbthorson.bsky.social@sip.voxpop.audio' }),
+        ).toEqual({ id: 'u-bb', handle: 'bbthorson.bsky.social', displayName: 'Ben' });
     });
 });

@@ -54,10 +54,14 @@ const createRouteDef = createAppRoute({
         '`error.code: reply_to_reply_not_supported`. A `pendingUploadId` that has expired, or was ' +
         'staged for another prompt, is refused with 404 and `error.code: pending_upload_expired`; any ' +
         'other 404 means the parent is gone. Supports `Idempotency-Key`.',
-    // Responders reach this. Answering a prompt is the entire reason the
-    // responder tier exists, so this is the one write it must keep.
+    'x-voxpop-public-description':
+        'Create a reply to a prompt, optionally carrying an audio `embed` referencing a `blob` returned by ' +
+        '`POST /api/v1/audio/upload` (or a `pendingUploadId` from `POST /api/v1/audio/upload-pending`).\n\n' +
+        'Authenticate with the `accessToken` from `POST /api/v1/auth/token` as a Bearer token. Supports `Idempotency-Key`.',
+    'x-voxpop-error-codes': ['validation_failed', 'forbidden', 'not_found', 'conflict', 'service_unavailable'],
+    // Responders and API scripts reach this.
     middleware: [
-        requireAuth({ audiences: ['creator', 'responder'] }),
+        requireAuth({ audiences: ['creator', 'responder', 'api'] }),
         rateLimit(RATE_LIMITS.write),
     ] as const,
     request: {
@@ -71,19 +75,23 @@ const createRouteDef = createAppRoute({
         },
     },
     responses: {
-        200: jsonResponse(CreateResponseSchema, 'Reply created'),
+        200: jsonResponse(CreateResponseSchema, 'Reply created', {
+            example: {
+                success: true,
+                data: {
+                    postId: '3l6zq2mxk4s2a',
+                },
+            },
+        }),
         400: errorResponse('Validation failed'),
         401: errorResponse('Not authenticated'),
-        403: errorResponse('The parent is a reply, not a prompt (`reply_to_reply_not_supported`), or replies are closed to the viewer'),
+        403: errorResponse('The parent is a reply, not a prompt, or replies are closed to the viewer'),
         404: errorResponse('Parent post not found'),
         409: errorResponse('Idempotency conflict — prior request still in flight'),
-        // Two sources, hence the explicit entry overriding what createAppRoute
-        // would derive: the local `write` limit (10 per 15 min), and an upstream
-        // 429 passed through from Antiphony below.
-        429: errorResponse('Rate limit exceeded (10 per 15 min), or Antiphony rejected the write'),
-        500: errorResponse('Antiphony upstream error'),
-        502: errorResponse('Antiphony upstream error'),
-        503: errorResponse('Antiphony client not configured'),
+        429: errorResponse('Rate limit exceeded (10 per 15 min)'),
+        500: errorResponse('Unexpected server error'),
+        502: errorResponse('Audio service error'),
+        503: errorResponse('Audio service unavailable'),
     },
 });
 

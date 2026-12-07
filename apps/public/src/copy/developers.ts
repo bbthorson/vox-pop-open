@@ -30,6 +30,11 @@ export const developerGuides: DevelopersPage[] = [
     summary: 'Page through every reply to your prompts and download each one as an MP3.',
   },
   {
+    slug: 'inbound-webhooks',
+    title: 'Send audio into your inbox',
+    summary: 'Push voice recordings from your own phone number, PBX, or scripts using an inbound webhook or the API.',
+  },
+  {
     slug: 'oembed',
     title: 'oEmbed',
     summary: 'Turn a prompt link into an embeddable recorder, the way blog and CMS unfurlers do.',
@@ -55,7 +60,7 @@ export const developerReference: DevelopersPage = {
 export const developersIntro = {
   title: 'Build on Vox Pop',
   subtitle:
-    'The Vox Pop API lets a script download the voice replies to your prompts. ' +
+    'The Vox Pop API lets a script download the voice replies to your prompts or push audio into your inbox. ' +
     'You can also put a prompt on any web page, with the embed widget or through oEmbed, ' +
     'and read a prompt the way the widget does.',
 };
@@ -68,6 +73,9 @@ export const API_ROUTES = {
   token: ['post', '/api/v1/auth/token'],
   exportReplies: ['get', '/api/v1/exports/replies'],
   media: ['get', '/api/v1/media/{token}'],
+  uploadAudio: ['post', '/api/v1/audio/upload'],
+  createReply: ['post', '/api/v1/replies'],
+  ingestWebhook: ['post', '/api/v1/ingest/{id}'],
   // The embed widget's three calls. None takes a credential.
   getPrompt: ['get', '/api/v1/prompts/{postId}'],
   getPublicProfile: ['get', '/api/v1/users/{handle}'],

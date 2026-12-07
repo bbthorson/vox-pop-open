@@ -10,7 +10,7 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 const page = developerGuides.find((g) => g.slug === 'authentication')!;
 const tokenUrl = apiUrl(apiBaseUrl, 'token');
 const exportUrl = apiUrl(apiBaseUrl, 'exportReplies');
-const settingsUrl = `${APP_CONFIG.INBOX_BASE_URL}/settings/account`;
+const settingsUrl = `${APP_CONFIG.INBOX_BASE_URL}/settings/developers`;
 
 const exchangeCurl = `curl -X POST ${tokenUrl} \\
   -H "Content-Type: application/json" \\
@@ -60,7 +60,7 @@ async function getAccessToken() {
   <h2>1. Make an API key</h2>
   <ol>
     <li>
-      Sign in to Vox Pop and open <a href={settingsUrl}>Settings → Account &amp; security</a>.
+      Sign in to Vox Pop and open <a href={settingsUrl}>Settings → Developers</a>.
     </li>
     <li>Under <strong>API keys</strong>, give the key a name you'll recognise later, like "Export script on my laptop".</li>
     <li>Copy the key straight away. It's shown once. Vox Pop stores only a hash of it.</li>
@@ -104,9 +104,14 @@ async function getAccessToken() {
   <h2>What a token can do</h2>
   <p>
     An access token made from an API key works only on the endpoints the{' '}
-    <a href="/developers/reference">API reference</a> lists as needing one. Today that's the reply
-    export. The reference's other endpoints take no credential, and ignore a token if you send one.
-    Endpoints outside the reference that need a sign-in answer <code>403</code> to a token, and a token can never be used
-    to make or revoke API keys.
+    <a href="/developers/reference">API reference</a> lists as needing one: reply export, audio
+    upload, and reply creation. Endpoints outside the reference that need a sign-in answer{' '}
+    <code>403</code> to a token, and a token can never be used to make or revoke API keys.
+  </p>
+  <p>
+    For pushing audio from a phone provider, PBX, or automation tool that can only post to one
+    static URL, use an <a href="/developers/inbound-webhooks">inbound webhook</a> instead. Webhook
+    tokens start with <code>vpwh_</code> and are sent directly as a Bearer token on{' '}
+    <code>POST /api/v1/ingest/{'{id}'}</code> with no exchange step.
   </p>
 </DevelopersLayout>

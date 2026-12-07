@@ -370,7 +370,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
     {
         id: 'developers',
         label: 'Developers',
-        blurb: 'API keys for your own scripts and tools.',
+        blurb: 'API keys and inbound webhooks for your own tools and phone lines.',
         icon: 'code',
         segment: 'developers',
         group: 'developers',
@@ -379,12 +379,21 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
             {
                 id: 'api-keys',
                 label: 'API keys',
-                blurb: 'Let your own scripts export your replies’ audio.',
+                blurb: 'Let your own scripts export replies or push audio through the API.',
                 icon: 'key',
                 comingSoon: false,
                 // Scripts are a desktop concern; the call-app has nowhere to paste a key.
                 platforms: ['web'],
                 feature: 'inbox.bulk-export',
+            },
+            {
+                id: 'inbound-webhooks',
+                label: 'Inbound webhooks',
+                blurb: 'Push audio from your own phone number, PBX, or script straight to your inbox.',
+                icon: 'link',
+                comingSoon: false,
+                platforms: ['web'],
+                feature: 'inbox.inbound-webhooks',
             },
         ],
     },

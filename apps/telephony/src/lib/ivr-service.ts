@@ -1,4 +1,3 @@
-import { sendCallerInviteSms } from './sms.js';
 import { findUserByForwardedPhone, findUserByDedicatedNumber } from './forwarding.js';
 import { logger } from './logger.js';
 import { apiRequest, ApiClientError, withQuery } from './api-client.js';
@@ -116,11 +115,11 @@ const RENDITION_PROBE_TIMEOUT_MS = 5000;
  */
 const ANONYMOUS_CALLER_UID = ANONYMOUS_REPLIER_UID;
 
-/** Extract handle from a SIP URI like "sip:handle@domain" */
+/** Extract handle from a SIP URI like "sip:handle@domain" or "sips:handle@domain" */
 function extractHandleFromSipUri(address: string): string {
-    if (address.startsWith('sip:')) {
-        const match = address.match(/^sip:([^@]+)@/);
-        return match ? match[1] : address.substring(4);
+    if (address.startsWith('sip:') || address.startsWith('sips:')) {
+        const match = address.match(/^sips?:([^@]+)@/);
+        return match ? match[1] : address.replace(/^sips?:/, '');
     }
     return address;
 }
@@ -211,8 +210,8 @@ async function fetchVoicemailRouting(uid: string): Promise<VoicemailRouting> {
  */
 async function resolveCallerUid(
     callerPhoneNumber: string | undefined,
-): Promise<{ uid: string; isFirstSight: boolean }> {
-    if (!callerPhoneNumber) return { uid: ANONYMOUS_CALLER_UID, isFirstSight: false };
+): Promise<string> {
+    if (!callerPhoneNumber) return ANONYMOUS_CALLER_UID;
 
     try {
         const res = await apiRequest<Envelope<{ uid: string; isNewUser?: boolean }>>(
@@ -223,17 +222,12 @@ async function resolveCallerUid(
                 body: { phoneNumber: callerPhoneNumber },
             },
         );
-        // `isNewUser` is the BFF's answer to "have we ever seen this number?",
-        // and it is the one thing that can answer it — the row is created by
-        // the statement that reports it. It gates the invite SMS below.
-        // Defaults to `false` on a BFF that predates the field, which is the
-        // conservative direction: no invite rather than an unbounded one.
-        return { uid: res.data.uid, isFirstSight: res.data.isNewUser === true };
+        return res.data.uid;
     } catch (err) {
         // Never fail the call over identity. An un-attributed voicemail the owner
         // can still listen to beats a dropped one.
         logger.error({ err }, '[IVR] caller identity resolution failed; falling back to anonymous');
-        return { uid: ANONYMOUS_CALLER_UID, isFirstSight: false };
+        return ANONYMOUS_CALLER_UID;
     }
 }
 
@@ -244,7 +238,7 @@ export class IvrService {
      */
     async resolveUserFromCall(ctx: IncomingCallContext): Promise<{ id: string } | null> {
         // 1. SIP URI routing
-        if (ctx.toAddress.startsWith('sip:')) {
+        if (ctx.toAddress.startsWith('sip:') || ctx.toAddress.startsWith('sips:')) {
             const handle = extractHandleFromSipUri(ctx.toAddress);
             return fetchUserByHandle(handle);
         }
@@ -454,7 +448,7 @@ export class IvrService {
 
     /**
      * Step 3: Recording complete — write the voicemail as a reply post on the
-     * prompt, SMS-invite a first-time caller, say goodbye.
+     * prompt, say goodbye.
      */
     async handleRecordingComplete(ctx: RecordingCompleteContext): Promise<IvrResponse> {
         if (!ctx.promptPostId || !ctx.recordingUrl) {
@@ -464,8 +458,7 @@ export class IvrService {
             ];
         }
 
-        const { uid: callerUid, isFirstSight } = await resolveCallerUid(ctx.callerPhoneNumber);
-        const isExistingUser = await this.callerIsRegistered(ctx.callerAddress);
+        const callerUid = await resolveCallerUid(ctx.callerPhoneNumber);
 
         try {
             await this.writeVoicemailReply(ctx, callerUid);
@@ -475,24 +468,6 @@ export class IvrService {
                 { type: 'say', text: 'An error occurred while saving your message.' },
                 { type: 'hangup' },
             ];
-        }
-
-        // SMS invite to non-VoxPop callers, **the first time we see the number**
-        // (fire-and-forget).
-        //
-        // `isFirstSight` is the new half. `isExistingUser` only asks whether the
-        // caller reached us over SIP with a Vox Pop handle, which almost nobody
-        // dialling a phone does — so every voicemail from an ordinary caller
-        // sent another invite. A repeat caller got spammed with billed SMS, and
-        // a dialer looping the IVR was a way to burn our SMS spend and harass a
-        // number of its choosing. Twilio would have carried on sending them.
-        if (!isExistingUser && isFirstSight && ctx.callerPhoneNumber) {
-            const recipientName = await this.resolveRecipientName(ctx.promptOwnerUid);
-            // `isFirstSight` has already been spent, so an invite that is cut
-            // off when the response returns is never retried. `defer` keeps the
-            // Worker alive until Twilio has accepted it.
-            const invite = sendCallerInviteSms(ctx.callerPhoneNumber, recipientName).catch(() => {});
-            ctx.defer?.(invite);
         }
 
         return [
@@ -548,25 +523,6 @@ export class IvrService {
             { promptPostId: ctx.promptPostId, callerUid, mimeType: RECORDING_MIME_TYPE },
             '[IVR] voicemail written as a reply post',
         );
-    }
-
-    /** Is the caller already a Vox Pop user (reached us over SIP with a handle)? */
-    private async callerIsRegistered(callerAddress: string): Promise<boolean> {
-        const handle = extractHandleFromSipUri(callerAddress);
-        if (!handle || handle === callerAddress) return false;
-        return (await fetchUserByHandle(handle)) !== null;
-    }
-
-    /** The recipient's name, for the SMS invite. Best-effort — never blocks the call. */
-    private async resolveRecipientName(promptOwnerUid: string | undefined): Promise<string | undefined> {
-        if (!promptOwnerUid) return undefined;
-        try {
-            const profile = await fetchUserByUid(promptOwnerUid);
-            return profile?.displayName || profile?.handle || undefined;
-        } catch (err) {
-            logger.warn({ err, promptOwnerUid }, '[IVR] recipient name lookup failed');
-            return undefined;
-        }
     }
 }
 
