@@ -83,7 +83,7 @@ export function AudioDot({
     // Reset press scale if the component leaves playing/busy unexpectedly.
     useEffect(() => {
         if (!status.playing) {
-            scale.value = withTiming(1, { duration: 150 });
+            scale.set(withTiming(1, { duration: 150 }));
         }
     }, [status.playing, scale]);
 
@@ -101,11 +101,11 @@ export function AudioDot({
     }, [player, status.playing, status.didJustFinish, elapsedSeconds, totalSeconds, onPlay]);
 
     const handlePressIn = useCallback(() => {
-        scale.value = withTiming(0.96, { duration: 90 });
+        scale.set(withTiming(0.96, { duration: 90 }));
     }, [scale]);
 
     const handlePressOut = useCallback(() => {
-        scale.value = withTiming(1, { duration: 140 });
+        scale.set(withTiming(1, { duration: 140 }));
     }, [scale]);
 
     const isBusy = Boolean(status.isBuffering) || !status.isLoaded;

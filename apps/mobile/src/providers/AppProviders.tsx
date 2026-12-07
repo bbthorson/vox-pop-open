@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '@/auth/AuthContext';
 import { PushNotificationsGate } from '@/components/PushNotificationsGate';
@@ -64,24 +64,21 @@ type DbState = { status: 'opening' } | { status: 'ready' } | { status: 'failed';
  * rendering `null` forever with only a console.error. On a device that is an
  * app that launches to a blank screen and no way to learn why.
  */
+function tryOpenDb(): DbState {
+    // op-sqlite open() is synchronous (JSI); the try/catch turns a migration
+    // failure into a surfaced error instead of a half-initialized DB.
+    try {
+        getDb();
+        return { status: 'ready' };
+    } catch (err) {
+        const error = err instanceof Error ? err : new Error(String(err));
+        console.error('[db] failed to open/migrate local database', error);
+        return { status: 'failed', error };
+    }
+}
+
 function DatabaseGate({ children }: { children: React.ReactNode }) {
-    const [state, setState] = useState<DbState>({ status: 'opening' });
-
-    const open = useCallback(() => {
-        // op-sqlite open() is synchronous (JSI), so this resolves within the
-        // effect; the try/catch is what turns a migration failure into a
-        // surfaced error instead of a half-initialized DB.
-        try {
-            getDb();
-            setState({ status: 'ready' });
-        } catch (err) {
-            const error = err instanceof Error ? err : new Error(String(err));
-            console.error('[db] failed to open/migrate local database', error);
-            setState({ status: 'failed', error });
-        }
-    }, []);
-
-    useEffect(open, [open]);
+    const [state, setState] = useState<DbState>(() => tryOpenDb());
 
     if (state.status === 'opening') return null; // brief; the splash covers it
 
@@ -90,8 +87,7 @@ function DatabaseGate({ children }: { children: React.ReactNode }) {
             <DatabaseErrorScreen
                 error={state.error}
                 onRetry={() => {
-                    setState({ status: 'opening' });
-                    open();
+                    setState(tryOpenDb());
                 }}
             />
         );

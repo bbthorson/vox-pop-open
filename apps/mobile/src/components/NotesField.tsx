@@ -59,6 +59,13 @@ export function NotesField({
     testID = 'notes',
 }: NotesFieldProps) {
     const [value, setValue] = useState(initialValue);
+    const [prevInitial, setPrevInitial] = useState(initialValue);
+    // A fresh `initialValue` means the row was refreshed underneath us (or the
+    // caller reused this instance for another voicemail).
+    if (prevInitial !== initialValue) {
+        setPrevInitial(initialValue);
+        setValue(initialValue);
+    }
     const [saveState, setSaveState] = useState<SaveState>('idle');
     const colors = useThemeColors();
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -73,12 +80,6 @@ export function NotesField({
     useEffect(() => {
         onSaveRef.current = onSave;
     }, [onSave]);
-
-    // A fresh `initialValue` means the row was refreshed underneath us (or the
-    // caller reused this instance for another voicemail).
-    useEffect(() => {
-        setValue(initialValue);
-    }, [initialValue]);
 
     const save = useCallback(async (next: string) => {
         pendingRef.current = null;

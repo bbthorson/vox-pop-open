@@ -194,7 +194,7 @@ export default [
         ],
     },
     ...baseConfig,
-    reactHooks.configs['recommended-latest'],
+    reactHooks.configs.flat['recommended-latest'],
     {
         files: ['**/*.{ts,tsx}'],
         languageOptions: {

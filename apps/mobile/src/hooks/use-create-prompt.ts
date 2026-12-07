@@ -107,7 +107,9 @@ export function useCreatePrompt(): UseCreatePromptResult {
     // `adoptRecording` is stable, but listing the recorder object as a dep would
     // re-run the restore effect on every poll tick. Held in a ref instead.
     const adoptRecordingRef = useRef(recorder.adoptRecording);
-    adoptRecordingRef.current = recorder.adoptRecording;
+    useEffect(() => {
+        adoptRecordingRef.current = recorder.adoptRecording;
+    }, [recorder.adoptRecording]);
 
     // --- Restore ------------------------------------------------------------
     // A draft only exists if a previous session recorded something and did not

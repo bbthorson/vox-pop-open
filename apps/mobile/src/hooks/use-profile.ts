@@ -67,29 +67,30 @@ export function useHandleAvailability(
     candidate: string,
     currentHandle: string | null | undefined,
 ): HandleAvailability {
-    const [status, setStatus] = useState<HandleAvailability>('idle');
+    const shouldCheck = shouldCheckHandle(candidate, currentHandle);
+    const [result, setResult] = useState<{
+        candidate: string;
+        status: HandleAvailability;
+    } | null>(null);
 
     useEffect(() => {
-        if (!shouldCheckHandle(candidate, currentHandle)) {
-            setStatus('idle');
-            return;
-        }
+        if (!shouldCheck) return;
 
-        setStatus('checking');
         // `cancelled` rather than only clearing the timer: the request itself
         // outlives the debounce window, and a late answer for a handle the user
         // has already typed past would overwrite the current one's verdict.
         let cancelled = false;
         const timer = setTimeout(async () => {
             const next = await profile.checkHandleAvailability(candidate);
-            if (!cancelled) setStatus(next);
+            if (!cancelled) setResult({ candidate, status: next });
         }, HANDLE_CHECK_DEBOUNCE_MS);
 
         return () => {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [candidate, currentHandle]);
+    }, [candidate, shouldCheck]);
 
-    return status;
+    if (!shouldCheck) return 'idle';
+    return result?.candidate === candidate ? result.status : 'checking';
 }

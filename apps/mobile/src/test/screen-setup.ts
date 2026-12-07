@@ -23,7 +23,15 @@ vi.mock('react-native-safe-area-context', () => ({
 
 vi.mock('react-native-reanimated', () => ({
     default: {},
-    useSharedValue: (v: unknown) => ({ value: v }),
+    useSharedValue: (v: unknown) => {
+        const shared = {
+            value: v,
+            set(next: unknown) {
+                shared.value = next;
+            },
+        };
+        return shared;
+    },
     useAnimatedStyle: () => ({}),
     withRepeat: (v: unknown) => v,
     withTiming: (v: unknown) => v,

@@ -47,7 +47,11 @@ export function ScreeningAllowlistScreen() {
     const colors = useThemeColors();
 
     const [rules, setRules] = useState<ScreeningRow[]>(() => screening.listAll());
-    const refresh = useCallback(() => setRules(screening.listAll()), []);
+    const [now, setNow] = useState(() => Date.now());
+    const refresh = useCallback(() => {
+        setRules(screening.listAll());
+        setNow(Date.now());
+    }, []);
 
     // Pull once on open so rules made on another device (or the web) appear.
     // `sync` never rejects, and the screen may be gone by the time it resolves —
@@ -95,7 +99,6 @@ export function ScreeningAllowlistScreen() {
         refresh();
     };
 
-    const now = Date.now();
     const sheetItems = useMemo(() => {
         if (!selected) return [];
         const next = selected.action === 'allow' ? 'screen' : 'allow';

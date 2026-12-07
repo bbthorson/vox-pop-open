@@ -36,18 +36,19 @@ type State =
     | { phase: 'ready'; user: ProfileView; prompt: PromptView };
 
 export function App() {
-    const [state, setState] = useState<State>({ phase: 'loading' });
+    const [state, setState] = useState<State>(() =>
+        parseRoute(window.location.pathname)
+            ? { phase: 'loading' }
+            : {
+                  phase: 'error',
+                  message:
+                      'Missing handle or prompt ID. Embed URLs look like /@handle/promptId.',
+              },
+    );
 
     useEffect(() => {
         const route = parseRoute(window.location.pathname);
-        if (!route) {
-            setState({
-                phase: 'error',
-                message:
-                    'Missing handle or prompt ID. Embed URLs look like /@handle/promptId.',
-            });
-            return;
-        }
+        if (!route) return;
 
         const controller = new AbortController();
 

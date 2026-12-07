@@ -43,6 +43,11 @@ export function DisplayNameField({
     placeholder = 'Add a name…',
 }: DisplayNameFieldProps) {
     const [value, setValue] = useState(initialValue);
+    const [prevInitial, setPrevInitial] = useState(initialValue);
+    if (prevInitial !== initialValue) {
+        setPrevInitial(initialValue);
+        setValue(initialValue);
+    }
     const [saveState, setSaveState] = useState<SaveState>('idle');
     const colors = useThemeColors();
 
@@ -59,7 +64,6 @@ export function DisplayNameField({
     }, [onSave]);
 
     useEffect(() => {
-        setValue(initialValue);
         savedRef.current = initialValue;
         pendingRef.current = null;
     }, [initialValue]);

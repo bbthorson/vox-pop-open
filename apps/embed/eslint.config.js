@@ -19,7 +19,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 export default tseslint.config(
     { ignores: ['dist/', 'node_modules/'] },
     ...baseConfig,
-    reactHooks.configs['recommended-latest'],
+    reactHooks.configs.flat['recommended-latest'],
     {
         // The shipped web component. It is plain browser JS served as-is (not
         // bundled through src/), so it needs browser globals rather than the

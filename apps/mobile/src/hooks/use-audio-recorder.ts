@@ -136,13 +136,29 @@ export function useAudioRecorder(): UseAudioRecorderResult {
 
     // Feed the waveform. Runs off the poll tick rather than its own timer, so
     // the bars and the clock can never disagree about whether we are recording.
-    useEffect(() => {
-        if (!recorderState.isRecording) return;
-        lastDurationRef.current = recorderState.durationMillis;
+    const [lastLevelTick, setLastLevelTick] = useState<{
+        durationMillis: number;
+        metering: number | undefined;
+    } | null>(null);
+    if (
+        recorderState.isRecording &&
+        (lastLevelTick === null ||
+            lastLevelTick.durationMillis !== recorderState.durationMillis ||
+            lastLevelTick.metering !== recorderState.metering)
+    ) {
+        setLastLevelTick({
+            durationMillis: recorderState.durationMillis,
+            metering: recorderState.metering,
+        });
         setLevels((current) =>
             pushLevel(current, normalizeMeteringDb(recorderState.metering), WAVEFORM_BAR_COUNT),
         );
-    }, [recorderState.isRecording, recorderState.durationMillis, recorderState.metering]);
+    }
+
+    useEffect(() => {
+        if (!recorderState.isRecording) return;
+        lastDurationRef.current = recorderState.durationMillis;
+    }, [recorderState.isRecording, recorderState.durationMillis]);
 
     const stopRecording = useCallback(async () => {
         if (!recorder.isRecording) return;
@@ -173,7 +189,10 @@ export function useAudioRecorder(): UseAudioRecorderResult {
     useEffect(() => {
         if (!recorderState.isRecording) return;
         if (recorderState.durationMillis < MAX_RECORDING_MS) return;
-        void stopRecording();
+        const timer = setTimeout(() => {
+            void stopRecording();
+        }, 0);
+        return () => clearTimeout(timer);
     }, [recorderState.isRecording, recorderState.durationMillis, stopRecording]);
 
     /**

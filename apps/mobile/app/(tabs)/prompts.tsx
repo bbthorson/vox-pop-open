@@ -2,7 +2,7 @@ import type { PromptShareTarget } from '@vox-pop/shared/types/prompt-share';
 import { formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AlertCircle, MessageSquareQuote, Mic, Share2 } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { FlatList, RefreshControl } from 'react-native';
 import { AudioPlayer } from '@/components/AudioPlayer';
 import { DOT_COMPACT_SIZE } from '@/lib/dot-geometry';
@@ -326,21 +326,19 @@ export default function PromptsScreen() {
      * sheet must not reopen when the list refetches, and dismissing it must
      * stick even though the param is still on the route.
      */
-    const consumedShareParam = useRef<string | null>(null);
-    useEffect(() => {
-        const requested = typeof shareParam === 'string' ? shareParam : null;
-        if (!requested || consumedShareParam.current === requested) return;
-
-        const prompt = items.find((p) => p.id === requested);
-        if (!prompt) return;
-
-        const target = toShareTarget(prompt);
-        // No handle yet means no shareable link. Burn the param anyway: a
-        // creator who onboards later should not be ambushed by a share sheet
-        // for a prompt they published days ago.
-        consumedShareParam.current = requested;
-        if (target) setShareTarget(target);
-    }, [shareParam, items, toShareTarget]);
+    const [consumedShareParam, setConsumedShareParam] = useState<string | null>(null);
+    const requestedShare = typeof shareParam === 'string' ? shareParam : null;
+    if (requestedShare && consumedShareParam !== requestedShare) {
+        const prompt = items.find((p) => p.id === requestedShare);
+        if (prompt) {
+            const target = toShareTarget(prompt);
+            // No handle yet means no shareable link. Burn the param anyway: a
+            // creator who onboards later should not be ambushed by a share sheet
+            // for a prompt they published days ago.
+            setConsumedShareParam(requestedShare);
+            if (target) setShareTarget(target);
+        }
+    }
 
     const renderItem = useCallback(
         ({ item }: { item: PromptItem }) => {

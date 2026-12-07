@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { ContactRow } from '@/db';
 import { parseTags } from '@/lib/tags';
 import * as contacts from '@/services/contacts';
@@ -75,7 +75,11 @@ export function useContactAnnotations(contact: ContactRow | null): ContactAnnota
     // contact. `NotesField` owns the note text while it is being edited and
     // takes this only as a starting point; the tag row renders from it directly.
     const [state, setState] = useState(read);
-    useEffect(() => setState(read()), [read]);
+    const [prevRead, setPrevRead] = useState(() => read);
+    if (prevRead !== read) {
+        setPrevRead(() => read);
+        setState(read());
+    }
 
     const saveNotes = useCallback(
         async (notes: string) => {

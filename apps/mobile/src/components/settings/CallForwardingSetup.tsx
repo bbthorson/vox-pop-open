@@ -118,18 +118,25 @@ export function CallForwardingSetup() {
      * whose forwarding is already working would fire a "verified!" toast about
      * something they did days ago.
      */
+    const [prevServerStep, setPrevServerStep] = useState<ForwardingStep | null>(null);
+    if (prevServerStep !== serverStep) {
+        setPrevServerStep(serverStep);
+        if (prevServerStep === 'verifying') {
+            if (serverStep === 'verified') {
+                setVerifyStartedAt(null);
+                setTimedOut(false);
+            } else if (serverStep === 'failed') {
+                setVerifyStartedAt(null);
+            }
+        }
+    }
+
     const previousStep = useRef<ForwardingStep | null>(null);
     useEffect(() => {
         const was = previousStep.current;
         previousStep.current = serverStep;
-        if (was !== 'verifying') return;
-
-        if (serverStep === 'verified') {
-            setVerifyStartedAt(null);
-            setTimedOut(false);
+        if (was === 'verifying' && serverStep === 'verified') {
             toast.success('Call forwarding verified!');
-        } else if (serverStep === 'failed') {
-            setVerifyStartedAt(null);
         }
     }, [serverStep]);
 
