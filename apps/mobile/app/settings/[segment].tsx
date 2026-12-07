@@ -44,11 +44,21 @@ const SECTION_SCREENS: Record<
     notifications: (section) => <NotificationsSettingsScreen section={section} />,
     account: (section) => <AccountSettingsScreen section={section} />,
     // Web-only (`platforms: ['web']`), so the hub never links here — but a deep
-    // link written for web still resolves this segment. Say so rather than
+    // link written for web still resolves these segments. Say so rather than
     // render nothing.
+    'web-capture': () => (
+        <Text className="p-8 text-center text-muted-foreground">
+            Hosted pages and embed settings are managed on the web dashboard.
+        </Text>
+    ),
+    webhooks: () => (
+        <Text className="p-8 text-center text-muted-foreground">
+            Inbound webhooks are managed on the web dashboard.
+        </Text>
+    ),
     developers: () => (
         <Text className="p-8 text-center text-muted-foreground">
-            API keys are managed on the web dashboard.
+            API keys and MCP settings are managed on the web dashboard.
         </Text>
     ),
     organizations: (section) => <OrganizationsSettingsScreen section={section} />,

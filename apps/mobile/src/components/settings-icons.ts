@@ -6,8 +6,10 @@ import {
     Globe,
     KeyRound,
     Link,
+    Palette,
     Phone,
     PhoneForwarded,
+    Plug,
     ShieldCheck,
     Trash2,
     User,
@@ -42,4 +44,6 @@ export const SETTINGS_ICONS: Record<SettingsIconKey, LucideIcon> = {
     key: KeyRound,
     'circle-user': CircleUser,
     code: Code,
+    palette: Palette,
+    plug: Plug,
 };

@@ -53,6 +53,8 @@ export const SettingsIconKeySchema = z.enum([
     'key',
     'circle-user',
     'code',
+    'palette',
+    'plug',
 ]);
 export type SettingsIconKey = z.infer<typeof SettingsIconKeySchema>;
 
@@ -63,8 +65,10 @@ export type SettingsIconKey = z.infer<typeof SettingsIconKeySchema>;
 export const SettingsSectionIdSchema = z.enum([
     'profile',
     'account',
-    'calls',
     'notifications',
+    'web-capture',
+    'calls',
+    'webhooks',
     'developers',
     'organizations',
 ]);
@@ -73,25 +77,21 @@ export type SettingsSectionId = z.infer<typeof SettingsSectionIdSchema>;
 /**
  * The labelled groups the hub sorts its rows into.
  *
- * The hub used to be one flat list, and its rows were not the same kind of
- * thing: what visitors see, one channel's configuration, this device's alerts,
- * and an "Account & security" that held whatever was left. A new feature had no
- * obvious row to join, so it either became another row or went into Account.
- * Groups give it somewhere to go: a capability joins the group it belongs to,
- * and the hub grows a row inside a heading rather than a longer list.
+ * Organized by direction / job so every lever that brings audio into your inbox
+ * sits together, separate from external integrations that read or act on it:
  *
- * - `you` — who you are: what visitors see, and the account behind it.
- * - `calls` — how replies reach you and how you hear about them. Phone,
- *   screening, in-app answering and callbacks all land here.
- * - `developers` — programmatic access: API keys now, exports and webhooks next.
+ * - `you` — who you are, your sign-in, and how this device notifies you.
+ * - `inbound` — every inbound channel: hosted pages & embed widget, phone &
+ *   voicemail (including SIP & screening), and inbound webhooks.
+ * - `integrations` — external tools and scripts: API keys and the MCP server.
  * - `organizations` — the orgs you belong to. Each org's own settings belong to
  *   the org (`specs/organizations.md` § 11), so this group lists memberships and
  *   is the way in to them, never a copy of them.
  *
  * Billing (`specs/future/billing-stripe.md` § 7) arrives as a `plan` group of
- * its own between `calls` and `developers`, not as a row in Account.
+ * its own between `inbound` and `integrations`, not as a row in Account.
  */
-export const SettingsGroupIdSchema = z.enum(['you', 'calls', 'developers', 'organizations']);
+export const SettingsGroupIdSchema = z.enum(['you', 'inbound', 'integrations', 'organizations']);
 export type SettingsGroupId = z.infer<typeof SettingsGroupIdSchema>;
 
 export interface SettingsGroupDescriptor {
@@ -103,8 +103,8 @@ export interface SettingsGroupDescriptor {
 /** Hub group order. Sections inside a group keep `SETTINGS_SECTIONS` order. */
 export const SETTINGS_GROUPS: readonly SettingsGroupDescriptor[] = [
     { id: 'you', label: 'You' },
-    { id: 'calls', label: 'Calls & replies' },
-    { id: 'developers', label: 'Developers' },
+    { id: 'inbound', label: 'Inbound channels' },
+    { id: 'integrations', label: 'Integrations & API' },
     { id: 'organizations', label: 'Organizations' },
 ];
 
@@ -255,12 +255,71 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
         ],
     },
     {
+        id: 'notifications',
+        label: 'Notifications',
+        blurb: 'When and where Vox Pop tells you about new replies.',
+        icon: 'bell',
+        segment: 'notifications',
+        group: 'you',
+        platforms: ['web', 'mobile'],
+        items: [
+            {
+                id: 'push',
+                label: 'Push notifications',
+                // Per device on both platforms: a browser on web, the phone in
+                // your hand on mobile. Neither switch silences the other.
+                blurb: 'Alerts on this device when someone replies to one of your prompts.',
+                icon: 'bell',
+                comingSoon: false,
+                platforms: ['web', 'mobile'],
+            },
+        ],
+    },
+    {
+        id: 'web-capture',
+        label: 'Web & embed',
+        blurb: 'Your hosted prompt pages, embeddable recorder, and widget branding.',
+        icon: 'globe',
+        segment: 'web-capture',
+        group: 'inbound',
+        platforms: ['web'],
+        items: [
+            {
+                id: 'hosted-pages',
+                label: 'Hosted pages',
+                blurb: 'Your public profile and prompt pages on Vox Pop where anyone can reply.',
+                icon: 'globe',
+                comingSoon: false,
+                platforms: ['web'],
+                feature: 'capture.web-recording',
+            },
+            {
+                id: 'embed-widget',
+                label: 'Embed widget',
+                blurb: 'Put a prompt and its record button on your own site with two lines of HTML.',
+                icon: 'code',
+                comingSoon: false,
+                platforms: ['web'],
+                feature: 'capture.embed-widget',
+            },
+            {
+                id: 'embed-branding',
+                label: 'Widget branding',
+                blurb: 'Match your embedded recorder’s colors, logos, and styling to your site.',
+                icon: 'palette',
+                comingSoon: true,
+                platforms: ['web'],
+                feature: 'capture.embed-branding',
+            },
+        ],
+    },
+    {
         id: 'calls',
         label: 'Phone & voicemail',
         blurb: 'How phone calls reach your inbox, and what callers hear.',
         icon: 'phone-forwarded',
         segment: 'calls',
-        group: 'calls',
+        group: 'inbound',
         feature: 'telephony.call-forwarding',
         platforms: ['web', 'mobile'],
         // Order follows a call: how it gets in first, then what the caller hears.
@@ -347,33 +406,32 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
         ],
     },
     {
-        id: 'notifications',
-        label: 'Notifications',
-        blurb: 'When and where Vox Pop tells you about new replies.',
-        icon: 'bell',
-        segment: 'notifications',
-        group: 'calls',
-        platforms: ['web', 'mobile'],
+        id: 'webhooks',
+        label: 'Inbound webhooks',
+        blurb: 'Push audio from your own phone number, PBX, or automation straight to your inbox.',
+        icon: 'link',
+        segment: 'webhooks',
+        group: 'inbound',
+        platforms: ['web'],
         items: [
             {
-                id: 'push',
-                label: 'Push notifications',
-                // Per device on both platforms: a browser on web, the phone in
-                // your hand on mobile. Neither switch silences the other.
-                blurb: 'Alerts on this device when someone replies to one of your prompts.',
-                icon: 'bell',
+                id: 'inbound-webhooks',
+                label: 'Inbound webhooks',
+                blurb: 'Push audio from your own phone number, PBX, or script straight to your inbox.',
+                icon: 'link',
                 comingSoon: false,
-                platforms: ['web', 'mobile'],
+                platforms: ['web'],
+                feature: 'inbox.inbound-webhooks',
             },
         ],
     },
     {
         id: 'developers',
-        label: 'Developers',
-        blurb: 'API keys and inbound webhooks for your own tools and phone lines.',
-        icon: 'code',
+        label: 'API & MCP',
+        blurb: 'API keys for your scripts and the MCP server for AI assistants.',
+        icon: 'plug',
         segment: 'developers',
-        group: 'developers',
+        group: 'integrations',
         platforms: ['web'],
         items: [
             {
@@ -387,13 +445,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 feature: 'inbox.bulk-export',
             },
             {
-                id: 'inbound-webhooks',
-                label: 'Inbound webhooks',
-                blurb: 'Push audio from your own phone number, PBX, or script straight to your inbox.',
-                icon: 'link',
+                id: 'mcp',
+                label: 'MCP server',
+                blurb: 'Connect Claude, Cursor, or any MCP client to read your prompts and replies.',
+                icon: 'plug',
                 comingSoon: false,
                 platforms: ['web'],
-                feature: 'inbox.inbound-webhooks',
             },
         ],
     },

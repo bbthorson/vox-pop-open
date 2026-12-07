@@ -62,21 +62,24 @@ describe('settings descriptors', () => {
 
     it('filters sections and items by platform', () => {
         // Both apps surface the core sections and the memberships list;
-        // Developers (API keys) is web-only. Below that the divergence is at
-        // item level: screening and the SIP roadmap row are mobile-only.
+        // Web & embed, Inbound webhooks, and API & MCP are web-only. Below that
+        // the divergence is at item level: screening and the SIP roadmap row are
+        // mobile-only.
         expect(settingsSectionsFor('web').map((s) => s.id)).toEqual([
             'profile',
             'account',
-            'calls',
             'notifications',
+            'web-capture',
+            'calls',
+            'webhooks',
             'developers',
             'organizations',
         ]);
         expect(settingsSectionsFor('mobile').map((s) => s.id)).toEqual([
             'profile',
             'account',
-            'calls',
             'notifications',
+            'calls',
             'organizations',
         ]);
 
@@ -95,23 +98,27 @@ describe('settings descriptors', () => {
 
     it('groups the hub per platform, leaving out a group with nothing in it', () => {
         expect(settingsGroupsFor('web').map((g) => [g.id, g.sections.map((s) => s.id)])).toEqual([
-            ['you', ['profile', 'account']],
-            ['calls', ['calls', 'notifications']],
-            ['developers', ['developers']],
+            ['you', ['profile', 'account', 'notifications']],
+            ['inbound', ['web-capture', 'calls', 'webhooks']],
+            ['integrations', ['developers']],
             ['organizations', ['organizations']],
         ]);
-        expect(settingsGroupsFor('mobile').map((g) => g.id)).toEqual(['you', 'calls', 'organizations']);
+        expect(settingsGroupsFor('mobile').map((g) => g.id)).toEqual(['you', 'inbound', 'organizations']);
     });
 
-    it('keeps Account to identity and deletion', () => {
-        // API keys moved to Developers and memberships to Organizations, so
-        // Account does not turn back into the place things go by default.
+    it('keeps Account to identity and deletion, inbound levers under inbound, and API/MCP under integrations', () => {
         expect(getSettingsSection('account').items.map((i) => i.id)).toEqual([
             'identity',
             'phone-number',
             'delete-account',
         ]);
-        expect(getSettingsSection('developers').items.map((i) => i.id)).toEqual(['api-keys', 'inbound-webhooks']);
+        expect(getSettingsSection('web-capture').items.map((i) => i.id)).toEqual([
+            'hosted-pages',
+            'embed-widget',
+            'embed-branding',
+        ]);
+        expect(getSettingsSection('webhooks').items.map((i) => i.id)).toEqual(['inbound-webhooks']);
+        expect(getSettingsSection('developers').items.map((i) => i.id)).toEqual(['api-keys', 'mcp']);
     });
 
     it('signs in with AT Protocol only: no email, no second factor of our own', () => {

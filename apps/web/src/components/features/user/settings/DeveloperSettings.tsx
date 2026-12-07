@@ -3,19 +3,18 @@
 import React from 'react';
 import { getSettingsSection, settingsItemsFor, type SettingsItemDescriptor } from 'shared/types/settings';
 import ApiKeysPanel from './ApiKeysPanel';
-import InboundWebhooksPanel from './InboundWebhooksPanel';
+import McpPanel from './McpPanel';
 import { SettingsRow } from './primitives';
 
 /**
- * Developers — at `/settings/developers`. Programmatic access to your own data.
+ * API & MCP — at `/settings/developers`. External integrations and programmatic
+ * access to your inbox (API keys + read-only MCP server).
  *
- * API keys lived in Account & security until 2026-12-04, as a "Developer" card
- * between the Bluesky identity and account deletion. They are not an account
- * setting, and the things that join them here (exports, webhooks, the API docs)
- * would have made Account the place everything goes by default.
+ * Inbound webhooks moved to `/settings/webhooks` under `Inbound channels` so
+ * every lever that pushes audio in lives together.
  *
- * Web-only (`platforms: ['web']`): scripts are a desktop concern, and the
- * call-app has nowhere to paste a key.
+ * Web-only (`platforms: ['web']`): scripts and MCP clients are a desktop
+ * concern, and the call-app has nowhere to paste a key.
  */
 export default function DeveloperSettings() {
   const items = settingsItemsFor(getSettingsSection('developers'), 'web');
@@ -43,8 +42,8 @@ function DeveloperItem({ item }: { item: SettingsItemDescriptor }) {
   switch (item.id) {
     case 'api-keys':
       return <ApiKeysPanel item={item} />;
-    case 'inbound-webhooks':
-      return <InboundWebhooksPanel item={item} />;
+    case 'mcp':
+      return <McpPanel item={item} />;
     default:
       return (
         <SettingsRow

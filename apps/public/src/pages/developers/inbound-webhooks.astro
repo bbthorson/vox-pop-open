@@ -11,7 +11,7 @@ const page = developerGuides.find((g) => g.slug === 'inbound-webhooks')!;
 const ingestUrl = apiUrl(apiBaseUrl, 'ingestWebhook').replace('{id}', '$WEBHOOK_ID');
 const uploadUrl = apiUrl(apiBaseUrl, 'uploadAudio');
 const repliesUrl = apiUrl(apiBaseUrl, 'createReply');
-const settingsUrl = `${APP_CONFIG.INBOX_BASE_URL}/settings/developers`;
+const settingsUrl = `${APP_CONFIG.INBOX_BASE_URL}/settings/webhooks`;
 
 const ingestRef = referenceHref('post', '/api/v1/ingest/{id}');
 const uploadRef = referenceHref('post', '/api/v1/audio/upload');
@@ -74,7 +74,7 @@ const twoStepReplyCurl = `curl -X POST "${repliesUrl}" \\
   <h2>Option 1: Inbound webhook (single request)</h2>
   <ol>
     <li>
-      Sign in to Vox Pop and open <a href={settingsUrl}>Settings → Developers</a>.
+      Sign in to Vox Pop and open <a href={settingsUrl}>Settings → Inbound webhooks</a>.
     </li>
     <li>
       Under <strong>Inbound webhooks</strong>, create a webhook, give it a name, and pick the
@@ -121,7 +121,7 @@ const twoStepReplyCurl = `curl -X POST "${repliesUrl}" \\
       exceeded).
     </li>
     <li>
-      You can revoke a webhook at any time from <a href={settingsUrl}>Settings → Developers</a>;
+      You can revoke a webhook at any time from <a href={settingsUrl}>Settings → Inbound webhooks</a>;
       revoked tokens immediately return <code>401</code>.
     </li>
   </ul>

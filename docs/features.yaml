@@ -63,9 +63,20 @@
   surfaces:
     - apps/embed/src/main.tsx
     - apps/vox-pop-api/src/adapters/inbound/rest/audio-upload-pending.ts
+    - apps/web/src/components/features/user/settings/WebCaptureSettings.tsx
   status: shipped
   paid: false
   ties_into: [capture.web-recording]
+
+- id: capture.embed-branding
+  name: Embed widget branding
+  description: Custom colors, logos, and styling so the embedded recorder matches a creator's site.
+  layer: client
+  surfaces:
+    - apps/web/src/components/features/user/settings/WebCaptureSettings.tsx
+  status: planned
+  paid: false
+  ties_into: [capture.embed-widget]
 
 - id: capture.sms-verification
   name: SMS verification on capture
@@ -439,7 +450,7 @@
     - apps/vox-pop-api/src/adapters/inbound/rest/users-inbound-webhooks.ts
     - apps/vox-pop-api/src/adapters/inbound/rest/ingest-webhook.ts
     - apps/web/src/components/features/user/settings/InboundWebhooksPanel.tsx
-    - apps/web/src/components/features/user/settings/DeveloperSettings.tsx
+    - apps/web/src/components/features/user/settings/WebhookSettings.tsx
   status: shipped
   paid: false
   ties_into: [inbox.replies]

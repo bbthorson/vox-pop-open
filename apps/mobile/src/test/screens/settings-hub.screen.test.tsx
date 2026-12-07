@@ -47,10 +47,10 @@ describe('settings hub', () => {
         const you = screen.getByTestId('settings-group-you');
         expect(within(you).getByTestId('settings-section-profile')).toBeDefined();
         expect(within(you).getByTestId('settings-section-account')).toBeDefined();
-        const calls = screen.getByTestId('settings-group-calls');
-        expect(within(calls).getByTestId('settings-section-calls')).toBeDefined();
-        expect(within(calls).getByTestId('settings-section-notifications')).toBeDefined();
-        expect(screen.queryByTestId('settings-group-developers')).toBeNull();
+        expect(within(you).getByTestId('settings-section-notifications')).toBeDefined();
+        const inbound = screen.getByTestId('settings-group-inbound');
+        expect(within(inbound).getByTestId('settings-section-calls')).toBeDefined();
+        expect(screen.queryByTestId('settings-group-integrations')).toBeNull();
     });
 
     it('marks Phone & voicemail Creator Pro for a free account', () => {
