@@ -24,7 +24,7 @@
     "@vox-pop/shared": "*",
     "babel-preset-expo": "~55.0.8",
     "clsx": "^2.1.1",
-    "date-fns": "^3.6.0",
+    "date-fns": "^4.4.0",
     "expo": "^55.0.14",
     "expo-audio": "~55.0.16",
     "expo-build-properties": "~55.0.16",

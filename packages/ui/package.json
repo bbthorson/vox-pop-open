@@ -49,10 +49,10 @@
     "@vox-pop/design-tokens": "*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "date-fns": "^3.6.0",
+    "date-fns": "^4.4.0",
     "framer-motion": "^11.15.0",
     "lucide-react": "^0.470.0",
-    "sonner": "^1.7.1",
+    "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {

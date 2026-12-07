@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.3.3",
-    "@astrojs/react": "^6.0.6",
+    "@astrojs/react": "^7.1.9",
     "@fontsource-variable/rubik": "^5.3.1",
     "@fontsource/arvo": "^5.3.1",
     "@fontsource/courier-prime": "^5.3.1",
