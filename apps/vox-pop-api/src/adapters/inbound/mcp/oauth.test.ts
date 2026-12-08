@@ -173,6 +173,7 @@ describe('MCP OAuth helpers & consent flow', () => {
 
         expect(res.status).toBe(403);
         expect(await res.text()).toContain('No Vox Pop account');
+        expect(res.headers.get('Content-Security-Policy')).not.toContain('form-action');
         expect(oauth.completeAuthorization).not.toHaveBeenCalled();
     });
 
