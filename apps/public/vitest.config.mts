@@ -4,7 +4,7 @@ import { sharedExclude } from '../../vitest-config/aliases';
 
 /**
  * Vite externalizes node_modules for SSR by default, which hands
- * `satori/yoga.wasm` straight to Node — and Node reads a .wasm file as an ES
+ * `satori/layout.wasm` straight to Node — and Node reads a .wasm file as an ES
  * module whose imports it then tries to resolve as packages ("Cannot find
  * package 'a'"). Inlining those deps below lets this plugin see them first.
  */

@@ -16,7 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.3.3",
+    "@astrojs/cloudflare": "^14.4.10",
     "@astrojs/react": "^7.1.9",
     "@fontsource-variable/rubik": "^5.3.1",
     "@fontsource/arvo": "^5.3.1",
@@ -37,7 +37,7 @@
     "lucide-react": "^1.88.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "satori": "^0.29.0",
+    "satori": "^0.64.3",
     "tailwind-merge": "^3.7.3",
     "tailwindcss-animate": "^1.0.7",
     "zod": "^4.0.0"
@@ -63,7 +63,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2",
-    "wrangler": "4.149.0"
+    "wrangler": "4.171.1"
   },
   "engines": {
     "node": ">=22"

@@ -1,5 +1,5 @@
 import satori, { init as initSatori, type SatoriOptions } from 'satori/standalone';
-import yogaWasm from 'satori/yoga.wasm';
+import layoutWasm from 'satori/layout.wasm';
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm';
 import { BRAND_FONTS } from '@vox-pop/ui/config/brand';
@@ -24,13 +24,13 @@ import { BRAND_FONTS } from '@vox-pop/ui/config/brand';
  * **WASM instantiation — the whole reason this is `satori/standalone`.**
  * Workers refuses to compile WebAssembly from bytes at runtime; only an
  * *imported* module may be instantiated. The default `satori` entry embeds
- * yoga's binary and compiles it itself, which dies on workerd with
+ * its layout binary and compiles it itself, which dies on workerd with
  * `CompileError: Wasm code generation disallowed by embedder` — verified
  * against `wrangler dev`, not assumed. `satori/standalone` omits the embedded
  * copy and takes the binary through `init()`, which accepts a
  * `WebAssembly.Module` — so the imported module goes straight to
  * `WebAssembly.instantiate` with nothing to compile. Satori ships the matching
- * `satori/yoga.wasm` for exactly this. resvg was never the problem:
+ * `satori/layout.wasm` for exactly this. resvg was never the problem:
  * `initWasm` already takes a module.
  *
  * Both loads are memoized per isolate (`initWasm` throws outright if called
@@ -75,12 +75,10 @@ let yogaReady: Promise<void> | null = null;
 
 function ensureYoga(): Promise<void> {
     if (!yogaReady) {
-        // `init` takes the yoga BINARY (it accepts a `WebAssembly.Module`),
-        // not a constructed Yoga instance — passing an instance type-checks
-        // against `InitInput` nowhere and fails at runtime with
-        // "Argument 0 must be a buffer source", which is a confusing way to
-        // learn this.
-        yogaReady = initSatori(yogaWasm).catch((err) => {
+        // `init` takes the layout WASM BINARY (it accepts a `WebAssembly.Module`),
+        // not a constructed instance — passing an instance fails at runtime with
+        // "Argument 0 must be a buffer source".
+        yogaReady = initSatori(layoutWasm).catch((err) => {
             yogaReady = null;
             throw err;
         });
