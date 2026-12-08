@@ -4,10 +4,9 @@ import {
     revokeRefreshTokenFamily,
     rotateRefreshToken,
 } from '../ports/bindings.js';
-import { looksLikeSessionJwt, mintSessionJwt, verifySessionJwt } from '../auth/session-jwt.js';
+import { mintSessionJwt } from '../auth/session-jwt.js';
 import type {
     AccessTokenIssuer,
-    AccessTokenVerifier,
     RefreshTokenStore,
 } from './ports.js';
 
@@ -36,12 +35,6 @@ import type {
 /** Ed25519 session JWTs. Lifetime comes from `SESSION_POLICY`, never the caller. */
 export const accessTokenIssuer: AccessTokenIssuer = {
     issue: (uid, audience, claims) => mintSessionJwt(uid, claims ?? {}, audience),
-};
-
-/** The same key ring, verifying. Offline — no I/O, no revocation list. */
-export const accessTokenVerifier: AccessTokenVerifier = {
-    verify: verifySessionJwt,
-    looksLikeMine: looksLikeSessionJwt,
 };
 
 /**

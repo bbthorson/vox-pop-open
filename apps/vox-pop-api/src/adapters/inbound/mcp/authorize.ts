@@ -58,7 +58,7 @@ const UpstreamFlowContextSchema = z.object({
     upstreamState: z.string().min(1),
 });
 
-export interface ConsentPageView {
+interface ConsentPageView {
     kind: 'consent';
     details: ConsentDescription;
     consent: string;
@@ -67,16 +67,16 @@ export interface ConsentPageView {
     headers: Headers;
 }
 
-export interface RefusedPageView {
+interface RefusedPageView {
     kind: 'refused';
     message: string;
     status?: 400 | 403;
 }
 
-export type AuthorizeView = ConsentPageView | RefusedPageView;
+type AuthorizeView = ConsentPageView | RefusedPageView;
 
 /** Minimal collaborator interface so the consent flow can be unit-tested cleanly. */
-export interface AtprotoIdentityStarter {
+interface AtprotoIdentityStarter {
     authorize(
         request: Request,
         input: { handle: string; context: { upstreamState: string } },
@@ -354,7 +354,7 @@ export function renderConsentHtml(view: ConsentPageView): string {
     );
 }
 
-export function renderRefusedHtml(message: string): string {
+function renderRefusedHtml(message: string): string {
     return renderBrandedShell(
         'Authorization unavailable',
         `<h1>Cannot connect assistant</h1>

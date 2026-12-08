@@ -30,7 +30,7 @@
  */
 
 /** One forward-only migration step. Never edit a shipped entry — append. */
-export interface Migration {
+interface Migration {
     /** 1-based version this migration brings the DB up to. */
     readonly version: number;
     /** Human label for logs. */

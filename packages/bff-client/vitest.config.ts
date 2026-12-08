@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { reactPreset } from '../../vitest-config/react';
+import { nodePreset } from '../../vitest-config/node';
 
-export default reactPreset({
+export default nodePreset({
     resolve: {
         alias: {
             // `server-only` throws by design when imported outside an RSC

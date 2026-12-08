@@ -69,13 +69,13 @@ const ExchangeResponseSchema = z.object({
 });
 
 /** Distinguishes "the user backed out" from "something broke". */
-export type AtprotoLoginResult = { status: 'signed-in' } | { status: 'cancelled' };
+type AtprotoLoginResult = { status: 'signed-in' } | { status: 'cancelled' };
 
 /**
  * Thrown for every failure worth showing the user. `reason` is a stable code for
  * logging; `message` is the human-facing text.
  */
-export class AtprotoLoginError extends Error {
+class AtprotoLoginError extends Error {
     constructor(
         message: string,
         readonly reason: string,

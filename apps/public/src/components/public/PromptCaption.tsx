@@ -39,7 +39,7 @@ import { captionAt, chunkCaptions } from 'shared/utils/captions';
 const CUE_CHARS_PER_LINE = 34;
 const CUE_LINES = 2;
 
-export interface PromptCaptions {
+interface PromptCaptions {
     /** The cue to show now, or `null` when nothing is playing. */
     caption: string | null;
     /** Whether there is a transcript to caption from at all. */

@@ -18,13 +18,13 @@ import { deletePostAppState, replyAppEnrichmentService } from '../../../lib/port
 import { runReplyEnrichment } from '../../../lib/reply-enrichment.js';
 
 /** Antiphony's bodies are a few hundred bytes; anything near this is not one. */
-export const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
+const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
 
 /** How old a signed event may be. Antiphony's retries span seconds. */
-export const MAX_EVENT_AGE_MS = 10 * 60 * 1000;
+const MAX_EVENT_AGE_MS = 10 * 60 * 1000;
 
 /** How far ahead of this clock an event may claim to be (clock skew). */
-export const MAX_EVENT_SKEW_MS = 2 * 60 * 1000;
+const MAX_EVENT_SKEW_MS = 2 * 60 * 1000;
 
 const ENRICHMENT_STAGES: ReadonlySet<StageSettledWebhook['stage']> = new Set(['transcribe']);
 
@@ -128,7 +128,7 @@ interface EventLogContext {
  * The after-response work for one verified, fresh event. Exported for tests;
  * the route is the only caller.
  */
-export async function handleAntiphonyWebhookEvent(event: WebhookEvent, log: EventLogContext): Promise<void> {
+async function handleAntiphonyWebhookEvent(event: WebhookEvent, log: EventLogContext): Promise<void> {
     switch (event.type) {
         case 'stage.settled':
             return onStageSettled(event, log);

@@ -4,7 +4,7 @@ import type { InboxRow, ReplyInboxStatus } from '@/db';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { ActionSheet, type ActionSheetItem } from './ActionSheet';
 
-export interface ReplyActionSheetProps {
+interface ReplyActionSheetProps {
     /** The voicemail the sheet is acting on. `null` keeps it closed. */
     reply: InboxRow | null;
     onClose: () => void;

@@ -35,7 +35,7 @@ import { ReplyToTheirPrompt } from './ReplyToTheirPrompt';
  */
 
 /** A person qualifies by having a handle. `''` is the caller-ID marker, not a handle. */
-export function publicAuthorUid(person: EnrichedReplier | null): string | null {
+function publicAuthorUid(person: EnrichedReplier | null): string | null {
     return person && person.profile.handle ? person.profile.id : null;
 }
 

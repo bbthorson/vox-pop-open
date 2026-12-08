@@ -9,7 +9,7 @@
  * fails a test here instead of leaving a guide that points at nothing.
  */
 
-export interface DevelopersPage {
+interface DevelopersPage {
   /** Path segment under `/developers`; `''` is the index. */
   slug: string;
   title: string;

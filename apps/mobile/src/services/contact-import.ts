@@ -17,7 +17,7 @@ import * as contacts from './contacts';
 
 const PAGE_SIZE = 500;
 
-export type ImportOutcome =
+type ImportOutcome =
     | { status: 'denied' }
     | { status: 'done'; plan: ImportPlan };
 

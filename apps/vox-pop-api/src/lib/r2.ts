@@ -40,7 +40,7 @@ const ConfigSchema = z.object({
 });
 
 /** Thrown when an R2-backed store is used and the service is not configured for one. */
-export class R2NotConfiguredError extends Error {
+class R2NotConfiguredError extends Error {
     constructor(message: string) {
         super(message);
         this.name = 'R2NotConfiguredError';

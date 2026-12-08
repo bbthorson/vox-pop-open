@@ -66,7 +66,7 @@ export function audioEncoderConfig(): AudioEncoderConfig {
 }
 
 /** The real globals, read defensively — any of them may be missing. */
-export function browserCodecs(): CodecEnvironment {
+function browserCodecs(): CodecEnvironment {
     return {
         VideoEncoder: typeof VideoEncoder === 'function' ? VideoEncoder : undefined,
         AudioEncoder: typeof AudioEncoder === 'function' ? AudioEncoder : undefined,

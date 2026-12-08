@@ -203,7 +203,7 @@ const CARD_CACHE_CONTROL =
  * Wrap rendered PNG bytes in a response. `Content-Length` is set explicitly
  * because some unfurlers skip images that don't declare one.
  */
-export function pngResponse(png: Uint8Array): Response {
+function pngResponse(png: Uint8Array): Response {
     // `Uint8Array` from resvg may be a view over a larger buffer; hand fetch a
     // copy sized to the image so Content-Length can't disagree with the body.
     const body = new Uint8Array(png);
@@ -227,7 +227,7 @@ export function pngResponse(png: Uint8Array): Response {
  * rather than 1.91:1, so unfurlers render it as a small thumbnail — degraded,
  * but the card isn't blank.
  */
-export function fallbackImageResponse(origin: string): Response {
+function fallbackImageResponse(origin: string): Response {
     return new Response(null, {
         status: 302,
         headers: {

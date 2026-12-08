@@ -55,7 +55,7 @@ export interface SessionCookies {
     refreshToken?: string;
 }
 
-export type SessionDecision =
+type SessionDecision =
     /** Usable as-is. Render it. */
     | { action: 'pass' }
     /**

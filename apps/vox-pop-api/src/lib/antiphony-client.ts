@@ -124,7 +124,7 @@ export async function antiphonyAudioAuthHeaders(
  * (`ensureReplySpace`); `DELETE` is for erasure (`lib/reply-deletion.ts`,
  * `lib/account-erasure.ts`).
  */
-export type AntiphonyMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+type AntiphonyMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 /**
  * The code Antiphony answers a read of a deleted post with, as a `410`
@@ -132,9 +132,9 @@ export type AntiphonyMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
  * that into a `404` carrying this code, so every caller that resolves a post
  * treats a deleted one as missing without knowing about the `410`.
  */
-export const POST_DELETED = 'POST_DELETED';
+const POST_DELETED = 'POST_DELETED';
 
-export interface ProxyOptions {
+interface ProxyOptions {
     /**
      * The BFF's own end-user uid to assert as the acting actor, sent as
      * `X-Antiphony-Acting-Actor`. Omit for anonymous/public reads — Antiphony
@@ -205,7 +205,7 @@ export interface AntiphonyResult<T> {
  * caller (`antiphony-xrpc.ts`), which shares this funnel and only parses the
  * body differently; nothing else should need it.
  */
-export type UpstreamOutcome =
+type UpstreamOutcome =
     | { ok: true; status: number; bodyText: string }
     | {
           ok: false;
@@ -225,7 +225,7 @@ export type UpstreamOutcome =
  * (workerd, Node 22); checked by name so it holds across realms.
  */
 function isTimeout(err: unknown): boolean {
-    return err instanceof Error && err.name === 'TimeoutError';
+    return typeof err === 'object' && err !== null && 'name' in err && err.name === 'TimeoutError';
 }
 
 /**
@@ -458,7 +458,7 @@ async function fetchUpstreamInternal(
  * PII acting-actor refusal, missing-token refusal, `VOXPOP_ANTIPHONY_STUB`
  * local stubbing, signed service-auth headers, and per-call timeouts.
  */
-export function createVoxPopAntiphonyClient(
+function createVoxPopAntiphonyClient(
     c: Context | null,
     opts: { timeoutMs?: number } = {},
 ): AntiphonyClient {
@@ -969,13 +969,13 @@ function isSafeBlobPath(value: string): boolean {
  * `AudioEmbedView.url` (contract 0.8.0): `exp` in Unix seconds, `sig` an
  * HMAC in base64url. Only the shapes are checked here; Antiphony verifies.
  */
-export interface PlaybackSignature {
+interface PlaybackSignature {
     exp: string;
     sig: string;
 }
 
 /** What `fetchAntiphonyAudio` needs from an embed URL: the blob, and its signature if it has one. */
-export interface AntiphonyAudioSource {
+interface AntiphonyAudioSource {
     blobPath: string;
     /** Null for public audio (a flat prompt). Present for anything stored in a space. */
     signature: PlaybackSignature | null;
@@ -1052,7 +1052,7 @@ function capBytes(body: ReadableStream<Uint8Array>, maxBytes: number): ReadableS
     );
 }
 
-export type AntiphonyAudioResult =
+type AntiphonyAudioResult =
     | {
           ok: true;
           body: ReadableStream<Uint8Array>;

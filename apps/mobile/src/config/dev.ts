@@ -36,7 +36,7 @@ export { WEB_URL };
  * Opt-in rather than inferred, because a dev build pointed at a deployed BFF is
  * a legitimate setup, and it should not offer a button that cannot work.
  */
-export const DEV_LOGIN_ENABLED = process.env.EXPO_PUBLIC_DEV_LOGIN === 'true';
+const DEV_LOGIN_ENABLED = process.env.EXPO_PUBLIC_DEV_LOGIN === 'true';
 
 /**
  * Whether dev-login can work at all.

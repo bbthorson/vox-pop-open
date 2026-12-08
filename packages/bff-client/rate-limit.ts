@@ -58,7 +58,7 @@ import { resolveSystemAuthToken } from './system-auth-token';
  *     apphosting.yaml and `.env.local` for dev.
  */
 
-export interface RateLimitOptions {
+interface RateLimitOptions {
     limit: number;
     windowMs: number;
     message?: string;
@@ -356,7 +356,7 @@ const HTTP_TIMEOUT_MS = 1_000;
  * allowed. See file header for behavior + failure semantics.
  *
  * `customKey` overrides the IP-derived key. Use it when rate-limiting by
- * uid rather than IP (e.g., authenticated routes via `protectedRoute`).
+ * uid rather than IP.
  */
 export async function rateLimit(
     req: Request,

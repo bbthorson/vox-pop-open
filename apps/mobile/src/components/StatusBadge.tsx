@@ -2,7 +2,7 @@ import React from 'react';
 import { Badge } from './Badge';
 import { cn } from '@/lib/cn';
 
-export interface StatusBadgeProps {
+interface StatusBadgeProps {
     status: 'active' | 'archived';
     className?: string;
 }

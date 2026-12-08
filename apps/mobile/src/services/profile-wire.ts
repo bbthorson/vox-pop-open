@@ -96,7 +96,7 @@ export interface AvatarPick {
     fileSize?: number | null;
 }
 
-export type AvatarCheck = { ok: true } | { ok: false; message: string };
+type AvatarCheck = { ok: true } | { ok: false; message: string };
 
 /**
  * Gate a picked image before spending the upload.

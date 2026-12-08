@@ -4,16 +4,16 @@ import { cn } from '@/lib/cn';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Pressable, Text } from '@/tw';
 
-export type ButtonVariant =
+type ButtonVariant =
     | 'default'
     | 'destructive'
     | 'outline'
     | 'secondary'
     | 'ghost'
     | 'link';
-export type ButtonSize = 'default' | 'sm' | 'lg' | 'icon';
+type ButtonSize = 'default' | 'sm' | 'lg' | 'icon';
 
-export interface ButtonProps {
+interface ButtonProps {
     variant?: ButtonVariant;
     size?: ButtonSize;
     onPress?: () => void;

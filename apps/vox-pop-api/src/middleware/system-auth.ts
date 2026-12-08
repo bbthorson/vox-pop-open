@@ -215,7 +215,7 @@ function identifyCallers(presented: string): SystemCaller[] {
         .map(({ caller }) => caller);
 }
 
-export interface SystemAuthOptions {
+interface SystemAuthOptions {
     /**
      * Which deployables may call this route.
      *

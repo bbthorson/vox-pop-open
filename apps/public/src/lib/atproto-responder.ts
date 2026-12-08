@@ -25,7 +25,7 @@ import { completeAtprotoSignIn } from '@vox-pop/web-auth/lib/auth/http-otp-adapt
 const VERIFIER_KEY = 'voxpop_atproto_responder_verifier';
 
 /** apps/web's route that starts the ceremony. */
-export function authorizeResponderUrl(): string {
+function authorizeResponderUrl(): string {
     return `${APP_CONFIG.INBOX_BASE_URL}/api/v1/atproto/authorize-responder`;
 }
 
@@ -85,7 +85,7 @@ export function startAtprotoSignIn(handle: string, returnTo: string): void {
     form.submit();
 }
 
-export type AtprotoReturn = { code: string } | { error: string };
+type AtprotoReturn = { code: string } | { error: string };
 
 /**
  * Read, and strip, the result apps/web put in the fragment. `null` when this

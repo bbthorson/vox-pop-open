@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { PendingUploadRecord, PendingUploadStore, StagedAudioStore } from './pending-uploads.js';
+import type { PendingUploadRecord, PendingUploadStore } from './pending-uploads.js';
 
 /**
  * Executable form of the contracts in `pending-uploads.ts`.
@@ -118,59 +118,6 @@ export function describePendingUploadStoreContract(
 
             expect(await store.get('pend_a')).toBeNull();
             expect(await store.get('pend_b')).not.toBeNull();
-        });
-    });
-}
-
-/**
- * @param makeStore Must hand back an **empty** staging area on every call.
- */
-export function describeStagedAudioStoreContract(
-    name: string,
-    makeStore: () => StagedAudioStore | Promise<StagedAudioStore>,
-): void {
-    describe(`StagedAudioStore contract — ${name}`, () => {
-        const bytes = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0xff]);
-
-        it('round-trips the bytes exactly', async () => {
-            const store = await makeStore();
-
-            await store.save('pending/x.webm', bytes, 'audio/webm');
-
-            expect(await store.read('pending/x.webm')).toEqual(bytes);
-        });
-
-        it('keeps objects at different paths apart', async () => {
-            const store = await makeStore();
-            await store.save('pending/a.webm', new Uint8Array([1]), 'audio/webm');
-            await store.save('pending/b.webm', new Uint8Array([2]), 'audio/webm');
-
-            expect(await store.read('pending/a.webm')).toEqual(new Uint8Array([1]));
-            expect(await store.read('pending/b.webm')).toEqual(new Uint8Array([2]));
-        });
-
-        it('rejects a read of an object that is not there', async () => {
-            const store = await makeStore();
-
-            await expect(store.read('pending/missing.webm')).rejects.toThrow();
-        });
-
-        it('deletes an object', async () => {
-            const store = await makeStore();
-            await store.save('pending/x.webm', bytes, 'audio/webm');
-
-            await store.delete('pending/x.webm');
-
-            await expect(store.read('pending/x.webm')).rejects.toThrow();
-        });
-
-        it('treats deleting an absent object as a no-op, not an error', async () => {
-            const store = await makeStore();
-
-            // `consumePendingUpload` deletes row and object together after a
-            // reply binds; a re-run (or a sweep that got there first) must not
-            // turn cleanup into an error path.
-            await expect(store.delete('pending/never-written.webm')).resolves.toBeUndefined();
         });
     });
 }

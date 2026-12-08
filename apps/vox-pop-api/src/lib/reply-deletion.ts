@@ -44,7 +44,7 @@ const MAX_DELETE_CALLS = 20;
 
 type ErrorEnvelope = ReturnType<typeof errorEnvelope>;
 
-export type ReplyDeletionResult =
+type ReplyDeletionResult =
     | { ok: true; status: 'deleted' | 'already-deleted' }
     | { ok: false; status: number; errorBody: ErrorEnvelope };
 

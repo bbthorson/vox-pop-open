@@ -60,7 +60,7 @@ function hashKey(key: string): string {
     return createHash('sha256').update(key).digest('hex');
 }
 
-export type CreateApiKeyResult =
+type CreateApiKeyResult =
     | { ok: true; key: string; summary: ApiKeySummary }
     | { ok: false; reason: 'limit_reached' };
 

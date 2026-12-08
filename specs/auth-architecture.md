@@ -559,13 +559,14 @@ place; do not restore this.
    profile exists and has a handle
 3. **Focus layout** (`app/(focus)/layout.tsx`) — same verification for
    `/onboard`, `/prompts/new`
-4. **API routes** — `getAuthenticatedUid()` uses the Bearer header when one is
-   presented, and the `__session` cookie when none is
+4. **API routes** — same-origin Next API routes verify sessions/origin directly
+   (previously wrapped by the retired `getAuthenticatedUid()` helper).
 
-### Server-side Auth (`packages/bff-client/auth-helper.ts`)
-- `getAuthenticatedUid()` uses `Authorization: Bearer` when one is presented and
-  the `__session` cookie when none is. **A presented bearer is conclusive**: a
-  failed one returns null rather than falling back.
+### Server-side Auth (retired `packages/bff-client/auth-helper.ts` + verifier)
+- Historically, `getAuthenticatedUid()` in the retired
+  `packages/bff-client/auth-helper.ts` used `Authorization: Bearer` when one was
+  presented and the `__session` cookie when none was. **A presented bearer was
+  conclusive**: a failed one returned null rather than falling back.
 
   It did fall through until collapse phase 4, and had to — the browser attached
   an **opaque** `vps_` token that only the BFF could resolve, so rejecting on the

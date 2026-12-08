@@ -20,7 +20,7 @@ export interface ActionSheetItem {
     onPress: () => void;
 }
 
-export interface ActionSheetProps {
+interface ActionSheetProps {
     visible: boolean;
     onClose: () => void;
     /** Optional heading above the items. */

@@ -66,7 +66,7 @@ import { logger } from './logger.js';
  * is also what stops anyone noticing.
  */
 
-export interface TtlSweepResult {
+interface TtlSweepResult {
     refreshTokens: number;
     oauthStates: number;
     handoffCodes: number;

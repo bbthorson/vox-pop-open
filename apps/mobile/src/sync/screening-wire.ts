@@ -38,7 +38,7 @@ export const ScreeningRuleWireSchema = z.object({
     expiresAt: WireTimestamp.nullish(),
     createdAt: WireTimestamp,
 });
-export type ScreeningRuleWire = z.infer<typeof ScreeningRuleWireSchema>;
+type ScreeningRuleWire = z.infer<typeof ScreeningRuleWireSchema>;
 
 /** `GET /api/v1/users/me/screening` — the whole allowlist, newest first. */
 export const ScreeningRuleListSchema = z.array(ScreeningRuleWireSchema);
@@ -64,7 +64,7 @@ export const ScreeningRowPayloadSchema = z.object({
     created_at: z.number(),
     updated_at: z.number(),
 });
-export type ScreeningRowPayload = z.infer<typeof ScreeningRowPayloadSchema>;
+type ScreeningRowPayload = z.infer<typeof ScreeningRowPayloadSchema>;
 
 /** Project a pulled rule onto a `screening_cache` row. */
 export function toScreeningRow(wire: ScreeningRuleWire, updatedAt: number): ScreeningRow {

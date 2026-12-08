@@ -42,8 +42,9 @@ class MockPointerEvent extends Event {
     }
 }
 
-// A file can opt into `// @vitest-environment node` (bff-client's server-side
-// tests do), and setup files still run there — with no `window`.
+// Pure-Node test files in reactPreset workspaces opt into
+// `// @vitest-environment node` (apps/web's API routes, etc.), and setup
+// files still run there — with no `window`.
 if (typeof window !== 'undefined') {
     window.PointerEvent = MockPointerEvent as unknown as typeof PointerEvent;
     window.HTMLElement.prototype.scrollIntoView = vi.fn();

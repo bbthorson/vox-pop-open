@@ -1,16 +1,16 @@
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
-export type PlanId = 'free' | 'creator_pro' | 'business' | 'enterprise';
-export type PlanTrack = 'individual' | 'organization';
+type PlanId = 'free' | 'creator_pro' | 'business' | 'enterprise';
+type PlanTrack = 'individual' | 'organization';
 
-export interface PlanFeature {
+interface PlanFeature {
     label: string;
     description?: string;
     included: boolean;
     comingSoon?: boolean;
 }
 
-export interface Plan {
+interface Plan {
     id: PlanId;
     track: PlanTrack;
     name: string;
@@ -236,12 +236,4 @@ export function getPlan(id: PlanId): Plan {
     const plan = PLANS.find(p => p.id === id);
     if (!plan) throw new Error(`Unknown plan: ${id}`);
     return plan;
-}
-
-export function getIndividualPlans(): Plan[] {
-    return PLANS.filter(p => p.track === 'individual');
-}
-
-export function getOrgPlans(): Plan[] {
-    return PLANS.filter(p => p.track === 'organization');
 }

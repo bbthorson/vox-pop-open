@@ -2,9 +2,9 @@ import React from 'react';
 import { cn } from '@/lib/cn';
 import { Text, View } from '@/tw';
 
-export type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline';
+type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline';
 
-export interface BadgeProps {
+interface BadgeProps {
     variant?: BadgeVariant;
     /** Extra classes for the pill container. */
     className?: string;

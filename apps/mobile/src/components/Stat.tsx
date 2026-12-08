@@ -1,6 +1,6 @@
 import { Text, View } from '@/tw';
 
-export interface StatProps {
+interface StatProps {
     label: string;
     /** `null` renders an em dash — "unknown", which is not the same claim as 0. */
     value: string | number | null;

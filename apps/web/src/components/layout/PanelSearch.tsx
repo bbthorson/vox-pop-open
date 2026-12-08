@@ -5,7 +5,7 @@ import { Search, X } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { PanelSearchInput } from './PanelSearchInput';
 
-export interface PanelSearchProps {
+interface PanelSearchProps {
     /** Whether the field is showing. Owned by the panel — see the note below. */
     open: boolean;
     onOpenChange: (open: boolean) => void;

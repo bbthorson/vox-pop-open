@@ -90,7 +90,7 @@ function systemOwnedKeysIn(
  * only thing that could put it right. A 403 naming the field is the answer that
  * survives being read months later.
  */
-export type ConnectorWriteActor = 'user' | 'system';
+type ConnectorWriteActor = 'user' | 'system';
 
 /**
  * ConnectorConfigService — the uniform control plane for connector settings

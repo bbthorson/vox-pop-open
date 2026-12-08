@@ -21,8 +21,6 @@ export { PEOPLE_SORT_OPTIONS } from 'shared/types/people';
 // `@vox-pop/shared/types/prompts` now. Every existing import site keeps working.
 export type { PromptSortKey, PromptStatusFilter } from 'shared/types/prompts';
 export {
-    DEFAULT_PROMPT_SORT,
-    DEFAULT_PROMPT_STATUS,
     PROMPT_SORT_OPTIONS,
     PROMPT_STATUS_OPTIONS,
 } from 'shared/types/prompts';

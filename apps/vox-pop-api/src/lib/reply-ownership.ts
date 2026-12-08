@@ -39,7 +39,7 @@ export type OwnershipResult = { ok: true } | { ok: false; status: number; errorB
  * fetch both a second time. This returns them instead; the boolean-only guard
  * below is a thin wrapper so neither behaviour drifts from the other.
  */
-export type ThreadContextResult =
+type ThreadContextResult =
     | { ok: true; target: AntiphonyPostView; root: AntiphonyPostView }
     | { ok: false; status: number; errorBody: ErrorEnvelope };
 

@@ -4,7 +4,7 @@ import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Pressable, Text } from '@/tw';
 import { PanelSearchInput } from './PanelSearchInput';
 
-export interface PanelSearchProps {
+interface PanelSearchProps {
     /** Whether the field is showing. Owned by the screen — see the note below. */
     open: boolean;
     onOpenChange: (open: boolean) => void;

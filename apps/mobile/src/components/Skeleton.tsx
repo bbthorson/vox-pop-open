@@ -8,7 +8,7 @@ import {
 import { cn } from '@/lib/cn';
 import { AnimatedView } from '@/tw/animated';
 
-export interface SkeletonProps {
+interface SkeletonProps {
     className?: string;
     testID?: string;
 }

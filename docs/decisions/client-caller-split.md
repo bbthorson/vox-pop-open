@@ -27,7 +27,7 @@ client component
 
 ### Caller inventory (31 distinct `(method, path)` flows)
 
-The audit reviewed every file with `'use client'` plus every hook + helper that runs in the browser. **All 31 client-side calls go through `api` or `authenticatedApi`** — no raw `fetch('/api/v1/...')`, no inline `<audio src='/api/v1/...'>`. The audio proxy URL is built via a `getAudioProxyUrl()` factory at `apps/web/src/config/dashboard.ts:17`.
+The audit reviewed every file with `'use client'` plus every hook + helper that runs in the browser. **All 31 client-side calls go through `api` or `authenticatedApi`** — no raw `fetch('/api/v1/...')`, no inline `<audio src='/api/v1/...'>`. At the time, the audio proxy URL was built via a `getAudioProxyUrl()` factory at `apps/web/src/config/dashboard.ts:17` (since retired).
 
 Endpoint groups, ordered by group:
 

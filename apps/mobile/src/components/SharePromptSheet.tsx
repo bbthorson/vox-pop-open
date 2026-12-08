@@ -12,7 +12,7 @@ import {
 import { ActionSheet, type ActionSheetItem } from './ActionSheet';
 import { toast } from './Toast';
 
-export interface SharePromptSheetProps {
+interface SharePromptSheetProps {
     /** The prompt being shared. `null` keeps the sheet closed. */
     target: PromptShareTarget | null;
     onClose: () => void;

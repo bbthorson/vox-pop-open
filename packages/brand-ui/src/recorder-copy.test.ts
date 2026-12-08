@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import type { RecorderErrorKind, RecorderInterruption } from '@antiphony/capture-kit';
 import { recorderErrorMessage, recorderInterruptionMessage } from './recorder-copy';

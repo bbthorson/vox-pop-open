@@ -24,7 +24,7 @@ import { useProfile } from './use-profile';
  * placeholder: redirecting on incomplete information is precisely how a gate
  * flashes the inbox at a user who is about to be pulled into onboarding.
  */
-export type OnboardingGateState = 'pending' | 'onboarding' | 'ready';
+type OnboardingGateState = 'pending' | 'onboarding' | 'ready';
 
 export function useOnboardingGate(): OnboardingGateState {
     const { user, initializing } = useAuth();

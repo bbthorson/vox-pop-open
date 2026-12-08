@@ -33,7 +33,7 @@ const MAX_RECEIPT_IDS = 1000;
 /** The one error, on a ticket or a receipt, that means the device itself is gone. */
 export const EXPO_DEVICE_GONE = 'DeviceNotRegistered';
 
-export interface ExpoMessage {
+interface ExpoMessage {
     title: string;
     body: string;
     /** Delivered to the app; the tap handler routes on it. */
@@ -135,7 +135,7 @@ export async function sendExpoPush(
 }
 
 /** A receipt's outcome: delivered to APNs/FCM, or the transport's error code (null if Expo gave none). */
-export type ExpoReceipt = { ok: true } | { ok: false; errorCode: string | null; message: string };
+type ExpoReceipt = { ok: true } | { ok: false; errorCode: string | null; message: string };
 
 /**
  * Fetch receipts for ticket ids. The map holds only the ids Expo answered for:

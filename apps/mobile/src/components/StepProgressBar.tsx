@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 import { View } from '@/tw';
 import { AnimatedView } from '@/tw/animated';
 
-export interface StepProgressBarProps {
+interface StepProgressBarProps {
     /** 0–100. */
     value: number;
     accessibilityLabel?: string;

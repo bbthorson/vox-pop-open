@@ -162,9 +162,9 @@ function resolvedErrorCodes(
 }
 
 /** Audience value for a route with no auth middleware. Not a session tier. */
-export const ANONYMOUS_AUDIENCE = 'anonymous';
+const ANONYMOUS_AUDIENCE = 'anonymous';
 
-export type RouteAudience = SessionAudience | typeof ANONYMOUS_AUDIENCE;
+type RouteAudience = SessionAudience | typeof ANONYMOUS_AUDIENCE;
 
 /** The bearer requirement, as every authenticated operation states it. */
 const BEARER: Record<string, string[]> = { bearerAuth: [] };

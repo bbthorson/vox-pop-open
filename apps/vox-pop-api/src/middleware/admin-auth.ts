@@ -91,7 +91,7 @@ declare module 'hono' {
  * way this value arrives, and a stray space must not silently drop an operator
  * from the allowlist.
  */
-export function parseAdminDids(raw: string | undefined): string[] {
+function parseAdminDids(raw: string | undefined): string[] {
     if (!raw) return [];
     return raw
         .split(',')
@@ -121,7 +121,7 @@ function adminDids(): string[] {
 }
 
 /** Is this DID allowed to operate the console? Empty allowlist ⇒ nobody. */
-export function isAdminDid(did: string | undefined): boolean {
+function isAdminDid(did: string | undefined): boolean {
     if (!did) return false;
     return adminDids().includes(did);
 }

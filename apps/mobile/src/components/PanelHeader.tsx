@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/cn';
 import { Text, View } from '@/tw';
 
-export interface PanelHeaderProps {
+interface PanelHeaderProps {
     /** Panel title, rendered small-caps and tracked for workspace density. */
     title?: string;
     /**

@@ -23,7 +23,7 @@ import {
     loadUserProfile,
 } from '../../../lib/ports/bindings.js';
 
-export const SendOtpBodySchema = z.object({
+const SendOtpBodySchema = z.object({
     phoneNumber: z.string().regex(/^\+[1-9]\d{6,14}$/, 'Must be a valid E.164 phone number').openapi({
         example: '+15551234567',
         description: 'E.164 format phone number',
@@ -33,12 +33,12 @@ export const SendOtpBodySchema = z.object({
     }),
 });
 
-export const SendOtpDataSchema = z.object({
+const SendOtpDataSchema = z.object({
     status: z.string(),
     phoneNumber: z.string(),
 });
 
-export const VerifyOtpBodySchema = z.object({
+const VerifyOtpBodySchema = z.object({
     phoneNumber: z.string().regex(/^\+[1-9]\d{6,14}$/, 'Must be a valid E.164 phone number').openapi({
         example: '+15551234567',
     }),
@@ -84,7 +84,7 @@ export const VerifyOtpDataSchema = z.object({
     }),
 });
 
-export const LinkOtpDataSchema = z.object({
+const LinkOtpDataSchema = z.object({
     phoneNumber: z.string(),
 });
 

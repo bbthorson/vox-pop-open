@@ -29,17 +29,17 @@ import type {
  * pure no-op pass-through and `/mcp` returns `404`.
  */
 
-export const MCP_PATH = '/mcp';
-export const OAUTH_AUTHORIZE_PATH = '/oauth/authorize';
-export const OAUTH_TOKEN_PATH = '/oauth/token';
-export const OAUTH_REGISTER_PATH = '/oauth/register';
-export const OAUTH_KV_BINDING = 'OAUTH_KV';
+const MCP_PATH = '/mcp';
+const OAUTH_AUTHORIZE_PATH = '/oauth/authorize';
+const OAUTH_TOKEN_PATH = '/oauth/token';
+const OAUTH_REGISTER_PATH = '/oauth/register';
+const OAUTH_KV_BINDING = 'OAUTH_KV';
 
 /** V1 is strictly read-only. */
 export const MCP_SCOPES = { read: 'voxpop:read' } as const;
 
 /** Sealed grant payload injected by `workers-oauth-provider` as `ctx.props`. */
-export interface McpGrantProps {
+interface McpGrantProps {
     did: string;
 }
 
@@ -71,7 +71,7 @@ export interface McpExecutionContext {
     auth?: OAuthResourceAuth;
 }
 
-export interface WorkerFetchHandler<Env = Record<string, unknown>> {
+interface WorkerFetchHandler<Env = Record<string, unknown>> {
     fetch(request: Request, env: Env, ctx: McpExecutionContext): Response | Promise<Response>;
 }
 

@@ -1,7 +1,7 @@
 import { cn } from '@vox-pop/ui/lib/utils';
 
 /** How the badge reads a count: exact up to 99, then "99+". */
-export function formatUnreadCount(count: number): string {
+function formatUnreadCount(count: number): string {
     return count > 99 ? '99+' : String(count);
 }
 

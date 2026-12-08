@@ -152,8 +152,6 @@ export function amplitudeFromSamples(
 // ---------------------------------------------------------------------------
 
 export {
-    CAPTION_HOLD_MS,
-    captionAt,
     chunkCaptions,
     clampLines,
     wrapLines,
@@ -265,12 +263,12 @@ export function waveformBars(amps: ArrayLike<number>, count: number): number[] {
 /** The listen dot slides aside and the reply dot arrives over this long. */
 export const OUTRO_MOVE_SECONDS = 0.9;
 /** "Reply with your voice" and the link fade in over this window, after the move starts. */
-export const OUTRO_TEXT_FROM_SECONDS = 0.45;
+const OUTRO_TEXT_FROM_SECONDS = 0.45;
 export const OUTRO_TEXT_TO_SECONDS = 1.15;
 /** Captions, ripples and progress fade out over this long once the audio ends. */
-export const OUTRO_FADE_SECONDS = 0.3;
+const OUTRO_FADE_SECONDS = 0.3;
 
-export interface OutroState {
+interface OutroState {
     /** 0 → 1, eased: listen dot to the side, reply dot in. */
     move: number;
     /** 0 → 1, eased: end-card text opacity. */
@@ -283,7 +281,7 @@ export interface OutroState {
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 /** Ease-in-out (cubic): no jolt at either end, so the move reads as calm. */
-export function easeInOut(x: number): number {
+function easeInOut(x: number): number {
     const v = clamp01(x);
     return v < 0.5 ? 4 * v * v * v : 1 - (-2 * v + 2) ** 3 / 2;
 }
@@ -308,7 +306,7 @@ export function outroState(t: number, audioSeconds: number): OutroState {
 // Length policy
 // ---------------------------------------------------------------------------
 
-export type ShareVideoLength =
+type ShareVideoLength =
     /** Within today's prompt cap — the normal case. */
     | { kind: 'ok' }
     /** A legacy prompt recorded before the 90 s cap; still under the ceiling. */

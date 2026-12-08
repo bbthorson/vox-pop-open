@@ -46,7 +46,7 @@ import { logger } from './../lib/logger.js';
  * merges buckets across services.
  */
 
-export interface TelephonyRateLimitOptions {
+interface TelephonyRateLimitOptions {
     /** Bucket segment of the key. Keeps presets counting independently. */
     bucket: string;
     /** Requests permitted per window. */

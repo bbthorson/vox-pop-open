@@ -129,7 +129,7 @@ function DotPairMark({ initials }: { initials: string }) {
     );
 }
 
-export interface PromptCardInput {
+interface PromptCardInput {
     title: string;
     handle: string;
     initials: string;
@@ -368,7 +368,7 @@ export function promptCard({
     );
 }
 
-export interface ProfileCardInput {
+interface ProfileCardInput {
     displayName?: string | null;
     handle: string;
     bio?: string | null;

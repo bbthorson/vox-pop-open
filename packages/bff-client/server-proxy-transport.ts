@@ -63,7 +63,7 @@ export function decodeUidClaim(token: string): string | null {
     }
 }
 
-export interface GetJsonOptions {
+interface GetJsonOptions {
     allowNull?: boolean;
     nullStatuses?: number[];
 }

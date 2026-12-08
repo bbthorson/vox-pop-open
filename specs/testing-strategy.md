@@ -234,7 +234,7 @@ whole suite would share one `read` bucket and start getting 429s mid-run.
 Specs sign in with `page.request.post('/api/auth/dev-login')` (or `e2e-login`
 for a named uid) and fail, never skip, when that route is missing.
 
-CI runs the suite in the `e2e` job of `ci.yml`. It is **not** a required check.
+CI runs the suite in `.github/workflows/e2e.yml` (scoped to `apps/web/`, `apps/vox-pop-api/`, and `packages/`). It is **not** a required check.
 
 ### Share video frame snapshots
 
@@ -254,7 +254,7 @@ All in `.github/workflows/ci.yml`, on every push and pull request:
 -   **Linting**: `npm run lint` (which includes `npm run lint:docs`).
 -   **Type Checking**: `npm run typecheck` ensures monorepo type safety across all workspaces.
 -   **Tests**: `npm run test -- --coverage`, plus the generated-file checks (`openapi:check -w @vox-pop/api`, `theme:check -w @vox-pop/mobile`).
--   **E2E**: the `e2e` job runs `npm run test:e2e -w @vox-pop/web` (not required; see above).
+-   **E2E**: `.github/workflows/e2e.yml` runs `npm run test:e2e -w @vox-pop/web` when `apps/web`, `apps/vox-pop-api`, or `packages/` change (not required; see above).
 -   **Build**: the `build` job builds the BFF Worker bundle (`build:cf -w @vox-pop/api`); the `Build <app> for Cloudflare (mirrors Workers Builds)` jobs do a scoped `npm ci` plus `build:cf` and a `wrangler deploy --dry-run` for web, public and embed. Root `npm run build` builds only one workspace and is not what CI relies on.
 
 ## Local Stack Testing (Dashboard UI)

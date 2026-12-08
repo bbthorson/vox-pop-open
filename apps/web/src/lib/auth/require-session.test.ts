@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import { SESSION_COOKIE_NAME } from '@vox-pop/bff-client/constants';
 

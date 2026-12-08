@@ -5,7 +5,7 @@ import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Text, View } from '@/tw';
 import { Button } from './Button';
 
-export interface EmptyStateProps {
+interface EmptyStateProps {
     icon?: LucideIcon;
     title: string;
     description: string;

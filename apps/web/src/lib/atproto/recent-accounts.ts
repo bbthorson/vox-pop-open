@@ -32,7 +32,7 @@ const SignedInAccountSchema = z.object({
     did: z.string().startsWith('did:'),
     handle: z.string().min(1).optional(),
 });
-export type SignedInAccount = z.infer<typeof SignedInAccountSchema>;
+type SignedInAccount = z.infer<typeof SignedInAccountSchema>;
 
 /** The cookie value for a completed sign-in. Server side, in the callback. */
 export function encodeSignedInAccount(account: SignedInAccount): string {

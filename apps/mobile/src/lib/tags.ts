@@ -20,9 +20,9 @@ export const MAX_TAGS = CRM_LIMITS.maxTags;
 export const MAX_TAG_LENGTH = CRM_LIMITS.tagMaxLength;
 
 /** Why a tag could not be added — the message the editor shows, or null. */
-export type TagRejection = 'empty' | 'duplicate' | 'full';
+type TagRejection = 'empty' | 'duplicate' | 'full';
 
-export interface TagAddResult {
+interface TagAddResult {
     tags: string[];
     /** null when the tag was added. */
     rejected: TagRejection | null;

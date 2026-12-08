@@ -102,7 +102,7 @@ const PersistedSessionSchema = z.object({
     user: SessionUserSchema,
 });
 
-export interface Session {
+interface Session {
     accessToken: string;
     accessExpiresAt: string;
     refreshToken: string;

@@ -16,11 +16,6 @@ import type { OutboxEntity, OutboxOp } from './ports';
  * directory, via the dedicated importContacts RPC, not the outbox.
  */
 
-// Declared in `ports.ts` so the pure half of the engine can name them without
-// importing this module (which opens the DB). Re-exported here because this is
-// where callers already look for them.
-export type { OutboxEntity, OutboxOp };
-
 /**
  * A write that has failed this many times is set aside: `pending()` stops
  * returning it so one permanently-failing row (a validation error, a malformed
@@ -31,7 +26,7 @@ export type { OutboxEntity, OutboxOp };
  * "Failed" means REJECTED, not unreachable — `sync/failure.ts` holds that
  * distinction, and it is what keeps a tunnel from retiring five writes.
  */
-export const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = 5;
 
 /** Listeners notified after a write is queued — see {@link onEnqueue}. */
 const enqueueListeners = new Set<() => void>();

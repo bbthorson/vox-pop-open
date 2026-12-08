@@ -5,7 +5,7 @@ import { Button } from '@/components/Button';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Pressable, Text, View } from '@/tw';
 
-export interface ConfirmDialogProps {
+interface ConfirmDialogProps {
     visible: boolean;
     /** Dismissal — the scrim, Android back, and the cancel button all call this. */
     onCancel: () => void;

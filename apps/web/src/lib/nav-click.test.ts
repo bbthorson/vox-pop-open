@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import type React from 'react';
 import { shouldHandleNavClick } from './nav-click';

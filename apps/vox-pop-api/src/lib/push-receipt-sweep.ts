@@ -30,7 +30,7 @@ const RECEIPT_KEPT_MS = 24 * 60 * 60 * 1000;
 /** Tickets read per pass. Bounds the pass; the rest wait an hour. */
 const BATCH = 1000;
 
-export interface PushReceiptSweepResult {
+interface PushReceiptSweepResult {
     checked: number;
     pruned: number;
     expired: number;

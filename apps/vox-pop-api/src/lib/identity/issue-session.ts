@@ -45,7 +45,7 @@ import type { ErrorCode } from '../error-codes.js';
  * that way rather than assuming the creator shape.
  */
 
-export interface IssueSessionOptions {
+interface IssueSessionOptions {
     /**
      * Claims to carry on the access token. Only `currentOrg` today, and it is
      * meaningful for creators alone — a responder has no org.
@@ -94,7 +94,7 @@ export abstract class AccountUnavailableError extends Error {
 }
 
 /** An operator disabled the account from the console. */
-export class AccountDisabledError extends AccountUnavailableError {
+class AccountDisabledError extends AccountUnavailableError {
     readonly code = ACCOUNT_DISABLED_CODE;
     constructor() {
         super('This account has been disabled');
@@ -106,7 +106,7 @@ export class AccountDisabledError extends AccountUnavailableError {
  * Its owner deactivated the account. Restoring it is an operator's job, so the
  * message says where to ask; the clients show their own copy for the code.
  */
-export class AccountDeactivatedError extends AccountUnavailableError {
+class AccountDeactivatedError extends AccountUnavailableError {
     readonly code = ACCOUNT_DEACTIVATED_CODE;
     constructor() {
         super('This account was deactivated. Contact support to restore it.');
@@ -156,7 +156,7 @@ export async function issueSession(
     };
 }
 
-export type RenewSessionResult =
+type RenewSessionResult =
     | { ok: true; uid: string; session: IssuedSession }
     | { ok: false; reason: 'unknown' | 'expired' | 'reused' };
 

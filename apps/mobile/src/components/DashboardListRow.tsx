@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/cn';
 import { Pressable, Text, View } from '@/tw';
 
-export interface DashboardListRowProps {
+interface DashboardListRowProps {
     /** Selected state — applies the primary left rail and the accent tint. */
     isSelected?: boolean;
     /** Press handler. Omit for a non-interactive row. */

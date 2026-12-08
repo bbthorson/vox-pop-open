@@ -16,7 +16,7 @@ import { ApiError } from '@/lib/api-error';
  * carrying one with a 400.
  */
 
-export interface CreatePromptInput {
+interface CreatePromptInput {
     title: string;
     description: string;
     blob: BlobRef;

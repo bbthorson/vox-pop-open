@@ -55,13 +55,13 @@ export interface ShareVideoInput {
 
 export type ShareVideoPhase = 'preparing' | 'audio' | 'video' | 'finishing';
 
-export interface ShareVideoProgress {
+interface ShareVideoProgress {
     phase: ShareVideoPhase;
     /** 0–1 across the whole render. */
     fraction: number;
 }
 
-export type ShareVideoErrorCode =
+type ShareVideoErrorCode =
     | 'audio-fetch'
     | 'audio-decode'
     | 'too-long'
@@ -69,7 +69,7 @@ export type ShareVideoErrorCode =
     | 'cancelled';
 
 /** A failure the dialog can explain in one sentence. */
-export class ShareVideoError extends Error {
+class ShareVideoError extends Error {
     constructor(
         readonly code: ShareVideoErrorCode,
         message: string,
@@ -80,7 +80,7 @@ export class ShareVideoError extends Error {
     }
 }
 
-export interface RenderOptions {
+interface RenderOptions {
     /** Frames are drawn here; the dialog shows it as a live preview. */
     canvas: HTMLCanvasElement;
     signal: AbortSignal;
@@ -118,7 +118,7 @@ function drainEncoder(encoder: { encodeQueueSize: number }): Promise<void> {
  * `next/font` self-hosts Arvo and Rubik under hashed family names and exposes
  * them as CSS variables; canvas needs the literal family list.
  */
-export function resolveFonts(): ShareVideoFonts {
+function resolveFonts(): ShareVideoFonts {
     const style = getComputedStyle(document.documentElement);
     const read = (name: string, fallback: string) => {
         const v = style.getPropertyValue(name).trim();

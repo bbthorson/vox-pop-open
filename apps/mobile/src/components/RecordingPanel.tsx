@@ -10,7 +10,7 @@ import { MAX_RECORDING_MS, type UseAudioRecorderResult } from '@/hooks/use-audio
 import { formatDuration } from '@/lib/format';
 import { Pressable, Text, View } from '@/tw';
 
-export interface RecordingPanelProps {
+interface RecordingPanelProps {
     recorder: UseAudioRecorderResult;
     /** Disables the controls while a publish is in flight. */
     disabled?: boolean;

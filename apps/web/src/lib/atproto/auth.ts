@@ -78,7 +78,6 @@ const FlowContextSchema = z.discriminatedUnion('mode', [
     }),
     z.object({ mode: z.literal('login-mobile'), verifier: VerifierSchema }),
 ]);
-export type AtprotoFlowContext = z.infer<typeof FlowContextSchema>;
 
 function storeBase(): string {
     const base = process.env.VOXPOP_API_BASE_URL;
@@ -239,7 +238,7 @@ const LOGIN_ERROR_REASONS: Partial<Record<SignInErrorEvent['code'], string>> = {
 };
 
 /** A callback that failed before {@link onSignIn}: send each flow back where it started. */
-export function onSignInError({ code, cause, request, flow }: SignInErrorEvent): Response {
+function onSignInError({ code, cause, request, flow }: SignInErrorEvent): Response {
     if (cause) logger.warn({ err: cause, code }, '[AT Proto] callback failed');
     // apps/mobile, by path: the one thing known even when the state couldn't be
     // read. The app's vocabulary: `cancelled`, `pds_error`, `invalid_session`.

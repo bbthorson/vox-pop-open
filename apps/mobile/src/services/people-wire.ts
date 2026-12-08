@@ -135,7 +135,7 @@ export interface PersonRow {
 }
 
 /** Address book, indexed for the join. Built once per list render, not per row. */
-export interface DeviceContactIndex {
+interface DeviceContactIndex {
     byTargetUid: Map<string, ContactRow>;
     byPhoneDigits: Map<string, ContactRow>;
 }

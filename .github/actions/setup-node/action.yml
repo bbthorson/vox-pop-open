@@ -20,11 +20,14 @@ description: >-
 # It does not run `npm ci`. The installs are genuinely different and the
 # differences are load-bearing, not incidental:
 #
-#   - `npm ci` at the root — the BFF, telephony, public and embed deploys.
-#   - `npm ci --workspace=apps/web` — ci.yml's `cloudflare-web-build` job and
-#     the inbox deploy, which must install exactly what Workers Builds installs
-#     and NOTHING from the root package.json. See the long note at that step:
-#     a mirror that installs more than the deploy does is not a mirror.
+#   - `npm ci` at the root — `ci.yml` (`build`), `e2e.yml`, `deadcode.yml`,
+#     and `mobile-e2e.yml`.
+#   - `npm ci --workspace=apps/<app>` — all five `deploy.yml` jobs (`api`,
+#     `telephony`, `web`, `public`, `embed`) and `ci.yml`'s Cloudflare build
+#     mirrors (`cloudflare-web-build`, `cloudflare-app-build`), which must
+#     install only what Workers Builds installs and NOTHING from the root
+#     package.json. See the long note at that step: a mirror that installs
+#     more than the deploy does is not a mirror.
 #
 # Folding the install in here would give one default that is wrong for one of
 # those two, and the wrong one is the one that fails silently — a root

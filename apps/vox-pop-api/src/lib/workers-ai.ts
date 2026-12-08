@@ -18,7 +18,7 @@
  * `@cloudflare/workers-types`, for the same reason `worker.ts` types its
  * `ScheduledController` by hand.
  */
-export interface WorkersAiBinding {
+interface WorkersAiBinding {
     run(model: string, inputs: Record<string, unknown>): Promise<unknown>;
 }
 

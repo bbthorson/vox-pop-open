@@ -28,7 +28,7 @@ import { z } from 'zod';
  * keeping the write.
  */
 
-export type FailureKind = 'transient' | 'permanent';
+type FailureKind = 'transient' | 'permanent';
 
 /**
  * A queued write this build cannot turn into a request — unparseable JSON in

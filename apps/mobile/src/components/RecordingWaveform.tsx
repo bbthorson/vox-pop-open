@@ -3,7 +3,7 @@ import { cn } from '@/lib/cn';
 import { barHeightPercent } from '@/lib/recording-levels';
 import { View } from '@/tw';
 
-export interface RecordingWaveformProps {
+interface RecordingWaveformProps {
     /** Levels in `0..1`, oldest first. From `useAudioRecorder().levels`. */
     levels: readonly number[];
     /** Live bars are tinted; a stopped waveform goes quiet. */

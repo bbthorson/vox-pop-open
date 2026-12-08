@@ -109,27 +109,6 @@ export interface VerifiedSession {
     [claim: string]: unknown;
 }
 
-/**
- * Checks access tokens.
- *
- * Deliberately separate from {@link AccessTokenIssuer} even though one class
- * implements both today. They have different scaling profiles (verification
- * runs per request, issuance per login), different failure consequences, and
- * — with asymmetric keys — different secrets: the checker needs only the public
- * half. Naming them apart is what makes that visible.
- */
-export interface AccessTokenVerifier {
-    /** Throws on anything invalid. The caller decides what that means. */
-    verify(token: string): Promise<VerifiedSession>;
-    /**
-     * Cheap shape test for routing a credential to the right verifier without
-     * paying failed attempts first. Reads unverified bytes, which is safe: the
-     * only thing riding on the answer is which verifier runs next, and that one
-     * checks the signature itself.
-     */
-    looksLikeMine(token: string): boolean;
-}
-
 // =============================================================================
 // Store
 // =============================================================================

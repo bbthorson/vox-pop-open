@@ -279,24 +279,6 @@ export function upsert(
     }
 }
 
-/** Re-index a contact's FTS row after its name/notes/tags change. */
-export function reindexFts(
-    contactId: string,
-    name: string,
-    notes: string | null,
-    tags: string | null,
-): void {
-    const db = getDb();
-    db.executeSync('BEGIN TRANSACTION');
-    try {
-        reindexFtsRows(db, contactId, name, notes, tags);
-        db.executeSync('COMMIT');
-    } catch (err) {
-        db.executeSync('ROLLBACK');
-        throw err;
-    }
-}
-
 // Delete-then-insert keeps the external-content FTS row canonical without
 // relying on triggers (op-sqlite FTS5 external-content triggers are fiddly in a
 // monorepo build; explicit maintenance is simpler and the write volume is low).

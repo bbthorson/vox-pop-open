@@ -137,7 +137,7 @@ export function formatMetrics(format: ShareVideoFormat | ShareVideoFormatId): Fo
 // Text fitting
 // ---------------------------------------------------------------------------
 
-export interface TitleFit {
+interface TitleFit {
     lines: string[];
     size: number;
 }

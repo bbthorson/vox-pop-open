@@ -16,7 +16,7 @@
  * - `play-and-record` right before opening the mic, because `playback` does
  *   not permit capture.
  */
-export type AudioSessionType = 'playback' | 'play-and-record';
+type AudioSessionType = 'playback' | 'play-and-record';
 
 export function setAudioSessionType(type: AudioSessionType): void {
   if (typeof navigator === 'undefined' || !('audioSession' in navigator)) return;

@@ -6,7 +6,7 @@ import { Building2 } from 'lucide-react';
 import { getSettingsSection, settingsItemsFor, type SettingsItemDescriptor } from 'shared/types/settings';
 import { HelpText, SettingsGroup, SettingsRow } from './primitives';
 
-export interface OrgOption {
+interface OrgOption {
   id: string;
   name: string;
   slug: string;

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { toPushDevice, urlBase64ToUint8Array } from './web-push-client';
 

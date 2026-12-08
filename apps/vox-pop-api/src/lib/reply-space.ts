@@ -139,7 +139,7 @@ export function readParentPostIdField(formData: FormData): { ok: true; value: st
     return { ok: true, value: raw };
 }
 
-export type ReplySpaceDeletion =
+type ReplySpaceDeletion =
     | { ok: true; outcome: 'deleted' | 'absent' | 'not-empty' }
     | { ok: false; status: number };
 

@@ -23,7 +23,6 @@ vi.mock('../../../lib/api-client.js', async (orig) => {
 });
 
 vi.mock('../../../lib/config.js', () => ({
-    getWebBaseUrl: () => 'https://web.test',
     getTelephonyBaseUrl: () => 'https://telephony.test',
 }));
 

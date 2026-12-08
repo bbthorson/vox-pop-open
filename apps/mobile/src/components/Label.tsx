@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/cn';
 import { Text } from '@/tw';
 
-export interface LabelProps {
+interface LabelProps {
     className?: string;
     children?: React.ReactNode;
 }

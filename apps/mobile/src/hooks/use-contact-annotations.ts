@@ -42,7 +42,7 @@ import * as contacts from '@/services/contacts';
  * search for — on exactly the contacts whose names nobody remembers.
  */
 
-export interface ContactAnnotations {
+interface ContactAnnotations {
     notes: string;
     tags: string[];
     /**

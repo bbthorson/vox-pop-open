@@ -86,7 +86,7 @@ const PAGE_LIMIT = 100;
 const MAX_PAGES = 1_000;
 const DEFAULT_ATTEMPTS = 5;
 
-export interface EraseAccountOptions {
+interface EraseAccountOptions {
     uid: string;
     /** The operator running the job, recorded in the audit row. */
     operatorDid: string;
@@ -98,7 +98,7 @@ export interface EraseAccountOptions {
     sleep?: (ms: number) => Promise<void>;
 }
 
-export interface ErasureReport {
+interface ErasureReport {
     auditId: string;
     deletedPosts: number;
     deletedPrompts: number;

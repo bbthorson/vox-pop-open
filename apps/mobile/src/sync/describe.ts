@@ -19,7 +19,7 @@ import { ScreeningRowPayloadSchema } from './screening-wire';
  * precisely the one that must still be listed and discardable.
  */
 
-export interface OutboxDescription {
+interface OutboxDescription {
     /** What the user did, in their words. */
     title: string;
     /** Which thing it was — a number, a name, an id. Empty when unknowable. */

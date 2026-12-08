@@ -46,7 +46,7 @@ export function replyDownloadFilename(parts: {
     });
 }
 
-export interface ResolvedReplyDownload {
+interface ResolvedReplyDownload {
     url: string;
     filename: string;
     format: 'mp3' | 'original';
@@ -91,12 +91,12 @@ const ORIGINAL_EXTENSIONS: Record<string, string> = {
 const DEFAULT_ORIGINAL_EXTENSION = 'webm';
 
 /** `audio/webm;codecs=opus` → `audio/webm`. Null for an absent or empty header. */
-export function baseMimeType(contentType: string | null | undefined): string | null {
+function baseMimeType(contentType: string | null | undefined): string | null {
     const base = contentType?.split(';')[0]?.trim().toLowerCase();
     return base ? base : null;
 }
 
-export function originalExtension(contentType: string | null | undefined): string {
+function originalExtension(contentType: string | null | undefined): string {
     const base = baseMimeType(contentType);
     return (base && ORIGINAL_EXTENSIONS[base]) || DEFAULT_ORIGINAL_EXTENSION;
 }

@@ -64,7 +64,7 @@ export const AdminOrgMembershipRowSchema = z.object({
 export type AdminOrgMembershipRow = z.infer<typeof AdminOrgMembershipRowSchema>;
 
 /** How a search string was read — returned so the screen can say so. */
-export type AdminUserSearchMode = 'recent' | 'phone' | 'did' | 'handle';
+type AdminUserSearchMode = 'recent' | 'phone' | 'did' | 'handle';
 
 /**
  * Classify one search input by its shape (§ 6.2): `+` → phone, `did:` → DID,

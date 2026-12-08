@@ -54,7 +54,7 @@ import voxPop from "../eslint-rules/index.mjs";
  */
 
 /** Build artefacts and vendored trees no workspace should lint. */
-export const sharedIgnores = [
+const sharedIgnores = [
     "dist/",
     "node_modules/",
     ".next/",
@@ -67,7 +67,7 @@ export const sharedIgnores = [
  * unused" — `catch (_err)` and destructured-and-dropped props both appear in
  * the tree. Spelled out here once so every workspace agrees on it.
  */
-export const unusedVarsOptions = {
+const unusedVarsOptions = {
     argsIgnorePattern: "^_",
     varsIgnorePattern: "^_",
     caughtErrorsIgnorePattern: "^_",
@@ -80,7 +80,7 @@ export const unusedVarsOptions = {
  * config lints it) and `packages/design-tokens`, whose config turns this
  * block's vitest rules back off for its own tests.
  */
-export const testFiles = ["**/*.test.{ts,tsx,mts,mjs}"];
+const testFiles = ["**/*.test.{ts,tsx,mts,mjs}"];
 
 const testConfig = {
     files: testFiles,
@@ -150,5 +150,3 @@ export const baseConfig = [
     },
     testConfig,
 ];
-
-export default baseConfig;

@@ -27,13 +27,13 @@
  */
 
 /** Long enough for a warm R2/CDN read, short enough not to lose the unfurl. */
-export const AVATAR_TIMEOUT_MS = 2_000;
+const AVATAR_TIMEOUT_MS = 2_000;
 
 /**
  * Generous for an avatar (they're stored small) while bounding what a hostile
  * or misconfigured URL can make the worker hold in memory.
  */
-export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 
 type ImageMime = 'image/png' | 'image/jpeg';
 
@@ -106,7 +106,7 @@ function toBase64(bytes: Uint8Array): string {
 
 const ALLOWED_AVATAR_HOSTS = new Set(['avatars.voxpop.audio', 'cdn.bsky.app']);
 
-export interface InlineAvatarOptions {
+interface InlineAvatarOptions {
     /** Injected in tests; the global `fetch` otherwise. */
     fetchImpl?: typeof fetch;
     timeoutMs?: number;

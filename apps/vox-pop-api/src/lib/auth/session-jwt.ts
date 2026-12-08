@@ -282,7 +282,7 @@ export async function sessionJwtKeyHealth(): Promise<{ ok: boolean }> {
 }
 
 /** Claims carried beyond the registered ones. Kept deliberately small. */
-export interface SessionJwtClaims {
+interface SessionJwtClaims {
     /** Active organization, when the user has one. Mirrors the Firebase custom claim. */
     currentOrg?: string | null;
     /**
@@ -310,7 +310,7 @@ export interface SessionJwtClaims {
     did?: string;
 }
 
-export interface MintedSessionJwt {
+interface MintedSessionJwt {
     token: string;
     /** Absolute expiry, for the caller's cookie `maxAge` and for logging. */
     expiresAt: Date;

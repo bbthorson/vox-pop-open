@@ -55,7 +55,7 @@ export type AntiphonyPostView = z.infer<typeof AntiphonyPostViewSchema>;
 // so the base is referenced rather than copied and the "prompt summary IS a post
 // view, plus app state" relationship survives into the document.
 /** See `AntiphonyPromptSummarySchema.engagement`. */
-export const PromptEngagementSchema = z
+const PromptEngagementSchema = z
     .object({
         /** Mean 1–10 score of scored replies; `null` when none are scored. */
         avgEngagementScore: z.number().nullable(),

@@ -32,9 +32,9 @@ export function toMcpAuthor(
     return out;
 }
 
-export const MCP_TRANSCRIPT_SNIPPET_MAX_CHARS = 500;
+const MCP_TRANSCRIPT_SNIPPET_MAX_CHARS = 500;
 
-export interface TruncatedTranscript {
+interface TruncatedTranscript {
     transcript?: string;
     transcriptTruncated?: boolean;
 }

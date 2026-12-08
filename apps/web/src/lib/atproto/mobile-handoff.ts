@@ -110,7 +110,7 @@ export async function signInWithAtprotoDid(
 }
 
 /** The credentials a mobile login yields. */
-export interface MobileSessionCredentials {
+interface MobileSessionCredentials {
     /** The session JWT the app presents on every request. */
     accessToken: string;
     accessExpiresAt: string;
@@ -128,7 +128,7 @@ export interface MobileSessionCredentials {
  * without re-testing each one. An earlier shape made them all optional and
  * pushed that testing onto the callback, which promptly checked only one.
  */
-export type MintedMobileSession =
+type MintedMobileSession =
     | ({ ok: true } & MobileSessionCredentials)
     | { ok: false; reason: string };
 

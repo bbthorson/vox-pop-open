@@ -11,7 +11,7 @@ import { cn } from '@vox-pop/ui/lib/utils';
  * handling all live there. Kept as its own component because it is the piece
  * that is purely presentational.
  */
-export interface PanelSearchControl {
+interface PanelSearchControl {
     value: string;
     onChange: (value: string) => void;
     placeholder?: string;

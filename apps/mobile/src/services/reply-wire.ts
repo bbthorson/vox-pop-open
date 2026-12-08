@@ -120,7 +120,6 @@ export const ReplyFeedSchema = z.object({
     items: z.array(ReplyWireSchema),
     nextCursor: z.string().nullable().default(null),
 });
-export type ReplyFeed = z.infer<typeof ReplyFeedSchema>;
 
 /**
  * The `data` payload of `GET /api/v1/replies/search`.
@@ -133,7 +132,6 @@ export const ReplySearchSchema = z.object({
     items: z.array(ReplyWireSchema),
     query: z.string(),
 });
-export type ReplySearch = z.infer<typeof ReplySearchSchema>;
 
 /**
  * Project one composed reply onto an `inbox_cache` row.

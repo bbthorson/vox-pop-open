@@ -46,7 +46,7 @@ import {
  * that repliers are "never required to hold an AT Protocol account". The header
  * is simply omitted for them — identical to the pre-existing behaviour.
  */
-export interface ActingIdentity {
+interface ActingIdentity {
     /** The app's stable actor id (the user id). Always present. */
     actingActor: string;
     /** The actor's linked AT Proto DID, when they have completed the OAuth ceremony. */

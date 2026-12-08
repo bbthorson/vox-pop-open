@@ -91,11 +91,6 @@ import {
  * `inbox-cache.ts` owns the merge rules the local writes rely on.
  */
 
-/** Cached voicemails, newest first — the whole cache, unfiltered. */
-export function listCached(): InboxRow[] {
-    return listCachedFeed({ view: 'all', promptId: null });
-}
-
 /**
  * The rendered inbox: every cached row matching `filters`, newest first.
  *

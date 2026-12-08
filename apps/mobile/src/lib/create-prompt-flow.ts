@@ -56,7 +56,7 @@ export interface CreatePromptState {
     attempts: number;
 }
 
-export type CreatePromptAction =
+type CreatePromptAction =
     | { type: 'SUBMIT' }
     | { type: 'UPLOADED'; blob: BlobRef }
     | { type: 'CREATED'; postId: string }

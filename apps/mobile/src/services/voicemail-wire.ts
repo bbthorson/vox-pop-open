@@ -4,7 +4,6 @@ import {
     voicemailPromptChoices as promptChoices,
     type ExtensionMap,
     type VoicemailExtensionRow,
-    type VoicemailRoutingLike,
     type VoicemailTarget as VoicemailTargetOf,
 } from '@vox-pop/shared/types/voicemail';
 import { z } from 'zod';
@@ -43,9 +42,6 @@ export type VoicemailRouting = z.infer<typeof VoicemailRoutingSchema>;
 export const VoicemailDefaultSchema = z.object({
     defaultPromptId: z.string().nullable(),
 });
-
-/** The routing shape the shared rules read, satisfied by {@link VoicemailRouting}. */
-export type { VoicemailRoutingLike };
 
 /** {@link VoicemailTargetOf} bound to mobile's prompt shape. */
 export type VoicemailTarget = VoicemailTargetOf<PromptItem>;
@@ -101,7 +97,7 @@ export function promptIdFromPickerValue(value: string): string | null {
 }
 
 /** One row of the greeting picker. Structurally `SheetPicker`'s `PickerOption`. */
-export interface VoicemailPickerOption {
+interface VoicemailPickerOption {
     value: string;
     label: string;
 }

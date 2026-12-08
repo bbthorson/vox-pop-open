@@ -68,14 +68,13 @@ export const PromptWireSchema = z.object({
         })
         .optional(),
 });
-export type PromptWire = z.infer<typeof PromptWireSchema>;
+type PromptWire = z.infer<typeof PromptWireSchema>;
 
 /** The paginated `data` payload of the prompts list endpoint. */
 export const PromptListSchema = z.object({
     items: z.array(PromptWireSchema),
     nextCursor: z.string().nullable().default(null),
 });
-export type PromptList = z.infer<typeof PromptListSchema>;
 
 /**
  * The flattened shape the prompt screens render.
@@ -166,7 +165,7 @@ export function findLivePrompt(items: readonly PromptItem[]): PromptItem | null 
  * - `offer`   — never asked for, or a previous try failed or was skipped.
  *   Asking again is safe: the route is idempotent.
  */
-export type CaptionsState = 'none' | 'ready' | 'pending' | 'offer';
+type CaptionsState = 'none' | 'ready' | 'pending' | 'offer';
 
 export function captionsState(prompt: Pick<PromptItem, 'audioUrl' | 'transcriptStatus'>): CaptionsState {
     if (prompt.audioUrl == null) return 'none';

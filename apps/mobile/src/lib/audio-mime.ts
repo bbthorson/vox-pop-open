@@ -42,7 +42,7 @@ const EXTENSION_MIME_TYPES: Readonly<Record<string, string>> = {
     ogg: 'audio/ogg',
 };
 
-export type AudioMimeResult =
+type AudioMimeResult =
     | { ok: true; mimeType: string; extension: string }
     | { ok: false; message: string };
 

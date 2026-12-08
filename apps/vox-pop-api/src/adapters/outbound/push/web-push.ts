@@ -20,7 +20,7 @@ import type { PushSendResult } from './expo-push.js';
  * With any of the three unset, web push is off and says so once per send.
  */
 
-export interface WebPushMessage {
+interface WebPushMessage {
     title: string;
     body: string;
     /** Where a click on the notification goes. */
@@ -28,7 +28,7 @@ export interface WebPushMessage {
     postId: string;
 }
 
-export interface WebPushTarget {
+interface WebPushTarget {
     endpoint: string;
     keys: { p256dh: string; auth: string };
 }

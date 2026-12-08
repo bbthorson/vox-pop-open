@@ -4,9 +4,9 @@ import { useThemeColors } from '@/hooks/use-theme-colors';
 import { TextInput, View } from '@/tw';
 import type { TextInputProps } from '@/tw';
 
-export type InputSize = 'default' | 'sm' | 'focus';
+type InputSize = 'default' | 'sm' | 'focus';
 
-export interface InputProps extends Omit<TextInputProps, 'className'> {
+interface InputProps extends Omit<TextInputProps, 'className'> {
     inputSize?: InputSize;
     /** Rendered inside the field, before the text (a search glyph, a country code). */
     leftSlot?: React.ReactNode;

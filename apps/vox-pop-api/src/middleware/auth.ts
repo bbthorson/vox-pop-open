@@ -145,7 +145,7 @@ export const optionalAuth = (options: RequireAuthOptions = {}): MiddlewareHandle
 /**
  * Which session tiers a route accepts. See {@link requireAuth}.
  */
-export interface RequireAuthOptions {
+interface RequireAuthOptions {
     /**
      * Session audiences allowed through. Defaults to `['creator']`.
      *

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { formatPhone, formatPhoneDisplay, toE164US } from './phone-format';
 

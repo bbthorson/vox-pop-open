@@ -19,9 +19,9 @@ import { AlertCircle, CheckCircle2, Info } from 'lucide-react-native';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Pressable, Text, View } from '@/tw';
 
-export type ToastVariant = 'success' | 'error' | 'message';
+type ToastVariant = 'success' | 'error' | 'message';
 
-export interface ToastItem {
+interface ToastItem {
     id: number;
     variant: ToastVariant;
     text: string;

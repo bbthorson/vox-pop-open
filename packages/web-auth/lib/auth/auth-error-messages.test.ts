@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { AuthErrorSchema, type AuthError } from '@vox-pop/web-auth/ports/auth-port';
 import { describeAuthError, type AuthErrorRecovery } from './auth-error-messages';

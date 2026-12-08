@@ -97,7 +97,7 @@ function readConfigRequest(auth: ForwardingAuth) {
 }
 
 /** The viewer facts telephony needs from the BFF: who they are, what they pay for. */
-export interface ResolvedViewer {
+interface ResolvedViewer {
     uid: string;
     /**
      * Account tier from `ProfileViewSelfSchema`. Absent on legacy docs, which

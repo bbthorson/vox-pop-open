@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { SHARE_FORMATS, h264CodecFor, h264Level, shareVideoFormat } from './format';
 import {

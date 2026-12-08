@@ -40,7 +40,6 @@ import {
  * reads the whole menu — default plus every extension — in ONE round trip.
  */
 
-export { EXTENSION_PATTERN } from '@vox-pop/shared/types/voicemail';
 export {
     ExtensionTakenError,
     TooManyExtensionsError,

@@ -158,7 +158,7 @@ export function usePushNotifications(): void {
     }, [lastResponse, uid, refreshInbox, router]);
 }
 
-export interface PushSettings {
+interface PushSettings {
     /** True until the first read of OS permission + server registration lands. */
     isLoading: boolean;
     /** False on a device that cannot hold a push token (simulator, no Play Services, no EAS project id). */

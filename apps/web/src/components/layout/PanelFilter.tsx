@@ -9,13 +9,13 @@ import {
     SelectValue,
 } from '@vox-pop/ui/components/ui/select';
 
-export interface ListControlOption {
+interface ListControlOption {
     value: string;
     label: string;
 }
 
 /** One picker slot in a {@link PanelHeader}'s trailing cluster. */
-export interface PanelFilterControl {
+interface PanelFilterControl {
     /** Stable id, wired to the trigger so tests and labels can find it. */
     id: string;
     /**

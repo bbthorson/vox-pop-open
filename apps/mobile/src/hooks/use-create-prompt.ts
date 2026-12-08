@@ -46,7 +46,7 @@ import { clearPromptDraft, loadPromptDraft, savePromptDraft } from '@/services/p
 /** How long typing settles before the draft is rewritten to disk. */
 const DRAFT_SAVE_DEBOUNCE_MS = 600;
 
-export interface UseCreatePromptResult {
+interface UseCreatePromptResult {
     recorder: ReturnType<typeof useAudioRecorder>;
     title: string;
     setTitle: (value: string) => void;

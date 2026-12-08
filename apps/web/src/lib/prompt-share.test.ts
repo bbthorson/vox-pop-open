@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import type { PromptView } from 'shared/types/views';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';

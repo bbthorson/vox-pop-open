@@ -1,6 +1,6 @@
 import { AudioDot, type AudioDotProps } from './AudioDot';
 
-export type AudioPlayerProps = AudioDotProps;
+type AudioPlayerProps = AudioDotProps;
 
 /**
  * Voicemail and prompt playback — renders the brand `AudioDot`.

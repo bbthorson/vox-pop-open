@@ -36,7 +36,7 @@ import { fetchUpstream, type CallOptions } from './antiphony-client.js';
  */
 
 /** One query-string value. Arrays become a repeated parameter (`?uri=a&uri=b`). */
-export type XrpcParamValue = string | number | boolean;
+type XrpcParamValue = string | number | boolean;
 
 /** Query parameters. `undefined` entries are left out, so optional params can be passed through as-is. */
 export type XrpcParams = Record<string, XrpcParamValue | readonly XrpcParamValue[] | undefined>;
@@ -55,7 +55,7 @@ export type XrpcCall =
  * tenant-level methods (`getStats`, the remote-post family) need none of them;
  * they are here for the hosted-post methods that act for a user.
  */
-export type XrpcOptions = Pick<CallOptions, 'actingActor' | 'actingActorDid' | 'idempotencyKey' | 'timeoutMs'>;
+type XrpcOptions = Pick<CallOptions, 'actingActor' | 'actingActorDid' | 'idempotencyKey' | 'timeoutMs'>;
 
 /**
  * The `error` name used when Antiphony answered non-2xx without a well-formed

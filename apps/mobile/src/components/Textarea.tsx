@@ -4,7 +4,7 @@ import { useThemeColors } from '@/hooks/use-theme-colors';
 import { TextInput } from '@/tw';
 import type { TextInputProps } from '@/tw';
 
-export interface TextareaProps extends Omit<TextInputProps, 'className' | 'multiline'> {
+interface TextareaProps extends Omit<TextInputProps, 'className' | 'multiline'> {
     className?: string;
 }
 

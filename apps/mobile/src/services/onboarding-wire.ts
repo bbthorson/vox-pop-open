@@ -32,7 +32,7 @@ import { fieldErrorsFromZod, type FieldErrors } from '@/lib/form-errors';
  * property of a profile. Keeping it out means this function is total over the
  * data it actually receives.
  */
-export type OnboardingGate = 'onboarding' | 'ready';
+type OnboardingGate = 'onboarding' | 'ready';
 
 /**
  * Does this profile let the app do its job?

@@ -1,5 +1,4 @@
 import { maskPhoneNumber } from 'shared/utils/phone-mask';
-import { logger } from './logger.js';
 
 /**
  * Which countries Vox Pop will place a call or send an SMS to.
@@ -88,26 +87,4 @@ export function destinationForLog(phoneNumber: string | undefined): { callingPre
         callingPrefix: /^\+\d{3}/.test(trimmed) ? trimmed.slice(0, 4) : '',
         phoneNumber: maskPhoneNumber(trimmed),
     };
-}
-
-/**
- * Refuse and log, or allow. Wraps the check so the two call sites log the same
- * shape — an IRSF probe is only useful to an operator if the destination that
- * was tried is in the line.
- */
-export function assertAllowedDestination(phoneNumber: string, context: string): void {
-    if (isAllowedDestination(phoneNumber)) return;
-    logger.warn(
-        { ...destinationForLog(phoneNumber), context, allowed: allowedCallingCodes() },
-        '[geo] refusing traffic to a destination outside the allowed calling codes',
-    );
-    throw new GeoPermissionError(phoneNumber);
-}
-
-/** Thrown when a destination is outside the allowlist. */
-export class GeoPermissionError extends Error {
-    constructor(readonly phoneNumber: string) {
-        super('That phone number is in a country Vox Pop does not currently support');
-        this.name = 'GeoPermissionError';
-    }
 }

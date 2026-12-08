@@ -18,87 +18,93 @@
     ".": {
       "entry": [
         "eslint-rules/*.mjs",
-        "scripts/*.{mjs,ts}"
-      ]
+        "scripts/*.{mjs,ts}",
+        "vitest-config/wire-contract.ts"
+      ],
+      "ignoreBinaries": ["wrangler"]
     },
 
     "apps/web": {
       "entry": [
+        "open-next.config.ts",
+        "public/fonts/fallback-fonts.css",
+        "scripts/share-video-frames.{mjs,entry.ts}",
         "src/scripts/*.{js,mjs}",
         "src/sw-template.js",
         "e2e/**/*.spec.ts"
-      ]
+      ],
+      "ignoreDependencies": ["@atproto/jwk-jose", "esbuild"]
     },
-    "apps/embed": { "entry": ["public/widget.js"] },
+
+    "apps/embed": {
+      "entry": ["public/widget.js"],
+      "ignoreDependencies": ["preact"]
+    },
+
+    "apps/public": {
+      "ignoreDependencies": ["cloudflare"]
+    },
+
+    "apps/vox-pop-api": {
+      "entry": ["scripts/generate-*.mjs"],
+      "ignoreBinaries": ["gcloud"]
+    },
 
     // expo-router does file-system routing over app/; knip has no expo plugin.
-    //
-    // src/components and src/tw are entry points rather than ignores. They are
-    // the shared primitive inventory — DashboardListRow, the form controls, the
-    // className-enabled RN wrappers — built ahead of the Phase 3–6 screens that
-    // consume them, so nothing under app/ reaches most of them yet. Listing
-    // them as roots keeps knip traversing their imports (which is what marks
-    // clsx, tailwind-merge and expo-image as used); an `ignore` would hide the
-    // files and report those dependencies as dead. Drop these two globs once
-    // the tab screens import the inventory directly.
+    // app.json wires ./plugins/with-*, src/tw/index.tsx is the styling-firewall
+    // wrapper module, and postcss.config.mjs / src/test/{tw,tw-animated}.tsx
+    // are loaded by Expo CSS / vitest.screens.config.ts.
     "apps/mobile": {
       "entry": [
         "index.ts",
         "app/**/*.{ts,tsx}",
         "metro.config.js",
-        "src/components/**/*.tsx",
-        "src/tw/**/*.tsx"
-      ]
-    },
-
-    // test/empty.ts is a vitest alias target for the `server-only` marker,
-    // wired via path.resolve() in vitest.config.ts — knip can't follow that.
-    "packages/bff-client": { "entry": ["test/empty.ts"] }
+        "postcss.config.mjs",
+        "plugins/with-*.js",
+        "src/tw/index.tsx",
+        "src/test/tw.tsx",
+        "src/test/tw-animated.tsx"
+      ],
+      "ignoreDependencies": [
+        "@tailwindcss/postcss",
+        "expo-updates",
+        "expo-system-ui",
+        "jsdom"
+      ],
+      "ignoreBinaries": ["maestro"]
+    }
   },
-
-  // apps/mobile is the Phase-0 greenfield scaffold (PR #748): sync flush/pull,
-  // contact import, and audio playback are built but deliberately not wired to
-  // a caller yet. See specs/future/mobile-app.md. Remove this block when the
-  // sync engine is wired — at that point these SHOULD be reachable, and a
-  // finding here would be a real bug.
-  "ignore": [
-    "apps/mobile/src/lib/api-client.ts",
-    "apps/mobile/src/lib/api-error.ts",
-    "apps/mobile/src/lib/envelope.ts",
-    "apps/mobile/src/lib/telephony-client.ts",
-    "apps/mobile/src/services/screening.ts",
-    "apps/mobile/src/sync/engine.ts",
-    "apps/mobile/src/sync/outbox.ts"
-  ],
 
   "ignoreDependencies": [
     // Consumed through eslint-config-next's flat-compat indirection.
-    "eslint-config-next",
     "@next/eslint-plugin-next",
     "eslint-plugin-react",
     "eslint-plugin-react-hooks",
-    "eslint-plugin-import",
     "globals",
+
+    // Shared root eslint-config/base.mjs and vitest-config/react.ts configs.
+    "@eslint/js",
+    "typescript-eslint",
+    "@typescript-eslint/parser",
+    "@vitejs/plugin-react",
 
     // Imported via tsconfig path aliases (e.g. `shared/*` ->
     // ../../packages/shared/*) rather than by package name, so knip can't tie
     // the import back to the dependency. See
     // specs/archive/dx-live-package-consumption.md — if that drift is ever fixed,
-    // drop these three and the findings become real again.
+    // drop these and the findings become real again.
     "@vox-pop/shared",
-    "@vox-pop/design-tokens",
     "@vox-pop/hosted",
 
-    // apps/mobile source-imports the pure leaves of this package by path
-    // (`@vox-pop/ui/lib/utils/get-initials`), resolved through the
-    // `@vox-pop/ui/*` mapping in apps/mobile/tsconfig.json. It is deliberately
-    // NOT a dependency in apps/mobile/package.json: the package is a DOM
-    // component library and declaring it would invite the barrel import that
-    // apps/mobile/eslint.config.mjs exists to ban. Expect @vox-pop/bff-client and
-    // @vox-pop/web-auth to land here for the same reason in Phase 2/3.
+    // apps/mobile source-imports the pure leaves of these packages by path
+    // (`@vox-pop/ui/lib/utils/get-initials`, `@vox-pop/web-auth/lib/phone-format`),
+    // resolved through tsconfig path mappings. Kept out of apps/mobile/package.json
+    // intentionally so no workspace barrel import can slip in.
     "@vox-pop/ui",
+    "@vox-pop/web-auth",
 
     // Declared in root package.json purely to force hoisting a single instance across the monorepo.
-    "zod"
+    "zod",
+    "lightningcss"
   ]
 }

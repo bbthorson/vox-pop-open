@@ -23,7 +23,7 @@ const byAuthorPath = (authorUid: string, limit: number, cursor?: string) => {
 };
 
 /** How many of a person's prompts the Relationships panel previews. */
-export const PERSON_PROMPTS_PREVIEW = 3;
+const PERSON_PROMPTS_PREVIEW = 3;
 const PERSON_PROMPTS_PAGE_SIZE = 20;
 
 /**

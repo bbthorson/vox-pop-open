@@ -11,7 +11,7 @@ import { Input } from './Input';
  * contract as `apps/web/src/components/layout/PanelSearchInput.tsx` so the
  * per-tab call sites port unchanged.
  */
-export interface PanelSearchControl {
+interface PanelSearchControl {
     value: string;
     onChange: (value: string) => void;
     placeholder?: string;

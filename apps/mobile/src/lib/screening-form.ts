@@ -21,16 +21,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPIRY_DAYS: Record<Exclude<ExpiryChoice, 'never'>, number> = { '1d': 1, '7d': 7, '30d': 30 };
 
 /** Matches `ScreeningRuleInputSchema.label`'s `.max(120)`. */
-export const LABEL_MAX = 120;
+const LABEL_MAX = 120;
 
-export interface ScreeningFormInput {
+interface ScreeningFormInput {
     number: string;
     label: string;
     action: 'allow' | 'screen';
     expiry: ExpiryChoice;
 }
 
-export type BuildRuleResult =
+type BuildRuleResult =
     | { ok: true; rule: ScreeningRow }
     | { ok: false; error: string };
 

@@ -36,7 +36,7 @@ import { ScreeningRuleListSchema, toScreeningRow } from './screening-wire';
  * failure on either sets `stalled`, which is what makes the scheduler back off.
  */
 
-export interface PullResult {
+interface PullResult {
     /** Rows written to a mirror — upserts plus deletions. */
     pulled: number;
     /** True when a source was unreachable. */

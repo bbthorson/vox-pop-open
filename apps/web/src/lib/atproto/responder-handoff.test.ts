@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import {

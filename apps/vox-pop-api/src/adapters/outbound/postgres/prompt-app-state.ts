@@ -168,7 +168,7 @@ export async function setPromptModeration(
 }
 
 /** One `prompt_app_state` row as the console lists it. */
-export interface PromptStateListRow {
+interface PromptStateListRow {
     postId: string;
     replyCount: number;
     lastReplyAt: Date | null;

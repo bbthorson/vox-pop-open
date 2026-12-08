@@ -87,7 +87,7 @@ const P256_HALF_N = P256_N >> 1n;
  * Swapping `s` for `n - s` touches only the signature bytes. The header and
  * payload, and so the signed input, are unchanged.
  */
-export function toLowS(jwt: string): string {
+function toLowS(jwt: string): string {
     const [header, payload, signature] = jwt.split('.');
     const sig = Buffer.from(signature, 'base64url');
     // ES256 in a JWT is raw r || s, 32 bytes each (RFC 7518 § 3.4).

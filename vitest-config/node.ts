@@ -1,6 +1,11 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
 import { workspaceAliases } from './aliases';
 import { sharedTestDefaults } from './defaults';
+
+/** Runs first in every file's VM context to isolate `process.env` under `vmThreads`. */
+const envIsolationSetup = path.join(path.dirname(fileURLToPath(import.meta.url)), 'env-isolation.ts');
 
 /**
  * Vitest baseline for the Node/Worker-side workspaces — the Hono BFF, the
@@ -17,6 +22,7 @@ import { sharedTestDefaults } from './defaults';
  */
 export function nodePreset(overrides: ViteUserConfig = {}): ViteUserConfig {
     const { test: testOverrides, resolve: resolveOverrides, ...rest } = overrides;
+    const { setupFiles = [], ...testRest } = testOverrides ?? {};
 
     return defineConfig({
         ...rest,
@@ -27,7 +33,8 @@ export function nodePreset(overrides: ViteUserConfig = {}): ViteUserConfig {
         test: {
             ...sharedTestDefaults,
             environment: 'node',
-            ...testOverrides,
+            ...testRest,
+            setupFiles: [envIsolationSetup, ...(Array.isArray(setupFiles) ? setupFiles : [setupFiles])],
         },
     });
 }

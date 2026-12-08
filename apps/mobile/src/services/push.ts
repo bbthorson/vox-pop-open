@@ -77,9 +77,9 @@ const TOKEN_KEY = 'voxpop.push.expo-token';
 /** Set once the soft-ask has been answered either way. See `PushPrimer`. */
 const PRIMER_KEY = 'voxpop.push.primer-seen';
 
-export type PushPermissionStatus = 'granted' | 'denied' | 'undetermined';
+type PushPermissionStatus = 'granted' | 'denied' | 'undetermined';
 
-export interface PushPermissionState {
+interface PushPermissionState {
     status: PushPermissionStatus;
     /**
      * False once the OS will no longer show the prompt — Android 13+ locks it
@@ -161,7 +161,7 @@ export async function getExpoPushToken(): Promise<string | null> {
  * Separate from {@link registerDevice} so a caller that already holds a token
  * does not fetch it again.
  */
-export async function registerDeviceToken(token: string): Promise<void> {
+async function registerDeviceToken(token: string): Promise<void> {
     await apiClient.postData<null>('/notifications/register-device', { kind: 'expo', token });
     await AsyncStorage.setItem(TOKEN_KEY, token);
 }
@@ -210,7 +210,7 @@ export async function disableDevice(): Promise<void> {
     await AsyncStorage.removeItem(TOKEN_KEY);
 }
 
-export interface PushState {
+interface PushState {
     permission: PushPermissionState;
     /**
      * False when this device cannot hold a push token at all — a

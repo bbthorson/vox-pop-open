@@ -56,7 +56,7 @@ import {
  * old orange and is never used here. Alpha variants are the same tokens with
  * an alpha channel, never new colors.
  */
-export const SHARE_VIDEO_COLORS = {
+const SHARE_VIDEO_COLORS = {
     ground: `hsl(${darkTokens.background})`,
     ink: `hsl(${darkTokens.foreground})`,
     muted: `hsl(${darkTokens.mutedForeground})`,
@@ -99,7 +99,7 @@ export interface ShareVideoFrameMeta {
     waveform?: readonly number[];
 }
 
-export type FrameContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+type FrameContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 /**
  * Four rings, each living 2.4 s: spaced far enough apart to read as separate
@@ -107,16 +107,6 @@ export type FrameContext = CanvasRenderingContext2D | OffscreenCanvasRenderingCo
  */
 const RIPPLE_COUNT = 4;
 const RIPPLE_LIFE_MS = 2400;
-
-/**
- * Burned-in caption box for the default (square) format. `size` is the font
- * size in px, `maxWidth` in px. Kept for callers that read it; per-format
- * values come from `formatMetrics`.
- */
-export const CAPTION = (() => {
-    const m = formatMetrics('square');
-    return { size: m.captionSize, maxWidth: m.captionWidth, maxLines: m.captionMaxLines } as const;
-})();
 
 const captionFont = (m: FormatMetrics, body: string) => `600 ${m.captionSize}px ${body}`;
 
@@ -235,11 +225,6 @@ function prepare(ctx: FrameContext, meta: ShareVideoFrameMeta): Prepared {
     };
     prepared.set(meta, p);
     return p;
-}
-
-/** The layout a meta will be drawn with — for tests and the snapshot harness. */
-export function frameLayoutFor(ctx: FrameContext, meta: ShareVideoFrameMeta): FrameLayout {
-    return prepare(ctx, meta).layout;
 }
 
 // ---------------------------------------------------------------------------

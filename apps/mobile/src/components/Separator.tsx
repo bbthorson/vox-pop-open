@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/cn';
 import { View } from '@/tw';
 
-export interface SeparatorProps {
+interface SeparatorProps {
     orientation?: 'horizontal' | 'vertical';
     className?: string;
 }

@@ -120,6 +120,8 @@ apps/web/public/sw.js
 # output, and `npm run icons:check` (run by ci.yml) diffs against it. It sat
 # here untracked until 2026-11-06, which froze the committed set.
 !/scripts/generate-icons.mjs
+# Bounded-concurrency workspace script runner used by root `lint` and `typecheck`.
+!/scripts/run-workspaces.mjs
 
 # log files
 *.log

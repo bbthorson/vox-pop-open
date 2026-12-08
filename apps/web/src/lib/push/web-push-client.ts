@@ -40,7 +40,7 @@ export function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer
 }
 
 /** The active service worker registration, registering `/sw.js` if there is none yet. */
-export async function ensureRegistration(): Promise<ServiceWorkerRegistration> {
+async function ensureRegistration(): Promise<ServiceWorkerRegistration> {
     const existing = await navigator.serviceWorker.getRegistration();
     if (existing) return existing;
     await navigator.serviceWorker.register('/sw.js');

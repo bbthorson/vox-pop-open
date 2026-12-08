@@ -41,7 +41,7 @@ const PAGE_SIZE = 100;
  */
 const MAX_PAGES = 100;
 
-export type DeactivationResult =
+type DeactivationResult =
     | { ok: true; archivedPrompts: number }
     | { ok: false; reason: 'prompts_unavailable'; upstreamStatus: number };
 

@@ -60,5 +60,3 @@ export async function disconnectBluesky(): Promise<void> {
 export async function deleteAccount(): Promise<void> {
     await apiClient.postData<null>('/users/me/delete', { confirm: true });
 }
-
-export type { OrganizationItem };

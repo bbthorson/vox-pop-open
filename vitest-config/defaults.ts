@@ -33,12 +33,21 @@ import { sharedExclude } from './aliases';
  * Off means a missing import is a ReferenceError on the first run, which is
  * all the enforcement the convention needs.
  *
- * ## `LOG_LEVEL`
+ * `LOG_LEVEL`: every pino logger in the tree (BFF, telephony, bff-client) reads it.
+ * Eighty-five test files used to set it to `silent` by hand on their first line.
  *
- * Every pino logger in the tree (BFF, telephony, bff-client) reads it. Eighty-
- * five test files used to set it to `silent` by hand on their first line.
+ * ## `pool: 'vmThreads'`
+ *
+ * Reuses Node worker threads across files while running each file in its own
+ * `node:vm` context, avoiding ~388 fresh process/jsdom startups. Because
+ * `process.env` is shared on the thread across VM contexts, `vitest-config/env-isolation.ts`
+ * snapshots and restores `process.env` around every test file.
+ * `vmMemoryLimit: '180Mb'` recycles workers periodically so VM contexts and V8
+ * precise-coverage tables stay bounded during standalone `--coverage` runs.
  */
 export const sharedTestDefaults = {
+    pool: 'vmThreads',
+    vmMemoryLimit: '180Mb',
     globals: false,
     exclude: sharedExclude,
     env: { LOG_LEVEL: 'silent' },

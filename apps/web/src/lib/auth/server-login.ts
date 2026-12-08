@@ -175,7 +175,7 @@ function parseSessionResponse(data: unknown, path: string, reason: string): Sess
 }
 
 /** What a completed login yields: one access credential, one way to renew it. */
-export interface ServerLoginCredentials {
+interface ServerLoginCredentials {
     sessionJwt: string;
     /**
      * ISO 8601 expiry of `sessionJwt`.
@@ -288,7 +288,7 @@ export async function completeServerLogin(uid: string): Promise<ServerLoginCrede
  * the readable cookie is now a copy of the access token this call already
  * returns.
  */
-export type RefreshSessionResult =
+type RefreshSessionResult =
     | { ok: true; pair: SessionResponse }
     | { ok: false; reason: 'rejected' | 'transient' };
 

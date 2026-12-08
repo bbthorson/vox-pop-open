@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { personLabel, personLabelOrEmpty, ANONYMOUS_PERSON_LABEL } from './person-label';
 import type { EnrichedReplier } from 'shared/types/views';

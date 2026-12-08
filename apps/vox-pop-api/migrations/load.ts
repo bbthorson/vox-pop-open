@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 
 const MIGRATIONS_DIR = dirname(fileURLToPath(import.meta.url));
 
-export interface Migration {
+interface Migration {
     /** `0001_wave1_leaf_adapters.sql` — the primary key in `schema_migrations`. */
     filename: string;
     sql: string;

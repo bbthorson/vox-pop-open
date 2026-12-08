@@ -22,7 +22,7 @@ import { toProfileViewBasic, type ProfileView, type ReplierForOwner } from 'shar
  * `ensureUserForPhone` with `handle: ''`, and an empty string is not a handle.
  * Matches `replierLabel` (`lib/reply-download.ts`).
  */
-export function hasPublicHandle(profile: Pick<ProfileView, 'handle'>): boolean {
+function hasPublicHandle(profile: Pick<ProfileView, 'handle'>): boolean {
     return Boolean(profile.handle);
 }
 

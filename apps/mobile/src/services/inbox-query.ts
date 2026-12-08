@@ -87,7 +87,7 @@ export function buildSearchPath(query: string, filters: InboxFilters): string {
 }
 
 /** A SQL fragment plus its bound parameters — never interpolated by hand. */
-export interface SqlPredicate {
+interface SqlPredicate {
     /** `''` when nothing is filtered, otherwise a leading `WHERE`. */
     clause: string;
     params: (string | number)[];

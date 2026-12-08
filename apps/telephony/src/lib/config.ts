@@ -6,10 +6,6 @@
  *
  * Env vars:
  *
- *   - `WEB_BASE_URL` — apps/web's public origin (e.g. `https://voxpop.fm`).
- *     Used to build links embedded in outbound SMS invites (e.g. the /invite
- *     link a first-time caller receives).
- *
  *   - `TELEPHONY_PUBLIC_BASE_URL` — this service's OWN public origin (its
  *     Cloud Run URL). Twilio now calls telephony directly (PR-E4), so the
  *     webhook URLs we hand to Twilio — the voice URL on a provisioned
@@ -18,8 +14,8 @@
  *     TwiML `action` URLs are relative and resolve against the request host.
  *
  *   - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` —
- *     read directly from `process.env` by `twilio-numbers.ts`, `sms.ts`,
- *     and `lookup.ts`. Kept inline (not behind this helper) so the
+ *     read directly from `process.env` by `twilio-numbers.ts` and
+ *     `lookup.ts`. Kept inline (not behind this helper) so the
  *     Twilio-credentials path stays obvious to readers.
  *
  *   - `ANTIPHONY_RENDITIONS` — `true` to fetch mp3 renditions from Antiphony's
@@ -27,21 +23,6 @@
  *     that service is deleted, so it is now the on/off switch for `<Play>` audio
  *     altogether. See `buildRenditionUrl`.
  */
-
-/**
- * apps/web's public base URL. Used to compose links in outbound SMS and
- * the Twilio webhook callback URL. Throws if unset — the SMS / Twilio
- * provisioning paths are misconfigured without it.
- */
-export function getWebBaseUrl(): string {
-    const v = process.env.WEB_BASE_URL;
-    if (!v || v.trim().length === 0) {
-        throw new Error(
-            'WEB_BASE_URL is not set — required for SMS invite links and Twilio webhook callbacks',
-        );
-    }
-    return v.replace(/\/$/, '');
-}
 
 /**
  * This telephony service's own public base URL (its Cloud Run origin). Throws
@@ -77,7 +58,7 @@ export function getTelephonyBaseUrl(): string {
  * The FIRST entry is canonical — it is what gets written onto newly provisioned
  * numbers, so it must be the origin you are migrating *to*.
  */
-export function getTelephonyBaseUrls(): string[] {
+function getTelephonyBaseUrls(): string[] {
     const urls = parseBaseUrlList(process.env.TELEPHONY_PUBLIC_BASE_URL);
     if (urls.length === 0) {
         throw new Error(

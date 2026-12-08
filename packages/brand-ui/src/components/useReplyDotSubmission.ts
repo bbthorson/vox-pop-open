@@ -13,7 +13,7 @@ export type ReplyPhase = 'idle' | 'recording' | 'review' | 'authenticating' | 's
  */
 export const PROMPT_CLOSED_MESSAGE = 'This prompt isn’t taking replies any more.';
 
-export interface UseReplyDotSubmissionOptions {
+interface UseReplyDotSubmissionOptions {
     promptId: string;
     audioBlob: Blob | null;
     isEmbed: boolean;

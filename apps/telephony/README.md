@@ -34,8 +34,6 @@ Owned concerns:
   uid, fetch the recording from Twilio, upload the bytes, write the reply —
   all four hops against the BFF's `system/*` routes, keyed by Twilio's
   `RecordingSid` as the idempotency key.
-- **Outbound SMS** — the `/invite` link a first-time caller receives
-  (`lib/sms.ts`), composed against `WEB_BASE_URL`.
 - **IVR verification calls** — out-of-band test calls that confirm the
   user's forwarding actually lands here.
 - **User-facing call-forwarding + lookup endpoints** — see the route table

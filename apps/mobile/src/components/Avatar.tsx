@@ -4,7 +4,7 @@ import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { cn } from '@/lib/cn';
 import { Text, View } from '@/tw';
 
-export interface AvatarProps {
+interface AvatarProps {
     /** Remote avatar URL. Falls back to initials when absent or on load failure. */
     uri?: string | null;
     /** Handle or display name the initials come from. */

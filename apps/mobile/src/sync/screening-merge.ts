@@ -55,10 +55,10 @@ import type { ScreeningRow } from '@/db';
  * server. `source` is server-assigned too — the input codec has no field for
  * it, so the device cannot express one (see `toRuleInput`).
  */
-export const MERGEABLE_FIELDS = ['e164', 'label', 'action', 'expires_at'] as const;
-export type MergeableField = (typeof MERGEABLE_FIELDS)[number];
+const MERGEABLE_FIELDS = ['e164', 'label', 'action', 'expires_at'] as const;
+type MergeableField = (typeof MERGEABLE_FIELDS)[number];
 
-export interface ScreeningMergeInput {
+interface ScreeningMergeInput {
     /** What `screening_cache` holds right now. */
     cached: readonly ScreeningRow[];
     /** The pulled allowlist, already stamped with `requestedAt`. */
@@ -69,7 +69,7 @@ export interface ScreeningMergeInput {
     requestedAt: number;
 }
 
-export interface ScreeningMergePlan {
+interface ScreeningMergePlan {
     /** Rows to write. Excludes rows the pull left unchanged. */
     upserts: ScreeningRow[];
     /** Rule ids to drop locally — deleted on another device. */

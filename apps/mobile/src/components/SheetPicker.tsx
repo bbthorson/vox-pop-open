@@ -10,7 +10,7 @@ export interface PickerOption {
     label: string;
 }
 
-export interface SheetPickerProps {
+interface SheetPickerProps {
     /** Announced to TalkBack — the picker has no visible `<label>` partner. */
     accessibilityLabel: string;
     /** Optional heading on the sheet, usually the same words as the label. */

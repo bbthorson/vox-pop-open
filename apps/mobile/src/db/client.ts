@@ -55,11 +55,3 @@ function runMigrations(db: DB): void {
         }
     }
 }
-
-/** Close the handle (tests / logout teardown). Next getDb() reopens + migrates. */
-export function closeDb(): void {
-    if (_db) {
-        _db.close();
-        _db = null;
-    }
-}

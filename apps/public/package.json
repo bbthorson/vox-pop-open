@@ -12,7 +12,7 @@
     "deploy": "wrangler deploy",
     "preview": "ASTRO_PREVIEW_BACKGROUND=1 astro preview --port 3002",
     "lint": "eslint .",
-    "typecheck": "astro check && tsc --noEmit",
+    "typecheck": "astro check",
     "test": "vitest run"
   },
   "dependencies": {

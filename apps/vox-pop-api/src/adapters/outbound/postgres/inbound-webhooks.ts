@@ -61,7 +61,7 @@ function hashToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
 }
 
-export type CreateInboundWebhookResult =
+type CreateInboundWebhookResult =
     | { ok: true; token: string; summary: InboundWebhookSummary }
     | { ok: false; reason: 'limit_reached' };
 

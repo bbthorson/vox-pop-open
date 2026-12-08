@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { PROMPT_MAX_DURATION_MS } from 'shared/types/audio-limits';
 import {

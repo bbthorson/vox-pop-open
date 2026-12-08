@@ -99,10 +99,10 @@ export const MEDIA_TOKEN_TTL_SECONDS = 300;
  * browser handed it directly ignores `download` and navigates to the audio
  * instead of saving it (`docs/ux-audit-2026-07.md` R11).
  */
-export type MediaTokenFormat = 'mp3' | 'original';
+type MediaTokenFormat = 'mp3' | 'original';
 
 /** What a verified media token establishes. */
-export interface MediaTokenClaims {
+interface MediaTokenClaims {
     /** The reply the token is scoped to. */
     postId: string;
     /** The creator it was minted for. Re-checked against thread-root ownership. */

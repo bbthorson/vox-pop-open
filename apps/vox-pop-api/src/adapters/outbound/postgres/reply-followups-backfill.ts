@@ -21,7 +21,7 @@ import type { OwnerBackfillPlan } from '../../../lib/reply-followups-backfill.js
  * direction where a stale read could destroy a correct value.
  */
 
-export interface OwnerBackfillDiff {
+interface OwnerBackfillDiff {
     /** Repliers with no `people` row at all — the ones missing from Relationships. */
     missingPeople: string[];
     /** Repliers whose row exists but undercounts, or has the wrong first/last date. */

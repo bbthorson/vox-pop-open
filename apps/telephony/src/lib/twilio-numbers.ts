@@ -53,7 +53,7 @@ export async function provisionDedicatedNumber(uid: string): Promise<{ phoneNumb
 }
 
 /** The `friendlyName` `provisionDedicatedNumber` stamps on a purchased number. */
-export function dedicatedNumberFriendlyName(uid: string): string {
+function dedicatedNumberFriendlyName(uid: string): string {
     return `VoxPop ${uid}`;
 }
 

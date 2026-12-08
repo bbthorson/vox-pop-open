@@ -35,7 +35,7 @@ import {
  * through `toMcpAuthor` so listener phone numbers and emails never leave Vox Pop.
  */
 
-export const MCP_SEARCH_SCAN_LIMIT = 100;
+const MCP_SEARCH_SCAN_LIMIT = 100;
 
 export interface McpToolContext {
     c: Context;
@@ -43,7 +43,7 @@ export interface McpToolContext {
     did: string;
 }
 
-export interface McpPromptItem {
+interface McpPromptItem {
     postId: string;
     title?: string;
     text?: string;
@@ -55,7 +55,7 @@ export interface McpPromptItem {
     dashboardUrl: string;
 }
 
-export interface McpReplySummaryItem {
+interface McpReplySummaryItem {
     replyId: string;
     promptId?: string;
     createdAt: string;
@@ -72,7 +72,7 @@ export interface McpReplySummaryItem {
     dashboardUrl: string;
 }
 
-export interface McpReplyDetailItem extends Omit<McpReplySummaryItem, 'transcriptTruncated'> {
+interface McpReplyDetailItem extends Omit<McpReplySummaryItem, 'transcriptTruncated'> {
     aiStatus?: ComposedReplyView['aiStatus'];
     playbackUrl?: string;
     playbackExpiresAt?: string | null;

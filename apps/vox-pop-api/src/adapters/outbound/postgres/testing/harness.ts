@@ -38,7 +38,7 @@ import { loadMigrations } from '../../../../../migrations/load.js';
  */
 
 /** Handle to a booted, migrated in-process database. */
-export interface PgHarness {
+interface PgHarness {
     /** The underlying database, for arranging fixtures and asserting on state. */
     db: PGlite;
     /**

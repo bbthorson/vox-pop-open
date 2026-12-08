@@ -7,9 +7,7 @@
  * reuse the union from the record types rather than restating string literals.
  */
 
-export { getDb, closeDb } from './client';
-export { DB_NAME, SCHEMA_VERSION, MIGRATIONS } from './schema';
-export type { Migration } from './schema';
+export { getDb } from './client';
 
 export type LifecycleStatus = 'active' | 'dormant' | 'archived';
 /**
@@ -112,19 +110,6 @@ export interface InboxRow {
      */
     local_dirty: string | null;
     created_at: number;
-    updated_at: number;
-}
-
-/**
- * `app_flags` — device-local key/value facts about this install.
- *
- * Deliberately untyped beyond `string`: the values are one-off markers, and a
- * union of key names here would be a second place to update every time one is
- * added. Each consumer owns its own key prefix — see `services/onboarding-flags.ts`.
- */
-export interface AppFlagRow {
-    key: string;
-    value: string;
     updated_at: number;
 }
 

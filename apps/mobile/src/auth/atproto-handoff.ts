@@ -23,7 +23,7 @@ export function encodeVerifier(bytes: Uint8Array): string {
     return out;
 }
 
-export type CallbackResult =
+type CallbackResult =
     | { status: 'ok'; code: string }
     | { status: 'error'; reason: string };
 
@@ -36,7 +36,7 @@ export type CallbackResult =
  * custom-scheme URLs. Only the query string is needed, and its shape is known
  * because apps/web's callback builds it.
  */
-export const AUTH_CALLBACK_URL = 'voxpop://auth/callback';
+const AUTH_CALLBACK_URL = 'voxpop://auth/callback';
 
 export function parseCallbackUrl(url: string): CallbackResult {
     if (!url.startsWith(`${AUTH_CALLBACK_URL}?`) && url !== AUTH_CALLBACK_URL) {

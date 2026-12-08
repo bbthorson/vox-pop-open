@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { API_ROUTES, developerGuides, developerReference } from './developers';
 import { apiBaseUrl, hasPublicOperation, publicSpec, referenceHref } from '@/lib/developers/public-spec';

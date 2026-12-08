@@ -96,11 +96,11 @@ field on this form.
 
 ### 3.2 Why reachability needs no new consent machinery
 
-There is already an outbound SMS sender: `sendCallerInviteSms`
-([`sms.ts:36`](../../apps/telephony/src/lib/sms.ts), fired from
-[`ivr-service.ts:320`](../../apps/telephony/src/lib/ivr-service.ts)). Its consent
-basis today is airtight — *the recipient dialled your number and left a
-voicemail*. Manual contact creation would be the first path putting a person into
+There was previously an outbound SMS sender (`sendCallerInviteSms`, formerly in
+`apps/telephony/src/lib/sms.ts` and retired from the SIP flow in PR #1175;
+[`ivr-service.ts`](../../apps/telephony/src/lib/ivr-service.ts) now only creates
+the reply). Its consent basis was that *the recipient dialled your number and left a
+voicemail*. Manual contact creation would still be the first path putting a person into
 the system **without any inbound act on their part**. If an invite/notify/
 distribute capability ever attached to contacts, "type numbers into a form → we
 text them" is a robocall platform, with US TCPA exposure at $500–$1,500 per

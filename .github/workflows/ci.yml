@@ -142,6 +142,7 @@ jobs:
         if ! git rev-parse -q --verify "HEAD^" >/dev/null; then
           echo "No reachable parent — running rather than guessing."
           echo "code=true" >> "$GITHUB_OUTPUT"
+          echo "mobile=true" >> "$GITHUB_OUTPUT"
           exit 0
         fi
         CHANGED=$(git diff --name-only HEAD^ HEAD)
@@ -153,9 +154,17 @@ jobs:
         CODE=$(echo "$CHANGED" | grep -vE '\.md$|^docs/archive/ux-audit-2026-06/' || true)
         if [ -z "$CODE" ]; then
           echo "code=false" >> "$GITHUB_OUTPUT"
+          echo "mobile=false" >> "$GITHUB_OUTPUT"
           echo "::notice::Prose-only change — skipping lint, typecheck, tests and the generated-file checks. This job still reports success so it can be a required check."
         else
           echo "code=true" >> "$GITHUB_OUTPUT"
+          MOBILE_CODE=$(echo "$CHANGED" | grep -vE '(\.test\.[jt]sx?$|\.spec\.[jt]sx?$|\.md$)' || true)
+          if echo "$MOBILE_CODE" | grep -qE '^(apps/mobile/|packages/|package(-lock)?\.json$|\.github/workflows/ci\.yml$)'; then
+            echo "mobile=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mobile=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Nothing apps/mobile builds from changed — skipping Metro bundle and expo-doctor."
+          fi
         fi
 
     - uses: ./.github/actions/setup-node
@@ -329,7 +338,7 @@ jobs:
     # does not build is not advisory. Runs after Typecheck, whose
     # `pretypecheck` has already built the workspace packages.
     - name: Bundle the mobile app (Metro, Android)
-      if: steps.filter.outputs.code == 'true'
+      if: steps.filter.outputs.mobile == 'true'
       run: npx expo export --platform android --output-dir "$RUNNER_TEMP/mobile-export"
       working-directory: apps/mobile
 
@@ -357,7 +366,7 @@ jobs:
     # Advisory checks belong where someone actually reads them, which is the
     # merge, not the sixth push to a branch.
     - name: Expo doctor (mobile)
-      if: steps.filter.outputs.code == 'true' && github.event_name == 'push'
+      if: steps.filter.outputs.mobile == 'true' && github.event_name == 'push'
       run: npx --yes expo-doctor
       working-directory: apps/mobile
       continue-on-error: true
@@ -619,65 +628,3 @@ jobs:
       working-directory: apps/${{ matrix.app }}
       env:
         WRANGLER_SEND_METRICS: 'false'
-
-  # Browser end-to-end tests for apps/web (`apps/web/e2e/`).
-  #
-  # DELIBERATELY NOT A REQUIRED CHECK. The required set is `build` plus the
-  # three Workers Build mirrors (see CLAUDE.md § How work lands on master).
-  # This job drives two `dev` servers and a real browser, so it is the slowest
-  # and least deterministic thing in the workflow; it reports on every PR so a
-  # regression is visible, without making a cold runner able to block a merge.
-  # Promote it to required only once it has a clean record.
-  #
-  # The suite never ran anywhere before this job existed: its config started
-  # only the web dev server, so every signed-in spec failed or silently
-  # skipped. `apps/web/playwright.config.ts` now starts the BFF too (seeded
-  # PGlite, Antiphony stub) — this job only has to provide a browser.
-  e2e:
-    runs-on: ubuntu-latest
-    # Two dev servers plus a cold compile per route. ~5 minutes in practice;
-    # this is a ceiling on a hang, not a budget.
-    timeout-minutes: 20
-
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        fetch-depth: 2
-
-    # Same prose-only guard as `build` (see its comment): skip the work, still
-    # report a conclusion.
-    - name: Is this commit anything but prose?
-      id: filter
-      run: |
-        if ! git rev-parse -q --verify "HEAD^" >/dev/null; then
-          echo "code=true" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        CODE=$(git diff --name-only HEAD^ HEAD | grep -vE '\.md$|^docs/archive/ux-audit-2026-06/' || true)
-        if [ -z "$CODE" ]; then
-          echo "code=false" >> "$GITHUB_OUTPUT"
-          echo "::notice::Prose-only change — skipping e2e."
-        else
-          echo "code=true" >> "$GITHUB_OUTPUT"
-        fi
-
-    - uses: ./.github/actions/setup-node
-      if: steps.filter.outputs.code == 'true'
-
-    - name: Install dependencies
-      if: steps.filter.outputs.code == 'true'
-      run: npm ci
-
-    # The browser matching the installed @playwright/test, plus its system
-    # libraries. Not cached: a cache keyed on the Playwright version saves
-    # ~30s and has to be kept in step with every bump.
-    - name: Install Chromium
-      if: steps.filter.outputs.code == 'true'
-      run: npx playwright install --with-deps chromium
-      working-directory: apps/web
-
-    # `test:e2e`'s pre-hook builds the workspace packages, then Playwright
-    # starts the BFF and web dev servers itself (see playwright.config.ts).
-    - name: Run e2e
-      if: steps.filter.outputs.code == 'true'
-      run: npm run test:e2e -w @vox-pop/web

@@ -18,6 +18,12 @@ import { defineConfig } from 'vitest/config';
  */
 export default defineConfig({
     test: {
+        // Under `pool: 'vmThreads'` + V8 `--coverage`, Vitest sets `isolate: false`
+        // and @vitest/coverage-v8 skips `Profiler.stopPreciseCoverage()` while a
+        // worker stays alive, causing O(N^2) `takePreciseCoverage` overhead and memory
+        // growth if workers stay up to the default 50% RAM ceiling. `180Mb`
+        // recycles VM workers periodically during full-repo runs.
+        vmMemoryLimit: '180Mb',
         projects: [
             'apps/*/vitest.config.{ts,mts}',
             // apps/mobile's screen tests need jsdom, so they are a second project.

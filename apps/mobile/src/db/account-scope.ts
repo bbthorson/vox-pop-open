@@ -54,7 +54,7 @@ export const ACCOUNT_SCOPED_TABLES = [
     'contacts',
 ] as const;
 
-export type ClaimResult = 'unchanged' | 'adopted' | 'wiped';
+type ClaimResult = 'unchanged' | 'adopted' | 'wiped';
 
 /**
  * Make the local data belong to `uid`, emptying it first if it belongs to

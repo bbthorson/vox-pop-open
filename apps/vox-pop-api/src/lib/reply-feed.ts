@@ -62,7 +62,7 @@ export const ReplyFilterQuerySchema = z.object({
 
 // Derive the non-date filters straight from the schema so the predicate's types
 // can't drift from it; the dates arrive pre-parsed as epoch-ms bounds (null = open).
-export type ReplyFilterParams = Pick<z.infer<typeof ReplyFilterQuerySchema>, 'promptId' | 'status' | 'readStatus'> & {
+type ReplyFilterParams = Pick<z.infer<typeof ReplyFilterQuerySchema>, 'promptId' | 'status' | 'readStatus'> & {
     from: number | null;
     to: number | null;
 };
@@ -114,7 +114,7 @@ export function matchesReplyFilters(r: ComposedReplyView, f: ReplyFilterParams):
     return true;
 }
 
-export interface ReplyEnrichmentFilterParams {
+interface ReplyEnrichmentFilterParams {
     sentiment?: 'Positive' | 'Negative' | 'Neutral';
     energyLevel?: 'High' | 'Low' | 'Neutral';
     minEngagementScore?: number;
@@ -148,7 +148,7 @@ export function matchesReplyEnrichmentFilters(
 // is highly selective (e.g. one archived reply buried deep in a live inbox).
 const MAX_FEED_UPSTREAM_PAGES = 5;
 
-export type InboxPageResult =
+type InboxPageResult =
     | { ok: true; items: ComposedReplyView[]; nextCursor: string | null }
     | { ok: false; status: number; errorBody: ErrorEnvelope };
 

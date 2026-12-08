@@ -23,7 +23,7 @@ import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
 
 const SYSTEM_CALL_TIMEOUT_MS = 5_000;
 
-export interface DevUserFixture {
+interface DevUserFixture {
     uid: string;
     /**
      * Omit to provision the **unonboarded** state: a `users/{uid}` document

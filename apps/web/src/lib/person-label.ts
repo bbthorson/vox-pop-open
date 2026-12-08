@@ -10,4 +10,3 @@
  * label wins.
  */
 export { personLabel, personLabelOrEmpty, ANONYMOUS_PERSON_LABEL } from 'shared/types/people';
-export type { PersonLabelSource } from 'shared/types/people';

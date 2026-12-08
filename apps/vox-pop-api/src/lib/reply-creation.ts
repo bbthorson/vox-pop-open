@@ -57,7 +57,7 @@ export function resolveReplyRefs(parentView: AntiphonyPostView): ReplyRef {
 }
 
 /** `error.code` when the parent is a reply rather than a prompt. */
-export const REPLY_TO_REPLY_NOT_SUPPORTED = 'reply_to_reply_not_supported';
+const REPLY_TO_REPLY_NOT_SUPPORTED = 'reply_to_reply_not_supported';
 
 function replyDisabledMessage(reason: AntiphonyPostView['viewer']['replyDisabledReason']): string {
     if (reason === 'not_a_participant') return 'Only the thread participants can reply here';
