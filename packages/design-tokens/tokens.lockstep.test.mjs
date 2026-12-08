@@ -120,13 +120,19 @@ test('every custom property in tokens.css is exported from tokens.ts', () => {
 });
 
 /**
- * The preset's added font sizes and `font-sizes.mjs`'s list of their names.
- * A size missing from the list is one the `cn` helpers mistake for a colour,
- * so `cn('text-display', 'text-ink-strong')` drops the size without a word.
+ * The theme's added font sizes (`--text-*` in `src/theme.css`) and
+ * `font-sizes.mjs`'s list of their names. A size missing from the list is one
+ * the `cn` helpers mistake for a colour, so `cn('text-display', 'text-ink-strong')`
+ * drops the size without a word.
  */
-test('every font size the preset adds is listed in font-sizes.mjs', async () => {
-    const { preset } = await import('./dist/tailwind-preset.js');
+test('every font size theme.css adds is listed in font-sizes.mjs', async () => {
+    const themeCss = readFileSync(fileURLToPath(new URL('./src/theme.css', import.meta.url)), 'utf8');
     const { FONT_SIZE_NAMES } = await import('./src/font-sizes.mjs');
-    const added = Object.keys(preset.theme?.extend?.fontSize ?? {}).sort();
-    assert.deepEqual([...FONT_SIZE_NAMES].sort(), added);
+    const names = new Set();
+    for (const match of themeCss.matchAll(/--text-([a-z0-9-]+)\s*:/g)) {
+        const name = match[1];
+        // Ignore Tailwind v4 modifier properties like `--text-2xs--line-height`.
+        if (!name.includes('--')) names.add(name);
+    }
+    assert.deepEqual([...FONT_SIZE_NAMES].sort(), [...names].sort());
 });

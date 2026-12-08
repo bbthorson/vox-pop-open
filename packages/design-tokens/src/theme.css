@@ -1,0 +1,113 @@
+/**
+ * Shared Tailwind CSS v4 theme for Vox Pop apps.
+ *
+ * Maps the CSS custom properties defined in `tokens.css` to Tailwind v4 theme
+ * namespaces so utility classes (`bg-primary`, `text-ink-strong`, `rounded-lg`,
+ * `rounded-plate`, `shadow-editorial`, `text-display`, `max-w-editorial`,
+ * `tracking-meta`, `leading-editorial`, etc.) resolve consistently across
+ * `apps/web`, `apps/public`, `apps/embed`, and `apps/mobile`.
+ *
+ * Uses `@theme inline` because the underlying custom properties (`--primary`,
+ * `--radius`, `--font-rubik`, etc.) change at runtime under `.dark`,
+ * `.theme-editorial`, and `.register-marketing`.
+ */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  /* Font families — fallback lives inside var() so apps without --font-courier
+     degrade cleanly to system monospace instead of invalidating the rule. */
+  --font-sans: var(--font-rubik), sans-serif;
+  --font-heading: var(--font-arvo), serif;
+  --font-serif: var(--font-arvo), serif;
+  --font-mono: var(--font-courier, ui-monospace), monospace;
+
+  /* Semantic palette */
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-success: hsl(var(--success));
+  --color-success-foreground: hsl(var(--success-foreground));
+  --color-warning: hsl(var(--warning));
+  --color-warning-foreground: hsl(var(--warning-foreground));
+  --color-info: hsl(var(--info));
+  --color-info-foreground: hsl(var(--info-foreground));
+  --color-ink-strong: hsl(var(--ink-strong));
+  --color-ink-muted: hsl(var(--ink-muted));
+  --color-ink-subtle: hsl(var(--ink-subtle));
+  --color-surface-raised: hsl(var(--surface-raised));
+  --color-surface-sunken: hsl(var(--surface-sunken));
+  --color-overlay: hsl(var(--overlay));
+  --color-overlay-foreground: hsl(var(--overlay-foreground));
+  --color-rule: hsl(var(--rule));
+  --color-accent-warm: hsl(var(--accent-warm));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+
+  /* Custom font sizes — keep in lockstep with src/font-sizes.mjs
+     (enforced by tokens.lockstep.test.mjs). */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-display: clamp(2rem, 4vw + 1rem, 2.75rem);
+  --text-display-hero: clamp(1.5rem, 4vw + 1rem, 2.75rem);
+  --text-display-compact: clamp(1rem, 3.5vw + 0.5rem, 1.5rem);
+  --text-title: clamp(1.375rem, 1.5vw + 1rem, 1.75rem);
+
+  /* Border radii */
+  --radius-xl: 0.75rem;
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-plate: var(--radius-plate);
+
+  /* Editorial containers (max-w-prose, max-w-editorial) */
+  --container-prose: 62ch;
+  --container-editorial: 72rem;
+
+  /* Letter spacing */
+  --tracking-editorial: -0.01em;
+  --tracking-label: 0.08em;
+  --tracking-meta: 0.12em;
+
+  /* Line height */
+  --leading-editorial: 1.25;
+
+  /* Shadows */
+  --shadow-editorial: var(--shadow-editorial);
+
+  /* Radix accordion animations (used by shadcn primitives) */
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+
+  @keyframes accordion-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--radix-accordion-content-height);
+    }
+  }
+
+  @keyframes accordion-up {
+    from {
+      height: var(--radix-accordion-content-height);
+    }
+    to {
+      height: 0;
+    }
+  }
+}

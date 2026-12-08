@@ -1,21 +1,10 @@
-/* Design tokens — CSS custom properties for :root, .dark,
-   .theme-editorial, .dark .theme-editorial. Shared with apps/web.
-   See `packages/design-tokens/src/tokens.css`.
+@import "tailwindcss";
+@import "@vox-pop/design-tokens/tokens.css";
+@import "@vox-pop/design-tokens/theme.css";
+@import "@vox-pop/design-tokens/motion.css";
 
-   ⚠️ MUST stay above the @tailwind directives. CSS requires @import to precede
-   every other statement, so with this below them postcss dropped it outright
-   (it warned: "@import must precede all other statements") and the embed
-   shipped with NO colour tokens at all — every `hsl(var(--primary))` in the
-   emitted utilities referenced an undefined property, so the browser threw the
-   declaration away. `.theme-editorial` was absent from the built CSS entirely,
-   which is why the dots rendered as bare outlines on white instead of coral on
-   warm paper. */
-@import '@vox-pop/design-tokens/tokens.css';
-@import '@vox-pop/design-tokens/motion.css';
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@source "../../../packages/brand-ui/src";
+@source "../../../packages/design-tokens/src/classes.mjs";
 
 /* @fontsource/* sets font-family on `.rubik` / `.arvo` selectors but
    doesn't define the `--font-rubik` / `--font-arvo` CSS variables the

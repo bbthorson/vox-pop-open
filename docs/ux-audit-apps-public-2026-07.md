@@ -127,7 +127,7 @@ transcription of six digits at the highest-friction step.
 
 **H5 — `h-13` is not a Tailwind class, so the OTP boxes are the wrong shape.**
 `OtpInput.tsx:125` — `w-11 h-13`. Tailwind's default spacing scale jumps 12 →
-14, and `packages/design-tokens/src/tailwind-preset.ts` extends no `spacing`
+14, and `packages/design-tokens/src/theme.css` extends no `spacing`
 key, so `h-13` compiles to nothing. The boxes get no height at all and
 collapse to line-height: ~44×30px instead of the intended 44×52. They read as
 squashed against the `rounded-xl` radius, and the vertical touch target lands

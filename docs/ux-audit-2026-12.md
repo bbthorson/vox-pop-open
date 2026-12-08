@@ -73,7 +73,7 @@ The issues cluster into **four clear themes**:
   - **Fix:** Wrap `<SiteHeader variant="public" />` in `AuthenticatedProviders` inside `PublicShell`, or drop the unreachable `signed-in` branch.
 
 - **P-H6 — Dark mode is unwired on `apps/public`, producing a dark chrome / light page mismatch** *(Confirmed live: `prefersDark: true`, `hasDarkClass: false`, `bodyBg: rgb(250, 248, 245)`)*
-  - **Location:** `apps/public/tailwind.config.ts:16`, `apps/public/src/layouts/RootLayout.astro` (lines 56,103), `packages/design-tokens/src/tokens.css:199-257`
+  - **Location:** `packages/design-tokens/src/theme.css`, `apps/public/src/layouts/RootLayout.astro` (lines 56,103), `packages/design-tokens/src/tokens.css:199-257`
   - **Root cause:** `tailwind.config.ts` uses `darkMode: "class"` and `RootLayout.astro:103` sets `<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#14110f" />`, but nothing ever toggles `.dark` on `<html>`. Mobile dark-mode users get a dark espresso address bar over a light warm-paper page, and `.dark .theme-editorial` is completely unreachable.
   - **Fix:** Add a tiny synchronous `is:inline` script in `RootLayout.astro` `<head>` that syncs `.dark` on `document.documentElement` with `matchMedia('(prefers-color-scheme: dark)')`.
 

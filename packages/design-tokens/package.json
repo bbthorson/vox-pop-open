@@ -27,14 +27,11 @@
       "default": "./dist/index.js"
     },
     "./tokens.css": "./src/tokens.css",
+    "./theme.css": "./src/theme.css",
     "./motion.css": "./src/motion.css",
     "./tokens": {
       "types": "./dist/tokens.d.ts",
       "default": "./dist/tokens.js"
-    },
-    "./tailwind-preset": {
-      "types": "./dist/tailwind-preset.d.ts",
-      "default": "./dist/tailwind-preset.js"
     },
     "./fonts": {
       "types": "./dist/fonts.d.ts",
@@ -52,6 +49,7 @@
   "files": [
     "dist",
     "src/tokens.css",
+    "src/theme.css",
     "src/motion.css",
     "src/classes.mjs",
     "src/classes.d.ts",
@@ -68,12 +66,12 @@
     "prepare": "if command -v tsc >/dev/null 2>&1; then tsc; fi"
   },
   "peerDependencies": {
-    "tailwindcss": "^3"
+    "tailwindcss": "^4"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "eslint": "^9.39.5",
-    "tailwindcss": "^3.4.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0"
   }

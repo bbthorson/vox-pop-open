@@ -1,18 +1,12 @@
-/* The imports come first: CSS ignores an @import that follows any rule, and
-   the @tailwind directives below expand into rules. Turbopack's Lightning CSS
-   rejects that order outright; webpack's css-loader used to hoist the imports
-   silently, which is the order this states. */
-/* Design tokens — CSS custom properties for :root, .dark,
-   .theme-editorial, .dark .theme-editorial. Lifted into a shared
-   workspace package so apps/embed (future Vite app) consumes the
-   same values. The non-token rules below (resets, fonts, focus,
-   scrollbar, recaptcha hide, animations) stay apps/web-specific. */
+@import "tailwindcss";
+@import "tw-animate-css";
 @import "@vox-pop/design-tokens/tokens.css";
+@import "@vox-pop/design-tokens/theme.css";
 @import "@vox-pop/design-tokens/motion.css";
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@source "../../../../packages/brand-ui/src";
+@source "../../../../packages/ui/src";
+@source "../../../../packages/design-tokens/src/classes.mjs";
 
 /* Hide the floating reCAPTCHA badge — required text attribution is shown inline instead.
    See: https://developers.google.com/recaptcha/docs/faq#id-like-to-hide-the-recaptcha-badge.-what-is-allowed */
