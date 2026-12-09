@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
     AdminAuditPageSchema,
     AdminEnrichmentQueueSchema,
+    AdminProcessingHealthSchema,
     AdminIdentitySchema,
     AdminOverviewSchema,
     AdminUserDetailSchema,
@@ -493,6 +494,12 @@ export const httpImpl = {
                 AdminEnrichmentQueueSchema.nullable(),
                 { allowNull: true, nullStatuses: ADMIN_NULL_STATUSES },
             );
+        },
+        getProcessingHealth: async () => {
+            return getJson('/api/v1/admin/ops/processing', AdminProcessingHealthSchema.nullable(), {
+                allowNull: true,
+                nullStatuses: ADMIN_NULL_STATUSES,
+            });
         },
     },
 } satisfies PartialHttpImpl;

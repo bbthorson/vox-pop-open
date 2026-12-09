@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-12-09
 ---
 
 # Vox Pop Data Model
@@ -29,10 +29,13 @@ Vox Pop separates **Canonical Storage** (open-core, Tier-1 records managed by An
      and `prompt_app_state` (reply count, last reply, status).
    - CRM state is per viewer: `people` (the owner's repliers rollup) and `person_enrichments`
      (notes, labels, merge aliases).
-   - Account and app state: `users`, `handles`, `organizations` / `organization_members` /
-     `organization_invites`, `connector_configs`, `screening_rules`, `voicemail_extensions`,
-     `fcm_tokens`, `api_keys`, plus auth and infrastructure tables (`refresh_tokens`,
-     `atproto_oauth_*`, `idempotency_keys`, `rate_limits`, `pending_uploads`, `admin_audit`).
+   - Account and app state: `users`, `user_app_state`, `user_sip`, `handles`, `organizations` /
+     `organization_members` / `organization_invites`, `connector_configs`, `screening_rules`,
+     `voicemail_extensions`, `inbound_webhooks`, `api_keys`, push delivery (`push_tokens`,
+     `push_receipts`; `fcm_tokens` was dropped in migration 0013), plus auth and infrastructure
+     tables (`refresh_tokens`, `atproto_oauth_states`, `atproto_handoff_codes`,
+     `atproto_responder_handoffs`, `idempotency_keys`, `rate_limits`, `pending_uploads`,
+     `admin_audit`).
    - Blobs: canonical audio is Antiphony's; the only bytes held here are staged uploads and
      avatars in Cloudflare R2 (`apps/vox-pop-api/src/adapters/outbound/r2/`).
    - There is no Firestore: app data moved to Postgres in August 2026

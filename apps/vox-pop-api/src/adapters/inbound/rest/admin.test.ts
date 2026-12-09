@@ -66,6 +66,7 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
 // contract — audit first, then the action — and not Antiphony or Gemini.
 vi.mock('../../../lib/enrichment-sweep.js', () => ({ runEnrichmentSweep: vi.fn() }));
 vi.mock('../../../lib/reply-enrichment.js', () => ({ runReplyEnrichment: vi.fn() }));
+vi.mock('../../../lib/processing-health.js', () => ({ getProcessingHealth: vi.fn(), redriveProcessing: vi.fn() }));
 
 // Only the JSON helper, which the user detail uses to read a creator's prompts.
 vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
@@ -109,6 +110,7 @@ const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { resetTenantStatsCacheForTests } = await import('../../../lib/tenant-stats.js');
 const { runEnrichmentSweep } = await import('../../../lib/enrichment-sweep.js');
 const { runReplyEnrichment } = await import('../../../lib/reply-enrichment.js');
+const { getProcessingHealth, redriveProcessing } = await import('../../../lib/processing-health.js');
 
 // The harness session carries only uid + audience. Admin access is keyed on a
 // `did` claim, so tests that need one mock `verifyToken` directly (the request
@@ -238,6 +240,7 @@ describe('admin surface authorization matrix', () => {
                 vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(PROMPT_POST));
                 vi.mocked(loadUserProfiles).mockResolvedValue(profileMap());
                 vi.mocked(replyAppEnrichmentService.listByAiStatus).mockResolvedValue([]);
+                vi.mocked(getProcessingHealth).mockResolvedValue({ ok: true, data: PROCESSING_HEALTH });
                 vi.mocked(replyAppEnrichmentService.countPipeline).mockResolvedValue({
                     pending: 0,
                     stuck: 0,
@@ -547,6 +550,36 @@ const SWEEP_RESULT = {
     notConfigured: 0,
     gated: 0,
     durationMs: 812,
+};
+
+const ZERO_STAGE = { pending: 0, ready: 0, failed: 0, skipped: 0 };
+const PROCESSING_HEALTH = {
+    asOf: '2026-12-09T12:00:00.000Z',
+    windowStart: '2026-12-02T12:00:00.000Z',
+    stages: {
+        transcribe: { ...ZERO_STAGE, ready: 12 },
+        denoise: { ...ZERO_STAGE, ready: 9, failed: 1 },
+        trim: ZERO_STAGE,
+        waveform: ZERO_STAGE,
+        assess: ZERO_STAGE,
+    },
+    stuck: { count: 0, items: [] },
+    failed: {
+        count: 1,
+        items: [
+            {
+                id: '3mabc123',
+                kind: 'reply' as const,
+                createdAt: '2026-12-08T10:00:00.000Z',
+                updatedAt: '2026-12-08T10:01:00.000Z',
+                stages: { denoise: 'failed' as const, transcribe: 'ready' as const },
+                errors: [
+                    { stage: 'denoise' as const, message: 'Audio duration (412s) exceeds Voice Isolation limit (300s)', at: '2026-12-08T10:01:00.000Z' },
+                ],
+            },
+        ],
+    },
+    stuckAfterMinutes: 30,
 };
 
 function asAdminSession() {
@@ -1076,3 +1109,121 @@ describe('POST /api/v1/admin/content/:postId/visibility', () => {
         expect(callAntiphonyJson).not.toHaveBeenCalled();
     });
 });
+
+// ===========================================================================
+// Processing health (Antiphony's audio pipeline)
+// ===========================================================================
+
+describe('GET /api/v1/admin/ops/processing', () => {
+    it('passes Antiphony\'s answer through', async () => {
+        asAdminSession();
+        vi.mocked(getProcessingHealth).mockResolvedValue({ ok: true, data: PROCESSING_HEALTH });
+
+        const res = await app().request('/api/v1/admin/ops/processing', { headers: asUser('u-admin') });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({ health: PROCESSING_HEALTH });
+    });
+
+    it('still answers, with no health and the reason, when Antiphony cannot', async () => {
+        asAdminSession();
+        vi.mocked(getProcessingHealth).mockResolvedValue({
+            ok: false,
+            status: 502,
+            message: 'Processing health is unavailable: Antiphony timed out',
+        });
+
+        const res = await app().request('/api/v1/admin/ops/processing', { headers: asUser('u-admin') });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({
+            health: null,
+            unavailableReason: 'Processing health is unavailable: Antiphony timed out',
+        });
+    });
+});
+
+describe('POST /api/v1/admin/ops/processing/:postId/redrive', () => {
+    it('redrives under an audit row, recording whether failed stages were retried', async () => {
+        asAdminSession();
+        vi.mocked(beginAdminAudit).mockResolvedValue('61');
+        vi.mocked(redriveProcessing).mockResolvedValue({
+            ok: true,
+            data: { dispatched: true, stages: { denoise: 'pending', transcribe: 'pending' } },
+        });
+
+        const res = await post('/ops/processing/3mabc123/redrive', { reason: 'stuck voicemail', retryFailed: true });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({
+            dispatched: true,
+            stages: { denoise: 'pending', transcribe: 'pending' },
+        });
+        expect(beginAdminAudit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                actorDid: ADMIN_DID,
+                action: 'ops.redrive',
+                targetType: 'post',
+                targetId: '3mabc123',
+                reason: 'stuck voicemail',
+                params: { retryFailed: true },
+            }),
+        );
+        expect(redriveProcessing).toHaveBeenCalledWith(expect.anything(), '3mabc123', true);
+        expect(vi.mocked(beginAdminAudit).mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(redriveProcessing).mock.invocationCallOrder[0]!,
+        );
+    });
+
+    it('does not retry failed stages unless asked', async () => {
+        asAdminSession();
+        vi.mocked(beginAdminAudit).mockResolvedValue('62');
+        vi.mocked(redriveProcessing).mockResolvedValue({
+            ok: true,
+            data: { dispatched: false, stages: { denoise: 'failed' } },
+        });
+
+        await post('/ops/processing/3mabc123/redrive', { reason: 'look again' });
+
+        expect(redriveProcessing).toHaveBeenCalledWith(expect.anything(), '3mabc123', false);
+    });
+
+    it('records an upstream refusal as the outcome and passes a 404 through', async () => {
+        asAdminSession();
+        vi.mocked(beginAdminAudit).mockResolvedValue('63');
+        vi.mocked(redriveProcessing).mockResolvedValue({
+            ok: false,
+            status: 404,
+            message: 'Redrive failed: RecordNotFound (Post not found: nope)',
+        });
+
+        const res = await post('/ops/processing/nope/redrive', { reason: 'typo check' });
+
+        expect(res.status).toBe(404);
+        expect((await res.json()).error.message).toBe('Redrive failed: RecordNotFound (Post not found: nope)');
+        expect(completeAdminAudit).toHaveBeenCalledWith(
+            '63',
+            expect.objectContaining({ ok: false, status: 404 }),
+        );
+    });
+
+    it('requires a reason and a well-formed id, before any audit or upstream call', async () => {
+        asAdminSession();
+
+        expect((await post('/ops/processing/3mabc123/redrive', {})).status).toBe(400);
+        expect((await post('/ops/processing/bad%20id/redrive', { reason: 'x' })).status).toBe(400);
+        expect(beginAdminAudit).not.toHaveBeenCalled();
+        expect(redriveProcessing).not.toHaveBeenCalled();
+    });
+
+    it('refuses when the audit log is unavailable', async () => {
+        asAdminSession();
+        vi.mocked(beginAdminAudit).mockRejectedValue(new Error('database down'));
+
+        const res = await post('/ops/processing/3mabc123/redrive', { reason: 'stuck' });
+
+        expect(res.status).toBe(503);
+        expect(redriveProcessing).not.toHaveBeenCalled();
+    });
+});
+

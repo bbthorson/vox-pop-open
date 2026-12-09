@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-12-09
 ---
 
 # Beta smoke test
@@ -40,10 +40,6 @@ apps/public serves the apex, and share links point there
       `api.antiphony.dev` (`media-src` — audio) or `telephony.voxpop.audio`.
       These come from `NEXT_PUBLIC_*` values that are **build-time** inlines,
       so fixing one needs an apps/web redeploy.
-- [ ] Dashboard console: no `firebaseinstallations` / FCM
-      **403 "Requests from referer … are blocked"**. Firebase is used **only for
-      FCM web push** now; a 403 there means the browser API key's HTTP-referrer
-      allowlist is missing the host.
 - [ ] The BFF's `ALLOWED_ORIGINS` (`apps/vox-pop-api/wrangler.jsonc`) includes
       the apex, `inbox.` and `embed.` — a missing origin shows up as a CORS
       "Failed to fetch", not a 4xx.
@@ -72,8 +68,9 @@ apps/public serves the apex, and share links point there
 - [ ] Within a few minutes the reply shows a **transcript** (produced by
       Antiphony, read off `embed.transcript`). On a `creator_pro` account it
       also gets **sentiment / energy / engagement** scores — Clef on Workers AI,
-      run by the BFF's enrichment sweep every 30 minutes; there are no AI
-      summaries or tags. On a free account the insights slot shows the upsell
+      run by the BFF as soon as Antiphony's webhook reports the transcript, or
+      by the enrichment sweep (every 30 minutes) if the webhook is missed;
+      there are no AI summaries or tags. On a free account the insights slot shows the upsell
       instead (`aiStatus: 'gated'`).
 
 ## D. Share surfaces
@@ -91,7 +88,8 @@ apps/public serves the apex, and share links point there
 - [ ] `/settings` loads; the live profile preview renders; the
       **Channels** overview renders without error (call forwarding reaches
       `telephony.voxpop.audio`).
-- [ ] Push notifications prompt works (optional per device).
+- [ ] Push notifications prompt works (optional per device). Browsers use Web
+      Push with VAPID keys; there is no Firebase anywhere.
 
 ## When something fails
 
@@ -104,8 +102,9 @@ The fix is almost always **config**, not code:
   `ALLOWED_ORIGINS`, `ANTIPHONY_API_BASE_URL`). Secrets via
   `npx wrangler secret put … --name <worker>`; the list is in each
   `wrangler.jsonc`'s secrets comment.
-- **FCM browser key referrers**: Google Cloud Console → Credentials → the
-  browser API key (the one remaining Google-side setting the web app depends on).
+- **Web push**: the BFF's `VAPID_PRIVATE_KEY` secret and the matching public
+  key the web app is built with (`NEXT_PUBLIC_VAPID_PUBLIC_KEY` in
+  `apps/web/.env.production`). A mismatch fails subscription silently.
 - **Blob CORS**: R2 bucket settings in the Cloudflare dashboard.
 - **Audio**: Antiphony serves it; a playback failure with no network request is
   the inbox CSP `media-src` (above), one with a 4xx is Antiphony's side.

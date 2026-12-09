@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-12-09
 ---
 
 # Architecture & Data Flow
@@ -79,8 +79,10 @@ playback URLs are signed ([`organizations.md`](organizations.md) § 5). See
 [`data-separation.md`](data-separation.md) § "Replies are NOT published".
 
 ## Routing Strategy (Web)
-*   `(dashboard)`: Authenticated pages (`/dashboard`, `/settings`, `/new-prompt`).
-*   `(auth)`: Unauthenticated auth entry pages (`/login`, `/dev-login`, `/complete-atproto-login`).
+*   `(dashboard)`: The authenticated workspace at `/` — the Prompts, Inbox and Relationships tabs, driven by `?tab=` (`apps/web/src/app/(dashboard)/README.md`). `/dashboard` redirects to `/` (`apps/web/next.config.mjs`).
+*   `(focus)`: Full-screen authenticated flows without the workspace chrome: `/onboard`, `/prompts/new`, `/settings/*`.
+*   `(admin)`: The operator console at `/admin`, gated server-side by the BFF's `ADMIN_DIDS` allowlist ([`admin-dashboard.md`](admin-dashboard.md)).
+*   `(auth)`: Unauthenticated auth entry pages (`/login`, `/dev-login`). The atproto OAuth callback is a same-origin API route under `apps/web/src/app/api/v1/atproto/`.
 *   The `(public)` route group has been **deleted** from `apps/web` — public profile/prompt pages relocated to the standalone `apps/public` app (see [`archive/apps-public-split.md`](archive/apps-public-split.md)).
 
 ## Data Model (AT Protocol Style)

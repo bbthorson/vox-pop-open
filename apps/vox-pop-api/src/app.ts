@@ -407,7 +407,7 @@ export function app(): OpenAPIHono {
     // every time, so without the sweep essentially nothing gets scored.
     a.route('/api/v1/system/enrichment', systemEnrichmentRoute);
     // Antiphony's signed webhooks (stage settled, post deleted, remote-post
-    // events). Authenticated by the HMAC alone — Antiphony holds no bearer and
+    // events). Authenticated by the ES256 signature alone (Antiphony's #atproto key) — Antiphony holds no bearer and
     // no system token — and an accelerator only: each event re-runs the same
     // pull the create seam and the sweep above run. See the route file.
     a.route('/api/v1/webhooks/antiphony', antiphonyWebhookRoute);

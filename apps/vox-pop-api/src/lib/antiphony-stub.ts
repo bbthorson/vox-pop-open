@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { NSID, XRPC_NSID } from 'shared/nsid';
 import type { StatCounts, TenantStats } from 'shared/types/stats';
+import { RedriveProcessingRequestSchema, type ProcessingHealth } from 'shared/types/processing-health';
 import { logger } from './logger.js';
 import { postIdFromUri, publicRecordUri, spaceRecordUri, spaceUri } from './space-uri.js';
 
@@ -439,6 +440,37 @@ function stubTenantStats(now: number): TenantStats {
 }
 
 /**
+ * `dev.antiphony.tenant.getProcessingHealth`, from the stub's store.
+ *
+ * The stub models one stage, `transcribe`, and settles it `ready` at once (see
+ * `StubPost.transcribe`), so locally nothing is ever stuck or failed and the
+ * other stages count zero. That is a faithful answer for what the stub does,
+ * not a sample of production: the Processing screen's failure and stuck lists
+ * render empty in local dev.
+ */
+function stubProcessingHealth(now: number): ProcessingHealth {
+    const windowStart = now - 7 * DAY_MS;
+    const zero = () => ({ pending: 0, ready: 0, failed: 0, skipped: 0 });
+    const ready = [...posts.values()].filter(
+        (p) => p.transcribe === 'ready' && Date.parse(p.createdAt) >= windowStart,
+    ).length;
+    return {
+        asOf: new Date(now).toISOString(),
+        windowStart: new Date(windowStart).toISOString(),
+        stages: {
+            transcribe: { ...zero(), ready },
+            denoise: zero(),
+            trim: zero(),
+            waveform: zero(),
+            assess: zero(),
+        },
+        stuck: { count: 0, items: [] },
+        failed: { count: 0, items: [] },
+        stuckAfterMinutes: 30,
+    };
+}
+
+/**
  * Serve one `/xrpc/{nsid}` call. Answers in XRPC's shapes throughout — a bare
  * body on success, `{ error, message }` on failure — so the XRPC caller's
  * parsing is exercised locally exactly as against the real platform. An
@@ -494,6 +526,26 @@ function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCa
     if (nsid === XRPC_NSID.GetStats) {
         if (method !== 'GET') return xrpcError(400, 'InvalidRequest', `${nsid} is a query; use GET`);
         return xrpcOk(stubTenantStats(Date.now()));
+    }
+
+    if (nsid === XRPC_NSID.GetProcessingHealth) {
+        if (method !== 'GET') return xrpcError(400, 'InvalidRequest', `${nsid} is a query; use GET`);
+        return xrpcOk(stubProcessingHealth(Date.now()));
+    }
+
+    // `redriveProcessing`: input `{ id, retryFailed? }`, tenant-level. The stub
+    // has nothing pending or failed to re-queue (see `stubProcessingHealth`),
+    // so a post that requested processing answers "nothing dispatched" with
+    // its statuses; one that never did gets upstream's `NoProcessingRequested`.
+    if (nsid === XRPC_NSID.RedriveProcessing) {
+        if (method !== 'POST') return xrpcError(400, 'InvalidRequest', `${nsid} is a procedure; use POST`);
+        const parsed = RedriveProcessingRequestSchema.safeParse(opts.body ?? {});
+        if (!parsed.success) return xrpcError(400, 'InvalidRequest', 'id: Required');
+        const input = parsed.data;
+        const p = posts.get(input.id);
+        if (!p) return xrpcError(404, 'RecordNotFound', `Post not found: ${input.id}`);
+        if (!p.transcribe) return xrpcError(400, 'NoProcessingRequested', 'The post never requested processing');
+        return xrpcOk({ dispatched: false, stages: { transcribe: p.transcribe } });
     }
 
     // `reprocessPost`: input `{ id, processing }`, author only, answers with the

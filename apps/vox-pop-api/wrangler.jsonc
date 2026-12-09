@@ -281,7 +281,6 @@
     //
     //   npx wrangler secret put SYSTEM_AUTH_TOKEN        --name vox-pop-api
     //   npx wrangler secret put ANTIPHONY_SERVICE_TOKEN  --name vox-pop-api
-    //   npx wrangler secret put ANTIPHONY_WEBHOOK_SECRET --name vox-pop-api
     //   npx wrangler secret put SESSION_JWT_PRIVATE_KEY  --name vox-pop-api
     //   npx wrangler secret put DATABASE_URL             --name vox-pop-api
     //   npx wrangler secret put TWILIO_ACCOUNT_SID       --name vox-pop-api
@@ -327,12 +326,12 @@
     //    is refused with a 503. Its public half must match the key published at
     //    did.voxpop.audio/.well-known/did.json (compare against GET /health).
     //    ANTIPHONY_SERVICE_TOKEN above is no longer read and can be deleted.
-    //  - ANTIPHONY_WEBHOOK_SECRET verifies the HMAC on Antiphony's webhooks
-    //    (`POST /api/v1/webhooks/antiphony`, `adapters/inbound/rest/
-    //    antiphony-webhook.ts`). At least 32 characters, and the same value
-    //    Antiphony holds as this tenant's webhook secret. Unset or short is
-    //    fail-closed: the receiver answers 503, which loses latency only — the
-    //    enrichment sweep still scores everything.
+    //  - Antiphony's webhooks (`POST /api/v1/webhooks/antiphony`,
+    //    `adapters/inbound/rest/antiphony-webhook.ts`) are ES256-signed with
+    //    Antiphony's #atproto key, read from its /.well-known/did.json — no
+    //    secret. ANTIPHONY_WEBHOOK_SECRET is no longer read and can be deleted.
+    //    If the key cannot be resolved the receiver answers 503, which loses
+    //    latency only — the enrichment sweep still scores everything.
     //  - ADMIN_DIDS is the comma-separated DID allowlist for `/admin`
     //    (`middleware/admin-auth.ts`). Unset is fail-closed: every admin route
     //    404s, which looks exactly like the console not existing. Put an

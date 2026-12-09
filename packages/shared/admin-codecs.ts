@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TenantStatsSchema } from './types/stats';
+import { ProcessingHealthSchema, RedriveProcessingResultSchema } from './types/processing-health';
 
 // ===========================================================================
 // Admin console (specs/admin-dashboard.md)
@@ -247,6 +248,39 @@ export const AdminEnrichmentQueueSchema = z.object({
   items: z.array(AdminEnrichmentQueueItemSchema),
 });
 export type AdminEnrichmentQueue = z.infer<typeof AdminEnrichmentQueueSchema>;
+
+/**
+ * `GET /api/v1/admin/ops/processing` — Antiphony's processing health for this
+ * tenant (`dev.antiphony.tenant.getProcessingHealth`), passed through.
+ *
+ * The audio pipeline (denoise, trim, transcribe) runs upstream, so its health
+ * is upstream's to report. Distinct from the reply queues above, which are
+ * this app's own scoring backlog.
+ *
+ * `health` is null when Antiphony could not answer, with the reason beside it.
+ * A 200 either way, as the Overview does for its bands: the screen is opened
+ * during an incident, and must say what is wrong rather than fail to render.
+ */
+export const AdminProcessingHealthSchema = z.object({
+  health: ProcessingHealthSchema.nullable(),
+  unavailableReason: z.string().optional(),
+});
+export type AdminProcessingHealth = z.infer<typeof AdminProcessingHealthSchema>;
+
+/** `POST /api/v1/admin/ops/processing/:postId/redrive`. */
+export const AdminRedriveRequestSchema = z.strictObject({
+  reason: AdminReasonSchema,
+  /**
+   * Also re-run stages that failed. Spends again on a billable stage (denoise
+   * is a paid ElevenLabs call), which is why it is a separate, explicit choice.
+   */
+  retryFailed: z.boolean().optional(),
+});
+export type AdminRedriveRequest = z.infer<typeof AdminRedriveRequestSchema>;
+
+/** Whether a job was queued, and the post's stage statuses afterwards. */
+export const AdminRedriveResultSchema = RedriveProcessingResultSchema;
+export type AdminRedriveResult = z.infer<typeof AdminRedriveResultSchema>;
 
 /**
  * One row of the console's user search (`specs/admin-dashboard.md` § 6.2).

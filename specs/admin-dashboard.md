@@ -1,6 +1,6 @@
 ---
 status: partial
-last_validated: 2026-09-26
+last_validated: 2026-12-09
 ---
 
 # Admin Dashboard — the internal operator console
@@ -26,6 +26,12 @@ last_validated: 2026-09-26
 > behind each Overview tile. Note that the Overview "Errors" tile counts
 > replies whose **Antiphony transcription failed**. The sweep claims `pending`
 > only, so those are not retryable from here.
+>
+>
+> **The Processing screen landed 2026-12-09** (§ 6.4a): Antiphony's side of
+> the audio — denoise, trim, transcribe, waveform, assess — read through
+> `dev.antiphony.tenant.getProcessingHealth`, with an audited per-post redrive.
+> It needs `@antiphony/shared` 0.18.0.
 >
 > **The volume band landed 2026-11-12** (§ 6.1 band 3, § 6.6): the BFF's first
 > XRPC call, `dev.antiphony.tenant.getStats`, through
@@ -677,6 +683,8 @@ route.
 | `POST` | `/admin/content/:postId/visibility` | `sensitive` | Body: `{ hidden: boolean, reason: string }` |
 | `POST` | `/admin/ops/enrichment-sweep` | `hourly` | Proxies the system sweep (§ 6.4) |
 | `POST` | `/admin/ops/replies/:postId/reenrich` | `hourly` | Single-reply re-run |
+| `GET` | `/admin/ops/processing` | `read` | Antiphony processing health (§ 6.4a); `{ health: null, unavailableReason }` when upstream fails |
+| `POST` | `/admin/ops/processing/:postId/redrive` | `hourly` | Body: `{ reason, retryFailed? }`; re-queues Antiphony processing (§ 6.4a) |
 | `GET` | `/admin/audit?cursor=` | `read` | § 7 |
 
 Notes on the shape:
@@ -807,6 +815,27 @@ Two buttons and their last-run results.
 
 Both are audited with their result counts. Nothing else goes here in v1 — this
 screen accretes buttons and needs to stay boring.
+
+### 6.4a Processing
+
+Ops is our scoring; Processing is Antiphony's work on the bytes, which is
+upstream's to run but ours to notice when it stops. Page:
+`apps/web/src/app/(admin)/admin/processing/page.tsx`. Read:
+`apps/vox-pop-api/src/lib/processing-health.ts`, over the tenant-scoped
+`dev.antiphony.tenant.getProcessingHealth` (contract in `bbthorson/antiphony`,
+its processing-health spec).
+
+- **Stage table.** Per stage, how many posts from the last seven days are
+  `pending`, `ready`, `failed`, `skipped`.
+- **Stuck.** A stage still `pending`, unchanged past the lease plus a margin,
+  and no live runner holding it — a lost job. All time, not windowed.
+- **Failed.** Posts from the window with a failed stage, and the recorded
+  reason. Failures from before Antiphony recorded reasons show none.
+- **Redrive** on each listed post, audited as `ops.redrive`. It re-queues what
+  is still `pending`; returning `failed` stages to `pending` is a separate tick
+  (`retryFailed`), because a failed billable stage spends again when retried.
+
+Upstream failure degrades to a notice, never a 5xx, as on the Overview.
 
 ### 6.5 What the Antiphony service token gives us (and what it doesn't)
 

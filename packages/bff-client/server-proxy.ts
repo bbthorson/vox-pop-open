@@ -68,5 +68,6 @@ export const serverProxy: InprocessImpl = {
         getContent: wrap('admin.getContent', httpImpl.admin.getContent),
         getContentItem: wrap('admin.getContentItem', httpImpl.admin.getContentItem),
         getEnrichmentQueue: wrap('admin.getEnrichmentQueue', httpImpl.admin.getEnrichmentQueue),
+        getProcessingHealth: wrap('admin.getProcessingHealth', httpImpl.admin.getProcessingHealth),
     },
 };

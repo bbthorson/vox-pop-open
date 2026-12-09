@@ -536,10 +536,11 @@ re-exported in `packages/shared/types/webhooks.ts`). Handler:
 
 **A second exception to the conventions above.** It is not under `/system/`
 and has **no `requireSystemAuth()`**: Antiphony holds no system token. The only
-authentication is the HMAC-SHA256 in `X-Antiphony-Signature: sha256=<hex>`,
-over the raw body bytes, keyed by **`ANTIPHONY_WEBHOOK_SECRET`** (a Worker
-secret, at least 32 characters, the same value configured as this tenant's
-webhook secret on Antiphony). `X-Antiphony-Timestamp` and
+authentication is the ES256 signature in `X-Antiphony-Signature: es256=<base64url>`,
+over the raw body bytes, verified against Antiphony's `#atproto` P-256 key from
+its `/.well-known/did.json` (cached an hour, stale-tolerant for a day;
+`ANTIPHONY_SERVICE_PUBLIC_KEY` pins it instead). There is no shared secret: an
+unresolvable key fails closed with a 503. `X-Antiphony-Timestamp` and
 `X-Antiphony-Event-Id` are not signed and decide nothing; staleness is judged
 from `occurredAt` in the signed body.
 
@@ -645,7 +646,7 @@ creates it.
 | `POST` | `/api/v1/system/enrichment/sweep` | — | `ops` (manual; the cron runs it in-process) |
 | `POST` | `/api/v1/system/ttl/sweep` | — | `ops` (manual; the cron runs it in-process) |
 | `PUT` | `/api/v1/system/users/:uid/tier` | `write` | `ops` (`scripts/grant-tier.mjs`) |
-| `POST` | `/api/v1/webhooks/antiphony` | none (see note) | Antiphony (HMAC signature, not system-auth) |
+| `POST` | `/api/v1/webhooks/antiphony` | none (see note) | Antiphony (ES256 signature, not system-auth) |
 | `POST` | `/api/v1/system/dev/users` | none (see note) | apps/web (emulator only — 404s otherwise) |
 
 The **Caller** column is not documentation of intent — it is the `callers` list

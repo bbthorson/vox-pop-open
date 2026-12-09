@@ -1,6 +1,7 @@
 import type {
     AdminAuditPage,
     AdminEnrichmentQueue,
+    AdminProcessingHealth,
     AdminEnrichmentQueueStatus,
     AdminIdentity,
     AdminOverview,
@@ -124,5 +125,6 @@ export interface InprocessImpl {
         getEnrichmentQueue: (
             status: AdminEnrichmentQueueStatus,
         ) => Promise<AdminEnrichmentQueue | null>;
+        getProcessingHealth: () => Promise<AdminProcessingHealth | null>;
     };
 }

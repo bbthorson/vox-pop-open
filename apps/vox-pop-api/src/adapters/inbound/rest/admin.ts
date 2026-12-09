@@ -11,6 +11,9 @@ import {
     AdminEnrichmentQueueStatusSchema,
     AdminIdentitySchema,
     AdminOverviewSchema,
+    AdminProcessingHealthSchema,
+    AdminRedriveRequestSchema,
+    AdminRedriveResultSchema,
     AdminReenrichRequestSchema,
     AdminReenrichResultSchema,
     AdminSweepRequestSchema,
@@ -28,6 +31,7 @@ import { buildAdminOverview } from '../../../lib/admin-overview.js';
 import { buildAdminUserDetail, toAdminUserSummary } from '../../../lib/admin-user-detail.js';
 import { runEnrichmentSweep } from '../../../lib/enrichment-sweep.js';
 import { runReplyEnrichment } from '../../../lib/reply-enrichment.js';
+import { getProcessingHealth, redriveProcessing } from '../../../lib/processing-health.js';
 import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
 import { AntiphonyPostViewSchema } from '../../../lib/antiphony-post-view.js';
 import { resolvePromptAuthors } from '../../../lib/prompt-author.js';
@@ -77,7 +81,8 @@ import { logger } from '../../../lib/logger.js';
  * ## What is wired versus what answers
  *
  * P0 (`specs/admin-dashboard.md` § 13) shipped the auth boundary and one
- * screen. `GET /me`, `GET /overview`, the Users reads, user disable, Content, the Ops routes and `GET /audit` are live;
+ * screen. `GET /me`, `GET /overview`, the Users reads, user disable, Content, the Ops routes (including
+ * processing health and redrive) and `GET /audit` are live;
  * every other route in § 5 is mounted with its full middleware stack and
  * answers **501**. That is not a placeholder
  * for its own sake — it means the security boundary exists and is tested for
@@ -143,6 +148,8 @@ export const ADMIN_ROUTES = [
     { method: 'GET', path: '/ops/replies' },
     { method: 'POST', path: '/ops/enrichment-sweep' },
     { method: 'POST', path: '/ops/replies/:postId/reenrich' },
+    { method: 'GET', path: '/ops/processing' },
+    { method: 'POST', path: '/ops/processing/:postId/redrive' },
     { method: 'GET', path: '/audit' },
 ] as const;
 
@@ -637,6 +644,67 @@ app.post('/ops/replies/:postId/reenrich', ...adminRoute(RATE_LIMITS.hourly), asy
     );
     if (!run.ok) return run.response;
     return c.json({ success: true as const, data: run.result });
+});
+
+/**
+ * `GET /api/v1/admin/ops/processing` — Antiphony's processing health for this
+ * tenant: per-stage status counts, posts stuck in `pending`, and posts with a
+ * failed stage and why. The audio pipeline runs upstream, so this is a pass-
+ * through. An unreachable Antiphony is still a 200, with `health: null` and
+ * the reason, so the screen can say what is wrong (see the codec).
+ */
+app.get('/ops/processing', ...adminRoute(RATE_LIMITS.read), async (c) => {
+    const health = await getProcessingHealth(c);
+    const data = health.ok ? { health: health.data } : { health: null, unavailableReason: health.message };
+    return c.json({ success: true as const, data: AdminProcessingHealthSchema.parse(data) });
+});
+
+/**
+ * `POST /api/v1/admin/ops/processing/:postId/redrive` — put one post's audio
+ * processing back on Antiphony's queue.
+ *
+ * This is the only way to re-queue a stuck reply. Antiphony's author-facing
+ * `reprocessPost` needs the post's author as the acting actor, and a
+ * voicemail's author is the caller, whom this app cannot act as.
+ *
+ * Audited like every console mutation, and on `hourly` with the other Ops
+ * actions. `retryFailed` re-runs failed stages, which spends again on denoise,
+ * so it is recorded in the audit params.
+ */
+app.post('/ops/processing/:postId/redrive', ...adminRoute(RATE_LIMITS.hourly), async (c) => {
+    const postId = c.req.param('postId');
+    if (!POST_ID_PATTERN.test(postId)) return c.json(errorEnvelope(c, 'Invalid post id'), 400);
+
+    const body = await parseBody(c, AdminRedriveRequestSchema);
+    if (!body.ok) return body.response;
+    const retryFailed = body.data.retryFailed ?? false;
+
+    // The upstream outcome is the audit result either way, so a refusal
+    // (unknown id, no processing requested) is recorded as what happened rather
+    // than as a thrown action.
+    const run = await audited(
+        c,
+        {
+            action: 'ops.redrive',
+            targetType: 'post',
+            targetId: postId,
+            reason: body.data.reason,
+            params: { retryFailed },
+        },
+        async () => {
+            const outcome = await redriveProcessing(c, postId, retryFailed);
+            return outcome.ok
+                ? { ok: true as const, ...outcome.data }
+                : { ok: false as const, status: outcome.status, message: outcome.message };
+        },
+    );
+    if (!run.ok) return run.response;
+    if (!run.result.ok) {
+        const status = run.result.status === 404 ? 404 : run.result.status === 400 ? 400 : 502;
+        return c.json(errorEnvelope(c, run.result.message), status);
+    }
+    const { ok: _ok, ...data } = run.result;
+    return c.json({ success: true as const, data: AdminRedriveResultSchema.parse(data) });
 });
 
 /**

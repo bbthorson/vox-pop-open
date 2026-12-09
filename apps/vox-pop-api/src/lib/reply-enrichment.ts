@@ -31,7 +31,7 @@ import { activeReplyScorer, type ReplyScorer } from './reply-scorer.js';
  * silently drop enrichments. `runReplyEnrichment` below is therefore the whole
  * job, expressed as a function of a post id and nothing else. Every trigger —
  * the create seam, the sweep, the webhook — just calls it. **The webhook swaps
- * the trigger, not the logic**: its handler verifies the HMAC, then calls this
+ * the trigger, not the logic**: its handler verifies the ES256 signature, then calls this
  * with the `postId` it carried, for a `transcribe` settle on a reply that is
  * already in the pipeline.
  *

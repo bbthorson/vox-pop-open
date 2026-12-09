@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-12-09
 ---
 
 # AI reply scoring
@@ -55,7 +55,7 @@ deliberately "a function of a post id and nothing else", and gating it would
 mean threading the author's tier through every trigger. That turned out to be
 avoidable: `resolveOwnerTier` derives the payer **inside** the function, from
 the post it has already read. The signature is unchanged, and every caller —
-the create seam, the sweep, the future webhook — is untouched.
+the create seam, the sweep, Antiphony's webhook — is untouched.
 
 ### Who pays
 
@@ -66,7 +66,7 @@ resolves, and for the same reason — `viewer.isAuthor` on a reply means "is the
 viewer the replier", which is the wrong person for anything the prompt owner
 owns.
 
-Resolution costs one extra Antiphony read (the thread root) plus one Firestore
+Resolution costs one extra Antiphony read (the thread root) plus one Postgres
 read, on a path that already does several. Every ambiguity — a reply with no
 thread root, an unreadable root, a missing profile — resolves to `free` and logs
 loudly. Failing the other way would mean one resolution bug silently scoring

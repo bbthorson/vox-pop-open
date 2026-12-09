@@ -181,7 +181,8 @@ Transcription is not gated.
    (`apps/vox-pop-api/src/adapters/inbound/rest/antiphony-webhook.ts`). When a hosted post's
    `transcribe` stage settles, the receiver re-runs the pull for that post, so a reply is
    scored seconds after its transcript lands instead of at the next sweep. It is authenticated
-   by an HMAC over the raw body, keyed by `ANTIPHONY_WEBHOOK_SECRET`, and acknowledges before
+   by an ES256 signature over the raw body, made with Antiphony's `#atproto` key (resolved from
+   its DID document), and acknowledges before
    doing any work. Endpoint details are in `docs/system-api.md`.
 
 **The webhook only accelerates the pull.** Delivery is at most three attempts, unordered and
@@ -271,7 +272,7 @@ Tier-2 derived state owned by Vox Pop, lifted into the reply view for the author
 |--------|---------|--------------|
 | `AI` (binding) | `apps/vox-pop-api` (Worker) | AI scoring via Clef on Workers AI. Declared in `wrangler.jsonc`; no secret needed. Without it, enrichment is skipped, not failed |
 | `CLEF_MODEL` | `apps/vox-pop-api` (Worker) | Optional: `clef-flash` (default) or `clef` |
-| `ANTIPHONY_WEBHOOK_SECRET` | `apps/vox-pop-api` (Worker secret) | Verifying Antiphony's webhooks (§ 4, Triggers). At least 32 characters, and the same value Antiphony has for this tenant. Unset, the receiver answers `503` and enrichment falls back to the sweep alone |
+| `ANTIPHONY_SERVICE_PUBLIC_KEY` | `apps/vox-pop-api` (optional) | Pins the P-256 Multikey that verifies Antiphony's webhooks (§ 4, Triggers). Unset, it is read from Antiphony's `/.well-known/did.json`; unresolvable, the receiver answers `503` and enrichment falls back to the sweep alone. `ANTIPHONY_WEBHOOK_SECRET` is no longer read |
 
 `ELEVENLABS_API_KEY` is **no longer a secret here** — it went with the voice-isolation
 service in 2026-07, and its last scratch script was deleted with `functions/` on 2026-08-15.

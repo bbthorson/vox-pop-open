@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-12-09
 ---
 
 # Listener Reply & Verification Flow
@@ -27,7 +27,7 @@ There are two doors, and they differ only in *when* the bytes leave the browser.
 [ Verification Challenge ]    --->  POST /api/v1/auth/otp/send, /verify  (Twilio Verify via the BFF)
             │
             ▼
-[ Upload ]                    --->  POST /api/v1/audio/upload  --->  Returns: atproto blob ref
+[ Upload ]                    --->  POST /api/v1/audio/upload (with parentPostId)  --->  Returns: atproto blob ref
             │
             ▼
 [ Submit ]                    --->  POST /api/v1/replies with { parentPostId, text: '', embed }
@@ -53,7 +53,9 @@ There are two doors, and they differ only in *when* the bytes leave the browser.
 2. **On-domain**, the recording stays in the browser until the listener is verified;
    `ReplyDot` (`packages/brand-ui/src/components/ReplyDot.tsx`) asks for auth on submit, then
    uploads to `POST /api/v1/audio/upload`, which brokers the bytes to Antiphony and returns a
-   blob ref.
+   blob ref. The upload names the prompt in `parentPostId`, so the audio is stored in that
+   prompt's private reply space (`apps/vox-pop-api/src/lib/reply-space.ts`). The embed's
+   pending upload carries the same `parentPostId`, checked against Antiphony before staging.
 3. **In the embed**, the iframe cannot complete OTP (third-party cookie and storage
    restrictions), so it stages the bytes anonymously:
     *   **Endpoint**: `POST /api/v1/audio/upload-pending` (`RATE_LIMITS.sensitive`, per IP)
@@ -61,7 +63,7 @@ There are two doors, and they differ only in *when* the bytes leave the browser.
 
 ### Step 2: Verification Challenge (SMS OTP)
 To verify the responder's identity and prevent spam submissions:
-1. The listener is prompted to enter their phone number (`AuthGate` in `apps/public`).
+1. The listener is prompted to enter their phone number (`AuthGateSheet` in `apps/public`).
 2. The BFF sends the code through **Twilio Verify** (`POST /api/v1/auth/otp/send`,
    `apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts`); bot mitigation is per-IP and
    per-number rate limits plus an optional Cloudflare Turnstile check, all server-side.

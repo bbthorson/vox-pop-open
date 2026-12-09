@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-09
+last_validated: 2026-12-09
 ---
 
 # Creator Onboarding Flow
@@ -25,7 +25,7 @@ The creator chooses a unique handle/username. This Reserves the handle and defin
     ```json
     { "handle": "username" }
     ```
-*   **Validation**: Must be a unique handle, formatted as lower-case alphanumeric (including underscores).
+*   **Validation**: Must be unique, 3–20 characters of `a-z`, `0-9` and `_`. The BFF lowercases it first and refuses reserved names (`HandleValueSchema` in `apps/vox-pop-api/src/lib/handle-validation.ts`).
 
 ### Step 2: Complete Profile
 The creator sets up their display name and optional bio.
