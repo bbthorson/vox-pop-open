@@ -173,7 +173,7 @@ export function useAudioRecorder(): UseAudioRecorderResult {
         } finally {
             // Release the recording route regardless — leaving `allowsRecording`
             // on ducks playback and holds the mic against other apps.
-            await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+            await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
         }
 
         const uri = recorder.uri;
@@ -244,7 +244,7 @@ export function useAudioRecorder(): UseAudioRecorderResult {
                     ? `Recording couldn't start: ${err.message}`
                     : "Recording couldn't start.",
             );
-            await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+            await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
         } finally {
             startingRef.current = false;
         }
@@ -274,7 +274,7 @@ export function useAudioRecorder(): UseAudioRecorderResult {
                 // The shared object may already have been released by the time
                 // this runs; reading `isRecording` off it then throws.
             }
-            void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+            void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
         };
     }, [recorder]);
 

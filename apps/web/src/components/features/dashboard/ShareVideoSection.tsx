@@ -6,6 +6,7 @@ import { Captions, Check, Copy, Download, FileText, Film, Share2, Square } from 
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Progress } from '@vox-pop/ui/components/ui/progress';
 import { Segment } from '@vox-pop/ui/components/ui/Segment';
+import { setAudioSessionType } from '@vox-pop/brand-ui/audio-session';
 import type { AuthenticatedApi } from '@vox-pop/bff-client/authenticated-client';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { adaptPrompt } from '@vox-pop/bff-client/bff-reads';
@@ -509,6 +510,7 @@ export function ShareVideoSection({ prompt: openedWith }: ShareVideoSectionProps
                     src={state.url}
                     controls
                     playsInline
+                    onPlay={() => setAudioSessionType('playback')}
                     aria-label="Preview of your share video"
                     style={{
                         aspectRatio: `${shareVideoFormat(state.format).width} / ${shareVideoFormat(state.format).height}`,

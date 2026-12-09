@@ -9,6 +9,7 @@ import { resetRouter } from './expo-router-stub';
 vi.mock('expo-router', async () => await import('./expo-router-stub'));
 
 vi.mock('expo-audio', () => ({
+    setAudioModeAsync: vi.fn(async () => undefined),
     useAudioPlayer: () => ({ play: vi.fn(), pause: vi.fn(), seekTo: vi.fn() }),
     useAudioPlayerStatus: () => ({ playing: false, currentTime: 0, duration: 0, isLoaded: false }),
 }));

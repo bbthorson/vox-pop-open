@@ -14,11 +14,24 @@
     },
     "preview": {
       "extends": "base",
-      "distribution": "internal"
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.voxpop.audio",
+        "EXPO_PUBLIC_WEB_URL": "https://inbox.voxpop.audio",
+        "EXPO_PUBLIC_TELEPHONY_URL": "https://telephony.voxpop.audio"
+      }
     },
     "production": {
       "extends": "base",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.voxpop.audio",
+        "EXPO_PUBLIC_WEB_URL": "https://inbox.voxpop.audio",
+        "EXPO_PUBLIC_TELEPHONY_URL": "https://telephony.voxpop.audio"
+      }
     }
   },
   "submit": {

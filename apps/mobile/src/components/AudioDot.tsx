@@ -1,4 +1,4 @@
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Pause, Play } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -96,6 +96,9 @@ export function AudioDot({
         if (status.didJustFinish || (totalSeconds > 0 && elapsedSeconds >= totalSeconds - 0.05)) {
             void player.seekTo(0);
         }
+        // On iOS, expo-audio defaults playsInSilentMode to false (ambient),
+        // which is silenced by the hardware ringer switch.
+        void setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
         player.play();
         onPlay?.();
     }, [player, status.playing, status.didJustFinish, elapsedSeconds, totalSeconds, onPlay]);

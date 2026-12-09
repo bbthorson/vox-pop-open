@@ -5,6 +5,7 @@ import { AudioDot } from './AudioDot';
 const playMock = vi.fn();
 const pauseMock = vi.fn();
 const seekToMock = vi.fn();
+const setAudioModeAsyncMock = vi.fn(async (_mode?: unknown) => undefined);
 let mockStatus = {
     playing: false,
     currentTime: 0,
@@ -15,12 +16,14 @@ let mockStatus = {
 };
 
 vi.mock('expo-audio', () => ({
+    setAudioModeAsync: (mode: unknown) => setAudioModeAsyncMock(mode),
     useAudioPlayer: () => ({ play: playMock, pause: pauseMock, seekTo: seekToMock }),
     useAudioPlayerStatus: () => mockStatus,
 }));
 
 describe('AudioDot', () => {
     beforeEach(() => {
+        setAudioModeAsyncMock.mockClear();
         mockStatus = {
             playing: false,
             currentTime: 0,
@@ -41,6 +44,7 @@ describe('AudioDot', () => {
         expect(toggle.getAttribute('aria-label')).toBe('Play');
 
         fireEvent.click(toggle);
+        expect(setAudioModeAsyncMock).toHaveBeenCalledWith({ playsInSilentMode: true });
         expect(playMock).toHaveBeenCalledTimes(1);
         expect(onPlay).toHaveBeenCalledTimes(1);
         expect(seekToMock).not.toHaveBeenCalled();

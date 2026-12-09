@@ -163,4 +163,25 @@ describe('useAudioPlayback', () => {
         expect(el.onended).toBeNull();
         expect(onError).not.toHaveBeenCalled();
     });
+
+    it('sets navigator.audioSession.type to playback before play() on iOS WebKit', async () => {
+        const audioSession = { type: 'auto' };
+        Object.defineProperty(navigator, 'audioSession', {
+            value: audioSession,
+            configurable: true,
+        });
+        let sessionTypeAtPlay: string | undefined;
+        play.mockImplementationOnce(async () => {
+            sessionTypeAtPlay = audioSession.type;
+        });
+
+        try {
+            const { result } = renderHook(() => useAudioPlayback());
+            await act(async () => { result.current.toggle('r-1', 'https://x/a.mp3'); });
+
+            expect(sessionTypeAtPlay).toBe('playback');
+        } finally {
+            Reflect.deleteProperty(navigator, 'audioSession');
+        }
+    });
 });

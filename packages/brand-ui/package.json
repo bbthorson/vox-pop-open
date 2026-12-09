@@ -18,6 +18,10 @@
     "./static": {
       "import": "./dist/static.js",
       "types": "./dist/static.d.ts"
+    },
+    "./audio-session": {
+      "import": "./dist/audio-session.js",
+      "types": "./dist/audio-session.d.ts"
     }
   },
   "files": [

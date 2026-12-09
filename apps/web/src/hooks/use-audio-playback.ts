@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { setAudioSessionType } from '@vox-pop/brand-ui/audio-session';
 
 interface UseAudioPlaybackOptions {
     /** Called when playback of the *current* track fails. Usually a toast. */
@@ -102,6 +103,9 @@ export function useAudioPlayback({ onError }: UseAudioPlaybackOptions = {}) {
             // Catches mid-stream decode/network failures, which never reject
             // `play()`.
             audio.onerror = failIfCurrent;
+            // Declare playback category before play() so iOS ignores the
+            // hardware ringer switch (even after recording or app-switching).
+            setAudioSessionType('playback');
             audio.play().catch((err: Error) => {
                 // Aborts are expected when the user switches rows mid-load.
                 if (err?.name === 'AbortError') return;

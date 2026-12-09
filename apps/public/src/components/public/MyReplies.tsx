@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { Loader2, Trash2 } from 'lucide-react';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
+import { setAudioSessionType } from '@vox-pop/brand-ui/audio-session';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import ErrorBoundary from '@vox-pop/ui/components/ui/error-boundary';
 import { MetaLabel } from '@vox-pop/ui/components/ui/meta-label';
@@ -210,6 +211,7 @@ function ReplyRow({ reply, onDeleted }: { reply: MyReply; onDeleted: () => void 
                     controls
                     preload="none"
                     src={reply.audioUrl}
+                    onPlay={() => setAudioSessionType('playback')}
                     aria-label={`Reply recorded ${recorded}`}
                     className="w-full"
                 >

@@ -167,6 +167,7 @@ export function RecordingContent({
      */
     useEffect(() => {
         if (status !== 'recorded' || phase !== 'recording' || !recording) return;
+        setAudioSessionType('playback');
         onRecordingComplete(recording.blob);
         updatePhase('review');
         if (recording.interruption) onNotice?.(recorderInterruptionMessage(recording.interruption));
@@ -178,6 +179,7 @@ export function RecordingContent({
 
     useEffect(() => {
         if (status !== 'error' || !errorKind) return;
+        setAudioSessionType('playback');
         // Cut off before any audio: not a denial, so it is a notice — the
         // consumer titles `onPermissionError` as a refused microphone.
         if (errorKind === 'interrupted') {
