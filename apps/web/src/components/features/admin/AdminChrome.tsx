@@ -41,7 +41,7 @@ export function AdminChrome({ handle, did, children }: AdminChromeProps) {
         <div className="min-h-dvh bg-background flex flex-col font-sans">
             <a
                 href="#main-content"
-                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-md focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ring"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-md focus:shadow-lg focus:outline-hidden focus:ring-2 focus:ring-ring"
             >
                 Skip to main content
             </a>
@@ -67,7 +67,7 @@ export function AdminChrome({ handle, did, children }: AdminChromeProps) {
 
             <AdminNav />
 
-            <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 outline-none">
+            <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 outline-hidden">
                 {children}
             </main>
         </div>

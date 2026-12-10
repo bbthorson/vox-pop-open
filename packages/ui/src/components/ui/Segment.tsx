@@ -56,7 +56,7 @@ export function Segment<T extends string>({
                         className={cn(
                             'px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer',
                             selected
-                                ? 'bg-background text-foreground shadow-sm'
+                                ? 'bg-background text-foreground shadow-xs'
                                 : 'text-muted-foreground hover:text-foreground',
                         )}
                     >

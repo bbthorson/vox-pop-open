@@ -135,7 +135,7 @@ function PersonIdentity({ person }: { person: EnrichedReplier }) {
     const { profile } = person;
     return (
         <div className="flex items-center gap-3 min-w-0" data-testid="person-identity">
-            <Avatar className="h-9 w-9 flex-shrink-0">
+            <Avatar className="h-9 w-9 shrink-0">
                 {profile.avatarUrl && <AvatarImage src={profile.avatarUrl} alt="" />}
                 <AvatarFallback className="text-sm font-semibold bg-primary/10 text-primary">
                     {getInitials(label)}

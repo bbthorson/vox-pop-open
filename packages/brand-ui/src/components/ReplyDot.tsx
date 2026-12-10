@@ -608,7 +608,7 @@ export function ReplyDot({
                     <m.button
                         key="discard-flank"
                         onClick={handleDiscard}
-                        className="absolute z-10 w-12 h-12 rounded-full border-2 border-border bg-card flex items-center justify-center shadow-sm"
+                        className="absolute z-10 w-12 h-12 rounded-full border-2 border-border bg-card flex items-center justify-center shadow-xs"
                         // Dynamic offset lives in `left` (not `transform`) so a
                         // future transform-based animation (e.g. a hover scale)
                         // can't clobber the positioning. `transform` stays purely

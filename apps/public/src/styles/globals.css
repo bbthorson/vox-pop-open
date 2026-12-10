@@ -4,8 +4,11 @@
 @import "@vox-pop/design-tokens/theme.css";
 @import "@vox-pop/design-tokens/motion.css";
 
-@source "../../../../packages/ui/dist";
-@source "../../../../packages/brand-ui/dist";
+/* Scan the packages' source, not their dist/, as apps/web and apps/embed do:
+   a class that only exists in an unbuilt or stale dist/ was silently missing
+   from this app's CSS. */
+@source "../../../../packages/ui/src";
+@source "../../../../packages/brand-ui/src";
 @source "../../../../packages/design-tokens/src/classes.mjs";
 
 .grecaptcha-badge { visibility: hidden !important; }
@@ -64,7 +67,7 @@
   }
 
   *:focus-visible {
-    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+    @apply outline-hidden ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
   ::-webkit-scrollbar {

@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../../lib/utils"
 
 const inputVariants = cva(
-  "flex w-full border border-input bg-background ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+  "flex w-full border border-input bg-background ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
   {
     variants: {
       size: {
@@ -17,7 +17,7 @@ const inputVariants = cva(
         // and `ring-ring` (4.85) are inherited instead — this variant is about
         // being larger and calmer, which is the height and the radius, not an
         // invisible outline.
-        focus: "h-14 rounded-xl text-lg px-4 shadow-sm",
+        focus: "h-14 rounded-xl text-lg px-4 shadow-xs",
       },
     },
     defaultVariants: {

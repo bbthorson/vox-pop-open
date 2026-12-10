@@ -137,7 +137,7 @@ export function AppSidebar() {
     return (
         <aside
             data-testid="sidebar-container"
-            className="hidden md:flex w-16 lg:w-[200px] flex-shrink-0 border-r border-border bg-muted/20 flex-col z-40 h-dvh sticky top-0 left-0 transition-[width] duration-200"
+            className="hidden md:flex w-16 lg:w-[200px] shrink-0 border-r border-border bg-muted/20 flex-col z-40 h-dvh sticky top-0 left-0 transition-[width] duration-200"
         >
             <SidebarContent />
         </aside>

@@ -22,7 +22,7 @@ export default function Shell({
       className={cn(
       "min-h-dvh font-sans antialiased flex flex-col",
       // Focus Variant: Premium gradient background
-      variant === 'focus' && "bg-gradient-to-b from-background to-secondary/30",
+      variant === 'focus' && "bg-linear-to-b from-background to-secondary/30",
       // Dashboard Variant: Standard background, full height (dvh accounts for mobile URL bar)
       variant === 'dashboard' && "bg-background h-dvh overflow-hidden",
       // Public Variant: Standard background

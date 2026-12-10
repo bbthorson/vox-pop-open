@@ -13,4 +13,4 @@
  * The values stay in the preset; `tokens.lockstep.test.mjs` asserts the two
  * name lists match.
  */
-export const FONT_SIZE_NAMES = ['2xs', 'display', 'display-hero', 'display-compact', 'title'];
+export const FONT_SIZE_NAMES = ['2xs', 'display', 'display-hero', 'display-hero-long', 'display-compact', 'title'];

@@ -235,7 +235,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         >
             <a
                 href="#main-content"
-                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-md focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ring"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-md focus:shadow-lg focus:outline-hidden focus:ring-2 focus:ring-ring"
             >
                 Skip to main content
             </a>
@@ -263,7 +263,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                    Dashboard: fixed-height, overflow hidden for the three-pane scroll areas.
                    Login: flex-1 + min-h-0 so FocusCard honors the parent's strict h-dvh
                      constraint; overflow clipped.
-                   Other focus pages: flex-grow, content can scroll. */}
+                   Other focus pages: grow, content can scroll. */}
                 <main
                     id="main-content"
                     tabIndex={-1}
@@ -273,12 +273,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                             // Bottom padding clears MobileBottomNav, which is
                             // fixed and would otherwise cover the last list row.
                             // Same variable the nav sizes itself with (S2).
-                            ? "flex-1 overflow-hidden relative pb-[var(--mobile-nav-height)] md:pb-0 outline-none"
+                            ? "flex-1 overflow-hidden relative pb-[var(--mobile-nav-height)] md:pb-0 outline-hidden"
                             : isLogin
                                 // Fill the dvh-capped column and clip overflow; FocusCard
-                                // (flex-grow) handles vertical centering of the form itself.
-                                ? "flex-1 min-h-0 overflow-hidden flex flex-col outline-none"
-                                : "flex-grow outline-none"
+                                // (grow) handles vertical centering of the form itself.
+                                ? "flex-1 min-h-0 overflow-hidden flex flex-col outline-hidden"
+                                : "grow outline-hidden"
                     }
                 >
                     {children}

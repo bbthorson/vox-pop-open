@@ -61,12 +61,14 @@ export default function PublicShell({
             className={cn(
                 'theme-editorial min-h-dvh bg-background font-sans antialiased flex flex-col',
                 // Pin prompt (reply-capture) pages to exactly one viewport.
+                // Content that does not fit scrolls inside <main> (below);
+                // nothing here may clip it.
                 isPromptPage && 'h-dvh overflow-hidden',
             )}
         >
             <a
                 href="#main-content"
-                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-md focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ring"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-md focus:shadow-lg focus:outline-hidden focus:ring-2 focus:ring-ring"
             >
                 Skip to main content
             </a>
@@ -78,10 +80,19 @@ export default function PublicShell({
                 id="main-content"
                 tabIndex={-1}
                 className={cn(
-                    'outline-none',
+                    'outline-hidden',
                     isPromptPage
-                        ? 'flex-1 min-h-0 overflow-hidden flex flex-col items-center justify-center'
-                        : 'flex-grow',
+                        // `overflow-y-auto`, not `overflow-hidden`, and
+                        // `justify-center-safe`, not `justify-center`: when the
+                        // content is taller than the viewport (a long title on
+                        // a phone), plain centring overflows it evenly off the
+                        // top and bottom and the hidden overflow cut the tops
+                        // of the Listen dot and the bottom of the Reply ring.
+                        // Safe centring falls back to top-aligned when it does
+                        // not fit, and the rest scrolls. PublicPrompt's root
+                        // has no `min-h-0`, so it grows to its content here.
+                        ? 'flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center-safe'
+                        : 'grow',
                 )}
             >
                 {children}

@@ -36,7 +36,7 @@ const entries = [...developerGuides, developerReference];
     {entries.map((entry, i) => (
       <a
         href={`/developers/${entry.slug}`}
-        class="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 border-b border-border p-4 !no-underline transition-colors last:border-b-0 hover:bg-surface-sunken/60 md:px-5"
+        class="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 border-b border-border p-4 no-underline! transition-colors last:border-b-0 hover:bg-surface-sunken/60 md:px-5"
       >
         <span class="font-mono text-2xs text-primary">{String(i + 1).padStart(2, '0')}</span>
         <span class="font-heading font-bold text-foreground">{entry.title}</span>

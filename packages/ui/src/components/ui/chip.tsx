@@ -31,7 +31,7 @@ const TONE: Record<ChipTone, string> = {
 };
 
 const INTERACTIVE =
-    'cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50';
+    'cursor-pointer transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50';
 
 const HOVER: Record<ChipTone, string> = {
     neutral: 'hover:bg-primary/10 hover:text-foreground',
@@ -72,7 +72,7 @@ export function Chip(props: ChipProps) {
                 {...rest}
             >
                 <span className="truncate">{children}</span>
-                <X className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
+                <X className="h-3 w-3 shrink-0" aria-hidden="true" />
             </button>
         );
     }

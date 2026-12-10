@@ -89,7 +89,7 @@ export function DashboardListRow({
     };
 
     const rowTriggerClass =
-        'text-left focus:outline-none after:absolute after:inset-0 after:content-[""] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring';
+        'text-left focus:outline-hidden after:absolute after:inset-0 after:content-[""] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring';
 
     return (
         <div
@@ -142,7 +142,7 @@ export function DashboardListRow({
                 />
             )}
             {leftSlot != null && (
-                <div className="relative z-10 flex-shrink-0">{leftSlot}</div>
+                <div className="relative z-10 shrink-0">{leftSlot}</div>
             )}
             <div className="flex-1 min-w-0">
                 {(title != null || titleBadges != null) && (
@@ -181,7 +181,7 @@ export function DashboardListRow({
                 {children}
             </div>
             {rightSlot != null && (
-                <div className="relative z-10 flex-shrink-0 flex items-center gap-1">
+                <div className="relative z-10 shrink-0 flex items-center gap-1">
                     {rightSlot}
                 </div>
             )}

@@ -50,7 +50,7 @@ const widgetSrc = `${APP_CONFIG.EMBED_BASE_URL}/${APP_CONFIG.WIDGET_SCRIPT}`;
 
 {
   hasDemo && (
-    <div class="mx-auto w-full max-w-sm flex-shrink-0 lg:ml-auto lg:mr-0 lg:max-w-md">
+    <div class="mx-auto w-full max-w-sm shrink-0 lg:ml-auto lg:mr-0 lg:max-w-md">
       <div class="overflow-hidden rounded-plate border border-rule bg-surface-raised shadow-editorial">
         <script is:inline async src={widgetSrc} />
         {/* APP_CONFIG.WIDGET_TAG — hardcoded because it is a literal tag name

@@ -240,7 +240,7 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
                 {/* Compact Profile Card */}
                 <div className="px-5 py-4 border-b border-border">
                     <div className="flex items-center gap-3">
-                        <Avatar className="h-11 w-11 flex-shrink-0">
+                        <Avatar className="h-11 w-11 shrink-0">
                             <AvatarFallback className="text-sm font-semibold bg-primary/10 text-primary">
                                 {initials}
                             </AvatarFallback>

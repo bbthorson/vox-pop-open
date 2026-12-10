@@ -24,11 +24,11 @@ describe('AuthPageLayout', () => {
    * Regression: the login card rendered top-aligned on desktop instead of
    * centered in the viewport.
    *
-   * FocusCard centers itself with `flex-grow` + `justify-center`, which only
+   * FocusCard centers itself with `grow` + `justify-center`, which only
    * works if every ancestor up to AppLayout's `<main class="flex-1 min-h-0 flex
    * flex-col">` both TAKES the available height and PASSES it on as a flex
    * container. This wrapper is the only link in that chain, and it was neither
-   * — a bare `outline-none` block. FocusCard then collapsed to content height
+   * — a bare `outline-hidden` block. FocusCard then collapsed to content height
    * and `justify-center` had no free space to distribute.
    *
    * Asserting on classes rather than geometry is deliberate: jsdom has no
@@ -43,7 +43,7 @@ describe('AuthPageLayout', () => {
     expect(target?.classList.contains('flex-1')).toBe(true);
     // … can shrink below intrinsic content height (flexbox min-height:auto) …
     expect(target?.classList.contains('min-h-0')).toBe(true);
-    // … and passes that height on to FocusCard's `flex-grow`.
+    // … and passes that height on to FocusCard's `grow`.
     expect(target?.classList.contains('flex')).toBe(true);
     expect(target?.classList.contains('flex-col')).toBe(true);
   });

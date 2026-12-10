@@ -176,7 +176,7 @@ function BlueskyIdentityRow({
       right={
         blueskyHandle ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <CheckCircle className="h-3.5 w-3.5 flex-shrink-0 text-success" />
+            <CheckCircle className="h-3.5 w-3.5 shrink-0 text-success" />
             <span className="font-mono">@{blueskyHandle}</span>
           </span>
         ) : null
@@ -333,7 +333,7 @@ function PhoneNumberSection({
   if (linkStep === 'linked') {
     return (
       <div role="status" className="flex items-center gap-3 rounded-lg border border-success/20 bg-success/5 p-3">
-        <CheckCircle className="h-5 w-5 flex-shrink-0 text-success" aria-hidden="true" />
+        <CheckCircle className="h-5 w-5 shrink-0 text-success" aria-hidden="true" />
         <p className="text-sm text-success">
           Phone number linked. Calls and replies from it will count as you.
         </p>

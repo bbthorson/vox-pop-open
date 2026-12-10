@@ -10,7 +10,7 @@ interface StatusBadgeProps {
 
 // The MetaLabel treatment at `text-2xs`, so a status reads as the same kind of
 // text as the section labels around it.
-const baseClass = cn(META_LABEL_CLASS, 'text-2xs py-0 flex-shrink-0');
+const baseClass = cn(META_LABEL_CLASS, 'text-2xs py-0 shrink-0');
 
 const variantClass: Record<StatusBadgeProps['status'], string> = {
     active: 'bg-success/10 text-success hover:bg-success/20 border-transparent',

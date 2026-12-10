@@ -131,13 +131,13 @@ export function SettingsRow({
       className={`flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3 ${muted ? 'opacity-60' : ''}`}
     >
       <div className="flex min-w-0 items-start gap-3">
-        {Icon && <Icon className="mt-0.5 h-5 w-5 flex-shrink-0 text-muted-foreground" />}
+        {Icon && <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />}
         <div className="min-w-0">
           <p className="text-sm font-medium text-foreground">{label}</p>
           {blurb && <HelpText>{blurb}</HelpText>}
         </div>
       </div>
-      {right && <div className={`flex-shrink-0 ${Icon ? 'pl-8 sm:pl-0' : ''}`}>{right}</div>}
+      {right && <div className={`shrink-0 ${Icon ? 'pl-8 sm:pl-0' : ''}`}>{right}</div>}
     </div>
   );
 }

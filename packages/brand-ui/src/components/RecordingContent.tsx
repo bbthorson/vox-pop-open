@@ -358,7 +358,7 @@ export function RecordingContent({
                                     key="review"
                                     type="button"
                                     onClick={handlePlayback}
-                                    className="w-16 h-16 rounded-full border-2 border-border bg-card flex items-center justify-center shadow-sm"
+                                    className="w-16 h-16 rounded-full border-2 border-border bg-card flex items-center justify-center shadow-xs"
                                     {...phaseTransition}
                                     {...buttonScaleSecondary}
                                     aria-label={isPlayingBack ? 'Pause preview' : 'Play preview'}
@@ -385,7 +385,7 @@ export function RecordingContent({
                         key="discard-flank"
                         type="button"
                         onClick={handleDiscard}
-                        className="absolute z-10 w-12 h-12 rounded-full border-2 border-border bg-card flex items-center justify-center shadow-sm"
+                        className="absolute z-10 w-12 h-12 rounded-full border-2 border-border bg-card flex items-center justify-center shadow-xs"
                         style={{
                             top: '50%',
                             left: `calc(50% - ${flankOffset}px)`,

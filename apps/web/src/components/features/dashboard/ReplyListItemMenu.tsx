@@ -65,7 +65,7 @@ export function ReplyListItemMenu({
                         className={[
                             'p-1.5 rounded-full text-muted-foreground transition-opacity cursor-pointer',
                             'hover:bg-accent/10 hover:text-foreground',
-                            'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                            'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
                             // Visible by default — this is what touch gets.
                             'opacity-100',
                             // Only devices with a real hover pointer get the

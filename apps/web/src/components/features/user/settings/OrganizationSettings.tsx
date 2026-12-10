@@ -75,7 +75,7 @@ function MembershipList({ organizations }: { organizations: OrgOption[] }) {
     <div className="space-y-4">
       {organizations.map((org) => (
         <div key={org.id} className="flex items-center gap-3">
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border border-border bg-secondary">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-secondary">
             {org.avatarUrl ? (
               <Image src={org.avatarUrl} alt={org.name} width={36} height={36} className="rounded-full object-cover" />
             ) : (

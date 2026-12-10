@@ -50,7 +50,7 @@ export function EmptyState({
             role="status"
             aria-live="polite"
             className={cn(
-                'flex flex-col items-center justify-center h-full text-muted-foreground px-8 py-12 animate-fade-in outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-lg',
+                'flex flex-col items-center justify-center h-full text-muted-foreground px-8 py-12 animate-fade-in outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-lg',
                 className
             )}
 
@@ -59,7 +59,7 @@ export function EmptyState({
             {Illustration ? (
                 <Illustration className="mb-4" />
             ) : Icon ? (
-                <div className="w-20 h-20 rounded-full bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center mb-4 animate-scale-in">
+                <div className="w-20 h-20 rounded-full bg-linear-to-br from-primary/20 to-primary/5 flex items-center justify-center mb-4 animate-scale-in">
                     <Icon className="h-10 w-10 text-primary/60" />
                 </div>
             ) : null}

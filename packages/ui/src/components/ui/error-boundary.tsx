@@ -39,7 +39,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
           <p className="mb-4">An unexpected error occurred. Please try reloading the page.</p>
           <button
             onClick={this.handleReload}
-            className="px-6 py-3 bg-destructive text-destructive-foreground rounded-lg font-semibold shadow hover:bg-destructive/90 transition"
+            className="px-6 py-3 bg-destructive text-destructive-foreground rounded-lg font-semibold shadow-sm hover:bg-destructive/90 transition"
           >
             Reload
           </button>

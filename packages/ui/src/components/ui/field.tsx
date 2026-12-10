@@ -63,7 +63,7 @@ export function CharacterCount({
     return (
         <span className="flex items-baseline justify-between gap-3">
             <span>{help}</span>
-            <span className={cn('flex-shrink-0 tabular-nums', used >= max && 'text-destructive')}>
+            <span className={cn('shrink-0 tabular-nums', used >= max && 'text-destructive')}>
                 {used}/{max}
             </span>
         </span>

@@ -68,6 +68,8 @@ export {
     EditorialTitle,
     EditorialLede,
     EditorialMeta,
+    heroSizeFor,
+    HERO_LONG_TITLE_CHARS,
 } from './components/typography';
 export type { EditorialDisplaySize } from './components/typography';
 

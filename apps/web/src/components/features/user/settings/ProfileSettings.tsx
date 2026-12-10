@@ -194,7 +194,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
             target="_blank"
             rel="noopener noreferrer"
             data-testid="profile-view-public-page"
-            className="inline-flex flex-shrink-0 items-center gap-1.5 text-xs font-medium text-foreground underline-offset-4 hover:underline"
+            className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-foreground underline-offset-4 hover:underline"
           >
             View your live page
             <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
@@ -228,7 +228,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
                 onClick={() => fileInputRef.current?.click()}
                 aria-label={displayAvatar ? 'Change profile photo' : 'Upload a profile photo'}
                 data-testid="settings-avatar-button"
-                className="group relative flex-shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                className="group relative shrink-0 rounded-full focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 {displayAvatar ? (
                   <Image
@@ -372,7 +372,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
                         aria-label={`Link ${index + 1} label`}
                         aria-invalid={!!errors.links?.[index]?.label || undefined}
                         placeholder="Label"
-                        className="max-w-[140px] flex-shrink-0 bg-background"
+                        className="max-w-[140px] shrink-0 bg-background"
                       />
                       <Input
                         {...register(`links.${index}.url`)}

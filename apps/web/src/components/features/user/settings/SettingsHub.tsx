@@ -130,13 +130,13 @@ export default function SettingsHub({
                   data-testid={`settings-section-${section.id}`}
                   className="flex items-center gap-4 p-4 transition-colors hover:bg-accent/10"
                 >
-                  <Icon className="h-5 w-5 flex-shrink-0 text-muted-foreground" />
+                  <Icon className="h-5 w-5 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-foreground">{section.label}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">{section.blurb}</p>
                     {note && <SectionNoteLine note={note} />}
                   </div>
-                  <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </Link>
               );
             })}
@@ -176,7 +176,7 @@ function IdentityHeader({
 
   return (
     <div data-testid="settings-identity" className="flex items-center gap-3 px-1">
-      <Avatar className="h-12 w-12 flex-shrink-0">
+      <Avatar className="h-12 w-12 shrink-0">
         {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
         <AvatarFallback className="bg-primary/10 text-base font-semibold text-primary">{initial}</AvatarFallback>
       </Avatar>
@@ -192,7 +192,7 @@ function IdentityHeader({
           target="_blank"
           rel="noopener noreferrer"
           data-testid="settings-public-profile-link"
-          className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent/10"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent/10"
         >
           Public page
           <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
@@ -208,14 +208,14 @@ function SectionNoteLine({ note }: { note: SectionNote }) {
     case 'alert':
       return (
         <p className="mt-1 inline-flex items-center gap-1 text-xs text-warning">
-          <AlertCircle className="h-3 w-3 flex-shrink-0" />
+          <AlertCircle className="h-3 w-3 shrink-0" />
           {note.message}
         </p>
       );
     case 'locked':
       return (
         <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
-          <Lock className="h-3 w-3 flex-shrink-0" aria-hidden />
+          <Lock className="h-3 w-3 shrink-0" aria-hidden />
           {note.message}
         </p>
       );

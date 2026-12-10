@@ -311,7 +311,7 @@ export const ReplyListItem = memo(function ReplyListItem({
             aria-label={`Filter to prompt: ${promptTitle}`}
             title={promptTitle}
         >
-            <MessageSquare className="h-2.5 w-2.5 flex-shrink-0" />
+            <MessageSquare className="h-2.5 w-2.5 shrink-0" />
             <span className="truncate">{promptTitle}</span>
         </Chip>
     ) : undefined;

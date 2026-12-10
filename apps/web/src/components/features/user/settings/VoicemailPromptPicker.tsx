@@ -138,7 +138,7 @@ function TargetCard({ target }: { target: ReturnType<typeof resolveVoicemailTarg
   if (target.kind === 'none') {
     return (
       <div className="flex items-start gap-3 rounded-lg border border-warning/20 bg-warning/10 p-3">
-        <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-warning" />
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
         <div>
           <p className="text-sm text-warning">No prompt to answer with yet</p>
           <p className="mt-1 text-xs text-warning">
@@ -162,9 +162,9 @@ function TargetCard({ target }: { target: ReturnType<typeof resolveVoicemailTarg
       }
     >
       {isStale ? (
-        <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-warning" />
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
       ) : (
-        <CheckCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-success" />
+        <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-success" />
       )}
       <div className="min-w-0">
         <p className="text-sm text-foreground">

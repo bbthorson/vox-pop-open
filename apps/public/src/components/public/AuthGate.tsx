@@ -213,7 +213,7 @@ export function AuthGate({
     }, [verifyOtp, onAuthenticated]);
 
     return (
-        <div className="w-full h-full flex-grow flex flex-col items-center justify-center">
+        <div className="w-full h-full grow flex flex-col items-center justify-center">
             <AnimatePresence mode="wait">
                 {/* CONFIRM — Returning user, by phone or by AT Protocol */}
                 {phase === 'confirm' && user && (user.phoneNumber || user.atprotoHandle) && (
@@ -309,7 +309,7 @@ export function AuthGate({
                                 onDigitsChange={setPhoneDigits}
                                 disabled={isProcessing}
                                 autoFocus
-                                inputClassName="flex-1 rounded-md border border-input bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary"
+                                inputClassName="flex-1 rounded-md border border-input bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-hidden focus:ring-2 focus:ring-primary"
                             />
                             {otpError && (
                                 <p role="alert" className="text-xs text-destructive">{describeAuthError(otpError).message}</p>
@@ -419,7 +419,7 @@ export function AuthGate({
                                 value={atprotoHandle}
                                 onChange={(e) => setAtprotoHandle(e.target.value)}
                                 disabled={atprotoBusy}
-                                className="rounded-md border border-input bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary"
+                                className="rounded-md border border-input bg-surface-raised text-ink-strong px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-hidden focus:ring-2 focus:ring-primary"
                             />
                             {atprotoError && <p role="alert" className="text-xs text-destructive">{atprotoError}</p>}
                             <Button

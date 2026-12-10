@@ -69,7 +69,7 @@ export function WorkspaceLayout({
     if (isMd) {
         return (
             <div className={cn('flex w-full h-full overflow-hidden relative', className)}>
-                <div className="flex flex-col border-r border-border bg-surface-raised h-full w-[400px] lg:w-[460px] xl:w-[500px] flex-shrink-0">
+                <div className="flex flex-col border-r border-border bg-surface-raised h-full w-[400px] lg:w-[460px] xl:w-[500px] shrink-0">
                     {listPane}
                 </div>
                 <div className="flex flex-col bg-background h-full flex-1">

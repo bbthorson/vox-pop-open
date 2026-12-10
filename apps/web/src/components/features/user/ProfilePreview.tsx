@@ -69,7 +69,7 @@ export function ProfilePreview({
         !!website || (links && links.length > 0) || showBluesky;
 
     return (
-        <div className="rounded-xl border border-border bg-card/40 overflow-hidden shadow-sm">
+        <div className="rounded-xl border border-border bg-card/40 overflow-hidden shadow-xs">
             {/* Browser chrome — signals "this is what visitors see" */}
             <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-muted/40">
                 <div className="flex gap-1.5">
@@ -91,7 +91,7 @@ export function ProfilePreview({
             <div className="theme-editorial bg-background px-6 py-7">
                 <div className="flex flex-col items-center text-center gap-4 max-w-prose mx-auto">
                     <div
-                        className="rounded-full overflow-hidden border border-rule bg-surface-raised shadow-sm"
+                        className="rounded-full overflow-hidden border border-rule bg-surface-raised shadow-xs"
                         style={{ width: 96, height: 96 }}
                     >
                         <Avatar className="h-full w-full">

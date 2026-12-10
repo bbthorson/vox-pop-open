@@ -35,7 +35,7 @@ export default function FocusCard({
   ...props
 }: FocusCardProps) {
   return (
-    <div className="flex-grow flex flex-col items-center justify-start md:justify-center p-4 pt-12 sm:p-8 relative">
+    <div className="grow flex flex-col items-center justify-start md:justify-center p-4 pt-12 sm:p-8 relative">
 
       {/* Escape Hatch */}
       {showCloseButton && (

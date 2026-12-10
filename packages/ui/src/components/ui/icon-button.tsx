@@ -19,7 +19,7 @@ const iconButtonVariants = cva(
     [
         'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg',
         'text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
         'disabled:pointer-events-none disabled:opacity-50',
         '[&_svg]:pointer-events-none [&_svg]:shrink-0',
     ].join(' '),

@@ -67,7 +67,7 @@ export function PanelHeader({
     return (
         <div
             className={cn(
-                'h-12 px-4 border-b border-border bg-background/95 backdrop-blur sticky top-0 z-10 flex items-center gap-3 shrink-0',
+                'h-12 px-4 border-b border-border bg-background/95 backdrop-blur-sm sticky top-0 z-10 flex items-center gap-3 shrink-0',
                 className
             )}
         >
@@ -91,7 +91,7 @@ export function PanelHeader({
             )}
             {children}
             {right && (
-                <div className={cn('flex items-center gap-1 flex-shrink-0', !title && 'ml-auto')}>
+                <div className={cn('flex items-center gap-1 shrink-0', !title && 'ml-auto')}>
                     {right}
                 </div>
             )}

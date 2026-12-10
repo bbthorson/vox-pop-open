@@ -120,7 +120,7 @@ function ReplyList() {
     };
 
     return (
-        <div ref={listContainerRef} tabIndex={-1} className="flex w-full flex-col gap-8 outline-none">
+        <div ref={listContainerRef} tabIndex={-1} className="flex w-full flex-col gap-8 outline-hidden">
             <p role="status" aria-live="polite" className="sr-only">
                 {statusMessage}
             </p>

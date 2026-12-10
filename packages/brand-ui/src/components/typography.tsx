@@ -21,11 +21,29 @@ const DISPLAY_SIZE_CLASS = {
     default: 'text-display',
     /** The public prompt hero: yields to the two dots on a short phone. 24–44px. */
     hero: 'text-display-hero',
+    /**
+     * The prompt hero for a long title (see `heroSizeFor`). A step down so
+     * the question keeps to ~3 lines on a phone instead of 4–5. 20–36px.
+     */
+    heroLong: 'text-display-hero-long',
     /** Inside the embed's small iframe. 16–24px. */
     compact: 'text-display-compact',
 } as const;
 
 export type EditorialDisplaySize = keyof typeof DISPLAY_SIZE_CLASS;
+
+/**
+ * Titles longer than this take `heroLong`. The prompt page holds two dots, the
+ * title, a two-line lede and a footer in one viewport, and on a 412×780 phone
+ * that leaves the title about two lines at the `hero` size — roughly 40
+ * characters (measured 2026-12-10). Prompt titles run up to 80.
+ */
+export const HERO_LONG_TITLE_CHARS = 40;
+
+/** The display size for a prompt hero title of this text. */
+export function heroSizeFor(title: string): EditorialDisplaySize {
+    return title.length > HERO_LONG_TITLE_CHARS ? 'heroLong' : 'hero';
+}
 
 /**
  * Display-scale serif heading for public-page heroes.

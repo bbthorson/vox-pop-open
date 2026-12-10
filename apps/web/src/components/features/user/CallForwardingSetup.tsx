@@ -313,7 +313,7 @@ export default function CallForwardingSetup() {
 
             {error && (
                 <div className="p-3 bg-destructive/10 text-destructive text-sm rounded-md flex items-start gap-2">
-                    <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                    <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
                     {error}
                 </div>
             )}
@@ -462,7 +462,7 @@ export default function CallForwardingSetup() {
                     <ol className="space-y-2 text-sm">
                         {(instructions?.steps || []).map((step, i) => (
                             <li key={i} className="flex gap-2">
-                                <span className="text-muted-foreground flex-shrink-0">{i + 1}.</span>
+                                <span className="text-muted-foreground shrink-0">{i + 1}.</span>
                                 <span>{step}</span>
                             </li>
                         ))}
@@ -484,7 +484,7 @@ export default function CallForwardingSetup() {
             {step === 'verifying' && (
                 <div className="space-y-3">
                     <div className="flex items-center gap-3 p-4 rounded-lg border border-primary/20 bg-primary/5">
-                        <Loader2 className="h-5 w-5 animate-spin text-primary flex-shrink-0" />
+                        <Loader2 className="h-5 w-5 animate-spin text-primary shrink-0" />
                         <div>
                             <p className="text-sm font-medium text-foreground">Calling your phone...</p>
                             <p className="text-xs text-muted-foreground">
@@ -499,7 +499,7 @@ export default function CallForwardingSetup() {
             {step === 'verified' && config && (
                 <div className="space-y-3">
                     <div className="p-3 rounded-lg border border-success/20 bg-success/5 flex items-center gap-3">
-                        <CheckCircle className="h-5 w-5 text-success flex-shrink-0" />
+                        <CheckCircle className="h-5 w-5 text-success shrink-0" />
                         <div>
                             <p className="text-sm font-medium text-success">Forwarding Active</p>
                             <p className="text-xs text-muted-foreground">
@@ -525,7 +525,7 @@ export default function CallForwardingSetup() {
             {step === 'failed' && (
                 <div className="space-y-3">
                     <div className="p-3 rounded-lg border border-destructive/20 bg-destructive/5 flex items-start gap-3">
-                        <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
+                        <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
                         <div>
                             <p className="text-sm font-medium text-destructive">Verification Failed</p>
                             <p className="text-xs text-muted-foreground mt-1">

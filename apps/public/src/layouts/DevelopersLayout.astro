@@ -73,12 +73,12 @@ const hrefFor = (s: string) => (s ? `/developers/${s}` : '/developers');
           '[&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-surface-sunken [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-sm [&_:not(pre)>code]:text-foreground [&_:not(pre)>code]:break-words',
         ]}
       >
-        <p class="!mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-2xs uppercase tracking-meta !text-ink-subtle">
+        <p class="mb-4! flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-2xs uppercase tracking-meta text-ink-subtle!">
           <span class="rounded-full border border-primary px-2 py-0.5 text-primary">Preview</span>
           <span>API version {specVersion}</span>
         </p>
         <h1 class="font-heading text-3xl font-bold tracking-editorial text-foreground md:text-4xl">{title}</h1>
-        <p class="!mt-6 border-t-2 border-ink-strong pt-5 text-base md:text-lg">{description}</p>
+        <p class="mt-6! border-t-2 border-ink-strong pt-5 text-base md:text-lg">{description}</p>
         <slot />
       </article>
     </div>

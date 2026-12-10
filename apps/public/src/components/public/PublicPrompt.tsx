@@ -31,6 +31,7 @@ import {
     MergedDotSuccess,
     DotPair,
     EditorialDisplay,
+    heroSizeFor,
     MotionProviderMax,
     PROMPT_CLOSED_MESSAGE,
     type AuthProvider,
@@ -445,7 +446,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
     };
 
     return (
-        <div className="relative flex flex-col items-center justify-center w-full flex-1 min-h-0 px-6 py-4 md:py-8">
+        <div className="relative flex flex-col items-center justify-center-safe w-full flex-1 px-6 py-4 md:py-8">
             {/* Share — sits directly under the header's sign-in button.
                 Absolute so it doesn't steal vertical space from the dots +
                 hero. Hidden in merged state via the conditional below.
@@ -542,7 +543,7 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                 {isMerged ? (
                     <motion.div
                         key="merged"
-                        className="flex w-full flex-col items-center justify-center flex-grow"
+                        className="flex w-full flex-col items-center justify-center grow"
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         transition={{ duration: 0.3 }}
@@ -669,9 +670,12 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                         {/* `hero`: a lower floor than the default —
                                             on the prompt hero we compete with two dots
                                             plus a footer in 100dvh, so the title has
-                                            to yield on short viewports. Same fluid
-                                            midpoint and 2.75rem ceiling. */}
-                                        <EditorialDisplay as="h1" size="hero">
+                                            to yield on short viewports. A long title
+                                            steps down again to `heroLong`
+                                            (`heroSizeFor`): at `hero` a 70-character
+                                            question ran to 4 lines on a phone and
+                                            pushed both dots off the screen. */}
+                                        <EditorialDisplay as="h1" size={heroSizeFor(prompt.record.title)}>
                                             {prompt.record.title}
                                         </EditorialDisplay>
                                         <PromptCaptionSlot

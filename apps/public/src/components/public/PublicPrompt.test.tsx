@@ -179,6 +179,7 @@ vi.mock('@vox-pop/brand-ui', () => ({
   // (Fragments are transparent; a bare text node has no parent element
   // for the text-matcher to bind to.)
   EditorialDisplay: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
+  heroSizeFor: () => 'hero',
   // Keeps `as` and passes props through: the caption slot renders the lede as
   // a <div> with a test id.
   EditorialLede: ({ as: As = 'span', children, ...rest }: { as?: React.ElementType; children?: React.ReactNode }) => (

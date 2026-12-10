@@ -101,7 +101,7 @@ export const EnableNotificationsButton: React.FC = () => {
   if (permission === 'denied') {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-        <BellOff className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />
+        <BellOff className="h-3.5 w-3.5 shrink-0" aria-hidden />
         Blocked in your browser settings
       </span>
     );

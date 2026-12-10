@@ -23,10 +23,10 @@ export default function AuthPageLayout({ children, size = 'compact' }: AuthPageL
   //
   // `flex-1 min-h-0 flex flex-col` is LOAD-BEARING, not styling. This div
   // sits between AppLayout's `<main class="flex-1 min-h-0 flex flex-col">`
-  // and FocusCard, which centers itself with `flex-grow` + `justify-center`.
+  // and FocusCard, which centers itself with `grow` + `justify-center`.
   // As a bare block that claimed no height, it broke that chain twice over:
   // it didn't grow to fill `<main>`, and it isn't a flex container, so
-  // FocusCard's `flex-grow` was inert. FocusCard collapsed to content
+  // FocusCard's `grow` was inert. FocusCard collapsed to content
   // height, `justify-center` had no free space to distribute, and the login
   // card rendered top-aligned on desktop. Both halves are needed — `flex-1`
   // to take the height, `flex flex-col` to pass it on.

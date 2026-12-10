@@ -64,7 +64,7 @@ export function Notice({
             className={cn('relative flex items-start gap-3 rounded-lg border p-4 text-sm', styles.box, className)}
             data-testid={testId}
         >
-            {icon && <span className={cn('mt-0.5 flex-shrink-0 [&_svg]:h-4 [&_svg]:w-4', styles.title)}>{icon}</span>}
+            {icon && <span className={cn('mt-0.5 shrink-0 [&_svg]:h-4 [&_svg]:w-4', styles.title)}>{icon}</span>}
             <div className={cn('min-w-0 flex-1', onDismiss && 'pr-6')}>
                 {title && (
                     <TitleTag id={titleId} className={cn('font-medium', styles.title)}>
@@ -79,7 +79,7 @@ export function Notice({
                     type="button"
                     onClick={onDismiss}
                     aria-label={dismissLabel}
-                    className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     <X className="h-4 w-4" aria-hidden="true" />
                 </button>

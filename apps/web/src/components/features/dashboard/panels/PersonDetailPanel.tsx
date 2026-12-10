@@ -456,7 +456,7 @@ export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOp
 function ContactRow({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: string }) {
     return (
         <div className="flex items-center gap-3">
-            <Icon className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+            <Icon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             <span className="text-muted-foreground">{label}</span>
             <span className="ml-auto font-medium">{value}</span>
         </div>
@@ -475,7 +475,7 @@ function PhoneContactRow({ phoneNumber }: { phoneNumber: string }) {
     const [revealed, setRevealed] = useState(false);
     return (
         <div className="flex items-center gap-3">
-            <Phone className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+            <Phone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             <span className="text-muted-foreground">Phone</span>
             <span className="ml-auto font-medium">
                 {revealed ? formatPhone(phoneNumber) : maskPhoneNumber(phoneNumber)}
@@ -509,12 +509,12 @@ function ActivityTimelineItem({ reply, promptTitle }: { reply: ReplyView; prompt
                 <div className="min-w-0 flex-1">
                     <p className="text-xs text-muted-foreground flex items-center gap-1">
                         Re: <span className="font-medium text-foreground/80 truncate">{promptTitle}</span>
-                        <ExternalLink className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+                        <ExternalLink className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                     </p>
                 </div>
                 {hasValidCreatedAt && (
                     <span
-                        className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0"
+                        className="text-xs text-muted-foreground whitespace-nowrap shrink-0"
                         // Wall-clock-dependent; see ReplyListItem's timestamp.
                         suppressHydrationWarning
                     >
