@@ -19,7 +19,6 @@ import {
     waveformBars,
     formatClock,
     heartbeat,
-    initialsFor,
 } from './timeline';
 import { shareVideoFilename } from './render';
 
@@ -86,12 +85,6 @@ describe('labels', () => {
         expect(formatClock(0)).toBe('0:00');
         expect(formatClock(9.9)).toBe('0:09');
         expect(formatClock(75)).toBe('1:15');
-    });
-
-    it('takes initials from the handle', () => {
-        expect(initialsFor('@samplestudio')).toBe('SA');
-        expect(initialsFor('a.bsky.social')).toBe('AB');
-        expect(initialsFor('')).toBe('VP');
     });
 
     it('names the download safely', () => {

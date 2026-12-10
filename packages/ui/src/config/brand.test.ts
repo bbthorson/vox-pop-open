@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { lightTokens, darkTokens } from '@vox-pop/design-tokens/tokens';
+import { lightTokens, darkTokens, editorialTokens } from '@vox-pop/design-tokens/tokens';
 import { BRAND_COLORS } from './brand';
 
 /**
@@ -57,6 +57,10 @@ describe('BRAND_COLORS', () => {
         ['primary', BRAND_COLORS.primary, lightTokens.primary],
         ['primaryOnDark', BRAND_COLORS.primaryOnDark, darkTokens.primary],
         ['bgDark', BRAND_COLORS.bgDark, darkTokens.background],
+        ['bgPaper', BRAND_COLORS.bgPaper, editorialTokens.background],
+        ['ink', BRAND_COLORS.ink, editorialTokens.foreground],
+        ['inkMuted', BRAND_COLORS.inkMuted, editorialTokens.mutedForeground],
+        ['rule', BRAND_COLORS.rule, editorialTokens.rule],
     ])('%s is the hex of its token', (_name, hex, fragment) => {
         expect(hex.toLowerCase()).toBe(hslToHex(fragment));
     });
@@ -65,17 +69,5 @@ describe('BRAND_COLORS', () => {
         // If these ever collapse to one value, one of the two OG usages —
         // coral-as-fill or coral-as-text — has silently lost its contrast.
         expect(BRAND_COLORS.primary).not.toBe(BRAND_COLORS.primaryOnDark);
-    });
-
-    /**
-     * The remaining greys have no token: they exist only inside OG cards. This
-     * test does not assert a value for them, it just pins the fact that they
-     * are deliberately untokenized, so anyone adding a token later knows to
-     * come back here rather than assuming the omission was an oversight.
-     */
-    it('documents the OG-only greys as untokenized', () => {
-        for (const key of ['textMuted', 'textSubtle', 'border', 'borderLight'] as const) {
-            expect(BRAND_COLORS[key]).toMatch(/^#[0-9a-fA-F]{6}$/);
-        }
     });
 });

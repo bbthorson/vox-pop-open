@@ -111,7 +111,7 @@ as `hsl(var(--primary))`. Each consumer reads that one source differently:
 | `apps/web`, `apps/public`, `apps/embed` | `globals.css` (apps/embed: `src/embed.css`) does `@import "@vox-pop/design-tokens/tokens.css"` (plus `motion.css`); Tailwind v3 resolves `bg-primary` etc. through the shared preset. |
 | Canvas / JS at runtime | `tokens.ts` (`lightTokens`/`darkTokens`), or `getComputedStyle` — see "Canvas and CSS Variables" below. |
 | `apps/mobile` | **Generated.** `apps/mobile/scripts/generate-theme.mjs` reads `tokens.ts` (via the built `dist/tokens.js`) and emits `src/styles/tokens.css` (a Tailwind v4 `@theme` block) plus `src/theme.generated.ts` (hex, for props that take a JS color). |
-| OG images / manifest / `theme-color` | `BRAND_COLORS` in `@vox-pop/ui/config/brand`: hex conversions asserted against `tokens.ts` by `brand.test.ts`, plus a few OG-only greys that are deliberately untokenized. |
+| OG images / manifest / `theme-color` | `BRAND_COLORS` in `@vox-pop/ui/config/brand`: hex conversions asserted against `tokens.ts` by `brand.test.ts`. OG cards are drawn in the editorial register (`bgPaper`, `ink`, `inkMuted`, `rule`). |
 
 **Mobile is generated, never hand-copied.** `apps/mobile` previously kept a
 hand-maintained `src/theme.ts` of hex constants with a comment asking the next

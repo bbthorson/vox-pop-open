@@ -1,6 +1,6 @@
 ---
 status: design
-last_validated: 2026-11-19
+last_validated: 2026-12-10
 ---
 
 # Social video — posting a prompt to Bluesky as something that plays
@@ -113,11 +113,21 @@ card, as the invitation.
 The composition as built (`apps/web/src/lib/share-video/draw.ts`; geometry in
 `layout.ts`):
 
-- A header: `@handle asks`, and the voxpop mark, as the OG card's kicker.
+- **Warm paper, not dark.** The frame is drawn in the editorial register
+  (paper ground, warm ink, the coral), the palette of the public prompt page
+  the link opens. The OG prompt card moved to the same register in the same
+  change (2026-12-10), so the unfurl, the video and the page read as one
+  surface. Dark blended into the dark UIs of the vertical apps; paper stands
+  out in them.
+- A header: `@handle asks`, and the Vox Pop **lockup** — the app tile
+  (`favicon.svg`) beside the Arvo wordmark, as the site header sets them. It
+  replaced a small grey `• voxpop` that was unreadable at feed width.
 - **The question as the headline.** The prompt title is set in the editorial
   face as large as its length allows (an adaptive title), because it is what
   frame 0, the poster every network shows before anything plays, leads with.
-- A single filled **listen dot** holding the avatar, pulsing with a lub-dub
+- A single filled **listen dot** holding the avatar — or, with none, a white
+  audio-lines glyph (initials read as a placeholder in the poster frame) —
+  pulsing with a lub-dub
   heartbeat plus the audio. Ripples are driven by `embed.waveform`, the way
   `HairlineRipple` drives it live, and are confined to the band between the
   title and the captions so no ring crosses text. Peaks arrive 0–100 and every
@@ -125,11 +135,12 @@ The composition as built (`apps/web/src/lib/share-video/draw.ts`; geometry in
 - **Burned-in captions as the primary channel**, large and semibold (§ 6.2).
   With no transcript, a **waveform strip** sits in their place, its played part
   in brand red, as the progress indicator. The old time readout is gone.
-- Brand ground, type and color from `packages/ui/src/config/brand.ts` and the
-  design tokens, the same source the OG card composes from.
+- Ground, type and color from `editorialTokens` in the design tokens; the OG
+  card takes the same values as hex from `packages/ui/src/config/brand.ts`,
+  which `brand.test.ts` holds to those tokens.
 - A final ~3.5-second **end card**: the listen dot steps aside and the **reply
   dot** arrives, empty and waiting with a mic in it, over **"Reply with your
-  voice"** and the prompt link. The link is the public URL without its scheme
+  voice"**, the prompt link, and the lockup again as the sign-off. The link is the public URL without its scheme
   (`voxpop.audio/@handle/id`); **above 44 characters it falls back to the
   profile form** (`voxpop.audio/@handle`), because a link too small to read
   leads nowhere (`endCardLink` in `timeline.ts`). The tappable, exact link is in

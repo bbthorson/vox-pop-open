@@ -164,12 +164,6 @@ export function formatClock(seconds: number): string {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** Two-letter fallback for the avatar: the handle's first two characters. */
-export function initialsFor(handle: string): string {
-    const h = handle.replace(/^@/, '').replace(/[^\p{L}\p{N}]/gu, '');
-    return (h.slice(0, 2) || 'VP').toUpperCase();
-}
-
 /**
  * Longest link the end card prints in full. The card sets the link on one
  * line in the body face; at 44 characters it still sets at ~24 px or larger

@@ -23,6 +23,13 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
  *
  * Keep new cards inside this vocabulary rather than reaching for CSS that
  * "should" work.
+ *
+ * ## Register
+ *
+ * Every card is drawn in the editorial register — warm paper, warm ink, the
+ * coral — because every card unfurls a public page drawn in it, and the share
+ * video (`apps/web/src/lib/share-video/draw.ts`) uses the same palette, so the
+ * unfurl, the video and the page read as one surface.
  */
 
 /** Host printed as the card's CTA — the product's front door. */
@@ -53,22 +60,123 @@ const cardRoot: React.CSSProperties = {
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: BRAND_COLORS.bgDark,
+    backgroundColor: BRAND_COLORS.bgPaper,
     fontFamily: BRAND_FONTS.body,
     padding: '60px',
 };
 
 const ctaStyle: React.CSSProperties = {
-    fontSize: '16px',
-    color: BRAND_COLORS.textSubtle,
+    fontSize: '18px',
+    color: BRAND_COLORS.inkMuted,
     marginTop: '16px',
 };
 
 /**
- * The two-dot brand metaphor: a filled "listen" dot carrying the creator's
- * initials, a connector, and an empty "reply" dot waiting to be filled.
+ * Lucide's `audio-lines`: the listen dot's face when there is no avatar to put
+ * in it. Initials read as a placeholder; this reads as what the dot means, a
+ * voice. The share video's listen dot draws the same glyph.
  */
-function DotPairMark({ initials }: { initials: string }) {
+function SpeakingIcon({ size, color }: { size: number; color: string }) {
+    return (
+        <svg
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={color}
+            strokeWidth={2}
+            strokeLinecap="round"
+        >
+            <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
+        </svg>
+    );
+}
+
+/**
+ * The Vox Pop lockup: the app tile (`public/favicon.svg`, redrawn as markup so
+ * satori needs no image fetch) beside the Arvo wordmark, as the site header
+ * sets them. `size` is the tile's side; the wordmark is sized from it.
+ */
+function Lockup({ size }: { size: number }) {
+    const u = size / 64;
+    return (
+        <div style={{ display: 'flex', alignItems: 'center' }}>
+            <div
+                style={{
+                    width: `${size}px`,
+                    height: `${size}px`,
+                    borderRadius: `${14 * u}px`,
+                    backgroundColor: BRAND_COLORS.primary,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                }}
+            >
+                <div
+                    style={{
+                        width: `${20 * u}px`,
+                        height: `${20 * u}px`,
+                        marginTop: `${9 * u}px`,
+                        borderRadius: '50%',
+                        backgroundColor: BRAND_COLORS.textLight,
+                    }}
+                />
+                <div
+                    style={{
+                        width: `${20 * u}px`,
+                        height: `${20 * u}px`,
+                        marginTop: `${6 * u}px`,
+                        borderRadius: '50%',
+                        border: `${4 * u}px solid ${BRAND_COLORS.textLight}`,
+                    }}
+                />
+            </div>
+            <div
+                style={{
+                    marginLeft: `${size * 0.28}px`,
+                    fontSize: `${size * 0.72}px`,
+                    fontWeight: 700,
+                    color: BRAND_COLORS.ink,
+                    fontFamily: BRAND_FONTS.heading,
+                }}
+            >
+                {APP_CONFIG.NAME}
+            </div>
+        </div>
+    );
+}
+
+/**
+ * A card with the lockup signed in its bottom-right corner. A footer row in
+ * the flow rather than an absolutely positioned overlay: satori counts an
+ * absolute child in a flex row's gap arithmetic anyway, which pushed the
+ * prompt card's reply column off the edge.
+ */
+function SignedCard({ children }: { children: React.ReactNode }) {
+    return (
+        <div
+            style={{
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                backgroundColor: BRAND_COLORS.bgPaper,
+                fontFamily: BRAND_FONTS.body,
+            }}
+        >
+            {children}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 40px 30px' }}>
+                <Lockup size={36} />
+            </div>
+        </div>
+    );
+}
+
+/**
+ * The two-dot brand metaphor: a filled "listen" dot with a voice in it, a
+ * connector, and an empty "reply" ring with a mic, waiting to be filled.
+ */
+function DotPairMark() {
     return (
         <div
             style={{
@@ -87,20 +195,16 @@ function DotPairMark({ initials }: { initials: string }) {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: '28px',
-                    fontWeight: 700,
-                    color: BRAND_COLORS.textLight,
-                    fontFamily: BRAND_FONTS.heading,
                 }}
             >
-                {initials}
+                <SpeakingIcon size={40} color={BRAND_COLORS.textLight} />
             </div>
 
             <div
                 style={{
                     width: '60px',
                     height: '3px',
-                    backgroundColor: BRAND_COLORS.border,
+                    backgroundColor: BRAND_COLORS.rule,
                     borderRadius: '2px',
                 }}
             />
@@ -110,20 +214,13 @@ function DotPairMark({ initials }: { initials: string }) {
                     width: '80px',
                     height: '80px',
                     borderRadius: '50%',
-                    border: `3px solid ${BRAND_COLORS.borderLight}`,
+                    border: `6px solid ${BRAND_COLORS.primary}`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                 }}
             >
-                <div
-                    style={{
-                        width: '16px',
-                        height: '16px',
-                        borderRadius: '50%',
-                        backgroundColor: BRAND_COLORS.borderLight,
-                    }}
-                />
+                <MicIcon size={34} color={BRAND_COLORS.primary} />
             </div>
         </div>
     );
@@ -132,8 +229,7 @@ function DotPairMark({ initials }: { initials: string }) {
 interface PromptCardInput {
     title: string;
     handle: string;
-    initials: string;
-    /** Inlined avatar as a data URI, or null to draw initials instead. */
+    /** Inlined avatar as a data URI, or null to draw the speaking glyph instead. */
     avatarDataUri?: string | null;
     /** Prompt audio length (Antiphony `embed.durationMs`), when known. */
     durationMs?: number | null;
@@ -196,14 +292,15 @@ function MicIcon({ size, color }: { size: number; color: string }) {
  * creator (a filled brand-red dot carrying their avatar), what they asked, and
  * an empty ring with a mic — the reply that's waiting for you.
  *
- * Every accent is `BRAND_COLORS.primary`, the canonical brand red, not the
- * lighter `primaryOnDark`: the card is artwork the product owner specified in
- * the brand red, and the accents are large or bold enough to carry it.
+ * Every accent is `BRAND_COLORS.primary`, the canonical brand red: the card is
+ * artwork the product owner specified in the brand red, and on warm paper it
+ * clears AA as text too. The lockup sits in the bottom-right corner, under the
+ * reply column, so the card names the product without competing with the
+ * question.
  */
 export function promptCard({
     title,
     handle,
-    initials,
     avatarDataUri,
     durationMs,
     replyCount,
@@ -219,152 +316,147 @@ export function promptCard({
     const meta = promptMetaLine({ durationMs, replyCount });
 
     return (
-        <div
-            style={{
-                width: '100%',
-                height: '100%',
-                display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: '52px',
-                padding: '64px',
-                backgroundColor: BRAND_COLORS.bgDark,
-                fontFamily: BRAND_FONTS.body,
-            }}
-        >
-            {/* The creator: avatar on the filled brand dot, initials when there
-                is no avatar we could inline. */}
+        <SignedCard>
             <div
                 style={{
-                    width: '220px',
-                    height: '220px',
-                    flexShrink: 0,
-                    borderRadius: '50%',
-                    backgroundColor: BRAND_COLORS.primary,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                }}
-            >
-                {avatarDataUri ? (
-                    <img
-                        src={avatarDataUri}
-                        width={196}
-                        height={196}
-                        style={{
-                            width: '196px',
-                            height: '196px',
-                            borderRadius: '50%',
-                            objectFit: 'cover',
-                        }}
-                    />
-                ) : (
-                    <div
-                        style={{
-                            fontSize: '84px',
-                            fontWeight: 700,
-                            color: BRAND_COLORS.textLight,
-                            fontFamily: BRAND_FONTS.heading,
-                        }}
-                    >
-                        {initials}
-                    </div>
-                )}
-            </div>
-
-            {/* What they asked. */}
-            <div
-                style={{
-                    display: 'flex',
-                    flexDirection: 'column',
+                    width: '100%',
                     flexGrow: 1,
-                    flexShrink: 1,
-                    flexBasis: 0,
-                    minWidth: 0,
-                }}
-            >
-                {/* The handle shrinks and ellipsizes; "asks" never does, so a
-                    long handle can't push the verb off the line. */}
-                <div
-                    style={{
-                        display: 'flex',
-                        fontSize: '26px',
-                        fontWeight: 600,
-                        color: BRAND_COLORS.primary,
-                        marginBottom: '18px',
-                    }}
-                >
-                    <div style={{ display: 'block', lineClamp: 1, flexShrink: 1, minWidth: 0 }}>
-                        {`@${shownHandle}`}
-                    </div>
-                    <div style={{ flexShrink: 0, marginLeft: '8px' }}>asks</div>
-                </div>
-
-                <div
-                    style={{
-                        display: 'block',
-                        lineClamp: 4,
-                        wordBreak: 'break-word',
-                        fontSize: '46px',
-                        fontWeight: 700,
-                        lineHeight: 1.16,
-                        color: BRAND_COLORS.textLight,
-                        fontFamily: BRAND_FONTS.heading,
-                    }}
-                >
-                    {shownTitle}
-                </div>
-
-                {meta && (
-                    <div
-                        style={{
-                            fontSize: '22px',
-                            color: BRAND_COLORS.textMuted,
-                            marginTop: '22px',
-                        }}
-                    >
-                        {meta}
-                    </div>
-                )}
-            </div>
-
-            {/* The reply that's waiting: an empty ring with a mic. */}
-            <div
-                style={{
-                    width: '240px',
-                    flexShrink: 0,
                     display: 'flex',
-                    flexDirection: 'column',
+                    flexDirection: 'row',
                     alignItems: 'center',
+                    gap: '52px',
+                    padding: '40px 64px 0',
                 }}
             >
+                {/* The creator: avatar on the filled brand dot, the speaking glyph
+                    when there is no avatar we could inline. */}
                 <div
                     style={{
-                        width: '210px',
-                        height: '210px',
+                        width: '220px',
+                        height: '220px',
+                        flexShrink: 0,
                         borderRadius: '50%',
-                        border: `14px solid ${BRAND_COLORS.primary}`,
+                        backgroundColor: BRAND_COLORS.primary,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        overflow: 'hidden',
                     }}
                 >
-                    <MicIcon size={86} color={BRAND_COLORS.primary} />
+                    {avatarDataUri ? (
+                        <img
+                            src={avatarDataUri}
+                            width={196}
+                            height={196}
+                            style={{
+                                width: '196px',
+                                height: '196px',
+                                borderRadius: '50%',
+                                objectFit: 'cover',
+                            }}
+                        />
+                    ) : (
+                        <SpeakingIcon size={104} color={BRAND_COLORS.textLight} />
+                    )}
                 </div>
+
+                {/* What they asked. An explicit width — the card's 1200 less
+                    the padding (128), the two dot columns (220 + 240) and the
+                    two gaps (104). As a `flexBasis: 0` grow/shrink column,
+                    satori sized it to the title's longest line instead, and
+                    the reply column ran off the right edge, clipping "Reply
+                    with your voice". */}
                 <div
                     style={{
-                        marginTop: '22px',
-                        fontSize: '22px',
-                        fontWeight: 600,
-                        color: BRAND_COLORS.primary,
-                        textAlign: 'center',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        width: '508px',
+                        flexShrink: 0,
+                        minWidth: 0,
                     }}
                 >
-                    Reply with your voice
+                    {/* The handle shrinks and ellipsizes; "asks" never does, so a
+                        long handle can't push the verb off the line. */}
+                    <div
+                        style={{
+                            display: 'flex',
+                            fontSize: '26px',
+                            fontWeight: 600,
+                            color: BRAND_COLORS.primary,
+                            marginBottom: '18px',
+                        }}
+                    >
+                        <div style={{ display: 'block', lineClamp: 1, flexShrink: 1, minWidth: 0 }}>
+                            {`@${shownHandle}`}
+                        </div>
+                        <div style={{ flexShrink: 0, marginLeft: '8px' }}>asks</div>
+                    </div>
+
+                    <div
+                        style={{
+                            display: 'block',
+                            lineClamp: 4,
+                            wordBreak: 'break-word',
+                            fontSize: '46px',
+                            fontWeight: 700,
+                            lineHeight: 1.16,
+                            color: BRAND_COLORS.ink,
+                            fontFamily: BRAND_FONTS.heading,
+                        }}
+                    >
+                        {shownTitle}
+                    </div>
+
+                    {meta && (
+                        <div
+                            style={{
+                                fontSize: '22px',
+                                color: BRAND_COLORS.inkMuted,
+                                marginTop: '22px',
+                            }}
+                        >
+                            {meta}
+                        </div>
+                    )}
+                </div>
+
+                {/* The reply that's waiting: an empty ring with a mic. */}
+                <div
+                    style={{
+                        width: '240px',
+                        flexShrink: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                    }}
+                >
+                    <div
+                        style={{
+                            width: '210px',
+                            height: '210px',
+                            borderRadius: '50%',
+                            border: `14px solid ${BRAND_COLORS.primary}`,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}
+                    >
+                        <MicIcon size={86} color={BRAND_COLORS.primary} />
+                    </div>
+                    <div
+                        style={{
+                            marginTop: '22px',
+                            fontSize: '22px',
+                            fontWeight: 600,
+                            color: BRAND_COLORS.primary,
+                            textAlign: 'center',
+                        }}
+                    >
+                        Reply with your voice
+                    </div>
                 </div>
             </div>
-        </div>
+        </SignedCard>
     );
 }
 
@@ -390,86 +482,88 @@ export function profileCard({
     const shownBio = bio ? truncate(bio, 80) : null;
 
     return (
-        <div style={cardRoot}>
-            {/* The real avatar when we could inline it, initials on the coral
-                dot otherwise. */}
-            <div
-                style={{
-                    width: '120px',
-                    height: '120px',
-                    borderRadius: '50%',
-                    backgroundColor: BRAND_COLORS.primary,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '44px',
-                    fontWeight: 700,
-                    color: BRAND_COLORS.textLight,
-                    fontFamily: BRAND_FONTS.heading,
-                    marginBottom: '28px',
-                    overflow: 'hidden',
-                }}
-            >
-                {avatarDataUri ? (
-                    <img
-                        src={avatarDataUri}
-                        width={120}
-                        height={120}
-                        style={{ width: '120px', height: '120px', objectFit: 'cover' }}
-                    />
-                ) : (
-                    initials
-                )}
-            </div>
-
-            {displayName && (
+        <SignedCard>
+            <div style={{ ...cardRoot, height: 'auto', flexGrow: 1, paddingBottom: 0 }}>
+                {/* The real avatar when we could inline it, initials on the coral
+                    dot otherwise. */}
                 <div
                     style={{
+                        width: '120px',
+                        height: '120px',
+                        borderRadius: '50%',
+                        backgroundColor: BRAND_COLORS.primary,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
                         fontSize: '44px',
                         fontWeight: 700,
                         color: BRAND_COLORS.textLight,
                         fontFamily: BRAND_FONTS.heading,
-                        textAlign: 'center',
-                        lineHeight: 1.2,
-                        maxWidth: '900px',
-                        marginBottom: '8px',
+                        marginBottom: '28px',
+                        overflow: 'hidden',
                     }}
                 >
-                    {truncate(displayName, 40)}
+                    {avatarDataUri ? (
+                        <img
+                            src={avatarDataUri}
+                            width={120}
+                            height={120}
+                            style={{ width: '120px', height: '120px', objectFit: 'cover' }}
+                        />
+                    ) : (
+                        initials
+                    )}
                 </div>
-            )}
 
-            <div
-                style={{
-                    fontSize: '24px',
-                    color: BRAND_COLORS.primaryOnDark,
-                    fontWeight: 600,
-                    marginBottom: shownBio ? '16px' : '8px',
-                }}
-            >
-                {`@${handle}`}
-            </div>
+                {displayName && (
+                    <div
+                        style={{
+                            fontSize: '44px',
+                            fontWeight: 700,
+                            color: BRAND_COLORS.ink,
+                            fontFamily: BRAND_FONTS.heading,
+                            textAlign: 'center',
+                            lineHeight: 1.2,
+                            maxWidth: '900px',
+                            marginBottom: '8px',
+                        }}
+                    >
+                        {truncate(displayName, 40)}
+                    </div>
+                )}
 
-            {shownBio && (
                 <div
                     style={{
-                        fontSize: '20px',
-                        color: BRAND_COLORS.textMuted,
-                        textAlign: 'center',
-                        lineHeight: 1.4,
-                        maxWidth: '800px',
+                        fontSize: '24px',
+                        color: BRAND_COLORS.primary,
+                        fontWeight: 600,
+                        marginBottom: shownBio ? '16px' : '8px',
                     }}
                 >
-                    {shownBio}
+                    {`@${handle}`}
                 </div>
-            )}
 
-            <div style={ctaStyle}>
-                {promptCount > 0
-                    ? `${promptCount} voice ${promptCount === 1 ? 'prompt' : 'prompts'} · ${brandHost}`
-                    : `Leave a voice message · ${brandHost}`}
+                {shownBio && (
+                    <div
+                        style={{
+                            fontSize: '20px',
+                            color: BRAND_COLORS.inkMuted,
+                            textAlign: 'center',
+                            lineHeight: 1.4,
+                            maxWidth: '800px',
+                        }}
+                    >
+                        {shownBio}
+                    </div>
+                )}
+
+                <div style={ctaStyle}>
+                    {promptCount > 0
+                        ? `${promptCount} voice ${promptCount === 1 ? 'prompt' : 'prompts'} · ${brandHost}`
+                        : `Leave a voice message · ${brandHost}`}
+                </div>
             </div>
-        </div>
+        </SignedCard>
     );
 }
 
@@ -483,13 +577,13 @@ export function profileCard({
 export function fallbackCard() {
     return (
         <div style={cardRoot}>
-            <DotPairMark initials="VP" />
+            <DotPairMark />
 
             <div
                 style={{
                     fontSize: '44px',
                     fontWeight: 700,
-                    color: BRAND_COLORS.textLight,
+                    color: BRAND_COLORS.ink,
                     fontFamily: BRAND_FONTS.heading,
                     textAlign: 'center',
                     lineHeight: 1.2,
@@ -503,7 +597,7 @@ export function fallbackCard() {
             <div
                 style={{
                     fontSize: '22px',
-                    color: BRAND_COLORS.textMuted,
+                    color: BRAND_COLORS.inkMuted,
                     textAlign: 'center',
                     maxWidth: '800px',
                 }}

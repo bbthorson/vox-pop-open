@@ -2,7 +2,6 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
-import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { reportError } from 'shared/observability/report-error';
 import { promptCard, fallbackCard } from '@/lib/og/cards';
 import { assetFetcherFor, renderOrFallback } from '@/lib/og/render-card';
@@ -59,11 +58,6 @@ async function buildCard(handle: string, promptId: string) {
     // anyone's prompt to anyone's profile.
     if (!promptBelongsTo(resolution, prompt)) return fallbackCard();
 
-    const displayName =
-        resolution.type === 'user'
-            ? resolution.profile.displayName || resolution.profile.handle || handle
-            : resolution.org.record.name;
-
     const canonicalHandle =
         resolution.type === 'user'
             ? resolution.profile.handle || handle
@@ -73,7 +67,7 @@ async function buildCard(handle: string, promptId: string) {
     // profile the page renders — so the only extra request is the image
     // itself. `inlineAvatar` never throws: any failure (none set, non-https,
     // slow, oversized, a format the rasterizer can't draw) is `null`, and the
-    // card draws the initials instead.
+    // card draws the speaking glyph instead.
     const avatarUrl =
         resolution.type === 'user'
             ? resolution.profile.avatarUrl
@@ -82,7 +76,6 @@ async function buildCard(handle: string, promptId: string) {
     return promptCard({
         title: prompt.record.title,
         handle: canonicalHandle,
-        initials: getInitials(displayName),
         avatarDataUri: await inlineAvatar(avatarUrl ?? null),
         // Both ride on the prompt read above; neither costs a request.
         durationMs: prompt.durationMs ?? null,

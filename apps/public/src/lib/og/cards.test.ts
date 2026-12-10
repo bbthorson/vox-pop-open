@@ -60,7 +60,6 @@ describe('OG cards', () => {
             promptCard({
                 title: 'What was the moment you knew you had to leave?',
                 handle: 'bradthorson',
-                initials: 'BT',
                 durationMs: 12_000,
                 replyCount: 3,
             }),
@@ -76,7 +75,6 @@ describe('OG cards', () => {
             promptCard({
                 title: 'What was the moment you knew you had to leave?',
                 handle: 'bradthorson',
-                initials: 'BT',
                 avatarDataUri: `data:image/png;base64,${icon.toString('base64')}`,
                 durationMs: 12_000,
                 replyCount: 1,
@@ -89,7 +87,7 @@ describe('OG cards', () => {
         // shape of a just-published prompt whose audio is still processing.
         await expectCard(
             'prompt-minimal',
-            promptCard({ title: 'One question', handle: 'vox', initials: 'V', avatarDataUri: null }),
+            promptCard({ title: 'One question', handle: 'vox', avatarDataUri: null }),
         );
     }, 30_000);
 
@@ -102,14 +100,13 @@ describe('OG cards', () => {
             promptCard({
                 title: 'A '.repeat(200).trim(),
                 handle: 'c'.repeat(60),
-                initials: 'CC',
                 durationMs: 90_000,
                 replyCount: 1_000,
             }),
         );
         await expectCard(
             'prompt-overflow-word',
-            promptCard({ title: 'A'.repeat(300), handle: 'x', initials: 'X' }),
+            promptCard({ title: 'A'.repeat(300), handle: 'x' }),
         );
     }, 30_000);
 
@@ -148,7 +145,6 @@ describe('OG cards', () => {
             promptCard({
                 title: 'Что вы услышали первым?',
                 handle: 'radio',
-                initials: 'Р',
             }),
         );
     }, 30_000);

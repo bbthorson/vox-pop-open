@@ -26,11 +26,14 @@
  * to read: OG images (rendered server-side by satori), the web manifest, and
  * browser `theme-color`.
  *
- * OG cards always render dark regardless of user preference, so they draw from
- * the DARK token set for anything sitting on the card ground — but a coral
- * *fill* under white text still needs the light-register coral, because white
- * on the dark-register coral is only 2.89. Hence the two coral entries: they
- * are one brand color in its two register expressions, not two brands.
+ * OG cards render in the editorial register — warm paper and warm ink, the
+ * palette of the public pages they unfurl — whatever the viewer's preference,
+ * so the ground and ink entries below are the editorial tokens' hex. The coral
+ * has two register expressions: `primary` is the fill (and, on paper, the
+ * text: 4.66:1), `primaryOnDark` the lighter coral for text on `bgDark`. No
+ * card draws on `bgDark` any more; it stays as the dark `theme-color` twin
+ * (`apps/web/src/app/layout.tsx`), and `primaryOnDark` for any dark surface
+ * that comes back.
  *
  * `brand.test.ts` asserts every derived value against `tokens.ts`, so these
  * cannot drift the way they did before (primary was one rounding step off, and
@@ -51,16 +54,16 @@ export const BRAND_COLORS = {
     primaryOnDark: '#f37149',
     /** Dark background — hsl(24 14% 7%) */
     bgDark: '#14110f',
-    /** Light text — white */
+    /** White — text and marks on a coral fill. */
     textLight: '#FFFFFF',
-    /** Muted text — used for descriptions, secondary info */
-    textMuted: '#999999',
-    /** Subtle text — used for CTAs, tertiary info */
-    textSubtle: '#8c8c8c',
-    /** Border — connection lines, dividers on dark bg */
-    border: '#333333',
-    /** Border light — empty dot outlines on dark bg */
-    borderLight: '#444444',
+    /** Warm paper, the editorial background — hsl(34 36% 97%). The OG card ground. */
+    bgPaper: '#faf8f5',
+    /** Warm ink, the editorial foreground — hsl(20 20% 14%). Titles and names. */
+    ink: '#2b211d',
+    /** Editorial muted ink — hsl(25 12% 38%). Meta lines and CTAs (6.2:1 on paper). */
+    inkMuted: '#6d5f55',
+    /** Editorial hairline — hsl(28 18% 78%). The connector between the two dots. */
+    rule: '#d1c6bd',
 } as const;
 
 // =============================================================================

@@ -12,11 +12,12 @@ import { shareVideoFormat, type ShareVideoFormat, type ShareVideoFormatId } from
  *
  * The frame is a vertical stack, top to bottom:
  *
- *   header   `@handle asks` left, the voxpop mark right
+ *   header   `@handle asks` left, the Vox Pop lockup (app tile + wordmark) right
  *   title    the question in Arvo, sized to fill its slot (1–3 lines, 4 portrait)
  *   stage    the listen dot and its ripples, centred in whatever height is left
  *   foot     burned-in captions — or, with no transcript, the waveform — and on
- *            the end card "Reply with your voice" plus the prompt link
+ *            the end card "Reply with your voice", the prompt link and the
+ *            lockup again as the sign-off
  *
  * The stage takes the slack: a one-line title gives the dot a taller stage and
  * a bigger dot, so a short question never leaves an empty band under it.
@@ -33,7 +34,13 @@ export interface FormatMetrics {
     /** Bottom of the foot, above any platform chrome. */
     bottom: number;
     handleSize: number;
+    /**
+     * The lockup's wordmark size (Arvo bold). The app tile beside it is
+     * `MARK_TILE` × this, so the two scale together.
+     */
     markSize: number;
+    /** Space between the end card's link and the lockup under it. */
+    endMarkGap: number;
     /** Gap from the header baseline to the top of the title. */
     headerGap: number;
     /** Title sizes to try, largest first; the largest that fits wins. */
@@ -83,7 +90,8 @@ const METRICS: Record<ShareVideoFormatId, Omit<FormatMetrics, 'width' | 'height'
         top: 40,
         bottom: 684,
         handleSize: 24,
-        markSize: 20,
+        markSize: 24,
+        endMarkGap: 14,
         headerGap: 26,
         titleSizes: [56, 50, 46, 42, 38, 34],
         titleMaxLines: 3,
@@ -107,7 +115,8 @@ const METRICS: Record<ShareVideoFormatId, Omit<FormatMetrics, 'width' | 'height'
         top: 132,
         bottom: 1066,
         handleSize: 28,
-        markSize: 22,
+        markSize: 28,
+        endMarkGap: 30,
         headerGap: 34,
         titleSizes: [68, 62, 56, 52, 48, 44],
         titleMaxLines: 4,
@@ -292,9 +301,19 @@ export interface FrameLayout {
         /** Baseline of the link's first line; `linkLine` apart after that. */
         linkBaseline: number;
         linkLine: number;
+        /** Top of the sign-off lockup's tile, centred under the link. */
+        markTop: number;
     };
     progress: { y: number; h: number };
 }
+
+/**
+ * The app tile's side as a multiple of the wordmark size: the header bar's
+ * 32 px mark beside its 18 px wordmark is 1.8, but in a video frame the
+ * wordmark carries the name and the tile only has to read as the icon, so
+ * it sits a little tighter.
+ */
+export const MARK_TILE = 1.3;
 
 /** The dot's own pulse (heartbeat + amplitude) peaks at this multiple of its radius. */
 export const DOT_MAX_SWELL = 1.12;
@@ -323,7 +342,13 @@ export function computeFrameLayout(
 
     const captionLine = m.captionSize * m.captionLeading;
     const linkLine = m.endLinkSize * 1.2;
-    const endBlock = m.endHeadingSize * 1.25 + m.endLinkSize * 1.45 + (Math.max(1, linkLines) - 1) * linkLine;
+    const markTile = m.markSize * MARK_TILE;
+    const endBlock =
+        m.endHeadingSize * 1.25 +
+        m.endLinkSize * 1.45 +
+        (Math.max(1, linkLines) - 1) * linkLine +
+        m.endMarkGap +
+        markTile;
     const footHeight = hasCaptions
         ? Math.max(m.captionMaxLines * captionLine, endBlock)
         : Math.max(endBlock, m.captionSize * 2.2);
@@ -353,6 +378,8 @@ export function computeFrameLayout(
     const endTop = foot.top + (footHeight - endBlock) / 2;
     const headingBaseline = endTop + m.endHeadingSize * 0.95;
     const linkBaseline = headingBaseline + m.endHeadingSize * 0.3 + m.endLinkSize * 1.15;
+    const markTop =
+        linkBaseline + (Math.max(1, linkLines) - 1) * linkLine + m.endLinkSize * 0.3 + m.endMarkGap;
 
     return {
         width,
@@ -374,6 +401,7 @@ export function computeFrameLayout(
             headingBaseline,
             linkBaseline,
             linkLine,
+            markTop,
         },
         progress: { y: height - 5, h: 5 },
     };

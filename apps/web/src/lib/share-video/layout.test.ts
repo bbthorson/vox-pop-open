@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SHARE_FORMATS, h264CodecFor, h264Level, shareVideoFormat } from './format';
 import {
     DOT_MAX_SWELL,
+    MARK_TILE,
     balancedWrap,
     computeFrameLayout,
     fitSingleLine,
@@ -148,7 +149,9 @@ describe('computeFrameLayout', () => {
             expect(L.foot.bottom).toBeLessThanOrEqual(m.height);
             expect(L.end.headingBaseline - m.endHeadingSize * 0.8).toBeGreaterThanOrEqual(L.foot.top);
             const lastLink = L.end.linkBaseline + (linkLines - 1) * L.end.linkLine;
-            expect(lastLink + m.endLinkSize * 0.25).toBeLessThanOrEqual(L.foot.bottom + 1e-9);
+            expect(lastLink + m.endLinkSize * 0.25).toBeLessThanOrEqual(L.end.markTop + 1e-9);
+            // The sign-off lockup sits under the link, inside the foot.
+            expect(L.end.markTop + m.markSize * MARK_TILE).toBeLessThanOrEqual(L.foot.bottom + 1e-9);
             if (captions) {
                 expect(L.captionBaselines).toHaveLength(m.captionMaxLines);
                 const last = L.captionBaselines[L.captionBaselines.length - 1];

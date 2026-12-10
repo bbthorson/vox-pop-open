@@ -1,8 +1,9 @@
-import { darkTokens, lightTokens } from '@vox-pop/design-tokens/tokens';
+import { editorialTokens } from '@vox-pop/design-tokens/tokens';
 import type { TranscriptSegment } from 'shared/types/audio';
 import { shareVideoFormat, type ShareVideoFormatId } from './format';
 import {
     DOT_MAX_SWELL,
+    MARK_TILE,
     balancedWrap,
     computeFrameLayout,
     fitSingleLine,
@@ -18,7 +19,6 @@ import {
     chunkCaptions,
     clampLines,
     heartbeat,
-    initialsFor,
     outroState,
 } from './timeline';
 
@@ -27,17 +27,20 @@ import {
  *
  * The composition (`layout.ts` has the geometry and why):
  *
- *   - header: `@handle asks`, and the voxpop mark — the OG card's kicker
+ *   - header: `@handle asks`, and the Vox Pop lockup — the app tile and the
+ *     Arvo wordmark, as the site header draws them — on the right
  *   - the question in Arvo, set as large as its length allows: the hook, and
  *     what the first frame (the feed's poster) leads with
- *   - one solid brand-red listen dot holding the avatar, pulsing with a
+ *   - one solid brand-red listen dot holding the avatar (or, with none, a
+ *     white audio-lines glyph: someone is speaking), pulsing with a
  *     lub-dub heartbeat plus the audio, ripples confined to the band between
  *     the title and the captions so no ring ever crosses text
  *   - burned-in captions, large and semibold — the muted feed's main channel;
  *     with no transcript, a waveform strip in their place
  *   - the end card (spec § 4): the listen dot steps aside, and the second dot
  *     arrives, empty and waiting, with a mic in it — the reply dot is the
- *     invitation — over "Reply with your voice" and the prompt link. This is
+ *     invitation — over "Reply with your voice", the prompt link and the
+ *     lockup as the sign-off. This is
  *     the OG prompt card's vocabulary (filled dot → question → empty ring with
  *     a mic), so the video and the card read as one piece of artwork.
  *
@@ -50,23 +53,31 @@ import {
 
 /**
  * Canvas can't read CSS variables, so the colors come from the token export
- * (`specs/design-system.md` § "Canvas and CSS Variables"). The video is always
- * dark, like the OG card: dark ground and ink, with the LIGHT-register brand
- * red (`--primary` 12 86% 44%) as the fill — the dark-register coral is the
- * old orange and is never used here. Alpha variants are the same tokens with
- * an alpha channel, never new colors.
+ * (`specs/design-system.md` § "Canvas and CSS Variables"). The video is drawn
+ * in the editorial register — warm paper and warm ink, the palette of the
+ * public prompt page its link opens — and so is the OG prompt card, so the
+ * unfurl, the video and the page read as one surface. Alpha variants are the
+ * same tokens with an alpha channel, never new colors.
  */
+const E = editorialTokens;
 const SHARE_VIDEO_COLORS = {
-    ground: `hsl(${darkTokens.background})`,
-    ink: `hsl(${darkTokens.foreground})`,
-    muted: `hsl(${darkTokens.mutedForeground})`,
-    brand: `hsl(${lightTokens.primary})`,
-    onBrand: `hsl(${lightTokens.primaryForeground})`,
+    ground: `hsl(${E.background})`,
+    ink: `hsl(${E.foreground})`,
+    muted: `hsl(${E.mutedForeground})`,
+    brand: `hsl(${E.primary})`,
+    onBrand: `hsl(${E.primaryForeground})`,
     /** The end card's connector between the two dots. */
-    rule: `hsl(${darkTokens.rule})`,
+    rule: `hsl(${E.rule})`,
     /** The unplayed part of the waveform strip. */
-    track: `hsl(${darkTokens.mutedForeground} / 0.3)`,
+    track: `hsl(${E.mutedForeground} / 0.3)`,
 } as const;
+
+/**
+ * The product name as the wordmark sets it. A literal rather than
+ * `APP_CONFIG.NAME`: that module reads `process.env`, which the frame harness's
+ * browser bundle has none of, and the name is not configuration.
+ */
+const WORDMARK = 'Vox Pop';
 
 /** Resolved font-family lists; `next/font` hashes the real family names. */
 export interface ShareVideoFonts {
@@ -146,13 +157,16 @@ interface Prepared {
     handle: string;
     handleWidth: number;
     asksWidth: number;
+    /** The whole lockup: tile, gap, wordmark. */
     markWidth: number;
+    markFont: string;
     link: string[];
     linkFont: string;
     hasCaptions: boolean;
     /** Wrapped lines per cue, filled the first time each cue is shown. */
     cueLines: Map<string, string[]>;
     mic: Path2D | null;
+    speaking: Path2D | null;
 }
 
 const prepared = new WeakMap<ShareVideoFrameMeta, Prepared>();
@@ -167,6 +181,56 @@ function micPath(): Path2D | null {
     p.addPath(new Path2D('M18.5 10.5v.5a6.5 6.5 0 0 1-13 0v-.5'));
     p.addPath(new Path2D('M12 17.5v4'));
     return p;
+}
+
+/**
+ * Lucide's `audio-lines` on the same 24-unit grid: the listen dot's face when
+ * the creator has no avatar. Initials read as a placeholder in the frame that
+ * becomes the feed thumbnail; this reads as what the dot means — a voice.
+ */
+function speakingPath(): Path2D | null {
+    if (typeof Path2D !== 'function') return null;
+    return new Path2D('M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3');
+}
+
+/** Gap between the app tile and the wordmark, as a multiple of the wordmark size. */
+const MARK_GAP = 0.32;
+
+/**
+ * The Vox Pop lockup: the app tile (`favicon.svg`, drawn from its 64-unit
+ * source — coral rounded square, listen dot over reply ring, in white) and the
+ * Arvo wordmark in ink. `left` is the tile's left edge; the wordmark sits on
+ * `baseline`, the tile centred on its cap height.
+ */
+function drawLockup(
+    ctx: FrameContext,
+    left: number,
+    baseline: number,
+    size: number,
+    font: string,
+): void {
+    const C = SHARE_VIDEO_COLORS;
+    const t = size * MARK_TILE;
+    const top = baseline - size * 0.36 - t / 2;
+    const u = t / 64;
+    const cx = left + t / 2;
+    ctx.fillStyle = C.brand;
+    ctx.beginPath();
+    ctx.roundRect(left, top, t, t, 14 * u);
+    ctx.fill();
+    ctx.fillStyle = C.onBrand;
+    ctx.beginPath();
+    ctx.arc(cx, top + 19 * u, 10 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = C.onBrand;
+    ctx.lineWidth = 4 * u;
+    ctx.beginPath();
+    ctx.arc(cx, top + 45 * u, 8 * u, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = C.ink;
+    ctx.font = font;
+    ctx.textAlign = 'left';
+    ctx.fillText(WORDMARK, left + t + size * MARK_GAP, baseline);
 }
 
 function prepare(ctx: FrameContext, meta: ShareVideoFrameMeta): Prepared {
@@ -197,13 +261,13 @@ function prepare(ctx: FrameContext, meta: ShareVideoFrameMeta): Prepared {
 
     const layout = computeFrameLayout(m, title, hasCaptions, link.length);
 
-    // Header: the voxpop mark is fixed; `asks` never shrinks; the handle
-    // ellipsizes into what is left, so a long handle can't collide with the mark.
-    const markFont = `400 ${m.markSize}px ${body}`;
-    const markWidth = measureIn(markFont)('voxpop');
+    // Header: the lockup is fixed; `asks` never shrinks; the handle
+    // ellipsizes into what is left, so a long handle can't collide with it.
+    const markFont = `700 ${m.markSize}px ${heading}`;
+    const markWidth = m.markSize * (MARK_TILE + MARK_GAP) + measureIn(markFont)(WORDMARK);
     const asksWidth = measureIn(`400 ${m.handleSize}px ${body}`)(' asks');
     const handleFont = `500 ${m.handleSize}px ${body}`;
-    const handleRoom = m.width - 2 * m.side - markWidth - m.markSize * 1.6 - asksWidth;
+    const handleRoom = m.width - 2 * m.side - markWidth - m.markSize * 1.2 - asksWidth;
     const handle = fitSingleLine(`@${meta.handle}`, handleRoom, measureIn(handleFont));
     const handleWidth = measureIn(handleFont)(handle);
 
@@ -217,11 +281,13 @@ function prepare(ctx: FrameContext, meta: ShareVideoFrameMeta): Prepared {
         handleWidth,
         asksWidth,
         markWidth,
+        markFont,
         link,
         linkFont: linkFontAt(linkSize),
         hasCaptions,
         cueLines: new Map(),
         mic: micPath(),
+        speaking: speakingPath(),
     };
     prepared.set(meta, p);
     return p;
@@ -262,26 +328,14 @@ export function drawShareVideoFrame(
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
 
-    // --- Header: "@handle asks" left, dot + "voxpop" right -------------------
+    // --- Header: "@handle asks" left, the lockup right ----------------------
     ctx.fillStyle = C.brand;
     ctx.font = `500 ${m.handleSize}px ${body}`;
     ctx.fillText(P.handle, L.side, L.headerBaseline);
     ctx.fillStyle = C.muted;
     ctx.font = `400 ${m.handleSize}px ${body}`;
     ctx.fillText(' asks', L.side + P.handleWidth, L.headerBaseline);
-    const markRight = L.width - L.side;
-    ctx.font = `400 ${m.markSize}px ${body}`;
-    ctx.fillText('voxpop', markRight - P.markWidth, L.headerBaseline);
-    ctx.fillStyle = C.brand;
-    ctx.beginPath();
-    ctx.arc(
-        markRight - P.markWidth - m.markSize * 0.6,
-        L.headerBaseline - m.markSize * 0.36,
-        m.markSize * 0.3,
-        0,
-        Math.PI * 2,
-    );
-    ctx.fill();
+    drawLockup(ctx, L.width - L.side - P.markWidth, L.headerBaseline, m.markSize, P.markFont);
 
     // --- The question ----------------------------------------------------
     ctx.fillStyle = C.ink;
@@ -340,7 +394,7 @@ export function drawShareVideoFrame(
     ctx.beginPath();
     ctx.arc(cx, dot.cy, r, 0, Math.PI * 2);
     ctx.fill();
-    drawFace(ctx, meta, heading, cx, dot.cy, r);
+    drawFace(ctx, meta, P.speaking, cx, dot.cy, r);
 
     // The reply dot: empty and waiting. It fades in only once the listen dot
     // has made room (from 40% of the move), so the two never overlap, then
@@ -409,6 +463,13 @@ export function drawShareVideoFrame(
         ctx.fillStyle = C.brand;
         ctx.font = P.linkFont;
         P.link.forEach((line, i) => ctx.fillText(line, L.width / 2, end.linkBaseline + i * end.linkLine));
+        // The sign-off: the lockup centred under the link. `markTop` is the
+        // tile's top; the wordmark's baseline follows from it the way
+        // drawLockup places the tile from the baseline.
+        const tile = m.markSize * MARK_TILE;
+        const markBaseline = end.markTop + tile / 2 + m.markSize * 0.36;
+        drawLockup(ctx, (L.width - P.markWidth) / 2, markBaseline, m.markSize, P.markFont);
+        ctx.textAlign = 'center';
         ctx.globalAlpha = 1;
     }
     ctx.textAlign = 'left';
@@ -424,11 +485,11 @@ export function drawShareVideoFrame(
     ctx.restore();
 }
 
-/** The avatar, square-cropped into the dot, or the handle's initials. */
+/** The avatar, square-cropped into the dot, or the speaking glyph. */
 function drawFace(
     ctx: FrameContext,
     meta: ShareVideoFrameMeta,
-    heading: string,
+    speaking: Path2D | null,
     cx: number,
     cy: number,
     r: number,
@@ -456,13 +517,17 @@ function drawFace(
         ctx.restore();
         return;
     }
-    ctx.fillStyle = SHARE_VIDEO_COLORS.onBrand;
-    ctx.font = `700 ${Math.round(r * 0.68)}px ${heading}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(initialsFor(meta.handle), cx, cy + r * 0.03);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
+    if (!speaking) return;
+    // The glyph spans ~0.9 r, drawn on its 24-unit grid at a 2-unit stroke.
+    const s = (r * 0.9) / 24;
+    ctx.save();
+    ctx.translate(cx - 12 * s, cy - 12 * s);
+    ctx.scale(s, s);
+    ctx.strokeStyle = SHARE_VIDEO_COLORS.onBrand;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.stroke(speaking);
+    ctx.restore();
 }
 
 /**
