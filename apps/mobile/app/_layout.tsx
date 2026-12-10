@@ -29,6 +29,7 @@ export default function RootLayout() {
             <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="index" />
                 <Stack.Screen name="login" />
+                <Stack.Screen name="auth/callback" />
                 {/* First run. Entered from `index` when the gate says the
                     account still needs setup; it declares its own
                     `headerShown`/`gestureEnabled` — see onboarding.tsx. */}

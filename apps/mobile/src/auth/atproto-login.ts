@@ -1,9 +1,10 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 import { z } from 'zod';
 import { AUTH_CALLBACK_URL, WEB_URL } from '@/config/app';
 import { encodeVerifier, normalizeHandle, parseCallbackUrl } from './atproto-handoff';
-import { saveSession } from './session-store';
+import { peekSession, saveSession } from './session-store';
 
 /**
  * AT Protocol sign-in — the mobile app's primary auth path.
@@ -27,6 +28,17 @@ import { saveSession } from './session-store';
  * what comes back — the JWT pair rather than the opaque `vps_` bearer — and
  * nothing else about the ceremony.
  *
+ * **Why the verifier is persisted and completion is single-flighted:**
+ * On Android, `WebBrowser.openAuthSessionAsync` is a JS polyfill that races
+ * `AppState` `'active'` (`{ type: 'dismiss' }`) against `Linking`'s `'url'`
+ * event. When Chrome Custom Tabs redirects back to `voxpop://auth/callback`,
+ * `MainActivity.onResume` often fires `'active'` first, causing
+ * `openAuthSessionAsync` to resolve `'dismiss'` and drop the URL — while
+ * `expo-router` navigates directly to `app/auth/callback.tsx` with the query
+ * params. Persisting the verifier to AsyncStorage and sharing one in-flight
+ * exchange promise lets whichever path receives the callback complete sign-in
+ * cleanly (and survives an Android process restart mid-OAuth).
+ *
  * **The verifier is the security of the last leg.** On Android any app can
  * register the `voxpop://` scheme and intercept the deep link. The verifier is
  * generated here, sent only over TLS to `authorize-login`, and never appears in
@@ -39,6 +51,39 @@ import { saveSession } from './session-store';
  */
 
 const VERIFIER_BYTES = 32;
+const PENDING_VERIFIER_KEY = '@voxpop/pending-atproto-verifier';
+
+let pendingVerifier: string | null = null;
+let inFlightExchange: Promise<AtprotoLoginResult> | null = null;
+
+async function storePendingVerifier(verifier: string): Promise<void> {
+    pendingVerifier = verifier;
+    try {
+        await AsyncStorage.setItem(PENDING_VERIFIER_KEY, verifier);
+    } catch {
+        // In-memory copy still covers the common same-process flow.
+    }
+}
+
+async function loadPendingVerifier(): Promise<string | null> {
+    if (pendingVerifier) return pendingVerifier;
+    try {
+        const stored = await AsyncStorage.getItem(PENDING_VERIFIER_KEY);
+        if (stored) pendingVerifier = stored;
+        return stored;
+    } catch {
+        return null;
+    }
+}
+
+async function clearPendingVerifier(): Promise<void> {
+    pendingVerifier = null;
+    try {
+        await AsyncStorage.removeItem(PENDING_VERIFIER_KEY);
+    } catch {
+        // Best-effort cleanup.
+    }
+}
 
 /**
  * Parsed rather than cast. Nothing type-checks the app against apps/web's route
@@ -69,7 +114,7 @@ const ExchangeResponseSchema = z.object({
 });
 
 /** Distinguishes "the user backed out" from "something broke". */
-type AtprotoLoginResult = { status: 'signed-in' } | { status: 'cancelled' };
+export type AtprotoLoginResult = { status: 'signed-in' } | { status: 'cancelled' };
 
 /**
  * Thrown for every failure worth showing the user. `reason` is a stable code for
@@ -113,6 +158,86 @@ async function postJson(url: string, body: unknown): Promise<Response> {
 }
 
 /**
+ * Complete an in-flight AT-Proto sign-in from the `voxpop://auth/callback`
+ * parameters (`code` or `error`).
+ *
+ * Single-flighted so if both `WebBrowser.openAuthSessionAsync` and
+ * `app/auth/callback.tsx` receive the same redirect, only one request redeems
+ * the one-time code.
+ */
+export function completeAtprotoCallback(params: {
+    code?: string;
+    error?: string;
+}): Promise<AtprotoLoginResult> {
+    if (inFlightExchange) return inFlightExchange;
+
+    const run = (async (): Promise<AtprotoLoginResult> => {
+        if (params.error) {
+            await clearPendingVerifier();
+            if (params.error === 'cancelled') {
+                return { status: 'cancelled' };
+            }
+            throw new AtprotoLoginError('Bluesky sign-in did not complete.', params.error);
+        }
+
+        if (!params.code) {
+            // If `openAuthSessionAsync` already redeemed the code and saved the
+            // session before this route mounted, treat it as signed in.
+            if (peekSession()) return { status: 'signed-in' };
+            throw new AtprotoLoginError('Bluesky sign-in did not complete.', 'missing_code');
+        }
+
+        const verifier = await loadPendingVerifier();
+        if (!verifier) {
+            if (peekSession()) return { status: 'signed-in' };
+            throw new AtprotoLoginError(
+                'Sign-in expired before it completed. Please try again.',
+                'missing_verifier',
+            );
+        }
+
+        const base = requireWebUrl();
+
+        // Redeem the one-time code. The verifier proves this is the same app
+        // that started the flow.
+        const exchangeRes = await postJson(`${base}/api/v1/atproto/exchange-code`, {
+            code: params.code,
+            verifier,
+        });
+        await clearPendingVerifier();
+
+        if (!exchangeRes.ok) {
+            throw new AtprotoLoginError(
+                'Sign-in expired before it completed. Please try again.',
+                `exchange_${exchangeRes.status}`,
+            );
+        }
+
+        const exchange = ExchangeResponseSchema.safeParse(await exchangeRes.json().catch(() => null));
+        if (!exchange.success) {
+            throw new AtprotoLoginError('Sign-in returned an unexpected response.', 'exchange_shape');
+        }
+
+        // Persisting the session IS the sign-in. `saveSession` notifies
+        // `AuthProvider`, which is what moves the app off the login screen.
+        const { accessToken, accessExpiresAt, refreshToken, user } = exchange.data.data;
+        await saveSession({
+            accessToken,
+            accessExpiresAt,
+            refreshToken,
+            user: { uid: user.uid },
+        });
+        return { status: 'signed-in' };
+    })();
+
+    inFlightExchange = run;
+    void run.finally(() => {
+        if (inFlightExchange === run) inFlightExchange = null;
+    });
+    return run;
+}
+
+/**
  * Run the full sign-in. Resolves `'cancelled'` if the user dismissed the
  * browser; throws `AtprotoLoginError` otherwise.
  */
@@ -148,6 +273,11 @@ export async function signInWithAtproto(rawHandle: string): Promise<AtprotoLogin
         throw new AtprotoLoginError('Sign-in returned an unexpected response.', 'authorize_shape');
     }
 
+    // Persist before launching the browser so `app/auth/callback.tsx` can
+    // complete the exchange if Android's `openAuthSessionAsync` loses the
+    // AppState-vs-Linking race or the OS restarts the process.
+    await storePendingVerifier(verifier);
+
     // 2. Hand off to the browser for PDS consent. Resolves when the browser
     //    navigates to AUTH_CALLBACK_URL — which apps/web's callback redirects
     //    to, and app.json's intent filter claims.
@@ -157,42 +287,17 @@ export async function signInWithAtproto(rawHandle: string): Promise<AtprotoLogin
     );
 
     if (browserResult.type !== 'success') {
-        // 'cancel' (user dismissed) and 'dismiss' (programmatic) are both
-        // ordinary outcomes, not failures — the caller shows nothing.
+        // 'cancel' (user dismissed) and 'dismiss' (programmatic, or Android
+        // AppState firing before Linking delivers the deep link). Keep the
+        // pending verifier intact so `app/auth/callback.tsx` can still redeem
+        // the callback if it arrives right after.
         return { status: 'cancelled' };
     }
 
     const callback = parseCallbackUrl(browserResult.url);
     if (callback.status === 'error') {
-        throw new AtprotoLoginError('Bluesky sign-in did not complete.', callback.reason);
+        return completeAtprotoCallback({ error: callback.reason });
     }
 
-    // 3. Redeem the one-time code. The verifier proves this is the same app
-    //    that started the flow.
-    const exchangeRes = await postJson(`${base}/api/v1/atproto/exchange-code`, {
-        code: callback.code,
-        verifier,
-    });
-    if (!exchangeRes.ok) {
-        throw new AtprotoLoginError(
-            'Sign-in expired before it completed. Please try again.',
-            `exchange_${exchangeRes.status}`,
-        );
-    }
-
-    const exchange = ExchangeResponseSchema.safeParse(await exchangeRes.json().catch(() => null));
-    if (!exchange.success) {
-        throw new AtprotoLoginError('Sign-in returned an unexpected response.', 'exchange_shape');
-    }
-
-    // 4. Persisting the session IS the sign-in. `saveSession` notifies
-    //    `AuthProvider`, which is what moves the app off the login screen.
-    const { accessToken, accessExpiresAt, refreshToken, user } = exchange.data.data;
-    await saveSession({
-        accessToken,
-        accessExpiresAt,
-        refreshToken,
-        user: { uid: user.uid },
-    });
-    return { status: 'signed-in' };
+    return completeAtprotoCallback({ code: callback.code });
 }

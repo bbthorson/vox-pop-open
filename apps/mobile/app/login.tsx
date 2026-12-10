@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { signInWithAtproto } from '@/auth/atproto-login';
@@ -28,6 +28,8 @@ import { Pressable, Text, TextInput, View } from '@/tw';
  */
 export default function Login() {
     const router = useRouter();
+    const params = useLocalSearchParams<{ error?: string | string[] }>();
+    const callbackError = Array.isArray(params.error) ? params.error[0] : params.error;
     // `placeholderTextColor` and ActivityIndicator's `color` take color strings,
     // not classNames — the two props on this screen that read the palette in JS.
     const colors = useThemeColors();
@@ -35,6 +37,7 @@ export default function Login() {
     const [handle, setHandle] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const displayedError = error ?? callbackError ?? null;
 
     /**
      * Every sign-in path lands here. `router.replace` is explicit rather than
@@ -54,6 +57,7 @@ export default function Login() {
     async function run(action: () => Promise<void>) {
         setBusy(true);
         setError(null);
+        if (callbackError) router.setParams({ error: undefined });
         try {
             await action();
         } catch (e) {
@@ -97,7 +101,7 @@ export default function Login() {
                 autoFocus
             />
 
-            {error ? <Text className="text-sm text-destructive">{error}</Text> : null}
+            {displayedError ? <Text className="text-sm text-destructive">{displayedError}</Text> : null}
 
             <Pressable
                 accessibilityRole="button"
