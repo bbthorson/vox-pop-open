@@ -477,7 +477,7 @@ To grant the tier to any other account (this is the **only** writer of
 `UserRecord.tier` — see `docs/feature-gates.md`):
 
 ```bash
-SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 \
+SYSTEM_AUTH_TOKEN_OPS=local-dev-system-secret-ops-12345678 \
   node scripts/grant-tier.mjs --uid <uid> --tier creator_pro
 ```
 
@@ -497,7 +497,11 @@ DATABASE_URL='pglite://./.pglite/dev' npm run seed:dev -w @vox-pop/api
 
 # 2. Run the BFF
 DATABASE_URL='pglite://./.pglite/dev' PORT=8091 VOXPOP_LOCAL_DEV=true \
-  VOXPOP_ANTIPHONY_STUB=true SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 \
+  VOXPOP_ANTIPHONY_STUB=true \
+  SYSTEM_AUTH_TOKEN_WEB=local-dev-system-secret-web-12345678 \
+  SYSTEM_AUTH_TOKEN_PUBLIC=local-dev-system-secret-public-12345678 \
+  SYSTEM_AUTH_TOKEN_TELEPHONY=local-dev-system-secret-telephony-12345678 \
+  SYSTEM_AUTH_TOKEN_OPS=local-dev-system-secret-ops-12345678 \
   npm run dev -w @vox-pop/api
 
 # 3. Run Web dashboard

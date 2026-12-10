@@ -100,7 +100,7 @@ last test rendered (`vitest-config/jsdom-setup.ts`). So:
 
 ```typescript
 beforeEach(() => {
-    vi.stubEnv('SYSTEM_AUTH_TOKEN', 'x'.repeat(32));
+    vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', 'x'.repeat(32));
     vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -150,8 +150,9 @@ used to rebuild by hand:
   ```
 
 - `requests.ts` builds the request as its caller: `asUser(uid)`,
-  `asResponder(uid)`, `systemAuth()` (which also stubs `SYSTEM_AUTH_TOKEN`, so
-  call it in a test or `beforeEach`) and `jsonRequest(method, body, headers)`.
+  `asResponder(uid)`, `systemAuth()` (which also stubs every caller's
+  `SYSTEM_AUTH_TOKEN_<CALLER>`, so call it in a test or `beforeEach`;
+  `withoutSystemSecrets()` unsets them all for a fail-closed case) and `jsonRequest(method, body, headers)`.
   No request sends a placeholder `Bearer t` beside a `verifyToken` mock in a
   `beforeEach`. Mock `verifyToken` only for a test that needs a claim beyond
   uid and audience.

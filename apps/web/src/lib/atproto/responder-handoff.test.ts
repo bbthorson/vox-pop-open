@@ -42,7 +42,7 @@ describe('responderRedirect', () => {
 describe('storeResponderHandoff', () => {
     beforeEach(() => {
         vi.stubEnv('VOXPOP_API_BASE_URL', 'https://api.voxpop.test/');
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'test-system-secret-1234567890');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', 'test-system-secret-1234567890');
     });
 
     it('returns misconfig when API base or system token is unset', async () => {

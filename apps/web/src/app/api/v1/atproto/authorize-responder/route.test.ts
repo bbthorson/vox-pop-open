@@ -39,7 +39,7 @@ describe('POST /api/v1/atproto/authorize-responder', () => {
     let pds: ReturnType<typeof fakePds>;
     beforeEach(() => {
         vi.stubEnv('VOXPOP_API_BASE_URL', 'http://bff.test');
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'test-system-token');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', 'test-system-token');
         vi.stubEnv('SESSION_ENCRYPTION_KEY', 'test-session-encryption-key-of-some-length');
         vi.mocked(rateLimit).mockResolvedValue(null);
         pds = fakePds();

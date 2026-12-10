@@ -37,7 +37,7 @@ const MOBILE_REDIRECT_URI = 'https://voxpop.app/api/v1/atproto/callback/mobile';
 
 beforeEach(() => {
     vi.stubEnv('VOXPOP_API_BASE_URL', 'http://bff.test');
-    vi.stubEnv('SYSTEM_AUTH_TOKEN', 'test-system-token');
+    vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', 'test-system-token');
     vi.stubEnv('SESSION_ENCRYPTION_KEY', 'test-session-encryption-key-of-some-length');
 });
 

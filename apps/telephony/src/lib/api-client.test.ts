@@ -14,7 +14,7 @@ const SYSTEM_TOKEN = 'test-system-token-xyz-abcdef-1234'; // 32 chars
 
 beforeEach(() => {
     vi.stubEnv('VOXPOP_API_BASE_URL', BASE);
-    vi.stubEnv('SYSTEM_AUTH_TOKEN', SYSTEM_TOKEN);
+    vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', SYSTEM_TOKEN);
 });
 
 function mockFetch(response: { status?: number; body?: unknown }): ReturnType<typeof vi.fn> {
@@ -128,30 +128,26 @@ describe('apiRequest', () => {
     });
 
     it('throws when no system-auth secret is set', async () => {
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
         vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', undefined);
 
         await expect(
             apiRequest('/api/v1/anything', { auth: { mode: 'system' } }),
-        ).rejects.toThrow(/SYSTEM_AUTH_TOKEN_TELEPHONY .* is not set/);
+        ).rejects.toThrow(/SYSTEM_AUTH_TOKEN_TELEPHONY is not set/);
     });
 
-    it('prefers telephony\'s own secret over the legacy shared one', async () => {
-        // The caller split: the BFF identifies which deployable is calling by
-        // which secret it presents, and refuses telephony on routes it has no
-        // business reaching (session minting, tier grants, OAuth state). That
-        // only works if this Worker actually sends its own secret once it has
-        // one — the fallback below is for the window before it does.
+    it('never sends the retired shared secret', async () => {
+        // The BFF identifies which deployable is calling by which secret it
+        // presents. The shared `SYSTEM_AUTH_TOKEN` every Worker fell back to
+        // during the rollout is retired, so a Worker left holding only it
+        // fails here, loudly, instead of sending a value the BFF refuses.
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', undefined);
         vi.stubEnv('SYSTEM_AUTH_TOKEN', 'legacy-shared-secret-abcdefghijklm');
-        vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', 'telephony-only-secret-abcdefghijkl');
         const fn = mockFetch({ body: { ok: true } });
 
-        await apiRequest('/api/v1/anything', { auth: { mode: 'system' } });
-
-        expect(fn.mock.calls[0][1].headers.authorization).toBe(
-            'Bearer telephony-only-secret-abcdefghijkl',
+        await expect(apiRequest('/api/v1/anything', { auth: { mode: 'system' } })).rejects.toThrow(
+            /SYSTEM_AUTH_TOKEN_TELEPHONY is not set/,
         );
-        vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', undefined);
+        expect(fn).not.toHaveBeenCalled();
     });
 
     it('normalizes trailing slash on base + leading slash on path', async () => {

@@ -53,7 +53,7 @@ describe('POST /api/v1/atproto/exchange-code', () => {
     beforeEach(() => {
         vi.mocked(rateLimit).mockResolvedValue(null);
         vi.stubEnv('VOXPOP_API_BASE_URL', 'http://bff.test');
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'test-system-token');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', 'test-system-token');
         fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
     });
@@ -161,7 +161,7 @@ describe('POST /api/v1/atproto/exchange-code', () => {
     });
 
     it('500s without reaching the network when the system token is unset', async () => {
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', undefined);
 
         const res = await POST(request({ code: CODE, verifier: VERIFIER }));
 

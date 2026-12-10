@@ -4,9 +4,10 @@ import { requireSystemAuth, type SystemCaller } from './system-auth.js';
 import { requestId } from './request-id.js';
 
 /**
- * Tests for the shared-secret system-auth middleware. Built fresh per
- * test because the middleware reads `process.env.SYSTEM_AUTH_TOKEN` at
- * request time — each test sets/clears the env to keep cases isolated.
+ * Tests for the system-auth middleware. Built fresh per test because the
+ * middleware reads the caller secrets from `process.env` at request time —
+ * each test sets/clears the env to keep cases isolated. The single-secret
+ * cases below use the `web` caller's secret; any caller's would do.
  */
 
 // Must be ≥ SYSTEM_AUTH_TOKEN_MIN_LENGTH (32) or the too-short fail-closed
@@ -24,10 +25,10 @@ function makeApp(callers: readonly SystemCaller[] = ['web', 'public', 'telephony
 
 describe('requireSystemAuth', () => {
     beforeEach(() => {
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', VALID_SECRET);
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', VALID_SECRET);
     });
 
-    it('returns 200 when the bearer matches SYSTEM_AUTH_TOKEN', async () => {
+    it("returns 200 when the bearer matches a caller's secret", async () => {
         const res = await makeApp().request('/protected', {
             headers: { authorization: `Bearer ${VALID_SECRET}` },
         });
@@ -57,33 +58,33 @@ describe('requireSystemAuth', () => {
         expect(res.status).toBe(401);
     });
 
-    it('returns 503 (fail-closed) when SYSTEM_AUTH_TOKEN env var is unset', async () => {
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
+    it('returns 503 (fail-closed) when no caller secret is set', async () => {
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', undefined);
         const res = await makeApp().request('/protected', {
             headers: { authorization: 'Bearer anything' },
         });
         expect(res.status).toBe(503);
     });
 
-    it('returns 503 when SYSTEM_AUTH_TOKEN is empty string', async () => {
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', '');
+    it('returns 503 when the secret is an empty string', async () => {
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', '');
         const res = await makeApp().request('/protected', {
             headers: { authorization: 'Bearer anything' },
         });
         expect(res.status).toBe(503);
     });
 
-    it('returns 503 when SYSTEM_AUTH_TOKEN is only whitespace', async () => {
+    it('returns 503 when the secret is only whitespace', async () => {
         // Trimmed to empty ⇒ same fail-closed path as an unset var.
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', '   \n');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', '   \n');
         const res = await makeApp().request('/protected', {
             headers: { authorization: 'Bearer anything' },
         });
         expect(res.status).toBe(503);
     });
 
-    it('returns 503 when SYSTEM_AUTH_TOKEN is shorter than the minimum length', async () => {
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'too-short');
+    it('returns 503 when the secret is shorter than the minimum length', async () => {
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', 'too-short');
         const res = await makeApp().request('/protected', {
             headers: { authorization: 'Bearer too-short' },
         });
@@ -110,7 +111,7 @@ describe('requireSystemAuth', () => {
         // `gcloud secrets versions add --data-file=-` stores a trailing "\n"
         // in the secret. The middleware must trim the stored value at the
         // source so a caller presenting the un-newlined token still matches.
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', `${VALID_SECRET}\n`);
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', `${VALID_SECRET}\n`);
         const res = await makeApp().request('/protected', {
             headers: { authorization: `Bearer ${VALID_SECRET}` },
         });
@@ -126,9 +127,9 @@ describe('requireSystemAuth', () => {
  * held a secret that also minted creator sessions and granted paid tiers, and
  * apps/telephony held it behind unauthenticated Twilio webhooks.
  *
- * These cases are the two halves of the fix: the route allowlist, which works
- * with no new secrets at all, and the per-caller secrets that then collapse
- * each caller's reach.
+ * These cases are the two halves of the fix: the route allowlist, and the
+ * per-caller secrets that collapse each caller's reach to it. The shared
+ * secret the rollout fell back to is retired; the last block holds that.
  */
 describe('requireSystemAuth caller allowlist', () => {
     const PUBLIC_SECRET = 'public-secret-abcdefghijklmnopqrstuvw';
@@ -137,7 +138,6 @@ describe('requireSystemAuth caller allowlist', () => {
 
     describe('with distinct per-caller secrets', () => {
         beforeEach(() => {
-            vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
             vi.stubEnv('SYSTEM_AUTH_TOKEN_PUBLIC', PUBLIC_SECRET);
             vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', TELEPHONY_SECRET);
         });
@@ -201,36 +201,27 @@ describe('requireSystemAuth caller allowlist', () => {
         });
     });
 
-    describe('during the shared-secret fallback', () => {
-        // The rollout state: the allowlist is live, no new secrets exist yet.
-        // Every caller resolves to the legacy value, so the token identifies as
-        // all of them and the route list is what does the work.
-        beforeEach(() => {
+    describe('the retired shared SYSTEM_AUTH_TOKEN', () => {
+        // Every caller fell back to this while the per-caller secrets were
+        // rolled out. It is no longer read: a deploy that still has only it
+        // fails closed, and the old value opens nothing next to the new ones.
+        it('is not a configured secret on its own: 503', async () => {
             vi.stubEnv('SYSTEM_AUTH_TOKEN', VALID_SECRET);
-        });
 
-        it('still authenticates every caller on a route that names any of them', async () => {
-            const res = await makeApp(['telephony']).request('/protected', {
+            const res = await makeApp().request('/protected', {
                 headers: { authorization: `Bearer ${VALID_SECRET}` },
             });
-            expect(res.status).toBe(200);
+            expect(res.status).toBe(503);
         });
 
-        it('narrows a caller as soon as it has a secret of its own', async () => {
-            // The point of the sequencing: provisioning apps/public's secret
-            // and pointing it at the new value collapses its reach, with no
-            // change to any other caller and no BFF deploy.
+        it('authenticates nobody once caller secrets exist: 401', async () => {
+            vi.stubEnv('SYSTEM_AUTH_TOKEN', VALID_SECRET);
             vi.stubEnv('SYSTEM_AUTH_TOKEN_PUBLIC', PUBLIC_SECRET);
 
-            const onItsRoute = await makeApp(['public']).request('/protected', {
-                headers: { authorization: `Bearer ${PUBLIC_SECRET}` },
+            const res = await makeApp().request('/protected', {
+                headers: { authorization: `Bearer ${VALID_SECRET}` },
             });
-            const elsewhere = await makeApp(['web']).request('/protected', {
-                headers: { authorization: `Bearer ${PUBLIC_SECRET}` },
-            });
-
-            expect(onItsRoute.status).toBe(200);
-            expect(elsewhere.status).toBe(401);
+            expect(res.status).toBe(401);
         });
     });
 });

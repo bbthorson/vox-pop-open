@@ -52,10 +52,8 @@ import { resolveSystemAuthToken } from './system-auth-token';
  *   - `VOXPOP_API_BASE_URL` (or `CORE_API_BASE_URL` fallback) — already
  *     used by the server-proxy HTTP client.
  *   - `SYSTEM_AUTH_TOKEN_PUBLIC` / `SYSTEM_AUTH_TOKEN_WEB` — this deployable's
- *     own system-auth secret, falling back to the legacy shared
- *     `SYSTEM_AUTH_TOKEN`. See `system-auth-token.ts`. Same value the
- *     telephony service uses for its sibling-service calls. Set in
- *     apphosting.yaml and `.env.local` for dev.
+ *     own system-auth secret. See `system-auth-token.ts`. A Worker secret in
+ *     production; the committed dev env files for `dev:stack`.
  */
 
 interface RateLimitOptions {

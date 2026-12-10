@@ -44,7 +44,7 @@ const { verifySessionJwt } = await import('../../../lib/auth/session-jwt.js');
 const { getLinkedDid } = await import('../../outbound/postgres/user-profile-read.js');
 const { getAccountBlock } = await import('../../outbound/postgres/user-auth.js');
 
-// Stubs `SYSTEM_AUTH_TOKEN` and holds the matching headers. A `beforeEach`, not
+// Stubs the caller secrets and holds the matching headers. A `beforeEach`, not
 // module scope: the presets undo every env stub before each test.
 let sys: Record<string, string>;
 beforeEach(() => {
@@ -116,7 +116,6 @@ describe('POST /api/v1/system/auth/session', () => {
         // it could narrow what any caller could do.
         const WEB = 'web-secret-abcdefghijklmnopqrstuvwxy';
         const TELEPHONY = 'telephony-secret-abcdefghijklmnopqrs';
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
         vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', WEB);
         vi.stubEnv('SYSTEM_AUTH_TOKEN_TELEPHONY', TELEPHONY);
 

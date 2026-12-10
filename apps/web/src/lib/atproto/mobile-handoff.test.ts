@@ -19,7 +19,7 @@ describe('deepLinkRedirect', () => {
 describe('mobile-handoff BFF system calls', () => {
     beforeEach(() => {
         vi.stubEnv('VOXPOP_API_BASE_URL', 'https://api.voxpop.test');
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'test-system-secret-1234567890');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', 'test-system-secret-1234567890');
     });
 
     it('signInWithAtprotoDid handles misconfig, success, upstream rejection, and transport error', async () => {

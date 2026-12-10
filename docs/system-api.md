@@ -86,51 +86,48 @@ its own env var:
 | `telephony` | `SYSTEM_AUTH_TOKEN_TELEPHONY` | voicemail routing, `users/:uid` + `users/by-phone`, audio upload, `system/replies`, connector config/routing/status, call-forwarding lookups, `rate-limit/check` |
 | `ops` | `SYSTEM_AUTH_TOKEN_OPS` | `users/:uid/tier` (`scripts/grant-tier.mjs`), the enrichment and TTL sweeps |
 
-**Each caller falls back to the legacy `SYSTEM_AUTH_TOKEN` when its own var is
-unset.** That is what makes this deployable in pieces rather than as a
-four-Worker lockstep rotation: the route allowlist is enforced from the first
-BFF deploy with no new secrets at all, and each caller narrows on its own
-schedule. Sequence it by blast radius:
+**There is no shared fallback.** A caller is identified by its own secret and
+nothing else; the legacy shared `SYSTEM_AUTH_TOKEN` is not read by the BFF or
+by any caller. A BFF with no caller secret set answers `503`, and a Worker
+holding only the old value is refused.
 
-1. **`apps/public`.** `wrangler secret put SYSTEM_AUTH_TOKEN_PUBLIC` on
-   `vox-pop-public` with a *fresh* value, then deploy. Its reach collapses to
-   one route. No BFF change.
-2. **`apps/telephony`.** Same, `SYSTEM_AUTH_TOKEN_TELEPHONY` on
-   `vox-pop-telephony`. It can no longer reach `system/auth/*`,
-   `users/:uid/tier` or `system/atproto*` — the point of the exercise, since its
-   front door is an unauthenticated webhook.
-3. **`ops`.** `SYSTEM_AUTH_TOKEN_OPS` on `vox-pop-api`, then update
-   `scripts/grant-tier.mjs`'s operator env. (The sweeps run in the BFF's own
-   `scheduled` handler and hold no copy.)
-4. **`apps/web`.** `SYSTEM_AUTH_TOKEN_WEB` on `vox-pop-inbox`, last because it
-   is the broadest caller and gains the least.
-5. **Retire the legacy secret** once all four are on their own, by deleting
-   `SYSTEM_AUTH_TOKEN` everywhere. Until then it remains a universal key, so it
-   is the thing to rotate if any single Worker is suspected.
+The rollout that got here kept a fallback to the shared value so each Worker
+could move onto its own secret alone, smallest reach first: public, telephony,
+ops, web. Once all four had theirs, the fallback came out of the code, and
+`SYSTEM_AUTH_TOKEN` was deleted from every Worker with
+`npx wrangler secret delete SYSTEM_AUTH_TOKEN --name <worker>`.
 
-Each step is one `secret put` plus one deploy of one Worker, and none of them
-can break another caller — which is the property the old flat secret did not
-have (see § Rotating below).
+The `ops` secret is held by no Worker but the BFF: it lives in the operator's
+password manager and goes into the shell for `scripts/grant-tier.mjs`.
 
-### Rotating `SYSTEM_AUTH_TOKEN`
+### Rotating a caller's secret
 
-Every holder is a Cloudflare Worker, so a rotation is `wrangler secret put` on each
-Worker that holds the value, which redeploys it. Prefer moving a caller onto its own
-secret (above) over rotating the shared one: a per-caller secret rotates with one
-`secret put` on the caller and one on the BFF, and the BFF accepts any configured
-caller secret plus the legacy fallback at the same time.
+Every holder is a Cloudflare Worker, so a rotation is `wrangler secret put` of
+the same new value on the BFF and on the caller, BFF first. In between, the BFF
+accepts the new value and the caller still sends the old one, which the BFF no
+longer has: expect that caller's system calls to 401 for the seconds between
+the two deploys. For `web` that window includes the `atproto/callback`
+**login path**, so rotate it when nobody is signing in.
 
-The legacy shared value has no zero-downtime path — every consumer validates
-against one string, so expect a window where AT Proto login and rate-limit checks
-401. Roll, in one sitting:
+```bash
+TOK="$(openssl rand -base64 48)"
+printf '%s' "$TOK" | npx wrangler secret put SYSTEM_AUTH_TOKEN_<CALLER> --name vox-pop-api
+printf '%s' "$TOK" | npx wrangler secret put SYSTEM_AUTH_TOKEN_<CALLER> --name <caller worker>
+```
 
-| Consumer | Worker | Role | Command |
-| --- | --- | --- | --- |
-| BFF | `vox-pop-api` | validates | `npx wrangler secret put SYSTEM_AUTH_TOKEN --name vox-pop-api` |
-| `apps/web` | `vox-pop-inbox` | sends — incl. the `atproto/callback` **login path** | `wrangler secret put` on that Worker |
-| `apps/public` | `vox-pop-public` | sends | same |
-| `apps/telephony` | `vox-pop-telephony` | sends | same |
-| `scripts/grant-tier.mjs` | — (operator shell) | sends | update the operator's env |
+| Caller | Worker that sends it |
+| --- | --- |
+| `web` | `vox-pop-inbox` |
+| `public` | `vox-pop-public` |
+| `telephony` | `vox-pop-telephony` |
+| `ops` | none: the operator's shell |
+
+`wrangler secret put` refuses a Worker whose newest uploaded version is not the
+deployed one, which Workers Builds causes whenever a branch other than master
+has been pushed since master's last deploy (it uploads every branch, deploys
+only master). Do not use `wrangler versions secret put` to get round it: that
+builds on the newest version and would deploy the branch's code. Retry
+master's latest build in the dashboard, then put the secret.
 
 The enrichment and TTL sweeps no longer hold a copy: they run in the BFF's own
 `scheduled` handler (`apps/vox-pop-api/src/worker.ts`, crons in
@@ -144,8 +141,6 @@ Two lessons from the 2026-07-20 rotation (then on Cloud Run) still apply:
 - **Never paste command output that echoes headers into a shared channel** —
   the old token leaked through a CLI that printed the updated resource with its
   `Authorization` header.
-
-Remove the old value only once every consumer is verified on the new one.
 
 ## Response envelope
 
@@ -611,7 +606,7 @@ document — `requireProfile` bounces that to `/login`, and nothing in productio
 creates it.
 
 > **This one is gated twice, and system-auth is the weaker gate.** `apps/web`
-> holds the same `SYSTEM_AUTH_TOKEN` in production, so a shared secret alone
+> holds `SYSTEM_AUTH_TOKEN_WEB` in production, so a system secret alone
 > would leave "create an account under any uid I name" one misrouted request
 > from the production database. The handler checks `isLocalDevStack()`
 > (`VOXPOP_LOCAL_DEV`) **before doing any work** and answers `404` — not

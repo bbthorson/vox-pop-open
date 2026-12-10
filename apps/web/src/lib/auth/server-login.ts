@@ -80,7 +80,7 @@ function systemCallConfig(): { base: string; systemToken: string } {
     if (!base || !systemToken) {
         throw new ServerLoginError(
             'misconfig',
-            'VOXPOP_API_BASE_URL or SYSTEM_AUTH_TOKEN not configured',
+            'VOXPOP_API_BASE_URL or SYSTEM_AUTH_TOKEN_WEB not configured',
         );
     }
     return { base: base.replace(/\/$/, ''), systemToken };

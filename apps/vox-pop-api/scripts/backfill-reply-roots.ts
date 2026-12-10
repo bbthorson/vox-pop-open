@@ -2,17 +2,18 @@ import { closeNeonPool, getSql, isNeonConfigured } from '../src/lib/neon.js';
 import { callAntiphonyJson } from '../src/lib/antiphony-client.js';
 import { AntiphonyPostViewSchema, postIdFromUri } from '../src/lib/antiphony-post-view.js';
 import { listReplyIdsMissingRoot, setReplyRootPostId } from '../src/adapters/outbound/postgres/reply-app-enrichment.js';
+import { antiphonyEnvProblem } from './lib/antiphony-env.js';
 
 /**
  * Fill `reply_enrichments.root_post_id` for rows written before migration 0011.
  *
  * ```bash
  * # Dry run (the default): reads Antiphony, prints what it would write.
- * ANTIPHONY_API_BASE_URL=https://api.antiphony.dev ANTIPHONY_SERVICE_TOKEN=… \
+ * ANTIPHONY_API_BASE_URL=https://api.antiphony.dev APP_DID_SIGNING_KEY='<private JWK>' \
  *   npm run backfill:reply-roots:prod -w @vox-pop/api
  *
  * # Then for real:
- * APPLY=1 ANTIPHONY_API_BASE_URL=… ANTIPHONY_SERVICE_TOKEN=… \
+ * APPLY=1 ANTIPHONY_API_BASE_URL=… APP_DID_SIGNING_KEY='<private JWK>' \
  *   npm run backfill:reply-roots:prod -w @vox-pop/api
  * ```
  *
@@ -49,8 +50,9 @@ async function main(): Promise<void> {
         process.exitCode = 1;
         return;
     }
-    if (!process.env.ANTIPHONY_SERVICE_TOKEN) {
-        console.error('ANTIPHONY_SERVICE_TOKEN is required to read replies from Antiphony.');
+    const antiphonyProblem = antiphonyEnvProblem();
+    if (antiphonyProblem) {
+        console.error(antiphonyProblem);
         process.exitCode = 1;
         return;
     }

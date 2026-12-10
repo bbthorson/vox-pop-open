@@ -34,10 +34,10 @@
  * `SYSTEM_AUTH_TOKEN_OPS` must be set — this script is the `ops` caller, and
  * `PUT /system/users/:uid/tier` names `ops` and nobody else. That is the whole
  * point of the caller split: a paid-tier grant is an operator action, so no
- * Worker's secret should carry it. Falls back to the legacy shared
- * `SYSTEM_AUTH_TOKEN`, which locally is the value `dev:stack` passes the BFF:
+ * Worker's secret should carry it. Locally it is the value `dev:stack` passes
+ * the BFF:
  *
- *     SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 \
+ *     SYSTEM_AUTH_TOKEN_OPS=local-dev-system-secret-ops-12345678 \
  *       node scripts/grant-tier.mjs --uid dev-test-user-001 --tier creator_pro
  *
  * Target selection is `--api-base`, else `VOXPOP_API_BASE_URL`, else
@@ -84,17 +84,15 @@ Options:
 
 Environment:
   SYSTEM_AUTH_TOKEN_OPS The 'ops' caller's secret for the BFF's /api/v1/system/*
-                        routes. Required (falls back to the legacy shared
-                        SYSTEM_AUTH_TOKEN). Must be at least ${TOKEN_MIN_LENGTH}
+                        routes. Required. Must be at least ${TOKEN_MIN_LENGTH}
                         characters.
 
 Examples:
-  SYSTEM_AUTH_TOKEN=local-dev-system-secret-12345678 \\
+  SYSTEM_AUTH_TOKEN_OPS=local-dev-system-secret-ops-12345678 \\
     node scripts/grant-tier.mjs --uid dev-test-user-001 --tier creator_pro
 
-  SYSTEM_AUTH_TOKEN_OPS=$(gcloud secrets versions access latest --secret=SYSTEM_AUTH_TOKEN_OPS) \\
-  VOXPOP_API_BASE_URL=https://vox-pop-api-xxxxxxxxx.us-east4.run.app \\
-    node scripts/grant-tier.mjs --uid <uid> --tier creator_pro --granted-by brad
+  SYSTEM_AUTH_TOKEN_OPS='<from your password manager>' \\
+    node scripts/grant-tier.mjs --uid <uid> --tier creator_pro --api-base https://api.voxpop.audio
 `;
 
 /** Print to stderr and exit non-zero. Every failure path in here ends up here. */
@@ -151,11 +149,11 @@ if (!TIERS.includes(args.tier)) {
     fail(`Invalid --tier: ${JSON.stringify(args.tier)}`, hint);
 }
 
-const token = (process.env.SYSTEM_AUTH_TOKEN_OPS ?? process.env.SYSTEM_AUTH_TOKEN)?.trim();
+const token = process.env.SYSTEM_AUTH_TOKEN_OPS?.trim();
 if (!token) {
     fail(
         'SYSTEM_AUTH_TOKEN_OPS is not set',
-        'It is the `ops` caller\'s secret for the BFF\'s /api/v1/system/* routes (the legacy shared SYSTEM_AUTH_TOKEN still works). See docs/system-api.md § Per-caller secrets.',
+        'It is the `ops` caller\'s secret for the BFF\'s /api/v1/system/* routes; the BFF holds the same value as SYSTEM_AUTH_TOKEN_OPS. See docs/system-api.md § Per-caller secrets.',
     );
 }
 if (token.length < TOKEN_MIN_LENGTH) {
@@ -272,12 +270,12 @@ if (!res.ok) {
     // Status-specific hints: each of these has exactly one likely cause, and
     // saying so beats making the operator go read the middleware.
     const hints = {
-        401: 'SYSTEM_AUTH_TOKEN does not match the value the BFF is running with.',
+        401: 'SYSTEM_AUTH_TOKEN_OPS does not match the value the BFF is running with.',
         404: routeMissing
             ? `The BFF at ${target.origin} has no PUT /api/v1/system/users/:uid/tier route — it is running a build from before that endpoint landed. Deploy the BFF, then retry.`
             : `No account with uid ${JSON.stringify(uid)}. A grant deliberately will not create one — check the uid.`,
         429: 'Rate limited (the write preset allows 10 per 15 min). Wait and retry.',
-        503: 'The BFF has no SYSTEM_AUTH_TOKEN configured, so it is refusing all system-auth requests.',
+        503: 'The BFF has no caller secret configured, so it is refusing all system-auth requests.',
     };
     fail(
         `${verb.toLowerCase()} failed — HTTP ${res.status}${serverMessage ? `: ${serverMessage}` : ''}`,

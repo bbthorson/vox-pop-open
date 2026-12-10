@@ -42,6 +42,7 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
         listAdminAudit: vi.fn(),
         searchAdminUsers: vi.fn(),
         getAdminUser: vi.fn(),
+        getDedicatedNumber: vi.fn(),
         setUserDisabled: vi.fn(),
         getPromptStateRow: vi.fn(),
         listPromptStates: vi.fn(),
@@ -67,6 +68,12 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
 vi.mock('../../../lib/enrichment-sweep.js', () => ({ runEnrichmentSweep: vi.fn() }));
 vi.mock('../../../lib/reply-enrichment.js', () => ({ runReplyEnrichment: vi.fn() }));
 vi.mock('../../../lib/processing-health.js', () => ({ getProcessingHealth: vi.fn(), redriveProcessing: vi.fn() }));
+// Erasure itself is tested in `account-erasure.test.ts`; here, only the route's
+// refusals and how it reports the outcome. The error class stays real.
+vi.mock('../../../lib/account-erasure.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/account-erasure.js')>()),
+    eraseAccount: vi.fn(),
+}));
 
 // Only the JSON helper, which the user detail uses to read a creator's prompts.
 vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
@@ -95,6 +102,7 @@ const {
     listAdminAudit,
     searchAdminUsers,
     getAdminUser,
+    getDedicatedNumber,
     setUserDisabled,
     getPromptStateRow,
     listPromptStates,
@@ -111,6 +119,7 @@ const { resetTenantStatsCacheForTests } = await import('../../../lib/tenant-stat
 const { runEnrichmentSweep } = await import('../../../lib/enrichment-sweep.js');
 const { runReplyEnrichment } = await import('../../../lib/reply-enrichment.js');
 const { getProcessingHealth, redriveProcessing } = await import('../../../lib/processing-health.js');
+const { eraseAccount, ErasureIncompleteError } = await import('../../../lib/account-erasure.js');
 
 // The harness session carries only uid + audience. Admin access is keyed on a
 // `did` claim, so tests that need one mock `verifyToken` directly (the request
@@ -969,6 +978,98 @@ describe('POST /api/v1/admin/users/:uid/disable', () => {
     });
 });
 
+
+describe('POST /api/v1/admin/users/:uid/erase', () => {
+    const REPORT = {
+        auditId: '70',
+        deletedPosts: 3,
+        deletedPrompts: 1,
+        keptReplies: 0,
+        spaces: { deleted: 1, absent: 0, keptNonEmpty: 0 },
+        avatarsDeleted: 1,
+        rows: { users: 1 },
+    };
+
+    function eraseReady() {
+        asAdminSession();
+        vi.mocked(getAdminUser).mockResolvedValue(USER_ROW);
+        vi.mocked(getDedicatedNumber).mockResolvedValue(null);
+    }
+
+    it("erases with the operator's DID and reason once the handle is confirmed", async () => {
+        eraseReady();
+        vi.mocked(eraseAccount).mockResolvedValue(REPORT);
+
+        const res = await post('/users/u-target/erase', { confirm: '@Brad', reason: 'pre-beta test account' });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual(REPORT);
+        expect(eraseAccount).toHaveBeenCalledWith(
+            expect.objectContaining({ uid: 'u-target', operatorDid: ADMIN_DID, reason: 'pre-beta test account' }),
+        );
+    });
+
+    it('takes the uid as confirmation for an account without a handle', async () => {
+        eraseReady();
+        vi.mocked(getAdminUser).mockResolvedValue({ ...USER_ROW, handle: null });
+        vi.mocked(eraseAccount).mockResolvedValue(REPORT);
+
+        expect((await post('/users/u-target/erase', { confirm: 'brad', reason: 'x' })).status).toBe(400);
+        expect((await post('/users/u-target/erase', { confirm: 'u-target', reason: 'x' })).status).toBe(200);
+    });
+
+    it('refuses a confirmation that does not match, before erasing anything', async () => {
+        eraseReady();
+        const res = await post('/users/u-target/erase', { confirm: 'someone-else', reason: 'x' });
+        expect(res.status).toBe(400);
+        expect((await res.json()).error.code).toBe('CONFIRM_MISMATCH');
+        expect(eraseAccount).not.toHaveBeenCalled();
+    });
+
+    it('refuses without a reason', async () => {
+        eraseReady();
+        expect((await post('/users/u-target/erase', { confirm: 'brad', reason: ' ' })).status).toBe(400);
+        expect(eraseAccount).not.toHaveBeenCalled();
+    });
+
+    it("will not erase the operator's own account or another operator's", async () => {
+        eraseReady();
+        const self = await post('/users/u-admin/erase', { confirm: 'u-admin', reason: 'x' });
+        expect(self.status).toBe(400);
+        expect((await self.json()).error.code).toBe('SELF_ERASE');
+
+        vi.mocked(getAdminUser).mockResolvedValue({ ...USER_ROW, bluesky_did: 'did:plc:secondstaff0000000000000' });
+        const staff = await post('/users/u-target/erase', { confirm: 'brad', reason: 'x' });
+        expect(staff.status).toBe(409);
+        expect((await staff.json()).error.code).toBe('ADMIN_ACCOUNT');
+        expect(eraseAccount).not.toHaveBeenCalled();
+    });
+
+    it('refuses an account that still holds a dedicated number', async () => {
+        eraseReady();
+        vi.mocked(getDedicatedNumber).mockResolvedValue('+15555550199');
+        const res = await post('/users/u-target/erase', { confirm: 'brad', reason: 'x' });
+        expect(res.status).toBe(409);
+        expect((await res.json()).error.code).toBe('DEDICATED_NUMBER');
+        expect(eraseAccount).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 for an unknown uid', async () => {
+        eraseReady();
+        vi.mocked(getAdminUser).mockResolvedValue(null);
+        expect((await post('/users/u-nobody/erase', { confirm: 'u-nobody', reason: 'x' })).status).toBe(404);
+    });
+
+    it('reports a run that stopped partway as incomplete, to be run again', async () => {
+        eraseReady();
+        vi.mocked(eraseAccount).mockRejectedValue(
+            new ErasureIncompleteError('erase page failed with status 503 after 5 attempt(s)', '71'),
+        );
+        const res = await post('/users/u-target/erase', { confirm: 'brad', reason: 'x' });
+        expect(res.status).toBe(502);
+        expect((await res.json()).error.code).toBe('ERASURE_INCOMPLETE');
+    });
+});
 
 describe('GET /api/v1/admin/content', () => {
     it('lists hidden prompts by default, from app state alone', async () => {

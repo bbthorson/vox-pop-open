@@ -30,34 +30,31 @@ import { errorEnvelope } from '../lib/error-envelope.js';
  * cheapest fix — narrow *what a given secret can do* — needed the server to
  * know who was calling. `SYSTEM_CALLERS` below is that knowledge.
  *
- * ## Two independent halves, deployable separately
+ * ## One secret per caller, and no shared fallback
  *
- * **The route allowlist** (`requireSystemAuth({ callers })`) lands with this
- * code and needs no new secrets: `callers` is required at every call site, so a
- * route cannot be added without someone deciding who may call it, and the
- * decision is checked rather than documented.
+ * **The route allowlist** (`requireSystemAuth({ callers })`): `callers` is
+ * required at every call site, so a route cannot be added without someone
+ * deciding who may call it, and the decision is checked rather than
+ * documented.
  *
- * **The per-caller secrets** are an ops rollout that needs no code change.
- * Each caller resolves `SYSTEM_AUTH_TOKEN_<CALLER>` and **falls back to the
- * legacy `SYSTEM_AUTH_TOKEN`** when that is unset. With only the legacy secret
- * provisioned every caller's secret is the same value, so the allowlist is
- * enforced from the first deploy and nothing has to be rotated in lockstep —
- * which matters, because rotating one secret across four Workers simultaneously
- * is the kind of change that takes the whole system down between two deploys.
- * Provisioning `SYSTEM_AUTH_TOKEN_PUBLIC` and pointing apps/public at it then
- * collapses that caller's reach to its one route, with no BFF deploy at all.
- * `docs/system-api.md` § Per-caller secrets has the sequence.
+ * **The per-caller secrets**: each caller is identified by
+ * `SYSTEM_AUTH_TOKEN_<CALLER>` and by nothing else. The split shipped with a
+ * fallback to the legacy shared `SYSTEM_AUTH_TOKEN`, so the four Workers could
+ * move onto their own secrets one at a time; that fallback is gone now that
+ * they have (`docs/system-api.md` § Per-caller secrets). A Worker or a BFF
+ * that still has only `SYSTEM_AUTH_TOKEN` set is refused: the BFF answers 503
+ * when no caller secret is configured, and 401 to a token it does not know.
  *
- * Rotation of one caller's secret is likewise independent: set the new value,
- * deploy that Worker, done.
+ * Rotation of one caller's secret is independent: set the new value on that
+ * Worker and on this one, done.
  *
  * ## Identification is by value, and ambiguity is resolved permissively
  *
  * The presented token is compared against every configured caller secret; the
- * matches identify the caller. During the fallback state above, *every* caller
- * matches — which is correct: the shared secret genuinely does belong to all of
- * them, and the request is allowed if any matching caller is on the route's
- * list. As distinct secrets land, each token narrows to one caller on its own.
+ * matches identify the caller. Two callers match only if they were given the
+ * same value, which is a misconfiguration but not one to fail on: the value
+ * genuinely does belong to both, and the request is allowed if either is on
+ * the route's list.
  *
  * ## Why not GCP-issued ID tokens
  *
@@ -114,19 +111,14 @@ export const SYSTEM_CALLERS = {
 
 export type SystemCaller = keyof typeof SYSTEM_CALLERS;
 
-/** The legacy single secret. Every caller falls back to it — see the header. */
-const LEGACY_ENV = 'SYSTEM_AUTH_TOKEN';
-
 declare module 'hono' {
     interface ContextVariableMap {
         /**
          * The callers whose secret matched the presented token, set by
          * {@link requireSystemAuth}.
          *
-         * More than one during the shared-secret fallback, which is why it is a
-         * list rather than a single id — a handler that logs "who called me"
-         * should say `web|public|telephony|ops` in that state rather than pick
-         * one and be wrong.
+         * More than one only when two callers were given the same secret (see
+         * the header), which is why it is a list rather than a single id.
          */
         systemCallers: SystemCaller[];
     }
@@ -191,17 +183,16 @@ function readSecret(envVar: string): string | null {
  * Every caller that has a usable secret configured, with the secret.
  *
  * Read per request rather than memoized: the env is process-wide and a test
- * that swaps `SYSTEM_AUTH_TOKEN` between cases must see the swap. The cost is
+ * that swaps a caller's secret between cases must see the swap. The cost is
  * four env reads and up to four `timingSafeEqual` calls on a system-to-system
  * path, which is nothing next to the Postgres round trip every one of these
  * routes then makes.
  */
 function configuredSecrets(): { caller: SystemCaller; secret: string }[] {
-    const legacy = readSecret(LEGACY_ENV);
     const entries: { caller: SystemCaller; secret: string }[] = [];
 
     for (const [caller, envVar] of Object.entries(SYSTEM_CALLERS) as [SystemCaller, string][]) {
-        const secret = readSecret(envVar) ?? legacy;
+        const secret = readSecret(envVar);
         if (secret) entries.push({ caller, secret });
     }
 
@@ -248,8 +239,8 @@ export const requireSystemAuth = (options: SystemAuthOptions): MiddlewareHandler
             // Fail-closed — refusing the request is better than silently
             // letting it through. The deployment is misconfigured.
             logger.error(
-                { requestId, legacyEnv: LEGACY_ENV },
-                '[system-auth] no system-auth secret is configured; refusing',
+                { requestId, expected: Object.values(SYSTEM_CALLERS) },
+                '[system-auth] no caller secret is configured; refusing',
             );
             return c.json(errorEnvelope(c, 'System auth not configured'), 503);
         }

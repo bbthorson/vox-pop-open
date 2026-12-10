@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { closeNeonPool, isNeonConfigured } from '../src/lib/neon.js';
+import { z } from 'zod';
+import { closeNeonPool, getSql, isNeonConfigured } from '../src/lib/neon.js';
+import { parseRows } from '../src/lib/sql-rows.js';
 import { isR2Configured } from '../src/lib/r2.js';
 import { listOwnedPromptIds } from '../src/lib/account-deactivation.js';
 import { eraseAccount, ErasureIncompleteError } from '../src/lib/account-erasure.js';
-import { readErasureSubject } from '../src/lib/ports/bindings.js';
+import { antiphonyEnvProblem } from './lib/antiphony-env.js';
 
 /**
  * Erase one account, on request (`src/lib/account-erasure.ts` has what it
@@ -14,7 +16,7 @@ import { readErasureSubject } from '../src/lib/ports/bindings.js';
  * ```bash
  * # Dry run (the default): says whether the account exists and how many
  * # prompts it has. Writes nothing.
- * ANTIPHONY_API_BASE_URL=https://api.antiphony.dev ANTIPHONY_SERVICE_TOKEN=… \
+ * ANTIPHONY_API_BASE_URL=https://api.antiphony.dev APP_DID_SIGNING_KEY='<private JWK>' \
  *   R2_ACCOUNT_ID=… R2_ACCESS_KEY_ID=… R2_SECRET_ACCESS_KEY=… \
  *   npm run erase:account:prod -w @vox-pop/api -- --uid <uid> --operator <your did>
  *
@@ -29,6 +31,16 @@ import { readErasureSubject } from '../src/lib/ports/bindings.js';
  * Safe to re-run: every step is idempotent, and a run that stops partway
  * (exit code 2) is finished by running the same command again.
  */
+
+/**
+ * Whether the account has a `users` row. A direct read: the bindings'
+ * `readErasureSubject` this used went with the DID it returned (#1141),
+ * and nothing replaced it here, so the script failed at load until now.
+ */
+async function accountExists(uid: string): Promise<boolean> {
+    const rows: unknown[] = await getSql()`SELECT uid FROM users WHERE uid = ${uid}`;
+    return parseRows(z.object({ uid: z.string() }), rows).length > 0;
+}
 
 function arg(name: string): string | undefined {
     const i = process.argv.indexOf(`--${name}`);
@@ -48,8 +60,9 @@ async function main(): Promise<void> {
         process.exitCode = 1;
         return;
     }
-    if (!process.env.ANTIPHONY_SERVICE_TOKEN) {
-        console.error('ANTIPHONY_SERVICE_TOKEN is required: the posts and audio live on Antiphony.');
+    const antiphonyProblem = antiphonyEnvProblem();
+    if (antiphonyProblem) {
+        console.error(antiphonyProblem);
         process.exitCode = 1;
         return;
     }
@@ -62,9 +75,9 @@ async function main(): Promise<void> {
     }
 
     if (process.env.APPLY !== '1') {
-        const subject = await readErasureSubject(uid);
+        const exists = await accountExists(uid);
         const prompts = await listOwnedPromptIds(null, uid);
-        console.log(`Account ${uid}: ${subject ? 'exists' : 'no users row (already erased, or a wrong uid)'}.`);
+        console.log(`Account ${uid}: ${exists ? 'exists' : 'no users row (already erased, or a wrong uid)'}.`);
         console.log(prompts.ok ? `${prompts.ids.length} prompts on Antiphony.` : `Could not list prompts (${prompts.status}).`);
         console.log('Dry run. Set APPLY=1 to erase; this cannot be undone.');
         return;

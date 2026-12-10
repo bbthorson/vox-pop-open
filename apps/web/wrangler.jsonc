@@ -153,9 +153,9 @@
   //
   // SYSTEM_AUTH_TOKEN_WEB is this Worker's own system-auth secret. The BFF
   // identifies the calling deployable by which secret it presents and checks
-  // it against a per-route allowlist; the legacy shared SYSTEM_AUTH_TOKEN is
-  // still accepted as a fallback, so the two can be rotated one Worker at a
-  // time. docs/system-api.md § Per-caller secrets has the sequence.
+  // it against a per-route allowlist. The legacy shared SYSTEM_AUTH_TOKEN is
+  // retired: neither this Worker nor the BFF reads it. docs/system-api.md
+  // § Per-caller secrets.
   //
   // SESSION_ENCRYPTION_KEY seals the AT Proto sign-ins in flight
   // (apps/web/src/lib/atproto/auth.ts derives the library's key from it).

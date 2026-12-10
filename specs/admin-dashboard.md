@@ -272,8 +272,8 @@ uid to join app data on.
 ADMIN_DIDS="did:plc:zp6xkzxo5uzgstgiy77iiz5j,did:plc:<brad>,…"
 ```
 
-Sourced from Secret Manager in production (bound to the Cloud Run service, same
-as `ANTIPHONY_SERVICE_TOKEN` and `SESSION_JWT_PRIVATE_KEY`), `.env` locally.
+A Worker secret in production (`wrangler secret put`, like
+`APP_DID_SIGNING_KEY` and `SESSION_JWT_PRIVATE_KEY`), `.env` locally.
 Parsed once at startup, fail-closed: **unset means no admins**, never "all
 requests allowed" — the same posture `requireSystemAuth()` already takes on a
 missing `SYSTEM_AUTH_TOKEN`.
@@ -511,7 +511,7 @@ matter is during an incident, which is exactly when the console is wanted. Three
 responses, in increasing cost:
 
 1. **Accept it,** and document that the console is not the incident tool of last
-   resort — `curl` with `SYSTEM_AUTH_TOKEN` remains the true break-glass path.
+   resort — `curl` with a system caller's secret remains the true break-glass path.
 2. **A local break-glass credential** — a short-lived token an operator with
    Secret Manager access can mint, admitted by `requireAdmin()` alongside the DID
    check, heavily audited and alarmed on use. Small, self-contained, and it
@@ -678,6 +678,7 @@ route.
 | `GET` | `/admin/users?q=&cursor=` | `read` | Search by handle, uid, or E.164 phone |
 | `GET` | `/admin/users/:uid` | `read` | Composed support view (§ 6.2) |
 | `POST` | `/admin/users/:uid/disable` | `sensitive` | Body: `{ disabled: boolean, reason: string }` |
+| `POST` | `/admin/users/:uid/erase` | `hourly` | Body: `{ confirm, reason }`; permanent erasure (§ 6.2) |
 | `POST` | `/admin/users/:uid/reveal` | `sensitive` | Unmask PII; audited (§ 10) |
 | `GET` | `/admin/content?type=&cursor=` | `read` | Recent prompts or replies |
 | `POST` | `/admin/content/:postId/visibility` | `sensitive` | Body: `{ hidden: boolean, reason: string }` |
@@ -692,7 +693,8 @@ Notes on the shape:
 - **`sensitive` (5/hr) on every mutation.** These are five-times-a-week actions.
   A limit that low is a real backstop against a compromised admin session and
   will never be hit by legitimate use. `hourly` (20/hr) on ops because draining a
-  backlog is legitimately repetitive.
+  backlog is legitimately repetitive, and on erase because clearing test
+  accounts is too; erase's typed confirmation is its guard against a slip.
 - **Cursor pagination**, `{ items, nextCursor }`, matching every other list
   endpoint. No offset paging, no total counts on lists.
 - **The admin surface is excluded from the public OpenAPI document.** It is
@@ -773,10 +775,21 @@ channel rather than 500-ing the whole aggregate.*
 
 **Disable** sets `users.status = 'disabled'` and writes an audit entry (it was
 designed as Firebase Auth's `disabled` flag, which no longer exists; see the
-status note at the top). It is reversible, requires a typed reason, and is the only
-account-level mutation in v1. Deletion is not offered — GDPR-shaped deletion
-spans Antiphony, Firebase Auth, Storage, and six Firestore namespaces, and a
-half-implemented delete button is worse than no button.
+status note at the top). It is reversible and requires a typed reason.
+
+**Erase** (added 2026-12-10) is the irreversible one. It runs
+`apps/vox-pop-api/src/lib/account-erasure.ts`, the same code as
+`apps/vox-pop-api/scripts/erase-account.ts`: posts on Antiphony (other people's
+replies under the account's prompts go too, unless from a linked AT Protocol
+identity), app state, reply spaces, avatars in R2, and every Postgres row. It
+lives in the console because erasing posts means calling Antiphony with the
+app's DID signing key, which only the BFF Worker holds. The operator types the
+account's handle (or uid) and a reason; the BFF refuses the operator's own
+account, any account on `ADMIN_DIDS`, and one still holding a dedicated number.
+Each step is idempotent, so a run that stops partway (502
+`ERASURE_INCOMPLETE`) is pressed again. The earlier objection, that deletion
+spanned Firebase Auth, Storage and Firestore, no longer holds: all of that is
+Postgres and R2 now, and the erasure covers it.
 
 ### 6.3 Content
 
@@ -839,8 +852,10 @@ Upstream failure degrades to a notice, never a 5xx, as on the Overview.
 
 ### 6.5 What the Antiphony service token gives us (and what it doesn't)
 
-The BFF holds `ANTIPHONY_SERVICE_TOKEN` — our entry in Antiphony's
-`ANTIPHONY_APP_TOKENS` registry. Read against the platform's actual surface
+The BFF authenticates to Antiphony as the `vox-pop` tenant — since
+2026-12-03 with a JWT signed by the app DID's key, before that with the
+`ANTIPHONY_SERVICE_TOKEN` this section was written against. The tenant's
+reach is the same either way. Read against the platform's actual surface
 (`bbthorson/antiphony`, `specs/service-auth.md` + `apps/core-api/.../posts.ts`),
 here is precisely what that buys the console. This is more than it first looks,
 and less than a stats API.

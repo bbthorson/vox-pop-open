@@ -591,19 +591,19 @@ The frontend surfaces (`inbox.voxpop.audio`, and apps/public at `voxpop.audio`) 
 | Session JWT (`__session`) | BFF, Ed25519-signed (host-only on `inbox.voxpop.audio`, `SameSite=lax`, **readable**) | Dashboard RSC session checks; forwarded by `serverProxy`; read by browser JS for its own Bearer header | 15 min, refreshed by middleware or `POST /api/v1/auth/session/refresh` |
 | Responder JWT | BFF `POST /api/v1/auth/otp/verify` | apps/public browser calls to the BFF | 12h, no renewal — re-verify by OTP |
 | Native session JWT + refresh token | BFF `POST /api/v1/system/auth/session` with `client: 'native'` | **apps/mobile** — bearer on its calls, refresh token in the body of its own renewals | access 15 min; refresh family **30d idle**, sliding, revocable |
-| `ANTIPHONY_SERVICE_TOKEN` | A Worker secret on the BFF (`wrangler secret put`; shared secret) | BFF-to-Antiphony HTTP request auth (`Authorization: Bearer <token>`) | Permanent (static credential pair) |
+| Signed service-auth JWT | The BFF, per request: ES256 with the app DID's key (`APP_DID_SIGNING_KEY`, a Worker secret; public half in `did:web:did.voxpop.audio`'s DID document) | BFF-to-Antiphony request auth (`Authorization: Bearer <jwt>`), `iss` the app DID, `aud` Antiphony's | Seconds, one operation (`apps/vox-pop-api/src/lib/antiphony-service-auth.ts`) |
 
 ### The BFF ↔ Antiphony Bridge
 
 The BFF acts as an identity seam that prevents user PII from crossing over to the Antiphony core platform:
 
 1. **Client to BFF**: The client hits `api.voxpop.audio` with a Vox Pop session JWT (creator or responder audience) — **the only credential the BFF accepts**, from every client, since collapse phase 4. `sessionVerifier` verifies it in-process against the cached key ring, with no I/O, and resolves the caller's opaque user id (`uid`).
-2. **BFF to Antiphony**: The BFF calls `api.antiphony.dev` over HTTP. It authorizes the request using a static service token:
-   - `Authorization: Bearer <ANTIPHONY_SERVICE_TOKEN>`
+2. **BFF to Antiphony**: The BFF calls `api.antiphony.dev` over HTTP. It authorizes each request with a short-lived JWT it signs with the app DID's key (`APP_DID_SIGNING_KEY`); Antiphony holds only the public half, read from the app DID document. This replaced the static `ANTIPHONY_SERVICE_TOKEN` on 2026-12-03 (#1166), which nothing reads now:
+   - `Authorization: Bearer <signed service-auth JWT>`
    It passes the user's PII-free identity via custom headers:
    - `X-Antiphony-Acting-Actor: <uid>` (the opaque Vox Pop uid; historically a Firebase Auth uid)
    - `X-Antiphony-Acting-Actor-Did: <did>` (optional, if the user has completed AT-Protocol OAuth handle linking)
-3. **Antiphony Verification**: Antiphony maps the service token to the `originAppId` (`vox-pop`) and verifies that the acting user is permitted to perform the action. The canonical post record is written with the anonymous actor ID and `originAppId` tenancy attribution.
+3. **Antiphony Verification**: Antiphony verifies the JWT against the tenant's DID key, maps it to the `originAppId` (`vox-pop`) and verifies that the acting user is permitted to perform the action. The canonical post record is written with the anonymous actor ID and `originAppId` tenancy attribution.
 
 ### Surface map
 
@@ -614,7 +614,7 @@ The BFF acts as an identity seam that prevents user PII from crossing over to th
 | **Public capture** (apps/public) | `Authorization: Bearer <responder JWT>` to BFF | 12-hour responder-audience token in `localStorage`; **no refresh token** — a responder session covers a sitting, and expiry means re-verify by OTP (collapse phase 3). |
 | **Mobile** (Expo native) | `Authorization: Bearer <session JWT>` to BFF | Bearer-only; no cookies. CORS does not apply to native fetches. Obtained by redeeming the AT-Proto handoff code (identity phase 4). Renews itself against `POST /api/v1/auth/session/refresh` through a **single-flight mutex** — concurrent redemptions on resume would read as theft and burn the family. Its refresh family lives 30 days idle, not the browser's 5 (collapse phase 3c). |
 | **Embed** (third-party iframe) | Anonymous upload, then redirect to public capture | Capture runs on apps/public (`voxpop.audio`) where the user authenticates top-frame. |
-| **Self-hosters** | Pluggable auth in Hono BFF | Self-hosters deploy their own BFF and configure their own `ANTIPHONY_SERVICE_TOKEN` mapped on their Antiphony core instance. |
+| **Self-hosters** | Pluggable auth in Hono BFF | Self-hosters deploy their own BFF with their own app DID and signing key, registered as a tenant on their Antiphony instance. |
 
 ## Embedded Widget Auth — pending-upload + top-frame redirect
 

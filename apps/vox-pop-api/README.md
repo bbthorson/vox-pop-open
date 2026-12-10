@@ -22,8 +22,8 @@ The BFF acts as a client composition hub, session authority, and proxy layer:
 | `DATABASE_URL` | `pglite://./.pglite/dev` | Connection string for Postgres/Neon or local PGlite. |
 | `PORT` | `8091` | Local server port. |
 | `VOXPOP_LOCAL_DEV` | `true` | When true, enables local dev routes and stubs. |
-| `SYSTEM_AUTH_TOKEN` | `local-dev-system-secret-12345678` | Secret shared with telephony/system connectors to authorize webhook ingress. |
-| `ANTIPHONY_SERVICE_TOKEN` | — | Secret passed to Antiphony in `X-Antiphony-Service-Auth` for service-to-service calls. |
+| `SYSTEM_AUTH_TOKEN_WEB`, `_PUBLIC`, `_TELEPHONY`, `_OPS` | `local-dev-system-secret-<caller>-12345678` | One secret per caller of the `/api/v1/system/*` routes; the token a caller presents is how the BFF knows who it is, and each route names the callers it accepts (`src/middleware/system-auth.ts`, `docs/system-api.md` § Per-caller secrets). The old shared `SYSTEM_AUTH_TOKEN` is not read. |
+| `APP_DID_SIGNING_KEY` | — | The app DID's private P-256 JWK. Every Antiphony call carries a short-lived JWT signed with it (`src/lib/antiphony-service-auth.ts`); unset, upstream calls are refused. Replaced `ANTIPHONY_SERVICE_TOKEN`, which nothing reads. |
 | `ANTIPHONY_SERVICE_PUBLIC_KEY` | — | Optional pin for the P-256 Multikey that verifies Antiphony's ES256-signed webhooks (`POST /api/v1/webhooks/antiphony`). Unset, the key is read from Antiphony's `/.well-known/did.json` (`#atproto`) and cached for an hour; if neither is available the receiver answers 503. |
 | `ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3002` | CORS-allowlist origin URLs for browser clients. |
 | `SESSION_JWT_PRIVATE_KEY` | *(ephemeral key in dev)* | Ed25519 private JWK used to sign session tokens. |

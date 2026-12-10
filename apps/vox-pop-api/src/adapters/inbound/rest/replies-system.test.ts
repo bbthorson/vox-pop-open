@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { antiphonyError, antiphonyOk } from '../../../testing/factories.js';
-import { jsonRequest, systemAuth } from '../../../testing/requests.js';
+import { jsonRequest, systemAuth, withoutSystemSecrets } from '../../../testing/requests.js';
 
 /**
  * Tests for `POST /api/v1/system/replies` (system-auth create-reply, for
  * apps/telephony's IVR flow — no user session bearer available). Mirrors
- * `connectors-system.test.ts`'s `SYSTEM_AUTH_TOKEN` setup. The orchestration
+ * `connectors-system.test.ts`'s system-auth setup. The orchestration
  * itself is unit-tested separately in `reply-creation.test.ts`.
  */
 
@@ -44,9 +44,9 @@ describe('POST /api/v1/system/replies', () => {
         expect(createReplyOrchestrated).not.toHaveBeenCalled();
     });
 
-    it('503s when SYSTEM_AUTH_TOKEN is unset (fail-closed)', async () => {
+    it('503s when no caller secret is set (fail-closed)', async () => {
         const headers = systemAuth();
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
+        withoutSystemSecrets();
         const res = await app().request(
             '/api/v1/system/replies',
             jsonRequest('POST', { authorUid: 'u-1', parentPostId: 'p1', text: 'hi' }, headers),

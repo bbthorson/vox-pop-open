@@ -129,6 +129,30 @@ export async function getAdminUser(uid: string): Promise<AdminUserRow | null> {
     return rows[0] ?? null;
 }
 
+const DedicatedNumberRowSchema = z.object({ voxpop_number: z.string() });
+
+/**
+ * The dedicated Vox Pop number an account holds, or null. Erasure refuses an
+ * account that holds one: the number is a Twilio purchase that outlives the
+ * row, so it must be released first or it keeps ringing into nothing.
+ *
+ * The predicate is `findUidByDedicatedNumber`'s (`numberKind = 'dedicated'`,
+ * or the older `tier = 'paid'`), minus its verification and deactivation
+ * filters: a number that is bought but unverified still costs money.
+ */
+export async function getDedicatedNumber(uid: string): Promise<string | null> {
+    const rows = parseRows(DedicatedNumberRowSchema, await getSql()`
+        SELECT settings ->> 'voxpopNumber' AS voxpop_number
+        FROM connector_configs
+        WHERE owner_id = ${uid}
+          AND connector_type = 'telephony'
+          AND (settings ->> 'numberKind' = 'dedicated' OR settings ->> 'tier' = 'paid')
+          AND settings ->> 'voxpopNumber' IS NOT NULL
+        LIMIT 1
+    `);
+    return rows[0]?.voxpop_number ?? null;
+}
+
 /** The orgs an account belongs to, with names hydrated in the same query. */
 export async function listAdminUserOrgs(uid: string): Promise<AdminOrgMembershipRow[]> {
     return parseRows(AdminOrgMembershipRowSchema, await getSql()`

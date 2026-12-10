@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { DisableUserControl } from '@/components/features/admin/DisableUserControl';
+import { EraseUserControl } from '@/components/features/admin/EraseUserControl';
 
 /**
  * One account's support view (`specs/admin-dashboard.md` § 6.2).
@@ -170,6 +171,10 @@ export default async function AdminUserDetailPage(props: { params: Promise<{ uid
                         </span>
                     </p>
                 )}
+            </Section>
+
+            <Section title="Erase">
+                <EraseUserControl uid={identity.uid} handle={identity.handle} />
             </Section>
         </div>
     );

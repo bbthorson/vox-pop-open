@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { systemAuth, TEST_SYSTEM_TOKEN } from '../../../testing/requests.js';
+import { systemAuth, TEST_SYSTEM_TOKEN, withoutSystemSecrets } from '../../../testing/requests.js';
 
 /**
  * Tests for `POST /api/v1/system/enrichment/sweep` (tech-debt #8, archived to
@@ -97,8 +97,8 @@ describe('POST /api/v1/system/enrichment/sweep', () => {
             expect(runEnrichmentSweep).not.toHaveBeenCalled();
         });
 
-        it('503s when SYSTEM_AUTH_TOKEN is unset (fail-closed)', async () => {
-            vi.stubEnv('SYSTEM_AUTH_TOKEN', undefined);
+        it('503s when no caller secret is set (fail-closed)', async () => {
+            withoutSystemSecrets();
             const res = await post();
             expect(res.status).toBe(503);
             expect(runEnrichmentSweep).not.toHaveBeenCalled();

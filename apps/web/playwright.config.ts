@@ -38,7 +38,9 @@ const BFF_ENV = {
     VOXPOP_LOCAL_DEV: 'true',
     VOXPOP_ANTIPHONY_STUB: 'true',
     DATABASE_URL: E2E_DB,
-    SYSTEM_AUTH_TOKEN: 'local-dev-system-secret-12345678',
+    // apps/web's secret, the one value this e2e stack presents (the web server
+    // reads the same from .env.development).
+    SYSTEM_AUTH_TOKEN_WEB: 'local-dev-system-secret-web-12345678',
     ADMIN_DIDS: 'did:plc:devadmin00000000000000000',
     ALLOWED_ORIGINS: 'http://localhost:3000',
     LOG_LEVEL: 'warn',

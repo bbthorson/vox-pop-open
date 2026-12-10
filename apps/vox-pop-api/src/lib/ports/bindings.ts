@@ -20,6 +20,7 @@ import {
     postgresReplyAppEnrichmentDependencies,
     getPromptEnrichmentRollups as postgresGetPromptEnrichmentRollups,
     setReplyRootPostId as postgresSetReplyRootPostId,
+    readReplyEnrichmentCreatedAt as postgresReadReplyEnrichmentCreatedAt,
     type PromptEnrichmentRollup,
 } from '../../adapters/outbound/postgres/reply-app-enrichment.js';
 import { postgresPersonEnrichmentsDependencies } from '../../adapters/outbound/postgres/person-enrichments-dependencies.js';
@@ -328,6 +329,9 @@ const callForwardingDependencies: CallForwardingDependencies = {
  * it. Three of the six shims § 6 mentions are now gone.
  */
 export const replyAppEnrichmentService = new ReplyAppEnrichmentService(replyAppEnrichmentDependencies);
+/** When Vox Pop first recorded a reply; see the adapter for why it is separate. */
+export const readReplyEnrichmentCreatedAt = (postId: string): Promise<Date | null> =>
+    postgresReadReplyEnrichmentCreatedAt(postId);
 export const personEnrichmentsService = new PersonEnrichmentsService(personEnrichmentsDependencies);
 export const callForwardingService = new CallForwardingService(callForwardingDependencies);
 

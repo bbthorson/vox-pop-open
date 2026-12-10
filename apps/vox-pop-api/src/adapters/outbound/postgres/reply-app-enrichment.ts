@@ -440,3 +440,21 @@ export async function listReplyIdsMissingRoot(limit: number, after?: string): Pr
     `);
     return rows.map((r) => r.post_id);
 }
+
+const CreatedAtRowSchema = z.object({ created_at: sqlDate });
+
+/**
+ * When Vox Pop first recorded this reply, or null with no row.
+ *
+ * Read on its own rather than added to `ReplyAppEnrichmentRecord`, which is
+ * lifted into client views: this is bookkeeping for one decision in
+ * `lib/reply-enrichment.ts` — whether an Antiphony 404 can still be the
+ * propagation lag of a just-created post, or means the post is not there.
+ */
+export async function readReplyEnrichmentCreatedAt(postId: string): Promise<Date | null> {
+    const rows: unknown[] = await getSql()`
+        SELECT created_at FROM reply_enrichments WHERE post_id = ${postId}
+    `;
+    const [row] = parseRows(CreatedAtRowSchema, rows);
+    return row ? row.created_at : null;
+}

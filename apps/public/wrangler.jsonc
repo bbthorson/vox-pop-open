@@ -28,9 +28,8 @@
   // the first caller in the SYSTEM_AUTH_TOKEN split (launch audit blocker 1)
   // because its whole system-auth need is one route, while the shared secret
   // it used to carry also minted creator sessions and granted paid tiers —
-  // on the surface anonymous responders talk to. The BFF still accepts the
-  // legacy SYSTEM_AUTH_TOKEN as a fallback, so this can be provisioned and
-  // deployed on its own.
+  // on the surface anonymous responders talk to. The BFF no longer accepts
+  // that shared SYSTEM_AUTH_TOKEN, and this app no longer reads it.
   // (`wrangler secret put`, not `wrangler pages secret put --project-name=…`,
   // now that this is a Worker.) It is the shared secret the rate limiter sends
   // to the BFF's /api/v1/system/rate-limit/check — see packages/bff-client/

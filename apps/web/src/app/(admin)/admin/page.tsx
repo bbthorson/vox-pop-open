@@ -118,7 +118,7 @@ function PipelineBand({ overview }: { overview: AdminOverview }) {
             <Tile
                 label="Errors"
                 value={pipeline.errors}
-                hint="Transcription failed at Antiphony"
+                hint="No transcript coming; reasons on Ops"
                 alarm
             />
         </div>

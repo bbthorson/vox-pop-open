@@ -324,6 +324,34 @@ export const AdminUserDisableResultSchema = z.object({
 });
 export type AdminUserDisableResult = z.infer<typeof AdminUserDisableResultSchema>;
 
+/**
+ * `POST /api/v1/admin/users/:uid/erase`. `confirm` is the account's handle
+ * (with or without the `@`) or, for an account without one, its uid: the
+ * console makes the operator type it, and the route checks it, so a stray
+ * request or a mis-clicked row cannot erase anyone.
+ */
+export const AdminUserEraseRequestSchema = z.strictObject({
+  confirm: z.string().trim().min(1).max(256),
+  reason: AdminReasonSchema,
+});
+export type AdminUserEraseRequest = z.infer<typeof AdminUserEraseRequestSchema>;
+
+/** What the erasure removed — `eraseAccount`'s report, which the audit row also holds. */
+export const AdminUserEraseResultSchema = z.object({
+  auditId: z.string().min(1),
+  deletedPosts: z.number().int().min(0),
+  deletedPrompts: z.number().int().min(0),
+  keptReplies: z.number().int().min(0),
+  spaces: z.object({
+    deleted: z.number().int().min(0),
+    absent: z.number().int().min(0),
+    keptNonEmpty: z.number().int().min(0),
+  }),
+  avatarsDeleted: z.number().int().min(0),
+  rows: z.record(z.string(), z.number().int().min(0)),
+});
+export type AdminUserEraseResult = z.infer<typeof AdminUserEraseResultSchema>;
+
 /** An operator takedown on a prompt (`specs/admin-dashboard.md` § 8). */
 export const AdminModerationSchema = z.object({
   hiddenAt: z.string().min(1),

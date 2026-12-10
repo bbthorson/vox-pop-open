@@ -279,8 +279,13 @@
     // Manager bindings, the two halves of the R2 API token, the app DID signing
     // key, the admin console allowlist, and the push credentials.
     //
-    //   npx wrangler secret put SYSTEM_AUTH_TOKEN        --name vox-pop-api
-    //   npx wrangler secret put ANTIPHONY_SERVICE_TOKEN  --name vox-pop-api
+    //   npx wrangler secret put SYSTEM_AUTH_TOKEN_WEB        --name vox-pop-api
+    //   npx wrangler secret put SYSTEM_AUTH_TOKEN_PUBLIC     --name vox-pop-api
+    //   npx wrangler secret put SYSTEM_AUTH_TOKEN_TELEPHONY  --name vox-pop-api
+    //   npx wrangler secret put SYSTEM_AUTH_TOKEN_OPS        --name vox-pop-api
+    //     (one per caller of /api/v1/system/*, each the same value as that
+    //     caller's Worker holds; docs/system-api.md § Per-caller secrets. The
+    //     shared SYSTEM_AUTH_TOKEN and ANTIPHONY_SERVICE_TOKEN are not read.)
     //   npx wrangler secret put SESSION_JWT_PRIVATE_KEY  --name vox-pop-api
     //   npx wrangler secret put DATABASE_URL             --name vox-pop-api
     //   npx wrangler secret put TWILIO_ACCOUNT_SID       --name vox-pop-api

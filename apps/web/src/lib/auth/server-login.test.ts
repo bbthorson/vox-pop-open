@@ -69,7 +69,7 @@ function mockBffResponse(data: unknown) {
 
 beforeEach(() => {
     vi.stubEnv('VOXPOP_API_BASE_URL', 'https://api.test');
-    vi.stubEnv('SYSTEM_AUTH_TOKEN', 'system-token-that-is-long-enough-32');
+    vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', 'system-token-that-is-long-enough-32');
 });
 
 describe('completeServerLogin', () => {

@@ -29,9 +29,8 @@ Enforced by the `requireSystemAuth({ callers })` middleware in the BFF
 (`apps/vox-pop-api/src/middleware/system-auth.ts`). The secret identifies
 **which** deployable is calling (`SYSTEM_CALLERS`: `web`, `public`,
 `telephony`, `ops`), and every route names the callers it accepts — the
-ingestion routes below accept `telephony` only. A caller whose per-caller
-secret is unset falls back to the legacy shared `SYSTEM_AUTH_TOKEN`; see
-`docs/system-api.md` § Per-caller secrets. The secrets are deployment secrets
+ingestion routes below accept `telephony` only, presenting
+`SYSTEM_AUTH_TOKEN_TELEPHONY`; see `docs/system-api.md` § Per-caller secrets. The secrets are deployment secrets
 (`wrangler secret put` on Workers). A connector has no end-user bearer at ingestion time — an inbound SIP
 webhook isn't authenticated as the caller — so it acts as a trusted service and
 supplies the uid/identifiers itself (resolved via the lookup endpoints below).

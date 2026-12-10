@@ -121,7 +121,7 @@ function adminDids(): string[] {
 }
 
 /** Is this DID allowed to operate the console? Empty allowlist ⇒ nobody. */
-function isAdminDid(did: string | undefined): boolean {
+export function isAdminDid(did: string | undefined): boolean {
     if (!did) return false;
     return adminDids().includes(did);
 }

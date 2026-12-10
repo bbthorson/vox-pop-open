@@ -209,6 +209,9 @@ export const searchAdminUsers = (q: string, limit: number): Promise<AdminUserRow
 export const getAdminUser = (uid: string): Promise<AdminUserRow | null> =>
     postgresAdminUsers.getAdminUser(uid);
 
+export const getDedicatedNumber = (uid: string): Promise<string | null> =>
+    postgresAdminUsers.getDedicatedNumber(uid);
+
 export const listAdminUserOrgs = (uid: string): Promise<AdminOrgMembershipRow[]> =>
     postgresAdminUsers.listAdminUserOrgs(uid);
 

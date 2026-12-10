@@ -21,10 +21,13 @@ import {
     AdminUserDetailSchema,
     AdminUserDisableRequestSchema,
     AdminUserDisableResultSchema,
+    AdminUserEraseRequestSchema,
+    AdminUserEraseResultSchema,
     AdminUserSearchSchema,
 } from 'shared/api-codecs';
 import { requireAuth } from '../../../middleware/auth.js';
-import { requireAdmin } from '../../../middleware/admin-auth.js';
+import { isAdminDid, requireAdmin } from '../../../middleware/admin-auth.js';
+import { ErasureIncompleteError, eraseAccount } from '../../../lib/account-erasure.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { buildAdminOverview } from '../../../lib/admin-overview.js';
@@ -40,6 +43,7 @@ import {
     classifyUserQuery,
     completeAdminAudit,
     getAdminUser,
+    getDedicatedNumber,
     getPromptStateRow,
     listPromptStates,
     searchAdminUsers,
@@ -81,7 +85,7 @@ import { logger } from '../../../lib/logger.js';
  * ## What is wired versus what answers
  *
  * P0 (`specs/admin-dashboard.md` § 13) shipped the auth boundary and one
- * screen. `GET /me`, `GET /overview`, the Users reads, user disable, Content, the Ops routes (including
+ * screen. `GET /me`, `GET /overview`, the Users reads, user disable and erase, Content, the Ops routes (including
  * processing health and redrive) and `GET /audit` are live;
  * every other route in § 5 is mounted with its full middleware stack and
  * answers **501**. That is not a placeholder
@@ -141,6 +145,7 @@ export const ADMIN_ROUTES = [
     { method: 'GET', path: '/users' },
     { method: 'GET', path: '/users/:uid' },
     { method: 'POST', path: '/users/:uid/disable' },
+    { method: 'POST', path: '/users/:uid/erase' },
     { method: 'POST', path: '/users/:uid/reveal' },
     { method: 'GET', path: '/content' },
     { method: 'GET', path: '/content/:postId' },
@@ -353,8 +358,8 @@ app.get('/users/:uid', ...adminRoute(RATE_LIMITS.read), async (c) => {
 });
 
 /**
- * `POST /api/v1/admin/users/:uid/disable` — `{ disabled, reason }`. The only
- * account-level mutation in v1; deletion is deliberately not offered (§ 6.2).
+ * `POST /api/v1/admin/users/:uid/disable` — `{ disabled, reason }`. The
+ * reversible block; erasure, below, is the irreversible one.
  *
  * Disabling refuses every new session and deletes the account's refresh
  * families; `setUserDisabled` says what that covers and what it leaves alone.
@@ -411,6 +416,115 @@ app.post('/users/:uid/disable', ...adminRoute(RATE_LIMITS.sensitive), async (c) 
     );
     if (!run.ok) return run.response;
     return c.json({ success: true as const, data: run.result });
+});
+
+/**
+ * `POST /api/v1/admin/users/:uid/erase` — `{ confirm, reason }`. Permanently
+ * erases an account: its posts on Antiphony, its app state, its reply spaces,
+ * its avatars and every Postgres row keyed to it (`lib/account-erasure.ts`).
+ *
+ * ## Why it runs here and not only from a shell
+ *
+ * Erasing posts means calling Antiphony, and every call is signed with the
+ * app's DID key (`APP_DID_SIGNING_KEY`). That key lives only in this Worker's
+ * secrets, by design (`infra/did-web/README.md` § Minting it), so an operator
+ * shell cannot hold it. The console route runs the same `eraseAccount` the
+ * script does, inside the Worker that can.
+ *
+ * Not a `/system/*` route: a system secret proves which deployable is calling,
+ * not which person. This route is behind `requireAdmin()`, so the audit row
+ * names the operator's DID.
+ *
+ * ## Refusals, all before anything is written
+ *
+ * - `confirm` must be the account's handle (an `@` is ignored, as is case),
+ *   or its uid when it has no handle. The console makes the operator type it.
+ * - Not your own account, and not any account whose DID is on the admin
+ *   allowlist: erasing an operator is done by taking them off the list first.
+ * - Not an account holding a dedicated number. Release it in Twilio and clear
+ *   the connector first, or it keeps billing and ringing into nothing.
+ *
+ * ## Audit, and a run that stops partway
+ *
+ * `eraseAccount` writes its own audit row (`account.erase`) before it touches
+ * anything and fills in the outcome at the end, so this does not wrap it in
+ * `audited()` — that would write two rows for one erasure. A failed audit
+ * write throws before any step runs, so the guarantee is the same.
+ *
+ * Every step is idempotent. A run that stops partway answers 502
+ * `ERASURE_INCOMPLETE`; running it again picks up where it stopped. The
+ * account is still listed until the last step, so the button is still there.
+ *
+ * Rate-limited as `hourly` (20 per hour) rather than the `sensitive` (5 per
+ * hour) the other account mutations use: the typed confirmation is the guard
+ * against a slip, and clearing out test accounts before a launch is a batch of
+ * a dozen or more (`specs/admin-dashboard.md` § 5).
+ */
+app.post('/users/:uid/erase', ...adminRoute(RATE_LIMITS.hourly), async (c) => {
+    const uid = c.req.param('uid');
+    if (!uid || uid.length > 128) return c.json(errorEnvelope(c, 'Invalid uid'), 400);
+
+    const body = await parseBody(c, AdminUserEraseRequestSchema);
+    if (!body.ok) return body.response;
+    const { confirm, reason } = body.data;
+
+    if (uid === c.get('viewerUid')) {
+        return c.json(errorEnvelope(c, 'You cannot erase your own account', { code: 'SELF_ERASE' }), 400);
+    }
+
+    const user = await getAdminUser(uid);
+    if (!user) {
+        return c.json(errorEnvelope(c, 'No account with that uid', { code: 'USER_NOT_FOUND' }), 404);
+    }
+
+    const expected = (user.handle ?? uid).replace(/^@/, '').toLowerCase();
+    if (confirm.replace(/^@/, '').toLowerCase() !== expected) {
+        return c.json(
+            errorEnvelope(c, user.handle ? "That isn't this account's handle" : "That isn't this account's uid", {
+                code: 'CONFIRM_MISMATCH',
+            }),
+            400,
+        );
+    }
+
+    if (user.bluesky_did && isAdminDid(user.bluesky_did)) {
+        return c.json(
+            errorEnvelope(c, 'This account is an operator; remove it from ADMIN_DIDS first', {
+                code: 'ADMIN_ACCOUNT',
+            }),
+            409,
+        );
+    }
+
+    const number = await getDedicatedNumber(uid);
+    if (number) {
+        return c.json(
+            errorEnvelope(c, `This account holds the dedicated number ${number}; release it first`, {
+                code: 'DEDICATED_NUMBER',
+            }),
+            409,
+        );
+    }
+
+    const requestId = c.get('requestId') ?? 'unknown';
+    try {
+        const report = await eraseAccount({ uid, operatorDid: c.get('adminDid'), requestId, reason });
+        return c.json({ success: true as const, data: AdminUserEraseResultSchema.parse(report) });
+    } catch (err) {
+        if (err instanceof ErasureIncompleteError) {
+            return c.json(
+                errorEnvelope(c, `${err.message}. Nothing is lost by running it again.`, {
+                    code: 'ERASURE_INCOMPLETE',
+                }),
+                502,
+            );
+        }
+        logger.error({ err, uid, requestId }, '[admin] erasure threw');
+        return c.json(
+            errorEnvelope(c, 'The erasure failed. Nothing is lost by running it again.', { code: 'ERASURE_FAILED' }),
+            500,
+        );
+    }
 });
 
 // P3 — unmask a phone number, and log that it happened (§ 10). The reveal is the

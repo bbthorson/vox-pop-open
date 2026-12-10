@@ -67,7 +67,7 @@ export async function ensureDevUser(fixture: DevUserFixture): Promise<void> {
 
     if (!base || !systemToken) {
         throw new Error(
-            'VOXPOP_API_BASE_URL and SYSTEM_AUTH_TOKEN must be set — run the stack with `npm run dev:stack`',
+            'VOXPOP_API_BASE_URL and SYSTEM_AUTH_TOKEN_WEB must be set — run the stack with `npm run dev:stack`',
         );
     }
 

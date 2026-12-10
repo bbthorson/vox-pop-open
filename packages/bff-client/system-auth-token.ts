@@ -10,10 +10,10 @@
  * secret it presents and checks that caller against a per-route allowlist
  * (`apps/vox-pop-api/src/middleware/system-auth.ts`).
  *
- * So each Worker should present its own secret. Until one is provisioned it
- * falls back to the legacy shared value, which the BFF still accepts as any
- * caller — that fallback is what lets the allowlist ship first and the secrets
- * be rotated one deployable at a time, rather than all four in lockstep.
+ * So each Worker presents its own secret, `SYSTEM_AUTH_TOKEN_<CALLER>`, and
+ * nothing else. The rollout fell back to the legacy shared `SYSTEM_AUTH_TOKEN`
+ * until every Worker had its own; the BFF no longer accepts that value, so
+ * neither side reads it (`docs/system-api.md` § Per-caller secrets).
  *
  * ## Why this takes a list
  *
@@ -29,5 +29,5 @@ export function resolveSystemAuthToken(callers: readonly string[]): string | und
         const value = process.env[`SYSTEM_AUTH_TOKEN_${caller.toUpperCase()}`]?.trim();
         if (value) return value;
     }
-    return process.env.SYSTEM_AUTH_TOKEN?.trim() || undefined;
+    return undefined;
 }

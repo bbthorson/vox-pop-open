@@ -17,8 +17,11 @@ import {
 /**
  * Account erasure, on request only (`specs/drafts/partner-readiness.md` § 2.4,
  * decisions 2 and 3 in § 8). Nothing calls this automatically: an operator
- * runs `scripts/erase-account.ts` when someone asks, by the route the privacy
- * page gives, and it must finish within the 30 days that page promises.
+ * runs it when someone asks, by the route the privacy page gives, and it must
+ * finish within the 30 days that page promises. Two entry points: the admin
+ * console's `POST /admin/users/:uid/erase` (`adapters/inbound/rest/admin.ts`),
+ * which runs inside the Worker and so holds the app's Antiphony signing key,
+ * and `scripts/erase-account.ts` for a shell that holds it.
  *
  * ## What it removes, in order
  *
@@ -92,13 +95,18 @@ interface EraseAccountOptions {
     operatorDid: string;
     /** Correlates the audit row and the logs. */
     requestId: string;
+    /**
+     * Why, for the audit row. The console passes the operator's own; the
+     * scripts take the default, the on-request erasure the privacy page offers.
+     */
+    reason?: string;
     /** Per upstream call. Defaults to 5. */
     maxAttempts?: number;
     /** Injected so tests don't wait out the backoff. */
     sleep?: (ms: number) => Promise<void>;
 }
 
-interface ErasureReport {
+export interface ErasureReport {
     auditId: string;
     deletedPosts: number;
     deletedPrompts: number;
@@ -135,7 +143,7 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
         action: 'account.erase',
         targetType: 'user',
         targetId: uid,
-        reason: 'Account erasure on request (partner-readiness decision 3)',
+        reason: opts.reason ?? 'Account erasure on request (partner-readiness decision 3)',
         requestId,
         params: { replies: REPLIES_POLICY },
     });

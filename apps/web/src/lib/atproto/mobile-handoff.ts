@@ -11,7 +11,7 @@ import { resolveSystemAuthToken } from '@vox-pop/bff-client/system-auth-token';
  * that drifts silently — one route gaining a fix the other never gets.
  *
  * apps/web has no direct database access, so every write here is delegated to
- * the BFF's system endpoints and authenticated with `SYSTEM_AUTH_TOKEN`.
+ * the BFF's system endpoints and authenticated with `SYSTEM_AUTH_TOKEN_WEB`.
  */
 
 const SYSTEM_CALL_TIMEOUT_MS = 5_000;

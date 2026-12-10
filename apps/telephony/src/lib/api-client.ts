@@ -19,15 +19,14 @@ import { logger } from './logger.js';
  *     user's call-forwarding config, where the write must run with that user's
  *     privileges.
  *
- *   - **`system`** — the shared-secret `SYSTEM_AUTH_TOKEN`. Used by ingress
+ *   - **`system`** — telephony's own `SYSTEM_AUTH_TOKEN_TELEPHONY`. Used by ingress
  *     paths where there is no end-user identity: a Twilio SIP webhook arrives,
  *     telephony resolves the inbound number → uid, and writes the captured
  *     voicemail as a reply — all system-auth.
  *
  * Config:
  *   - `VOXPOP_API_BASE_URL` — required, no default.
- *   - `SYSTEM_AUTH_TOKEN_TELEPHONY` (legacy fallback: `SYSTEM_AUTH_TOKEN`) —
- *     required for system-auth requests. A missing env var
+ *   - `SYSTEM_AUTH_TOKEN_TELEPHONY` — required for system-auth requests. A missing env var
  *     throws a config-shaped error before any HTTP call, so the mistake surfaces
  *     as a 500 in the inbound route rather than a confusing upstream 401.
  *
@@ -93,26 +92,21 @@ function resolveBaseUrl(): string {
 /**
  * Telephony's own system-auth secret.
  *
- * `SYSTEM_AUTH_TOKEN_TELEPHONY` first, falling back to the legacy shared
- * `SYSTEM_AUTH_TOKEN`. The BFF identifies the caller by which secret it sees
+ * `SYSTEM_AUTH_TOKEN_TELEPHONY`, and nothing else: the legacy shared
+ * `SYSTEM_AUTH_TOKEN` is retired. The BFF identifies the caller by which secret it sees
  * and checks it against a per-route allowlist, so once this Worker has a secret
  * of its own it can reach only the routes telephony actually needs — and
  * notably not `system/auth/*` (session minting), `system/users/:uid/tier`
  * (paid-tier grants) or the `system/atproto*` cluster. That matters here more
  * than anywhere: this Worker's front door is an unauthenticated Twilio webhook.
  *
- * The fallback is what lets the allowlist deploy before the secrets exist.
- * Provisioning `SYSTEM_AUTH_TOKEN_TELEPHONY` and redeploying this Worker is the
- * whole rotation — no BFF change.
+ * Rotating it is a `wrangler secret put` of the same new value on this Worker
+ * and on the BFF (`docs/system-api.md` § Per-caller secrets).
  */
 function resolveSystemToken(): string {
-    const token = (
-        process.env.SYSTEM_AUTH_TOKEN_TELEPHONY ?? process.env.SYSTEM_AUTH_TOKEN
-    )?.trim();
+    const token = process.env.SYSTEM_AUTH_TOKEN_TELEPHONY?.trim();
     if (!token) {
-        throw new Error(
-            'SYSTEM_AUTH_TOKEN_TELEPHONY (or the legacy SYSTEM_AUTH_TOKEN) is not set — telephony cannot make system-auth calls',
-        );
+        throw new Error('SYSTEM_AUTH_TOKEN_TELEPHONY is not set — telephony cannot make system-auth calls');
     }
     return token;
 }

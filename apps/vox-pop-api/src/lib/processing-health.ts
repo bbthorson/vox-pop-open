@@ -23,7 +23,7 @@ import { callAntiphonyXrpc, type XrpcResult } from './antiphony-xrpc.js';
  * the data rather than a blank page.
  */
 
-export type UpstreamOutcome<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
+type UpstreamOutcome<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
 
 /** Turn a failed XRPC result into a sentence that says what went wrong upstream. */
 function describe<T>(result: Exclude<XrpcResult<T>, { ok: true }>, what: string): UpstreamOutcome<never> {

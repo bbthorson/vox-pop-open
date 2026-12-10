@@ -81,9 +81,9 @@ Two different mechanisms, and mixing them up is how the migration broke:
   this app bundles reads `NEXT_PUBLIC_FIREBASE_*`. Those vars belong to
   apps/web, which uses the Firebase client SDK and gets them from
   `apphosting.web.yaml`.
-- **Server-only (`VOXPOP_API_BASE_URL`, `SYSTEM_AUTH_TOKEN`)** — never inlined.
+- **Server-only (`VOXPOP_API_BASE_URL`, `SYSTEM_AUTH_TOKEN_PUBLIC`)** — never inlined.
   In production they are Workers bindings (`vars` in `wrangler.jsonc`; the one
-  secret via `wrangler secret put SYSTEM_AUTH_TOKEN`), which Workers
+  secret via `wrangler secret put SYSTEM_AUTH_TOKEN_PUBLIC`), which Workers
   auto-populates onto `process.env` under `nodejs_compat`. In dev
   `astro.config.mjs` copies them out of `.env.development` for parity.
   `SESSION_ENCRYPTION_KEY` is **not** one of this app's — it belongs to

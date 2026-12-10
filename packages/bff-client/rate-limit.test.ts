@@ -196,7 +196,7 @@ describe('bucketFor', () => {
 describe('rateLimit key construction', () => {
     beforeEach(() => {
         vi.stubEnv('VOXPOP_API_BASE_URL', 'https://api.test');
-        vi.stubEnv('SYSTEM_AUTH_TOKEN', 'system-token');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', 'system-token');
     });
 
     it('sends different keys for read and write from the same IP', async () => {

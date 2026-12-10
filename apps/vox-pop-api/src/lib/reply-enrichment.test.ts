@@ -4,18 +4,22 @@ const callAntiphonyJson = vi.fn();
 const get = vi.fn();
 const update = vi.fn();
 const loadUserProfile = vi.fn();
+const readReplyEnrichmentCreatedAt = vi.fn();
+const deletePostAppState = vi.fn();
 
 vi.mock('./antiphony-client.js', () => ({ callAntiphonyJson }));
 vi.mock('./ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('./ports/bindings.js')>()),
     replyAppEnrichmentService: { get, update },
+    readReplyEnrichmentCreatedAt,
+    deletePostAppState,
 }));
 vi.mock('../adapters/outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile,
     loadUserProfiles: vi.fn(),
 }));
 
-const { runReplyEnrichment } = await import('./reply-enrichment.js');
+const { runReplyEnrichment, NOT_FOUND_GRACE_MS } = await import('./reply-enrichment.js');
 
 /**
  * A minimal valid `AntiphonyPostView` with a controllable transcribe stage.
@@ -240,6 +244,51 @@ describe('runReplyEnrichment', () => {
 
         expect(await runReplyEnrichment('p1', { scorer })).toMatchObject({ status: 'error' });
         expectRetryableReason(/^Retrying: post read failed \(Antiphony 502\): Upstream service unavailable$/);
+    });
+
+    describe('a 404 from Antiphony', () => {
+        const notFound = () =>
+            callAntiphonyJson.mockResolvedValue({
+                ok: false, status: 404,
+                errorBody: { success: false, error: { message: 'Post not found: p1' }, requestId: 'r' },
+            });
+
+        it('stays retryable inside the grace window (propagation lag after create)', async () => {
+            notFound();
+            readReplyEnrichmentCreatedAt.mockResolvedValue(new Date(Date.now() - 60_000));
+
+            expect(await runReplyEnrichment('p1', { scorer })).toMatchObject({ status: 'error' });
+            expectRetryableReason(/^Retrying: post read failed \(Antiphony 404\): Post not found: p1$/);
+        });
+
+        it('is marked terminal past the grace window, and never deleted', async () => {
+            notFound();
+            readReplyEnrichmentCreatedAt.mockResolvedValue(new Date(Date.now() - NOT_FOUND_GRACE_MS - 1));
+
+            expect(await runReplyEnrichment('p1', { scorer })).toEqual({ status: 'unavailable', reason: 'not-found' });
+            expect(update).toHaveBeenCalledWith('p1', {
+                aiStatus: 'error',
+                aiError: 'Post not found at Antiphony (404): Post not found: p1',
+            });
+            expect(deletePostAppState).not.toHaveBeenCalled();
+        });
+
+        it('stays retryable when the record has no row to date it by', async () => {
+            notFound();
+            readReplyEnrichmentCreatedAt.mockResolvedValue(null);
+
+            expect(await runReplyEnrichment('p1', { scorer })).toMatchObject({ status: 'error' });
+        });
+
+        it('does not consult the record age for other failures', async () => {
+            callAntiphonyJson.mockResolvedValue({
+                ok: false, status: 502,
+                errorBody: { success: false, error: { message: 'down' }, requestId: 'r' },
+            });
+
+            await runReplyEnrichment('p1', { scorer });
+            expect(readReplyEnrichmentCreatedAt).not.toHaveBeenCalled();
+        });
     });
 
     it('treats ready-but-empty as retryable rather than scoring an empty string', async () => {

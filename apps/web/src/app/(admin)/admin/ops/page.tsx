@@ -27,7 +27,7 @@ const QUEUES: Record<AdminEnrichmentQueueStatus, { label: string; explain: strin
     error: {
         label: 'Errors',
         explain:
-            'Antiphony reported that transcription failed for these replies. The sweep never picks them up, and re-running one only helps if Antiphony has since transcribed it.',
+            'Replies with no transcript coming, so nothing to score: Antiphony reported transcription failed, the post is not at Antiphony at all, or the failure is from the Firestore era (Gemini or storage-path messages). The sweep never picks them up. Re-running one only helps if Antiphony has since transcribed it; a reply whose post is missing is removed by scripts/prune-orphan-enrichments.ts.',
     },
     pending: {
         label: 'Pending',

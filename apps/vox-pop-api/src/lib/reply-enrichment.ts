@@ -4,6 +4,7 @@ import { logger } from './logger.js';
 import {
     deletePostAppState,
     loadUserProfile,
+    readReplyEnrichmentCreatedAt,
     replyAppEnrichmentService,
 } from './ports/bindings.js';
 import { activeReplyScorer, type ReplyScorer } from './reply-scorer.js';
@@ -60,7 +61,7 @@ export type EnrichmentOutcome =
     /** Transcript isn't ready yet. NOT an error — retry later. */
     | { status: 'pending' }
     /** No transcript is coming (Antiphony failed or skipped the stage). Terminal. */
-    | { status: 'unavailable'; reason: 'failed' | 'skipped' | 'not-requested' }
+    | { status: 'unavailable'; reason: 'failed' | 'skipped' | 'not-requested' | 'not-found' }
     /** Already enriched; nothing to do. Terminal unless forced. */
     | { status: 'already-complete' }
     /** Scoring is not configured in this deployment. Nothing written. */
@@ -144,6 +145,12 @@ function transcriptText(post: AntiphonyPostView): string {
 const MAX_AI_ERROR_LENGTH = 300;
 
 /**
+ * How long after Vox Pop first records a reply an Antiphony 404 can still be
+ * propagation lag. Past it, the post is not there.
+ */
+export const NOT_FOUND_GRACE_MS = 60 * 60 * 1000;
+
+/**
  * Record why a retryable attempt failed, and report it. `aiStatus` stays
  * `pending` — the sweep retries it — but the reason is now visible.
  *
@@ -215,10 +222,29 @@ export async function runReplyEnrichment(
             return { status: 'unavailable', reason: 'not-requested' };
         }
         const message = result.errorBody?.error.message ?? 'upstream read failed';
-        // A 404 is terminal in principle (the post is gone), but it is also what
-        // a propagation lag looks like immediately after create. Reported as a
-        // retryable error rather than special-cased, so a deleted post costs a
-        // few wasted sweep passes instead of a race dropping a real enrichment.
+        // A 404 right after create is what propagation lag looks like, so it
+        // stays retryable inside the grace window. Past it, the post is not at
+        // Antiphony: a record carried over from the Firestore era, or one whose
+        // post never landed. Retrying that forever (the old behaviour) re-read
+        // it every sweep and logged an error each time, indefinitely.
+        //
+        // Marked terminal, NOT deleted the way a 410 is. A 404 is not a
+        // tombstone: an Antiphony misconfiguration (the wrong base URL or
+        // tenant) answers 404 for every post, and deleting on it would wipe
+        // every creator's notes in one sweep. `error` takes the record out of
+        // the sweep and lists it on the admin Ops screen, where deleting it is
+        // an operator's reviewed step (`scripts/prune-orphan-enrichments.ts`).
+        if (result.status === 404) {
+            const firstSeen = await readReplyEnrichmentCreatedAt(postId);
+            if (firstSeen && Date.now() - firstSeen.getTime() > NOT_FOUND_GRACE_MS) {
+                logger.warn({ postId }, '[reply-enrichment] post not found at Antiphony past the grace window; marked error');
+                await replyAppEnrichmentService.update(postId, {
+                    aiStatus: 'error',
+                    aiError: `Post not found at Antiphony (404): ${message}`.slice(0, MAX_AI_ERROR_LENGTH),
+                });
+                return { status: 'unavailable', reason: 'not-found' };
+            }
+        }
         logger.error({ postId, status: result.status, message }, '[reply-enrichment] post read failed');
         return recordRetryable(postId, `post read failed (Antiphony ${result.status}): ${message}`);
     }

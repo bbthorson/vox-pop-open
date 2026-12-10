@@ -3,21 +3,22 @@ import { callAntiphonyJson } from '../src/lib/antiphony-client.js';
 import { AntiphonyPostViewSchema, type AntiphonyPostView } from '../src/lib/antiphony-post-view.js';
 import { planOwnerBackfill } from '../src/lib/reply-followups-backfill.js';
 import { applyOwnerBackfill, diffOwnerBackfill } from '../src/adapters/outbound/postgres/reply-followups-backfill.js';
+import { antiphonyEnvProblem } from './lib/antiphony-env.js';
 
 /**
  * Repair the reply follow-ups that Workers tore down before #1041.
  *
  * ```bash
  * # Dry run (the default): reads Antiphony and Postgres, prints what it would write.
- * ANTIPHONY_API_BASE_URL=https://api.antiphony.dev ANTIPHONY_SERVICE_TOKEN=… \
+ * ANTIPHONY_API_BASE_URL=https://api.antiphony.dev APP_DID_SIGNING_KEY='<private JWK>' \
  *   npm run backfill:reply-followups:prod -w @vox-pop/api
  *
  * # One account only:
- * OWNER_UID=… ANTIPHONY_API_BASE_URL=… ANTIPHONY_SERVICE_TOKEN=… \
+ * OWNER_UID=… ANTIPHONY_API_BASE_URL=… APP_DID_SIGNING_KEY='<private JWK>' \
  *   npm run backfill:reply-followups:prod -w @vox-pop/api
  *
  * # Then for real:
- * APPLY=1 ANTIPHONY_API_BASE_URL=… ANTIPHONY_SERVICE_TOKEN=… \
+ * APPLY=1 ANTIPHONY_API_BASE_URL=… APP_DID_SIGNING_KEY='<private JWK>' \
  *   npm run backfill:reply-followups:prod -w @vox-pop/api
  * ```
  *
@@ -88,8 +89,9 @@ async function main(): Promise<void> {
         process.exitCode = 1;
         return;
     }
-    if (!process.env.ANTIPHONY_SERVICE_TOKEN) {
-        console.error('ANTIPHONY_SERVICE_TOKEN is required to read replies from Antiphony.');
+    const antiphonyProblem = antiphonyEnvProblem();
+    if (antiphonyProblem) {
+        console.error(antiphonyProblem);
         process.exitCode = 1;
         return;
     }

@@ -131,7 +131,9 @@ function describeOutcome(result: AdminReenrichResult): string {
         case 'pending':
             return 'Transcript is still processing at Antiphony. Nothing to do yet.';
         case 'unavailable':
-            return `No transcript is coming (Antiphony: ${result.reason ?? 'unavailable'}).`;
+            return result.reason === 'not-found'
+                ? 'Antiphony has no such post. Marked as an error; scripts/prune-orphan-enrichments.ts removes these.'
+                : `No transcript is coming (Antiphony: ${result.reason ?? 'unavailable'}).`;
         case 'already-complete':
             return 'Already complete. Tick "Re-score even if already complete" to run it again.';
         case 'not-configured':
