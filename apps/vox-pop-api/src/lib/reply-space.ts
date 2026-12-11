@@ -91,7 +91,7 @@ export async function ensureReplySpace(c: Context | null, promptRkey: string): P
     if (!result.ok) {
         logger.error(
             { status: result.status, promptRkey, requestId: c?.get('requestId'), error: result.errorBody?.error },
-            '[reply-space] could not create the reply space; replies to this prompt stay flat',
+            '[reply-space] could not create the reply space; the caller fails closed (502)',
         );
         return null;
     }
@@ -118,7 +118,7 @@ export async function replySpaceForParent(
     if (!parent.ok || !parent.data) {
         logger.warn(
             { status: parent.status, parentPostId, requestId: c.get('requestId') },
-            '[reply-space] parent unreadable at upload; storing the audio flat',
+            '[reply-space] parent unreadable at upload; the caller fails closed (502)',
         );
         return null;
     }

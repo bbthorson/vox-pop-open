@@ -17,7 +17,7 @@ import { logger } from './logger.js';
  * `?pending=<id>`, and the authenticated `POST /replies` binds them — uploading
  * to Antiphony at that point, when the actor is finally known.
  *
- * This is the BFF's **only** use of Firebase Storage. The staged object is
+ * This is the BFF's **only** use of blob storage (R2). The staged object is
  * temporary and is deleted once the reply binds — canonical audio lives in
  * Antiphony's content-addressed bucket, never here. Unlike core-api's version
  * (which this replaces), the row therefore stores no `audioUrl`: the staged
@@ -32,9 +32,9 @@ import { logger } from './logger.js';
  *
  * ## Where the storage went
  *
- * Nowhere, yet — but it is now reachable only through `PendingUploadStore` and
- * `StagedAudioStore` (`lib/ports/pending-uploads.ts`), bound to Firebase in
- * `lib/ports/bindings.ts`. What stays here is the policy: the id and object-key
+ * To Postgres (the rows) and R2 (the bytes), reached only through `PendingUploadStore` and
+ * `StagedAudioStore` (`lib/ports/pending-uploads.ts`), bound to Postgres and R2
+ * in `lib/ports/bindings-storage.ts`. What stays here is the policy: the id and object-key
  * conventions, the post-scope check, the TTL and its enforcement, and the
  * order of operations at bind time. What left is which database and which
  * bucket. `specs/future/cloudflare-migration.md` § 2 flagged this module as

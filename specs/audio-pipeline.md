@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-11
+last_validated: 2026-12-11
 ---
 
 # Spec: Audio Pipeline
@@ -57,8 +57,9 @@ Client Record ──► Upload via BFF ──► Antiphony blob (CID) + Antiphon
                                   (reply_enrichments, Postgres)
 ```
 
-**Not in this diagram:** denoising, because it runs on Antiphony rather than here (§ 2).
-Nor the plan gate: scoring only runs when the prompt author is on `creator_pro` (§ 4).
+**Not in this diagram:** denoising and silence trimming, because they run on Antiphony
+rather than here (§ 2). Nor the plan gate: scoring only runs when the prompt author is on
+`creator_pro` (§ 4).
 
 ## 1. Recording & Upload
 
@@ -73,14 +74,25 @@ Nor the plan gate: scoring only runs when the prompt author is on `creator_pro` 
   ([`audio-upload-pending.ts`](../apps/vox-pop-api/src/adapters/inbound/rest/audio-upload-pending.ts)),
   which stages the bytes until the listener completes OTP on the prompt page and the
   authenticated `POST /replies` binds them.
+- **Uploads with no user session:** `POST /api/v1/system/audio/upload`
+  ([`system-audio-upload.ts`](../apps/vox-pop-api/src/adapters/inbound/rest/system-audio-upload.ts))
+  is the system-auth twin of `/audio/upload`, for a caller that asserts the author as
+  `authorUid` (telephony, after resolving the caller's number). `POST /api/v1/ingest/{id}`
+  ([`ingest-webhook.ts`](../apps/vox-pop-api/src/adapters/inbound/rest/ingest-webhook.ts))
+  lets any external phone provider push a recording into a creator's inbox with a per-webhook
+  `vpwh_` token; its replies are attributed to the anonymous replier. Both take the bytes,
+  never a URL to fetch, so the BFF holds no fetch-any-URL primitive and no provider
+  credentials.
 - **Reply audio names its parent.** Every reply lives in its prompt's private **reply space** on
   Antiphony (`audio.voxpop.space.replies/{promptRkey}`, [`organizations.md`](organizations.md) § 5),
   and Antiphony fixes a blob's visibility at its first upload. So a reply's upload sends
   `parentPostId`, and the BFF stores the audio in that space
   ([`reply-space.ts`](../apps/vox-pop-api/src/lib/reply-space.ts)); a prompt's upload sends none
-  and stays public. The telephony upload and the pending-upload bind do the same. If the space
-  can't be had, the upload and the reply fall back to flat, as before reply spaces, and log it.
-- **Record Creation:** Client calls `POST /api/v1/replies` with the blob ref as the audio embed. The BFF forwards the canonical write to Antiphony, placed in the prompt's reply space (created lazily for prompts from before reply spaces), and performs local app-enrichment record creation.
+  and stays public. The system upload, the inbound webhook and the pending-upload bind do the
+  same. **If the space can't be had, they fail closed** with a 502 rather than store the audio
+  flat: Antiphony fixes a blob's visibility at its first upload, so a flat fallback would
+  publish a private reply permanently. Reply creation fails the same way.
+- **Record Creation:** Client calls `POST /api/v1/replies` with the blob ref as the audio embed. The BFF forwards the canonical write to Antiphony, placed in the prompt's reply space (created lazily for prompts from before reply spaces), and performs local app-enrichment record creation. Every reply-creating path (`POST /replies`, the pending bind, telephony, the inbound webhook) goes through `createReplyOrchestrated` in [`reply-creation.ts`](../apps/vox-pop-api/src/lib/reply-creation.ts), which asks Antiphony for `processing: { transcribe: true, denoise: true }`.
 - **Playback URLs for replies are signed.** A reply's `embed.url` carries `exp` + `sig` and
   expires within the hour. It is a credential, not an address: nothing stores one (the mobile
   inbox cache drops it), and the BFF's own byte fetches and mp3 renditions carry the signature
@@ -98,6 +110,11 @@ with `processing: { denoise: true }` on create. Every reply opts in
 (`apps/vox-pop-api/src/lib/reply-creation.ts`, all tiers); prompts opt in only for Creator
 Pro accounts (`POST /api/v1/prompts`, `audio.voice-isolation`). Nothing in this repo
 touches the bytes. The rest of this section is the history of the in-repo version.
+
+Silence **trimming** is the other byte-changing stage: every prompt asks for it at create
+(`trim: true`), replies do not. It is only ever requested at create. Trimming a published
+prompt would change what `embed.url` plays and shift every timestamp under a link someone
+already shared, which is why the transcribe-later route below never sends it.
 
 The original implementation (`functions/src/services/voiceIsolationService.ts`, ElevenLabs
 Audio Isolation, gated on `VOICE_ISOLATION_TIERS`) was **deleted on 2026-07-21** along with
@@ -119,15 +136,29 @@ When reply-audio enhancement is built, it attaches to the BFF `runReplyEnrichmen
 
 **Service:** the Antiphony platform (separate repo / `api.antiphony.dev`)
 
-Transcription is **not** a Vox Pop concern and does not use the BFF's model. A post opts in via
-`PATCH /api/v1/posts/{id}` with `{ processing: { transcribe: true } }`; Antiphony
-transcribes the blob and exposes the result at `embed.transcript`, with
-`embed.processing.transcribe` moving `pending` → `ready`.
+Transcription is **not** a Vox Pop concern and does not use the BFF's model. A post opts in
+with `processing: { transcribe: true }` when it is created; Antiphony transcribes the blob and
+exposes the result at `embed.transcript`, with `embed.processing.transcribe` moving
+`pending` → `ready` (or `failed` / `skipped`).
 
-The BFF only *reads* that. `runReplyEnrichment`
+- **Replies** always opt in, at create (§ 1, Record Creation).
+- **Prompts** opt in at create since 2026-11-07 (`POST /api/v1/prompts` sends
+  `transcribe: true, trim: true`). An older prompt's author can ask for one afterwards with
+  `POST /api/v1/prompts/{postId}/transcribe`
+  ([`prompts-transcribe.ts`](../apps/vox-pop-api/src/adapters/inbound/rest/prompts-transcribe.ts)),
+  which calls Antiphony's `dev.antiphony.audio.reprocessPost` for the transcribe stage only and
+  returns the stage as it stands if it is already `pending` or `ready`. The client polls
+  `PromptView.transcriptStatus`.
+- **Replies have no equivalent.** Replies created before the opt-in have no transcript, and
+  nothing re-requests one. A backfill would use Antiphony's own `PATCH /api/v1/posts/{id}`
+  with `{ processing: { transcribe: true } }`.
+
+The BFF only *reads* the transcript. `runReplyEnrichment`
 ([`apps/vox-pop-api/src/lib/reply-enrichment.ts`](../apps/vox-pop-api/src/lib/reply-enrichment.ts))
 flattens the timed transcript to plain text and hands it to the scorer. A post that never
-opted into transcription terminates with `aiError`, because there is nothing to score.
+opted into transcription is recorded as terminal, `aiStatus: 'skipped_too_short'` with an
+`aiError` saying transcription was never requested, so the sweep stops re-reading it. A
+`skipped` stage lands at the same status and a `failed` one at `error`.
 
 Transcription is available on every tier.
 
@@ -282,7 +313,7 @@ There is no provider API key for scoring either: Clef runs inside Cloudflare.
 
 - The sweep is the delivery guarantee, not an optimization: enrichment enqueued at the create seam almost always finds the transcript `pending`, so the sweep is what actually scores replies. See the header of `enrichment-sweep.ts`.
 - `aiStatus` guards re-processing — an enrichment already `complete` is not rescored.
-- A post that never opted into transcription terminates with `aiError` rather than retrying forever.
+- A post that never opted into transcription terminates at `skipped_too_short` (with an `aiError` saying why) rather than retrying forever; a backfill would reopen it by requesting the stage and resetting it to `pending`.
 - **`gated` is a terminal state, not a failure.** When the prompt author is not `creator_pro`, scoring is skipped before the model call and the record lands at `gated` (see `docs/features/enrichment-ai-metadata.md`). Terminal because the sweep claims `pending` only, so a free account's replies cost one visit each rather than one per pass forever — and because the client must be able to tell "not on your plan" from "still processing". Recoverable via `runReplyEnrichment(postId, { force: true })`; **no bulk backfill runs on upgrade yet.**
 - A transient model failure stays **retryable** so the next sweep pass picks it up.
 - Each Clef answer is parsed on its own: a missing or malformed answer costs that field, not the enrichment.
