@@ -32,12 +32,9 @@ vi.mock('../../outbound/postgres/user-identity-write.js', async (orig) => ({
     linkPhoneToUser,
 }));
 
-vi.mock('twilio', () => ({
-    default: () => ({
-        verify: {
-            v2: { services: () => ({ verifications: { create: createVerification } }) },
-        },
-    }),
+vi.mock('../../../lib/twilio-verify.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/twilio-verify.js')>()),
+    createVerification,
 }));
 
 // The dev magic-code branch keys off this. It moved out of the Firebase
@@ -424,7 +421,14 @@ describe('POST /api/v1/auth/otp/send with Twilio configured', () => {
         createVerification.mockResolvedValueOnce({ status: 'pending' });
         const res = await send();
         expect(res.status).toBe(200);
-        expect(createVerification).toHaveBeenCalledWith({ to: '+15551234567', channel: 'sms' });
+        expect(createVerification).toHaveBeenCalledWith(
+            {
+                accountSid: 'AC00000000000000000000000000000000',
+                authToken: 'test-token',
+                serviceSid: 'VA00000000000000000000000000000000',
+            },
+            { to: '+15551234567', channel: 'sms' },
+        );
     });
 
     // Every Twilio refusal used to come back as one `SMS_SEND_FAILED`, which

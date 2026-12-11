@@ -210,6 +210,40 @@ jobs:
           build-time: ${{ steps.stamp.outputs.time }}
           label: bff
 
+      - name: Verify OTP dispatch reaches Twilio Verify
+        run: |
+          set -euo pipefail
+
+          # 1. Confirm /health reports Twilio Verify secrets bound.
+          HEALTH=$(curl -fsS --max-time 10 https://api.voxpop.audio/health)
+          echo "Health: $HEALTH"
+          if ! echo "$HEALTH" | grep -q '"twilioVerify":{"configured":true}'; then
+              echo "::error::/health reports twilioVerify is not configured on api.voxpop.audio."
+              exit 1
+          fi
+
+          # 2. Send a known-invalid US 555 number (random suffix avoids tripping
+          #    the 3/hr per-phone rate limit on rapid back-to-back deploys).
+          #    Twilio Verify rejects unassigned 555 numbers with 60200 without
+          #    sending or billing an SMS, which the BFF maps to 400 SMS_INVALID_NUMBER.
+          #    Any transport crash, bad Twilio secret, or Turnstile misconfig
+          #    returns SMS_SEND_FAILED / SMS_NOT_CONFIGURED / INVALID_CAPTCHA instead.
+          PROBE_PHONE=$(printf '+1555000%04d' $((RANDOM % 10000)))
+          TMP=$(mktemp)
+          STATUS=$(curl -sS --max-time 15 -o "$TMP" -w '%{http_code}' \
+              -X POST https://api.voxpop.audio/api/v1/auth/otp/send \
+              -H 'Content-Type: application/json' \
+              -H 'Origin: https://voxpop.audio' \
+              -d "{\"phoneNumber\":\"${PROBE_PHONE}\"}")
+          BODY=$(cat "$TMP")
+          rm -f "$TMP"
+
+          echo "OTP probe (${PROBE_PHONE}): HTTP ${STATUS} ${BODY}"
+          if [ "$STATUS" != "400" ] || ! echo "$BODY" | grep -q '"code":"SMS_INVALID_NUMBER"'; then
+              echo "::error::OTP probe expected HTTP 400 SMS_INVALID_NUMBER (Twilio 60200) but got HTTP ${STATUS}: ${BODY}"
+              exit 1
+          fi
+
   # ── Telephony Worker (apps/telephony) ──────────────────────────────────────
   deploy_telephony:
     name: Deploy Telephony (telephony.voxpop.audio)

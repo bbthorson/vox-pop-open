@@ -1,10 +1,14 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
-import twilio from 'twilio';
 import { isLocalDevStack, isProduction } from '../../../lib/runtime-env.js';
 import { rateLimit, RATE_LIMITS, checkRateLimit } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { phoneOtpRateLimitKey } from '../../../lib/phone-rate-limit-key.js';
+import {
+    checkVerification,
+    createVerification,
+    getTwilioVerifyConfig,
+} from '../../../lib/twilio-verify.js';
 import { classifyOtpSendFailure } from '../../../lib/twilio-verify-errors.js';
 import {
     allowedOtpCallingCodes,
@@ -93,26 +97,12 @@ export const authOtpRouter = new OpenAPIHono({
     defaultHook: envelopeValidationHook,
 });
 
-function getTwilioVerifyClient() {
-    const accountSid = process.env.TWILIO_ACCOUNT_SID;
-    const authToken = process.env.TWILIO_AUTH_TOKEN;
-    const serviceSid = process.env.TWILIO_VERIFY_SERVICE_SID;
-
-    if (!accountSid || !authToken || !serviceSid) {
-        return null;
-    }
-    return {
-        client: twilio(accountSid, authToken),
-        serviceSid,
-    };
-}
-
 /**
  * Is the magic-code / no-SMS fallback allowed to run?
  *
  * Both OTP paths below have a branch for "we can't reach Twilio, act like we
  * did" — `/send` returns a `pending` nobody will receive, and the code check
- * accepts `123456`. That branch used to be entered on `!getTwilioVerifyClient()`
+ * accepts `123456`. That branch used to be entered on `!getTwilioVerifyConfig()`
  * alone, which reads as "we must be in dev" and is not the same statement: a
  * production service whose `TWILIO_*` env vars were never bound also has no
  * client. That is exactly what happened here — the BFF ran for weeks with no
@@ -153,9 +143,9 @@ function isDevOtpFallbackAllowed(): boolean {
  * read as an error path when it is the normal local flow.
  */
 async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolean> {
-    const twilioContext = getTwilioVerifyClient();
+    const twilioConfig = getTwilioVerifyConfig();
 
-    if (!twilioContext || isLocalDevStack()) {
+    if (!twilioConfig || isLocalDevStack()) {
         if (!isDevOtpFallbackAllowed()) {
             // Production with no Twilio Verify config. Reject every code rather
             // than fall through to the magic one — see `isDevOtpFallbackAllowed`.
@@ -171,9 +161,7 @@ async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolea
     }
 
     try {
-        const check = await twilioContext.client.verify.v2
-            .services(twilioContext.serviceSid)
-            .verificationChecks.create({ to: phoneNumber, code });
+        const check = await checkVerification(twilioConfig, { to: phoneNumber, code });
         return check.status === 'approved';
     } catch (err) {
         logger.error({ err, phoneNumber: maskPhoneNumber(phoneNumber) }, '[auth-otp] Verification check failed');
@@ -314,8 +302,8 @@ authOtpRouter.openapi(
         }
 
         // 3. Twilio Verify API dispatch
-        const twilioContext = getTwilioVerifyClient();
-        if (!twilioContext || isLocalDevStack()) {
+        const twilioConfig = getTwilioVerifyConfig();
+        if (!twilioConfig || isLocalDevStack()) {
             if (!isDevOtpFallbackAllowed()) {
                 // A 200 `pending` here is worse than an error: the client shows
                 // "we texted you a code" and the user waits on an SMS that was
@@ -348,9 +336,10 @@ authOtpRouter.openapi(
         }
 
         try {
-            const verification = await twilioContext.client.verify.v2
-                .services(twilioContext.serviceSid)
-                .verifications.create({ to: body.phoneNumber, channel: 'sms' });
+            const verification = await createVerification(twilioConfig, {
+                to: body.phoneNumber,
+                channel: 'sms',
+            });
 
             return c.json(
                 {

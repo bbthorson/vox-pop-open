@@ -38,6 +38,11 @@ describe('@vox-pop/api scaffold', () => {
         expect(body.piiKeys).toEqual({ ok: true, currentKeyId: 'dev' });
     });
 
+    it('reports whether Twilio Verify is configured on /health, without credentials', async () => {
+        const body = await (await app().request('/health')).json();
+        expect(body.twilioVerify).toEqual({ configured: false });
+    });
+
     it('propagates an inbound X-Request-ID', async () => {
         const res = await app().request('/', { headers: { 'X-Request-ID': 'abc-123' } });
         expect(res.headers.get('X-Request-ID')).toBe('abc-123');

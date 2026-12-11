@@ -76,10 +76,9 @@
 
     "main": "src/worker.ts",
 
-    // REQUIRED, for four separate reasons:
+    // REQUIRED, for three separate reasons:
     //   - `node:crypto`'s randomUUID (lib/logger.ts, lib/idempotency.ts),
     //   - `Buffer` in the audio upload paths,
-    //   - the `twilio` SDK's REST transport (auth-otp.ts's Verify client),
     //   - `node:fs`, reached only by the pglite branch of lib/neon.ts — which
     //     is unreachable here, and asserted so by the bundle grep in CI.
     //

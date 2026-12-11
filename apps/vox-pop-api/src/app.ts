@@ -6,6 +6,7 @@ import { envelopeValidationHook } from './lib/openapi-envelopes.js';
 import { DOCS_HTML } from './lib/docs-page.js';
 import { appDidKeyHealth } from './lib/antiphony-service-auth.js';
 import { piiKeysHealth } from './lib/pii-crypto.js';
+import { twilioVerifyHealth } from './lib/twilio-verify.js';
 import { connectorsRoute } from './adapters/inbound/rest/connectors.js';
 import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
@@ -254,6 +255,9 @@ export function app(): OpenAPIHono {
             piiKeys: await piiKeysHealth(),
             // Whether SESSION_JWT_PRIVATE_KEY loads (fails closed in production).
             sessionJwtKey: await sessionJwtKeyHealth(),
+            // Whether TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and
+            // TWILIO_VERIFY_SERVICE_SID are bound (without exposing them).
+            twilioVerify: twilioVerifyHealth(),
         }),
     );
 

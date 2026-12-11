@@ -30,8 +30,9 @@
  *     service-account assertion both work untouched.
  *   - **`aws4fetch`** signs R2 requests with WebCrypto and ships a `worker`
  *     export condition.
- *   - **`twilio`** was proven on workerd under `nodejs_compat` by
- *     `apps/telephony` against real traffic.
+ *   - **Twilio Verify** (`lib/twilio-verify.ts`) calls `verify.twilio.com`
+ *     directly over native `fetch()` rather than pulling the `twilio` / `axios`
+ *     SDK into the Worker bundle.
  *
  * ## Why there is no `env` plumbing
  *
