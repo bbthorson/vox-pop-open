@@ -14,6 +14,7 @@ import {
     uploadBlobToAntiphony,
     registerWithAntiphony,
     antiphonyAudioSource,
+    fetchAntiphonyAudio,
     antiphonyBaseUrl,
     antiphonyServiceDid,
     looksLikePersonalIdentifier,
@@ -415,34 +416,24 @@ describe('callAntiphonyJson', () => {
 describe('antiphonyAudioSource', () => {
     const PROXY = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreicid';
 
-    it('reads the blob path of an unsigned (public) URL', () => {
-        expect(antiphonyAudioSource(PROXY)).toEqual({ blobPath: 'blobs/voxpop/bafkreicid', signature: null });
+    it('reads the blob path and CID of an unsigned (public) URL', () => {
+        expect(antiphonyAudioSource(PROXY)).toEqual({ blobPath: 'blobs/voxpop/bafkreicid', cid: 'bafkreicid' });
     });
 
-    it('carries the playback signature of a signed URL', () => {
-        expect(antiphonyAudioSource(`${PROXY}&exp=1760003600&sig=AbC_-123`)).toEqual({
+    it('ignores a playback signature: the BFF reads with its own service auth', () => {
+        expect(antiphonyAudioSource(`${PROXY}&v=2&exp=1760003600&sig=AbC_-123`)).toEqual({
             blobPath: 'blobs/voxpop/bafkreicid',
-            signature: { exp: '1760003600', sig: 'AbC_-123' },
+            cid: 'bafkreicid',
         });
-    });
-
-    it('drops a signature that is not shaped like one, rather than forwarding it', () => {
-        expect(antiphonyAudioSource(`${PROXY}&exp=soon&sig=abc`)?.signature).toBeNull();
-        expect(antiphonyAudioSource(`${PROXY}&exp=1760003600&sig=a%26url%3Dx`)?.signature).toBeNull();
-        expect(antiphonyAudioSource(`${PROXY}&exp=1760003600`)?.signature).toBeNull();
     });
 
     it('accepts AT Protocol DID tenant segments (did:web and did:plc)', () => {
-        const didProxy =
-            'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fdid%3Aweb%3Adid.voxpop.audio%2Fbafkreicid';
-        expect(antiphonyAudioSource(didProxy)).toEqual({
-            blobPath: 'blobs/did:web:did.voxpop.audio/bafkreicid',
-            signature: null,
-        });
-        expect(antiphonyAudioSource(`${didProxy}&exp=1760003600&sig=AbC_-123`)).toEqual({
-            blobPath: 'blobs/did:web:did.voxpop.audio/bafkreicid',
-            signature: { exp: '1760003600', sig: 'AbC_-123' },
-        });
+        expect(
+            antiphonyAudioSource('https://api.antiphony.dev/api/v1/audio?url=blobs%2Fdid%3Aweb%3Adid.voxpop.audio%2Fbafkreicid'),
+        ).toEqual({ blobPath: 'blobs/did:web:did.voxpop.audio/bafkreicid', cid: 'bafkreicid' });
+        expect(antiphonyAudioSource('https://api.antiphony.dev/api/v1/audio?url=blobs%2Fdid%3Aplc%3Aabc%2Fbafkreicid')?.cid).toBe(
+            'bafkreicid',
+        );
     });
 
     it('is null for anything that is not an Antiphony blob URL', () => {
@@ -450,7 +441,112 @@ describe('antiphonyAudioSource', () => {
         expect(antiphonyAudioSource('https://api.antiphony.dev/api/v1/audio?url=blobs%2F..%2Fx')).toBeNull();
         expect(antiphonyAudioSource('https://api.antiphony.dev/api/v1/audio?url=blobs%2Fdid:web:a..b%2Fx')).toBeNull();
         expect(antiphonyAudioSource('https://api.antiphony.dev/api/v1/audio?url=blobs%2F.hidden%2Fx')).toBeNull();
+        expect(antiphonyAudioSource('ftp://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fx')).toBeNull();
         expect(antiphonyAudioSource('not a url')).toBeNull();
+    });
+});
+
+describe('fetchAntiphonyAudio', () => {
+    const SOURCE = { blobPath: 'blobs/voxpop/bafkreicid', cid: 'bafkreicid' };
+
+    beforeEach(async () => {
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
+        await stubSigningKey();
+    });
+
+    function audioUpstream(bytes: number, headers: Record<string, string> = {}) {
+        return new Response(new Uint8Array(bytes), {
+            status: 200,
+            headers: { 'content-type': 'audio/webm', 'content-length': String(bytes), ...headers },
+        });
+    }
+
+    async function run(opts: Parameters<typeof fetchAntiphonyAudio>[2]) {
+        const a = new Hono();
+        a.use('*', requestId());
+        a.get('/t', async (c) => {
+            const r = await fetchAntiphonyAudio(c, SOURCE, opts);
+            if (!r.ok) return c.json(r);
+            const bytes = await new Response(r.body).arrayBuffer().then(
+                (b) => b.byteLength,
+                () => 'truncated',
+            );
+            return c.json({ ok: true, contentType: r.contentType, contentLength: r.contentLength, bytes });
+        });
+        return (await a.request('/t')).json();
+    }
+
+    it('reads the CID through getAudio with service auth and the acting actor', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(audioUpstream(3));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(run({ actingActor: 'u-viewer' })).resolves.toEqual({
+            ok: true,
+            contentType: 'audio/webm',
+            contentLength: 3,
+            bytes: 3,
+        });
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://api.test/xrpc/dev.antiphony.audio.getAudio?cid=bafkreicid');
+        const headers = init.headers as Headers;
+        const claims = decodeJwt((headers.get('authorization') ?? '').slice('Bearer '.length));
+        expect(claims.lxm).toBe('dev.antiphony.audio.getAudio');
+        expect(headers.get('x-antiphony-acting-actor')).toBe('u-viewer');
+        // A redirect is never followed: the service token must not travel on.
+        expect(init.redirect).toBe('manual');
+    });
+
+    it('asks for a rendition and a range when given them', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(audioUpstream(1, { 'content-type': 'audio/mpeg' }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await run({ actingActor: 'u1', format: 'mp3', range: 'bytes=0-0' });
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(new URL(url).searchParams.get('format')).toBe('mp3');
+        expect((init.headers as Headers).get('range')).toBe('bytes=0-0');
+    });
+
+    it('maps a 404 to AUDIO_NOT_FOUND and any other refusal to UPSTREAM_UNAVAILABLE', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonUpstream({ error: 'NotFound', message: 'no' }, 404)));
+        await expect(run({ actingActor: 'u1' })).resolves.toMatchObject({ ok: false, status: 404, code: 'AUDIO_NOT_FOUND' });
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonUpstream({ error: 'Forbidden', message: 'no' }, 403)));
+        await expect(run({ actingActor: 'u1' })).resolves.toMatchObject({
+            ok: false,
+            status: 502,
+            code: 'UPSTREAM_UNAVAILABLE',
+        });
+
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network down')));
+        await expect(run({ actingActor: 'u1' })).resolves.toMatchObject({ ok: false, code: 'UPSTREAM_UNAVAILABLE' });
+    });
+
+    it('refuses a body that is not audio rather than relaying it', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>', { headers: { 'content-type': 'text/html' } })));
+        await expect(run({ actingActor: 'u1' })).resolves.toMatchObject({ ok: false, code: 'UPSTREAM_UNAVAILABLE' });
+    });
+
+    it('refuses a declared length over maxBytes, and truncates an undeclared one', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(audioUpstream(10)));
+        await expect(run({ actingActor: 'u1', maxBytes: 5 })).resolves.toMatchObject({ ok: false, code: 'AUDIO_TOO_LARGE' });
+
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(new Response(new Uint8Array(10), { headers: { 'content-type': 'audio/webm' } })),
+        );
+        await expect(run({ actingActor: 'u1', maxBytes: 5 })).resolves.toMatchObject({ ok: true, bytes: 'truncated' });
+    });
+
+    it('streams without a cap when no maxBytes is given', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(audioUpstream(10)));
+        await expect(run({ actingActor: 'u1' })).resolves.toMatchObject({ ok: true, bytes: 10 });
+    });
+
+    it('refuses an acting actor that looks like a phone number, without calling out', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        await expect(run({ actingActor: '+15551234567' })).resolves.toMatchObject({ ok: false });
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 });
 

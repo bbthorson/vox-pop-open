@@ -95,31 +95,6 @@ export function antiphonyServiceDid(): string {
 }
 
 /**
- * This app's service token for Antiphony's `ANTIPHONY_APP_TOKENS` registry
- * (`specs/service-auth.md` in `bbthorson/antiphony`). Sourced from Secret
- * Manager in production (bound to the Cloud Run service), `.env` locally.
- * Must match the `vox-pop` entry Antiphony is configured with — rotation is
- * add-new-alongside-old on both sides, then drop the old entry.
- */
-export async function antiphonyAudioAuthHeaders(
-    targetUrl: string,
-    method: 'GET' | 'HEAD' = 'GET',
-): Promise<Record<string, string>> {
-    try {
-        const parsed = new URL(targetUrl);
-        if (parsed.origin !== new URL(antiphonyBaseUrl()).origin) return {};
-        const jwt = await signAntiphonyServiceAuth({
-            method,
-            path: parsed.pathname,
-            audienceDid: antiphonyServiceDid(),
-        });
-        return jwt ? { Authorization: `Bearer ${jwt}` } : {};
-    } catch {
-        return {};
-    }
-}
-
-/**
  * The HTTP methods the BFF calls Antiphony with. `PUT` is for spaces
  * (`ensureReplySpace`); `DELETE` is for erasure (`lib/reply-deletion.ts`,
  * `lib/account-erasure.ts`).
@@ -527,9 +502,15 @@ function createVoxPopAntiphonyClient(
         }
         rawHeaders.set('authorization', `Bearer ${bearerJwt}`);
 
+        // `manual`: Antiphony's XRPC surface never redirects, and following one
+        // would forward this app's service-auth token to wherever it pointed on
+        // runtimes that keep `Authorization` across origins. A 3xx is not `ok`,
+        // so the client turns it into an error. (Not `error`: workerd throws on
+        // it, see the `no-fetch-redirect-error` lint rule.)
         const res = await fetch(input, {
             ...init,
             headers: rawHeaders,
+            redirect: 'manual',
             signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
         });
 
@@ -550,6 +531,7 @@ function createVoxPopAntiphonyClient(
                     return fetch(input, {
                         ...init,
                         headers: rawHeaders,
+                        redirect: 'manual',
                         signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
                     });
                 }
@@ -941,9 +923,9 @@ export async function uploadBlobToAntiphony(
 
 /**
  * Audio byte reads get their own budget, between the metadata timeout and the
- * upload one: up to 25MB coming back, but nothing is being transcoded or stored.
- * The signal stays attached to the body, so it bounds the whole stream, not
- * only the time to headers.
+ * upload one: up to 25MB coming back, but nothing is being stored. The signal
+ * stays attached to the body, so it bounds the whole stream, not only the time
+ * to headers.
  */
 const ANTIPHONY_AUDIO_TIMEOUT_MS = 30_000;
 
@@ -957,48 +939,29 @@ const ANTIPHONY_AUDIO_TIMEOUT_MS = 30_000;
  */
 const BLOB_PATH = /^blobs\/([A-Za-z0-9._:%-]+)\/([A-Za-z0-9_-]+)$/;
 
-function isSafeBlobPath(value: string): boolean {
-    const match = BLOB_PATH.exec(value);
-    if (!match) return false;
-    const tenant = match[1];
-    return !tenant.includes('..') && !tenant.startsWith('.') && !tenant.endsWith('.');
-}
-
-/**
- * A playback signature, as Antiphony appends it to a spaced post's
- * `AudioEmbedView.url` (contract 0.8.0): `exp` in Unix seconds, `sig` an
- * HMAC in base64url. Only the shapes are checked here; Antiphony verifies.
- */
-interface PlaybackSignature {
-    exp: string;
-    sig: string;
-}
-
-/** What `fetchAntiphonyAudio` needs from an embed URL: the blob, and its signature if it has one. */
-interface AntiphonyAudioSource {
+/** The blob an `AudioEmbedView.url` names: what `fetchAntiphonyAudio` reads. */
+export interface AntiphonyAudioSource {
+    /** `blobs/{originAppId}/{cid}`, for logs. */
     blobPath: string;
-    /** Null for public audio (a flat prompt). Present for anything stored in a space. */
-    signature: PlaybackSignature | null;
+    /** The content address `getAudio` takes. */
+    cid: string;
 }
 
-const PLAYBACK_EXP = /^\d{1,12}$/;
-const PLAYBACK_SIG = /^[A-Za-z0-9_-]{1,128}$/;
-
 /**
- * The blob (and playback signature) an `AudioEmbedView.url` names, or null
- * when the URL is not one of Antiphony's audio-proxy URLs.
+ * The blob an `AudioEmbedView.url` names, or null when the URL is not one of
+ * Antiphony's audio-proxy URLs.
  *
- * Since contract `0.5.0` that URL is `…/api/v1/audio?url=blobs/{app}/{cid}`,
- * composed by Antiphony from its own public base. Since `0.8.0` audio stored in
- * a space (every reply) adds `exp` + `sig`, without which the proxy answers 404.
- * Only those three parameters are kept: the host is thrown away and
- * `fetchAntiphonyAudio` dials the BFF's own configured Antiphony base instead,
- * so no value that arrived in a record — let alone from a client — ever chooses
- * where the BFF connects. A legacy signed-storage URL (pre-0.5.0) is not an
- * Antiphony path and comes back null.
+ * Since contract `0.5.0` that URL is `…/api/v1/audio?url=blobs/{app}/{cid}`.
+ * It is read here for its CID, and only for that: `embed.url` is RESOLVED to
+ * the processed variant (trimmed, denoised), so its CID names the audio a
+ * listener actually hears, which the record's original blob ref does not.
  *
- * The signature is carried through for one request and never stored: it
- * expires within the hour, so the next caller re-reads the post for a fresh one.
+ * Nothing else in the URL is used. The host is thrown away (the read dials the
+ * BFF's own configured Antiphony base), and a playback signature on audio in a
+ * space (`exp` + `sig`) is ignored: that signature is for the browser that
+ * plays the audio, and the BFF reads bytes with its own service auth instead
+ * (`dev.antiphony.audio.getAudio`, Antiphony contract 0.12.2). A legacy
+ * signed-storage URL (pre-0.5.0) is not an Antiphony path and comes back null.
  */
 export function antiphonyAudioSource(embedUrl: string): AntiphonyAudioSource | null {
     let url: URL;
@@ -1010,11 +973,11 @@ export function antiphonyAudioSource(embedUrl: string): AntiphonyAudioSource | n
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
     if (!url.pathname.endsWith('/api/v1/audio')) return null;
     const blobPath = url.searchParams.get('url');
-    if (!blobPath || !isSafeBlobPath(blobPath)) return null;
-    const exp = url.searchParams.get('exp');
-    const sig = url.searchParams.get('sig');
-    const signature = exp && sig && PLAYBACK_EXP.test(exp) && PLAYBACK_SIG.test(sig) ? { exp, sig } : null;
-    return { blobPath, signature };
+    const match = blobPath ? BLOB_PATH.exec(blobPath) : null;
+    if (!blobPath || !match) return null;
+    const tenant = match[1];
+    if (tenant.includes('..') || tenant.startsWith('.') || tenant.endsWith('.')) return null;
+    return { blobPath, cid: match[2] };
 }
 
 /**
@@ -1062,47 +1025,55 @@ type AntiphonyAudioResult =
       }
     | { ok: false; status: 404 | 502 | 503; code: string; message: string };
 
+interface FetchAntiphonyAudioOptions {
+    /** The viewer, asserted as the acting actor (Antiphony rate-limits per actor). */
+    actingActor: string;
+    /** Refuse, or truncate, anything larger. Omit for no cap. */
+    maxBytes?: number;
+    /** A rendition instead of the stored bytes. May build it on first request. */
+    format?: 'mp3';
+    /** A single `bytes=start-end` range. `bytes=0-0` is a cheap probe. */
+    range?: string;
+    timeoutMs?: number;
+}
+
 /**
- * Fetch one stored blob's bytes from Antiphony's audio route, as this app.
+ * Read one stored blob's bytes from Antiphony, as this app:
+ * `dev.antiphony.audio.getAudio` with this app's signed service auth, through
+ * the same guarded client as every other XRPC call (`createVoxPopAntiphonyClient`).
  *
- * Authenticates exactly like every other BFF→Antiphony call (`upstreamHeaders`):
- * the service token, the signed app-DID service-auth token when a key is
- * provisioned, and the viewer asserted as the acting actor. Antiphony's route
- * also answers anonymous playback, so for now the credentials buy an
- * authenticated caller's standing (it exempts authenticated siblings from its
- * per-IP limits, which a Worker's shared egress would otherwise trip) rather
- * than access — but the bytes come to the BFF, never to a browser, which is
- * what Antiphony's no-CORS posture on that route asks for.
+ * Audio in a space and public audio are read the same way. Antiphony scopes the
+ * read to this app's tenancy, so the CID can't reach another tenant's audio, and
+ * because the request carries our service auth rather than a playback
+ * signature, no credential minted for a browser is ever carried server-side.
  *
- * The URL is always `antiphonyBaseUrl()` + `/api/v1/audio?url=<blobPath>` (plus
- * `exp` + `sig` for audio in a space), with every part re-checked here as well
- * as by `antiphonyAudioSource`. This helper cannot be pointed at another host.
- *
- * A redirect (Antiphony may answer with a short-lived signed storage URL) is
- * followed once, by hand, WITHOUT our headers: the signed URL needs none, and
- * letting `fetch` follow it would forward the service token to the storage
- * host on runtimes that do not strip `Authorization` across origins.
+ * The bytes come to the BFF, never to a browser directly: callers stream them
+ * on under their own headers.
  */
 export async function fetchAntiphonyAudio(
     c: Context,
     source: AntiphonyAudioSource,
-    opts: { actingActor: string; maxBytes: number },
+    opts: FetchAntiphonyAudioOptions,
 ): Promise<AntiphonyAudioResult> {
     const requestId = c.get('requestId');
-    const { blobPath, signature } = source;
+    const { blobPath, cid } = source;
     const notFound = { ok: false, status: 404, code: 'AUDIO_NOT_FOUND', message: 'Audio not found' } as const;
-    if (!isSafeBlobPath(blobPath)) return notFound;
-    if (signature && (!PLAYBACK_EXP.test(signature.exp) || !PLAYBACK_SIG.test(signature.sig))) return notFound;
+    const unavailable = {
+        ok: false,
+        status: 502,
+        code: 'UPSTREAM_UNAVAILABLE',
+        message: "Couldn't load this audio",
+    } as const;
 
     // Same fail-closed PII check as `fetchUpstream`, and for the same reason:
     // the acting actor is an opaque uid, never a phone number or an email.
     if (looksLikePersonalIdentifier(opts.actingActor)) {
         logger.error({ requestId }, '[antiphony-client] acting actor looks like a phone number or email; refusing audio fetch');
-        return { ok: false, status: 502, code: 'UPSTREAM_UNAVAILABLE', message: "Couldn't load this prompt's audio" };
+        return unavailable;
     }
 
     // Local dev: `dev:stack` runs no Antiphony, so serve a generated tone for
-    // any well-formed blob path. Inert unless VOXPOP_ANTIPHONY_STUB=true.
+    // any well-formed blob. Inert unless VOXPOP_ANTIPHONY_STUB=true.
     if (antiphonyStubEnabled()) {
         const bytes = stubAudioBytes();
         return {
@@ -1113,45 +1084,24 @@ export async function fetchAntiphonyAudio(
         };
     }
 
-    // The signature rides along when there is one: audio in a space is a 404
-    // without it, whatever credentials the request carries.
-    const query = new URLSearchParams({ url: blobPath });
-    if (signature) {
-        query.set('exp', signature.exp);
-        query.set('sig', signature.sig);
-    }
-    const path = `/api/v1/audio?${query.toString()}`;
-    const headers = await upstreamHeaders(requestId, 'GET', path, { actingActor: opts.actingActor }, 'audio/*');
-    if (!headers) {
-        logger.error({ requestId }, '[antiphony-client] APP_DID_SIGNING_KEY is unset or invalid; refusing audio fetch');
-        return { ok: false, status: 503, code: 'UPSTREAM_NOT_CONFIGURED', message: 'Antiphony client not configured' };
-    }
-    const signal = AbortSignal.timeout(ANTIPHONY_AUDIO_TIMEOUT_MS);
-    const unavailable = {
-        ok: false,
-        status: 502,
-        code: 'UPSTREAM_UNAVAILABLE',
-        message: "Couldn't load this prompt's audio",
-    } as const;
-
     let upstream: Response;
     try {
-        upstream = await fetch(`${antiphonyBaseUrl()}${path}`, { headers, signal, redirect: 'manual' });
-        if (upstream.status >= 300 && upstream.status < 400) {
-            const location = upstream.headers.get('location');
-            await upstream.body?.cancel();
-            const next = location ? new URL(location, antiphonyBaseUrl()) : null;
-            if (!next || next.protocol !== 'https:') {
-                logger.error({ status: upstream.status, requestId }, '[antiphony-client] audio redirect without an https location');
-                return unavailable;
-            }
-            // A second redirect is not followed. `manual`, not `error`: workerd
-            // throws on `redirect: 'error'`, which failed every redirected audio
-            // fetch. A 3xx answer here is not `ok`, so it falls to `unavailable`.
-            upstream = await fetch(next, { signal, redirect: 'manual' });
-        }
+        const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs ?? ANTIPHONY_AUDIO_TIMEOUT_MS });
+        upstream = await client.getAudio(
+            { cid, ...(opts.format ? { format: opts.format } : {}), ...(opts.range ? { range: opts.range } : {}) },
+            { actor: opts.actingActor, requestId },
+        );
     } catch (err) {
-        logger.error({ err, blobPath, requestId }, '[antiphony-client] audio fetch failed');
+        if (err instanceof AntiphonyClientError) {
+            if (err.status === 404) return notFound;
+            if (err.status === 503 && err.code === 'ServiceUnavailable') {
+                // The guarded fetch's answer when there is no key to sign with.
+                return { ok: false, status: 503, code: 'UPSTREAM_NOT_CONFIGURED', message: 'Antiphony client not configured' };
+            }
+            logger.error({ status: err.status, code: err.code, blobPath, requestId }, '[antiphony-client] audio fetch refused');
+            return unavailable;
+        }
+        logger.error({ err, blobPath, requestId, timedOut: isTimeout(err) }, '[antiphony-client] audio fetch failed');
         return unavailable;
     }
 
@@ -1161,8 +1111,7 @@ export async function fetchAntiphonyAudio(
         return result;
     };
 
-    if (upstream.status === 404) return fail(notFound, {});
-    if (!upstream.ok || !upstream.body) return fail(unavailable, {});
+    if (!upstream.body) return fail(unavailable, {});
 
     const contentType = upstream.headers.get('content-type') ?? '';
     if (!isRelayableAudioType(contentType)) return fail(unavailable, { contentType });
@@ -1174,7 +1123,7 @@ export async function fetchAntiphonyAudio(
     const encoding = upstream.headers.get('content-encoding');
     const declared = !encoding || encoding === 'identity' ? upstream.headers.get('content-length') : null;
     const contentLength = declared && /^\d+$/.test(declared) ? Number(declared) : null;
-    if (contentLength !== null && contentLength > opts.maxBytes) {
+    if (opts.maxBytes !== undefined && contentLength !== null && contentLength > opts.maxBytes) {
         // 502, not 413: nothing about the *request* was too large. The upstream
         // offered more than this service will relay, which is an upstream fault
         // from the caller's side of the wire.
@@ -1184,7 +1133,8 @@ export async function fetchAntiphonyAudio(
         );
     }
 
-    return { ok: true, body: capBytes(upstream.body, opts.maxBytes), contentType, contentLength };
+    const body = opts.maxBytes === undefined ? upstream.body : capBytes(upstream.body, opts.maxBytes);
+    return { ok: true, body, contentType, contentLength };
 }
 
 /**

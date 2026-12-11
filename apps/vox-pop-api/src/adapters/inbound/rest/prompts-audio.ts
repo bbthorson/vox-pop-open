@@ -27,11 +27,13 @@ import { errorResponse } from '../../../lib/openapi-envelopes.js';
 //   1. `checkPromptOwnership` reads the post from Antiphony with the viewer as
 //      the acting actor; only `viewer.isAuthor === true` on a `kind: 'prompt'`
 //      post gets further.
-//   2. The blob path is lifted out of THAT post's `embed.url` (Antiphony
-//      composes the URL) and checked against the `blobs/{app}/{cid}` shape.
-//   3. `fetchAntiphonyAudio` dials the BFF's own configured Antiphony base with
-//      that path. The embed URL's host is discarded, so not even a record can
-//      choose where this service connects.
+//   2. The CID is lifted out of THAT post's `embed.url` (Antiphony composes
+//      the URL) after checking it against the `blobs/{app}/{cid}` shape.
+//   3. `fetchAntiphonyAudio` reads it with `dev.antiphony.audio.getAudio` from
+//      the BFF's own configured Antiphony base, with this app's service auth,
+//      and Antiphony scopes the read to this app's tenancy. The embed URL's
+//      host is discarded, so not even a record can choose where this service
+//      connects.
 //
 // Registered after `GET /by-author/{authorId}` so that route keeps
 // `/by-author/audio` (an author whose id is literally `audio`).

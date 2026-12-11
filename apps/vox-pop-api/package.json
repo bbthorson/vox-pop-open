@@ -27,7 +27,7 @@
     "openapi:version-check": "node scripts/check-public-api-version.mjs"
   },
   "dependencies": {
-    "@antiphony/client": "^0.4.0",
+    "@antiphony/client": "^0.5.0",
     "@bbthorson/atproto-cf-auth": "^0.7.1",
     "@block65/webcrypto-web-push": "^2.0.0",
     "@cloudflare/workers-oauth-provider": "^1.4.0",

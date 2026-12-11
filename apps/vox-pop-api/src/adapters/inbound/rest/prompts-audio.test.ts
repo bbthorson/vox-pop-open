@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { decodeJwt } from 'jose';
 import { antiphonyError, antiphonyOk, antiphonyPage, makeAntiphonyPost } from '../../../testing/factories.js';
 import { asUser } from '../../../testing/requests.js';
 
@@ -9,8 +10,9 @@ import { asUser } from '../../../testing/requests.js';
  * Only the post read is mocked (`callAntiphonyJson`, which is what
  * `checkPromptOwnership` calls). The byte fetch — `fetchAntiphonyAudio` — runs
  * for real against a stubbed global `fetch`, because what matters most here is
- * what it dials: the BFF's own configured Antiphony base, with a blob path taken
- * from the prompt record and never from the request. That is the no-open-proxy
+ * what it dials: `dev.antiphony.audio.getAudio` on the BFF's own configured
+ * Antiphony base, with a CID taken from the prompt record and never from the
+ * request. That is the no-open-proxy
  * guarantee, and it is only testable by watching the outbound call.
  */
 
@@ -27,7 +29,10 @@ const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
 const { MAX_AUDIO_SIZE } = await import('../../../lib/audio-validation.js');
 
 const BASE = 'https://antiphony.internal.test';
-const BLOB = 'blobs/voxpop/bafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
+const CID = 'bafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
+const BLOB = `blobs/voxpop/${CID}`;
+/** What the BFF dials: `getAudio` on its own configured base, for the record's CID. */
+const GET_AUDIO = `${BASE}/xrpc/dev.antiphony.audio.getAudio?cid=${CID}`;
 // Antiphony composes this from its PUBLIC base, which is a different host from
 // the one the BFF calls. The route must discard it.
 const EMBED_URL = `https://api.antiphony.dev/api/v1/audio?url=${encodeURIComponent(BLOB)}`;
@@ -108,20 +113,25 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
         const { url, headers } = upstreamCall();
         // Configured base, not the embed URL's public host.
-        expect(url).toBe(`${BASE}/api/v1/audio?url=${encodeURIComponent(BLOB)}`);
+        expect(url).toBe(GET_AUDIO);
         expect(url).not.toContain('api.antiphony.dev');
-        expect(headers.get('authorization')).toMatch(/^Bearer [^.]+\.[^.]+\.[^.]+$/);
+        const auth = headers.get('authorization') ?? '';
+        expect(auth).toMatch(/^Bearer [^.]+\.[^.]+\.[^.]+$/);
+        expect(decodeJwt(auth.slice('Bearer '.length)).lxm).toBe('dev.antiphony.audio.getAudio');
         expect(headers.get('x-antiphony-acting-actor')).toBe('owner-uid');
     });
 
-    it("carries a signed embed URL's exp + sig through, so audio in a space still loads", async () => {
-        postRead(promptPost({ audioUrl: `${EMBED_URL}&exp=1760003600&sig=AbC_-123` }));
+    it("never carries a signed embed URL's playback signature: the BFF reads with its own service auth", async () => {
+        // The signature is minted for a browser. Audio in a space loads here
+        // because `getAudio` authorizes the app, not because a credential meant
+        // for someone else was forwarded.
+        postRead(promptPost({ audioUrl: `${EMBED_URL}&v=2&exp=1760003600&sig=AbC_-123` }));
         fetchMock.mockResolvedValue(audioResponse(audioBytes()));
 
         const res = await get();
 
         expect(res.status).toBe(200);
-        expect(upstreamCall().url).toBe(`${BASE}/api/v1/audio?url=${encodeURIComponent(BLOB)}&exp=1760003600&sig=AbC_-123`);
+        expect(upstreamCall().url).toBe(GET_AUDIO);
     });
 
     it('ignores anything the client adds to the request: only the prompt decides what is fetched', async () => {
@@ -134,7 +144,7 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         );
 
         expect(res.status).toBe(200);
-        expect(upstreamCall().url).toBe(`${BASE}/api/v1/audio?url=${encodeURIComponent(BLOB)}`);
+        expect(upstreamCall().url).toBe(GET_AUDIO);
     });
 
     it('401s without a session and never reaches Antiphony', async () => {
@@ -270,53 +280,19 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         expect(res.headers.get('content-length')).toBeNull();
     });
 
-    it('follows a storage redirect once, without forwarding the service token', async () => {
-        postRead(promptPost());
-        const bytes = audioBytes();
-        fetchMock
-            .mockResolvedValueOnce(
-                new Response(null, { status: 302, headers: { location: 'https://storage.example/signed?sig=1' } }),
-            )
-            .mockResolvedValueOnce(audioResponse(bytes, { 'content-type': 'audio/mp4' }));
-
-        const res = await get();
-
-        expect(res.status).toBe(200);
-        expect(res.headers.get('content-type')).toBe('audio/mp4');
-        expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        const second = upstreamCall(1);
-        expect(second.url).toBe('https://storage.example/signed?sig=1');
-        expect(second.headers.get('authorization')).toBeNull();
-        expect(second.headers.get('x-antiphony-acting-actor')).toBeNull();
-        // Both hops `manual`: workerd throws on `redirect: 'error'`.
-        expect(fetchMock.mock.calls.map(([, init]) => init?.redirect)).toEqual(['manual', 'manual']);
-    });
-
-    it('does not follow a second redirect', async () => {
-        postRead(promptPost());
-        fetchMock
-            .mockResolvedValueOnce(
-                new Response(null, { status: 302, headers: { location: 'https://storage.example/signed?sig=1' } }),
-            )
-            .mockResolvedValueOnce(
-                new Response(null, { status: 302, headers: { location: 'https://storage.example/again' } }),
-            );
-
-        const res = await get();
-        expect(res.status).toBe(502);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-    });
-
-    it('refuses a redirect to a non-https location', async () => {
+    it('never follows a redirect, so the service token cannot travel to another host', async () => {
+        // `getAudio` answers with the bytes. A redirect is either a misconfigured
+        // base or a hostile one, and following it would replay the request,
+        // credentials and all. `manual`, not `error`: workerd throws on the latter.
         postRead(promptPost());
         fetchMock.mockResolvedValueOnce(
-            new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/latest' } }),
+            new Response(null, { status: 302, headers: { location: 'https://storage.example/signed?sig=1' } }),
         );
 
         const res = await get();
         expect(res.status).toBe(502);
         expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][1]?.redirect).toBe('manual');
     });
 
     it('refuses to assert a phone-number-shaped acting actor to Antiphony', async () => {

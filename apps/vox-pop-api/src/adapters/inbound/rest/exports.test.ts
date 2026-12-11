@@ -23,7 +23,11 @@ vi.mock('../../../lib/audio-rendition.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../lib/audio-rendition.js')>();
     return { ...actual, isRenditionReady: vi.fn() };
 });
-vi.mock('../../../lib/antiphony-client.js', () => ({ callAntiphonyJson: vi.fn() }));
+vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/antiphony-client.js')>()),
+    callAntiphonyJson: vi.fn(),
+    fetchAntiphonyAudio: vi.fn(),
+}));
 vi.mock('../../../lib/auth/session-verifier.js', () =>
     import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
 );
@@ -34,7 +38,7 @@ const { app } = await import('../../../app.js');
 const { readInboxPage } = await import('../../../lib/reply-feed.js');
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
 const { isRenditionReady } = await import('../../../lib/audio-rendition.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { callAntiphonyJson, fetchAntiphonyAudio } = await import('../../../lib/antiphony-client.js');
 const { verifyMediaToken, MEDIA_TOKEN_TTL_SECONDS } = await import('../../../lib/media-token.js');
 
 const SOURCE_URL = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
@@ -67,12 +71,13 @@ const get = (qs = '') => app().request(`/api/v1/exports/replies${qs}`, { headers
 
 beforeEach(() => {
     vi.resetAllMocks();
-    // An `original` fallback HEADs the stored blob for its type. No test here
-    // may reach the network.
-    vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => new Response(null, { status: 200, headers: { 'content-type': 'audio/webm;codecs=opus' } })),
-    );
+    // An `original` fallback reads one byte of the stored blob for its type.
+    vi.mocked(fetchAntiphonyAudio).mockImplementation(async () => ({
+        ok: true,
+        body: new Blob(['x']).stream(),
+        contentType: 'audio/webm;codecs=opus',
+        contentLength: 1,
+    }));
     vi.mocked(resolveReplierIdentities).mockResolvedValue(
         profileMap({ id: 'owner-uid', handle: 'my.show' }),
     );

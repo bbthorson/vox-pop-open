@@ -3,8 +3,8 @@ import { buildContentDisposition } from 'shared/utils';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { verifyMediaToken } from '../../../lib/media-token.js';
 import { loadOwnedThreadContext } from '../../../lib/reply-ownership.js';
-import { buildRenditionDownloadUrl } from '../../../lib/audio-rendition.js';
-import { antiphonyAudioAuthHeaders } from '../../../lib/antiphony-client.js';
+import { antiphonyServesRenditions } from '../../../lib/audio-rendition.js';
+import { antiphonyAudioSource, fetchAntiphonyAudio } from '../../../lib/antiphony-client.js';
 import { originalContentType } from '../../../lib/reply-download.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import type { ErrorCode } from '../../../lib/error-codes.js';
@@ -161,38 +161,32 @@ app.openapi(streamRoute, async (c) => {
     const sourceUrl = ctx.target.embed?.url;
     if (!sourceUrl) return notFound();
 
-    // Re-resolved from Antiphony either way, so an `original` reply in a space
-    // gets a freshly signed playback URL rather than one that may have lapsed.
-    const upstreamUrl = claims.format === 'original' ? originalUpstreamUrl(sourceUrl) : buildRenditionDownloadUrl(sourceUrl);
-    if (!upstreamUrl) {
-        // For `mp3`, the resolve route probed before minting, so reaching here
-        // means the flag was set then and is not now: a new resolve would come
-        // back `original`. For `original`, the source is not https. Either way
-        // there is nothing to fetch.
-        logger.error({ postId: claims.postId, format: claims.format }, '[media] no upstream URL for this source');
+    // Read with this app's service auth (`dev.antiphony.audio.getAudio`), for
+    // audio in a space as for public audio: no playback signature is involved.
+    // The source is re-resolved from the post above, so a reply whose audio
+    // was reprocessed since the resolve step serves its current variant.
+    const source = antiphonyAudioSource(sourceUrl);
+    if (!source || (claims.format === 'mp3' && !antiphonyServesRenditions())) {
+        // Not an Antiphony blob (a legacy signed-storage URL), or an `mp3` token
+        // minted while renditions were on and redeemed after they were switched
+        // off: a new resolve would come back `original`. Nothing to fetch.
+        logger.error({ postId: claims.postId, format: claims.format }, '[media] no upstream source for this reply');
         return notFound();
     }
 
-    let upstream: Response;
-    try {
-        upstream = await fetch(upstreamUrl, {
-            headers: await antiphonyAudioAuthHeaders(upstreamUrl),
-            redirect: 'manual',
-            signal: AbortSignal.timeout(30_000),
-        });
-    } catch (err) {
-        logger.error({ err, postId: claims.postId, format: claims.format }, '[media] upstream fetch failed');
-        return notFound();
-    }
-
-    if (!upstream.ok || !upstream.body) {
-        // For `mp3`, near-unreachable: the resolve route HEAD-probed this exact
-        // URL moments ago and renditions are content-addressed and immutable.
-        // For `original` it is more plausible, because a failed probe there only
-        // costs the extension and the token is minted anyway. Logged at error
-        // either way: it means a download the creator asked for did not happen.
+    const upstream = await fetchAntiphonyAudio(c, source, {
+        actingActor: claims.uid,
+        ...(claims.format === 'mp3' ? { format: 'mp3' as const } : {}),
+    });
+    if (!upstream.ok) {
+        // For `mp3`, near-unreachable: the resolve route probed this exact
+        // rendition moments ago and renditions are content-addressed and
+        // immutable. For `original` it is more plausible, because a failed probe
+        // there only costs the extension and the token is minted anyway. Logged
+        // at error either way: it means a download the creator asked for did not
+        // happen.
         logger.error(
-            { status: upstream.status, postId: claims.postId, format: claims.format },
+            { status: upstream.status, code: upstream.code, postId: claims.postId, format: claims.format },
             '[media] the resolve step found this audio but the fetch did not',
         );
         return notFound();
@@ -204,7 +198,7 @@ app.openapi(streamRoute, async (c) => {
     // short-lived credential.
     c.header(
         'Content-Type',
-        claims.format === 'original' ? originalContentType(upstream.headers.get('content-type')) : 'audio/mpeg',
+        claims.format === 'original' ? originalContentType(upstream.contentType) : 'audio/mpeg',
     );
     // The filename rides on the token (signed, so it cannot be tampered with)
     // rather than being recomposed here — recomposing would cost the two profile
@@ -227,8 +221,7 @@ app.openapi(streamRoute, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     // Passed through when the upstream offers it, purely so Android's download
     // notification can show a progress bar instead of a spinner.
-    const length = upstream.headers.get('content-length');
-    if (length) c.header('Content-Length', length);
+    if (upstream.contentLength !== null) c.header('Content-Length', String(upstream.contentLength));
 
     return c.body(upstream.body, 200);
 });
@@ -237,23 +230,6 @@ app.openapi(streamRoute, async (c) => {
 function filenameExtension(filename: string): string {
     const dot = filename.lastIndexOf('.');
     return dot === -1 || dot === filename.length - 1 ? 'mp3' : filename.slice(dot + 1);
-}
-
-/**
- * The stored original's URL, when it is one this route will fetch.
- *
- * https only. The URL is `AudioEmbedView.url`, which Antiphony composes and no
- * client can write (the same trust boundary `antiphonyRenditionUrl` documents),
- * so this is a sanity check on an upstream value rather than an SSRF defence.
- * It is still worth having: a plain-http source would be a downgrade on a route
- * whose URL is a credential.
- */
-function originalUpstreamUrl(sourceUrl: string): string | null {
-    try {
-        return new URL(sourceUrl).protocol === 'https:' ? sourceUrl : null;
-    } catch {
-        return null;
-    }
 }
 
 export { app as mediaRoute };

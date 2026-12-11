@@ -25,15 +25,18 @@ vi.mock('../../../lib/reply-ownership.js', () => ({
 }));
 vi.mock('../../../lib/reply-identity.js', () => ({ resolveReplierIdentities: vi.fn() }));
 vi.mock('../../../lib/audio-rendition.js', async (importOriginal) => {
-    // Keep the real URL builder (its shape is part of what we're asserting);
-    // stub only the network probe.
+    // Keep the real flag; stub only the network probe.
     const actual = await importOriginal<typeof import('../../../lib/audio-rendition.js')>();
     return { ...actual, isRenditionReady: vi.fn() };
 });
 
-vi.mock('../../../lib/antiphony-client.js', () => ({
+// The byte read is mocked at its boundary (`fetchAntiphonyAudio`, covered in
+// `lib/antiphony-client.test.ts`); parsing the source URL stays real.
+const { fetchAntiphonyAudio } = vi.hoisted(() => ({ fetchAntiphonyAudio: vi.fn() }));
+vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/antiphony-client.js')>()),
     callAntiphonyJson: vi.fn(),
-    antiphonyAudioAuthHeaders: vi.fn(() => ({})),
+    fetchAntiphonyAudio,
 }));
 vi.mock('../../../lib/reply-creation.js', () => ({ createReplyOrchestrated: vi.fn() }));
 vi.mock('../../../lib/pending-uploads.js', () => ({
@@ -60,7 +63,8 @@ const { verifyMediaToken } = await import('../../../lib/media-token.js');
 
 // Antiphony's audio proxy — what `AudioEmbedView.url` has been since its
 // contract 0.5.0, and the only shape a rendition can be built from.
-const SOURCE_URL = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
+const SOURCE_CID = 'bafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
+const SOURCE_URL = `https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2F${SOURCE_CID}`;
 
 // A pre-0.5.0 record. Antiphony will not serve a rendition of it, and there is
 // no longer a second provider to fall through to, so it degrades to `original`.
@@ -93,17 +97,17 @@ const promptPost = (title?: string, text = 'the fallback text') =>
 const get = (postId: string) =>
     app().request(`/api/v1/replies/${postId}/download`, { headers: asUser('owner-uid') });
 
-/** What the original-type probe sees: a HEAD on the stored blob. */
-const stubOriginal = (contentType: string | null = 'audio/webm;codecs=opus', status = 200) =>
-    vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => new Response(null, { status, headers: contentType ? { 'content-type': contentType } : {} })),
+/** What the original-type probe sees: a one-byte read of the stored blob, or a failed one. */
+const stubOriginal = (contentType: string | null = 'audio/webm;codecs=opus') =>
+    fetchAntiphonyAudio.mockImplementation(async () =>
+        contentType
+            ? { ok: true, body: new Blob(['x']).stream(), contentType, contentLength: 1 }
+            : { ok: false, status: 502, code: 'UPSTREAM_UNAVAILABLE', message: 'x' },
     );
 
 beforeEach(() => {
     vi.resetAllMocks();
-    // The `original` fallback HEADs the stored blob for its type. No test here
-    // may reach the network.
+    // The `original` fallback reads one byte of the stored blob for its type.
     stubOriginal();
     vi.mocked(resolveReplierIdentities).mockResolvedValue(
         profileMap(
@@ -148,8 +152,8 @@ describe('GET /api/v1/replies/{postId}/download', () => {
     });
 
     it('does not leak the upstream rendition URL to the client', async () => {
-        // The source URL is a signed storage URL with a much longer life than the
-        // media token. Handing it to a browser would undo the scoping above.
+        // The source URL may carry a playback signature with a longer life than
+        // the media token. Handing it to a browser would undo the scoping above.
         vi.mocked(loadOwnedThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(),
@@ -213,8 +217,14 @@ describe('GET /api/v1/replies/{postId}/download', () => {
             filename: 'my-show-best-concert-ever-alice-bsky-social.webm',
             format: 'original',
         });
-        // One HEAD, on the source itself, to learn its type.
-        expect(vi.mocked(global.fetch)).toHaveBeenCalledWith(SOURCE_URL, expect.objectContaining({ method: 'HEAD' }));
+        // One one-byte read, of the source itself (no rendition), to learn its type.
+        expect(fetchAntiphonyAudio).toHaveBeenCalledTimes(1);
+        expect(fetchAntiphonyAudio).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ cid: SOURCE_CID }),
+            expect.objectContaining({ actingActor: 'owner-uid', range: 'bytes=0-0' }),
+        );
+        expect(fetchAntiphonyAudio.mock.calls[0][2]).not.toHaveProperty('format');
     });
 
     it('names an original from its own Content-Type', async () => {
@@ -239,7 +249,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
             root: promptPost('Best Concert Ever?'),
         });
         vi.mocked(isRenditionReady).mockResolvedValue(false);
-        stubOriginal(null, 503);
+        stubOriginal(null);
 
         const res = await get('r1');
         const body = await res.json();

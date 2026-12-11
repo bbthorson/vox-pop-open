@@ -23,9 +23,13 @@ vi.mock('../../../lib/reply-ownership.js', () => ({
     assertViewerOwnsThreadRoot: vi.fn(),
     loadOwnedThreadContext: vi.fn(),
 }));
-vi.mock('../../../lib/antiphony-client.js', () => ({
+// The byte read is mocked at its boundary (`fetchAntiphonyAudio`, covered in
+// `lib/antiphony-client.test.ts`); parsing the source URL stays real.
+const { fetchAntiphonyAudio } = vi.hoisted(() => ({ fetchAntiphonyAudio: vi.fn() }));
+vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/antiphony-client.js')>()),
     callAntiphonyJson: vi.fn(),
-    antiphonyAudioAuthHeaders: vi.fn(() => ({})),
+    fetchAntiphonyAudio,
 }));
 vi.mock('../../../lib/reply-creation.js', () => ({ createReplyOrchestrated: vi.fn() }));
 vi.mock('../../../lib/reply-identity.js', () => ({ resolveReplierIdentities: vi.fn() }));
@@ -54,6 +58,8 @@ const { resolveReplierIdentities } = await import('../../../lib/reply-identity.j
 // contract 0.5.0, and the only shape a rendition can be built from.
 const SOURCE_URL = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
 
+const SOURCE_CID = 'bafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
+
 const FILENAME = 'my-show-best-concert-ever-alice-bsky-social.mp3';
 
 const ownedReply = (audioUrl: string | null = SOURCE_URL) => ({
@@ -79,14 +85,13 @@ const ownedReply = (audioUrl: string | null = SOURCE_URL) => ({
     }),
 });
 
-/** A stub upstream that answers with `mp3-bytes` and its own headers. */
-const stubUpstream = (init: { status?: number; headers?: Record<string, string>; body?: string | null } = {}) =>
-    vi.fn(async () =>
-        new Response(init.body === null ? null : (init.body ?? 'mp3-bytes'), {
-            status: init.status ?? 200,
-            headers: init.headers ?? { 'content-type': 'audio/mpeg', 'content-length': '9' },
-        }),
-    );
+/** A successful read: `mp3-bytes` under the given type and declared length. */
+const audioRead = (init: { body?: string; contentType?: string; contentLength?: number | null } = {}) => ({
+    ok: true as const,
+    body: new Blob([init.body ?? 'mp3-bytes']).stream(),
+    contentType: init.contentType ?? 'audio/mpeg',
+    contentLength: init.contentLength === undefined ? 9 : init.contentLength,
+});
 
 const validToken = () => mintMediaToken({ postId: 'r1', uid: 'owner-uid', filename: FILENAME, format: 'mp3' });
 
@@ -95,7 +100,7 @@ const fetchMedia = async (token: string) => app().request(`/api/v1/media/${encod
 beforeEach(() => {
     vi.mocked(loadOwnedThreadContext).mockReset();
     vi.mocked(loadOwnedThreadContext).mockResolvedValue(ownedReply());
-    vi.stubGlobal('fetch', stubUpstream());
+    fetchAntiphonyAudio.mockImplementation(async () => audioRead());
 });
 
 describe('GET /api/v1/media/{token}', () => {
@@ -123,20 +128,10 @@ describe('GET /api/v1/media/{token}', () => {
 
     it('sets its own headers rather than inheriting the upstream response', async () => {
         // `apps/audio-rendition` set a `Content-Disposition` of its own, and
-        // Antiphony sends `Cache-Control: immutable`. Neither may win: an
-        // upstream filename is one we no longer control, and `immutable` is
-        // wrong for a response addressed by a five-minute credential.
-        vi.stubGlobal(
-            'fetch',
-            stubUpstream({
-                headers: {
-                    'content-type': 'audio/mpeg',
-                    'content-disposition': 'attachment; filename="upstream-wins.mp3"',
-                    'cache-control': 'public, max-age=31536000, immutable',
-                },
-            }),
-        );
-
+        // Antiphony sends `Cache-Control`. Neither may win: an upstream filename
+        // is one we no longer control, and upstream caching is wrong for a
+        // response addressed by a five-minute credential. Only the type and
+        // length come across from the read, by construction.
         const res = await fetchMedia(await validToken());
         expect(res.headers.get('content-disposition')).toContain(FILENAME);
         expect(res.headers.get('content-disposition')).not.toContain('upstream-wins');
@@ -150,7 +145,7 @@ describe('GET /api/v1/media/{token}', () => {
     });
 
     it('omits Content-Length when the upstream does not report one', async () => {
-        vi.stubGlobal('fetch', stubUpstream({ headers: { 'content-type': 'audio/mpeg' } }));
+        fetchAntiphonyAudio.mockResolvedValue(audioRead({ contentLength: null }));
         const res = await fetchMedia(await validToken());
         expect(res.status).toBe(200);
         expect(res.headers.get('content-length')).toBeNull();
@@ -168,14 +163,14 @@ describe('GET /api/v1/media/{token}', () => {
 
         const res = await fetchMedia(await validToken());
         expect(res.status).toBe(404);
-        expect(global.fetch).not.toHaveBeenCalled();
+        expect(fetchAntiphonyAudio).not.toHaveBeenCalled();
     });
 
     it('404s a forged or expired token before touching Antiphony', async () => {
         const res = await fetchMedia('not.a.token');
         expect(res.status).toBe(404);
         expect(loadOwnedThreadContext).not.toHaveBeenCalled();
-        expect(global.fetch).not.toHaveBeenCalled();
+        expect(fetchAntiphonyAudio).not.toHaveBeenCalled();
     });
 
     it('reports every failure as the same opaque 404', async () => {
@@ -209,21 +204,21 @@ describe('GET /api/v1/media/{token}', () => {
         vi.mocked(loadOwnedThreadContext).mockResolvedValue(ownedReply(null));
         const res = await fetchMedia(await validToken());
         expect(res.status).toBe(404);
-        expect(global.fetch).not.toHaveBeenCalled();
+        expect(fetchAntiphonyAudio).not.toHaveBeenCalled();
     });
 
     it('404s rather than relaying an upstream failure', async () => {
-        // Near-unreachable (the resolve route HEAD-probed this exact URL), but if
+        // Near-unreachable (the resolve route probed this exact read), but if
         // the probe and the fetch ever disagree the creator must get a clean
         // failure, not a 502 body served as audio.
-        vi.stubGlobal('fetch', stubUpstream({ status: 404, body: 'nope' }));
+        fetchAntiphonyAudio.mockResolvedValue({ ok: false, status: 502, code: 'UPSTREAM_UNAVAILABLE', message: 'x' });
         const res = await fetchMedia(await validToken());
         expect(res.status).toBe(404);
         expect(res.headers.get('content-type')).toContain('application/json');
     });
 
-    it('404s when the upstream fetch throws', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('ECONNREFUSED'); }));
+    it('404s when the audio is gone upstream', async () => {
+        fetchAntiphonyAudio.mockResolvedValue({ ok: false, status: 404, code: 'AUDIO_NOT_FOUND', message: 'x' });
         const res = await fetchMedia(await validToken());
         expect(res.status).toBe(404);
     });
@@ -231,11 +226,12 @@ describe('GET /api/v1/media/{token}', () => {
     it('fetches the rendition, never the raw source blob', async () => {
         await fetchMedia(await validToken());
 
-        // `?format=mp3` appended to the proxy URL — an append, not a second
-        // service in the path, since `apps/audio-rendition` was deleted.
-        const called = vi.mocked(global.fetch).mock.calls[0][0] as string;
-        expect(called).toContain('api.antiphony.dev/api/v1/audio');
-        expect(called).toContain('format=mp3');
+        // The reply's own CID, read as an mp3 rendition, as the token's owner.
+        expect(fetchAntiphonyAudio).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ cid: SOURCE_CID }),
+            { actingActor: 'owner-uid', format: 'mp3' },
+        );
     });
 });
 
@@ -252,9 +248,8 @@ describe('GET /api/v1/media/{token} — original format', () => {
         mintMediaToken({ postId: 'r1', uid: 'owner-uid', filename: ORIGINAL_NAME, format: 'original' });
 
     it('streams the stored original as a named attachment', async () => {
-        vi.stubGlobal(
-            'fetch',
-            stubUpstream({ body: 'webm-bytes', headers: { 'content-type': 'audio/webm;codecs=opus' } }),
+        fetchAntiphonyAudio.mockResolvedValue(
+            audioRead({ body: 'webm-bytes', contentType: 'audio/webm;codecs=opus', contentLength: null }),
         );
         const res = await fetchMedia(await originalToken());
 
@@ -269,13 +264,18 @@ describe('GET /api/v1/media/{token} — original format', () => {
 
     it('fetches the source itself, not a rendition', async () => {
         await fetchMedia(await originalToken());
-        const called = vi.mocked(global.fetch).mock.calls[0][0] as string;
-        expect(called).toBe(SOURCE_URL);
+        // No `format`: the stored bytes themselves.
+        expect(fetchAntiphonyAudio).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ cid: SOURCE_CID }),
+            { actingActor: 'owner-uid' },
+        );
     });
 
     it('serves an unrecognised upstream type as an opaque download', async () => {
-        // A capability URL on the API origin must never render as a page.
-        vi.stubGlobal('fetch', stubUpstream({ headers: { 'content-type': 'text/html' } }));
+        // An audio type with no known extension still downloads, as bytes: a
+        // capability URL on the API origin must never render as anything.
+        fetchAntiphonyAudio.mockResolvedValue(audioRead({ contentType: 'audio/x-unheard-of' }));
         const res = await fetchMedia(await originalToken());
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('application/octet-stream');
@@ -287,11 +287,11 @@ describe('GET /api/v1/media/{token} — original format', () => {
         expect(res.status).toBe(200);
     });
 
-    it('refuses a non-https source', async () => {
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue(ownedReply('http://example.com/a.webm'));
+    it('refuses a source that is not an Antiphony blob', async () => {
+        vi.mocked(loadOwnedThreadContext).mockResolvedValue(ownedReply('https://example.com/a.webm'));
         const res = await fetchMedia(await originalToken());
         expect(res.status).toBe(404);
-        expect(global.fetch).not.toHaveBeenCalled();
+        expect(fetchAntiphonyAudio).not.toHaveBeenCalled();
     });
 
     it('re-checks ownership, exactly as the mp3 path does', async () => {
@@ -302,7 +302,7 @@ describe('GET /api/v1/media/{token} — original format', () => {
         });
         const res = await fetchMedia(await originalToken());
         expect(res.status).toBe(404);
-        expect(global.fetch).not.toHaveBeenCalled();
+        expect(fetchAntiphonyAudio).not.toHaveBeenCalled();
     });
 });
 
@@ -325,7 +325,7 @@ describe('resolve → fetch, end to end', () => {
         );
 
         // Leg 1 — the authenticated resolve. `isRenditionReady` is not mocked in
-        // this file, so the HEAD probe goes to the same stubbed fetch and
+        // this file, so its one-byte probe goes to the same mocked read and
         // succeeds, exactly as a warm rendition would.
         const resolved = await app().request('/api/v1/replies/r1/download', {
             headers: asUser('owner-uid'),

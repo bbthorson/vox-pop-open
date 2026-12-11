@@ -1,24 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Context } from 'hono';
 
 /**
- * Tests for the rendition-provider selection in `lib/audio-rendition.ts`.
- *
- * The validation in `antiphonyRenditionUrl` is the load-bearing part and the
- * reason this file exists. `format` means nothing to `storage.googleapis.com`,
- * which would answer with the webm/opus original — so appending the parameter
- * blindly would serve an unimportable file under an `.mp3` name. That is worse
- * than the honest `original` fallback, because it looks like it worked.
- *
- * Mirrors `apps/telephony/src/lib/config.test.ts`, which asserts the same
- * property for the IVR's copy of this logic (PR #896).
+ * Tests for `lib/audio-rendition.ts`: the kill switch, and the probe that lets
+ * the download route choose `mp3` or the honest `original` before the creator
+ * clicks. The read itself (`fetchAntiphonyAudio`) is covered in
+ * `antiphony-client.test.ts`; here it is mocked to its outcomes.
  */
 
-const { antiphonyServesRenditions, antiphonyRenditionUrl, buildRenditionDownloadUrl } =
-    await import('./audio-rendition.js');
+const { fetchAntiphonyAudio } = vi.hoisted(() => ({ fetchAntiphonyAudio: vi.fn() }));
+vi.mock('./antiphony-client.js', () => ({ fetchAntiphonyAudio }));
 
-const ANTIPHONY_PROXY = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiabc';
-const SIGNED_GCS =
-    'https://storage.googleapis.com/antiphony-core.firebasestorage.app/blobs/voxpop/bafkreiabc?X-Goog-Signature=abc';
+const { antiphonyServesRenditions, isRenditionReady } = await import('./audio-rendition.js');
+
+const SOURCE = { blobPath: 'blobs/voxpop/bafkreiabc', cid: 'bafkreiabc' };
+const c = {} as Context;
 
 beforeEach(() => {
     // `AUDIO_RENDITION_FUNCTION_URL` was seeded here until `apps/audio-rendition`
@@ -43,95 +39,44 @@ describe('antiphonyServesRenditions', () => {
     });
 });
 
-describe('antiphonyRenditionUrl', () => {
-    it('appends format to an Antiphony audio-proxy URL', () => {
-        const url = antiphonyRenditionUrl(ANTIPHONY_PROXY);
-        expect(url).not.toBeNull();
-        const parsed = new URL(url!);
-        expect(parsed.searchParams.get('format')).toBe('mp3');
-        // The blob reference survives untouched — this is an append, not a
-        // rewrite, because `AudioEmbedView.url` already IS the proxy URL.
-        expect(parsed.searchParams.get('url')).toBe('blobs/voxpop/bafkreiabc');
+describe('isRenditionReady', () => {
+    it('serves nothing while the flag is unset, without calling Antiphony', async () => {
+        // The flag is the only switch. Unset means no rendition at all, and the
+        // download degrades to the raw stored blob rather than 500ing.
+        await expect(isRenditionReady(c, SOURCE, 'u1')).resolves.toBe(false);
+        expect(fetchAntiphonyAudio).not.toHaveBeenCalled();
     });
 
-    it("keeps a reply's playback signature: Antiphony signs the blob, not the format", () => {
-        // Reply audio lives in a space and plays only with `exp` + `sig`. Antiphony
-        // leaves `format` out of the signature, so the rendition is the same URL
-        // with one more parameter, and dropping the signature would 404 it.
-        const parsed = new URL(antiphonyRenditionUrl(`${ANTIPHONY_PROXY}&exp=1760003600&sig=AbC_-123`)!);
-        expect(parsed.searchParams.get('format')).toBe('mp3');
-        expect(parsed.searchParams.get('exp')).toBe('1760003600');
-        expect(parsed.searchParams.get('sig')).toBe('AbC_-123');
-    });
-
-    it('refuses a signed storage URL', () => {
-        // The whole point. GCS ignores `format` and serves the webm original.
-        expect(antiphonyRenditionUrl(SIGNED_GCS)).toBeNull();
-    });
-
-    it('refuses anything that is not the audio proxy path', () => {
-        expect(antiphonyRenditionUrl('https://api.antiphony.dev/api/v1/posts/r1')).toBeNull();
-        // Same host, adjacent path — matching the path and not just the origin is
-        // what stops a stray URL being decorated with a parameter it ignores.
-        expect(antiphonyRenditionUrl('https://api.antiphony.dev/api/v1/audio/upload?url=blobs%2Fx')).toBeNull();
-    });
-
-    it('refuses a proxy URL with no blob to derive from', () => {
-        expect(antiphonyRenditionUrl('https://api.antiphony.dev/api/v1/audio')).toBeNull();
-        expect(antiphonyRenditionUrl('https://api.antiphony.dev/api/v1/audio?url=')).toBeNull();
-    });
-
-    it('refuses non-https and unparseable input', () => {
-        expect(antiphonyRenditionUrl('http://api.antiphony.dev/api/v1/audio?url=blobs%2Fx')).toBeNull();
-        expect(antiphonyRenditionUrl('not a url')).toBeNull();
-        expect(antiphonyRenditionUrl('')).toBeNull();
-    });
-
-    it('overwrites rather than duplicates an existing format', () => {
-        const url = antiphonyRenditionUrl(`${ANTIPHONY_PROXY}&format=wav`);
-        expect(new URL(url!).searchParams.getAll('format')).toEqual(['mp3']);
-    });
-});
-
-describe('buildRenditionDownloadUrl', () => {
-    it('serves nothing while the flag is unset', () => {
-        // The flag is no longer a chooser between two providers — it is the only
-        // switch. Unset means no rendition at all, and the download degrades to
-        // the raw stored blob rather than 500ing.
-        expect(buildRenditionDownloadUrl(ANTIPHONY_PROXY)).toBeNull();
-        expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
-    });
-
-    it('returns Antiphony\'s URL once the flag is set', () => {
-        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
-        const url = buildRenditionDownloadUrl(ANTIPHONY_PROXY);
-        expect(url).toContain('api.antiphony.dev');
-        expect(url).toContain('format=mp3');
-        // Antiphony sets no `Content-Disposition`, so there is no filename to
-        // send it — the BFF's media route owns that header now, which is why
-        // this function no longer takes one.
-        expect(url).not.toContain('filename');
-    });
-
-    it('returns null for a source Antiphony cannot serve, rather than falling through', () => {
-        // This is the behaviour change from deleting `apps/audio-rendition`.
-        // A legacy record carrying a signed storage URL used to fall THROUGH to
-        // that service; there is nothing to fall through to now, so it degrades
-        // to `original`. Serving the webm under an `.mp3` name would be worse.
-        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
-        expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
-    });
-
-    it('ignores a stale AUDIO_RENDITION_FUNCTION_URL in the environment', () => {
-        // The deleted service's var. If it is still set somewhere — a stale
-        // wrangler entry, a developer's shell — it must have no effect at all,
-        // because the host it names is gone and a URL pointing there would fail
-        // the probe on every download instead of degrading cleanly.
+    it('ignores a stale AUDIO_RENDITION_FUNCTION_URL in the environment', async () => {
+        // The deleted service's var must have no effect at all.
         vi.stubEnv('AUDIO_RENDITION_FUNCTION_URL', 'https://fn.example/audioRendition');
-        expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
+        await expect(isRenditionReady(c, SOURCE, 'u1')).resolves.toBe(false);
+        expect(fetchAntiphonyAudio).not.toHaveBeenCalled();
+    });
 
+    it('probes one byte of the mp3 rendition as the viewer, and releases the body', async () => {
         vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
-        expect(buildRenditionDownloadUrl(ANTIPHONY_PROXY)).toContain('api.antiphony.dev');
-        expect(buildRenditionDownloadUrl(SIGNED_GCS)).toBeNull();
+        const cancel = vi.fn().mockResolvedValue(undefined);
+        fetchAntiphonyAudio.mockResolvedValue({
+            ok: true,
+            body: { cancel },
+            contentType: 'audio/mpeg',
+            contentLength: 1,
+        });
+
+        await expect(isRenditionReady(c, SOURCE, 'u-viewer')).resolves.toBe(true);
+        expect(fetchAntiphonyAudio).toHaveBeenCalledWith(
+            c,
+            SOURCE,
+            expect.objectContaining({ actingActor: 'u-viewer', format: 'mp3', range: 'bytes=0-0' }),
+        );
+        expect(cancel).toHaveBeenCalled();
+    });
+
+    it('fails closed onto the raw blob when the rendition cannot be read', async () => {
+        // Antiphony can fail a transcode; a worse download beats a broken one.
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
+        fetchAntiphonyAudio.mockResolvedValue({ ok: false, status: 404, code: 'AUDIO_NOT_FOUND', message: 'x' });
+        await expect(isRenditionReady(c, SOURCE, 'u1')).resolves.toBe(false);
     });
 });

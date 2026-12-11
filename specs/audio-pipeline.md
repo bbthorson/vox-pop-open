@@ -93,10 +93,17 @@ rather than here (§ 2). Nor the plan gate: scoring only runs when the prompt au
   flat: Antiphony fixes a blob's visibility at its first upload, so a flat fallback would
   publish a private reply permanently. Reply creation fails the same way.
 - **Record Creation:** Client calls `POST /api/v1/replies` with the blob ref as the audio embed. The BFF forwards the canonical write to Antiphony, placed in the prompt's reply space (created lazily for prompts from before reply spaces), and performs local app-enrichment record creation. Every reply-creating path (`POST /replies`, the pending bind, telephony, the inbound webhook) goes through `createReplyOrchestrated` in [`reply-creation.ts`](../apps/vox-pop-api/src/lib/reply-creation.ts), which asks Antiphony for `processing: { transcribe: true, denoise: true }`.
-- **Playback URLs for replies are signed.** A reply's `embed.url` carries `exp` + `sig` and
-  expires within the hour. It is a credential, not an address: nothing stores one (the mobile
-  inbox cache drops it), and the BFF's own byte fetches and mp3 renditions carry the signature
-  through for that one request. Prompts are flat, so their URLs are unsigned and stable.
+- **Playback URLs for replies are signed.** A reply's `embed.url` carries a playback
+  signature (`exp` + `sig`) and expires within the hour. It is a credential for the browser or
+  phone that plays it, not an address: nothing stores one (the mobile inbox cache drops it).
+  Prompts are flat, so their URLs are unsigned and stable.
+- **The BFF reads bytes as itself, never with a playback signature.** Every server-side byte
+  read (the prompt audio route, the creator download and its probes) takes the CID from
+  `embed.url` and calls `dev.antiphony.audio.getAudio` with the app's own service auth
+  (`fetchAntiphonyAudio` in
+  [`antiphony-client.ts`](../apps/vox-pop-api/src/lib/antiphony-client.ts)). Antiphony scopes
+  that read to this app's tenancy, so audio in a space and public audio are read the same way,
+  and the signature in the URL is ignored.
 
 ### Storage Layout
 There is no Vox Pop storage layout for canonical audio: Antiphony owns the blob, addressed by
@@ -236,9 +243,9 @@ cluster, and **`functions/` itself is gone** (2026-08-15, Phase A step 3 of
 transcoder that was its last inhabitant moved to its own Cloud Run service,
 `apps/audio-rendition` — and **that is gone too** (2026-08-19/20, #914), along
 with `AUDIO_RENDITION_FUNCTION_URL` and telephony's
-`TELEPHONY_AUDIO_FUNCTION_URL`. Antiphony now serves the mp3 itself from its
-audio route's `?format=mp3`; the BFF only *names* the rendition URL and confirms
-it is servable, in
+`TELEPHONY_AUDIO_FUNCTION_URL`. Antiphony now serves the mp3 itself (`getAudio` with
+`format: 'mp3'`; the audio route's `?format=mp3` for players such as Twilio); the
+BFF reads it, after a one-byte probe confirms it is servable, in
 [`lib/audio-rendition.ts`](../apps/vox-pop-api/src/lib/audio-rendition.ts).
 The rendition converts webm/opus → mp3 for Twilio `<Play>` and other consumers
 that cannot decode opus. Nothing here re-encodes the canonical blob, because

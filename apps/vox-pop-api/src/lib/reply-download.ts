@@ -1,8 +1,8 @@
 import type { Context } from 'hono';
 import type { ReplierForOwner } from 'shared/types/views';
 import { buildAudioDownloadFilename, phoneLastFour } from 'shared/utils';
-import { buildRenditionDownloadUrl, isRenditionReady } from './audio-rendition.js';
-import { antiphonyAudioAuthHeaders } from './antiphony-client.js';
+import { isRenditionReady } from './audio-rendition.js';
+import { antiphonyAudioSource, fetchAntiphonyAudio, type AntiphonyAudioSource } from './antiphony-client.js';
 import { MEDIA_TOKEN_TTL_SECONDS, mediaDownloadUrl, mintMediaToken } from './media-token.js';
 import { logger } from './logger.js';
 
@@ -117,34 +117,31 @@ export function originalContentType(contentType: string | null | undefined): str
 const ORIGINAL_PROBE_TIMEOUT_MS = 5_000;
 
 /**
- * HEAD the stored original for its `Content-Type`. Null on any failure.
+ * Read the stored original's `Content-Type` with a one-byte read. Null on any
+ * failure.
  *
  * A failed probe does not fail the download: the name falls back to `.webm`
  * and the media route tries the real fetch anyway. The probe only decides the
  * extension, and a wrong-but-likely extension beats refusing a download the
  * media route might still serve.
  */
-async function probeOriginalContentType(sourceUrl: string): Promise<string | null> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), ORIGINAL_PROBE_TIMEOUT_MS);
-    try {
-        const res = await fetch(sourceUrl, {
-            method: 'HEAD',
-            headers: await antiphonyAudioAuthHeaders(sourceUrl, 'HEAD'),
-            redirect: 'manual',
-            signal: controller.signal,
-        });
-        if (!res.ok) {
-            logger.warn({ status: res.status }, '[download] original probe failed; naming it .webm');
-            return null;
-        }
-        return res.headers.get('content-type');
-    } catch (err) {
-        logger.warn({ err }, '[download] original probe errored; naming it .webm');
+async function probeOriginalContentType(
+    c: Context,
+    source: AntiphonyAudioSource | null,
+    actingActor: string,
+): Promise<string | null> {
+    if (!source) return null;
+    const probe = await fetchAntiphonyAudio(c, source, {
+        actingActor,
+        range: 'bytes=0-0',
+        timeoutMs: ORIGINAL_PROBE_TIMEOUT_MS,
+    });
+    if (!probe.ok) {
+        logger.warn({ status: probe.status, code: probe.code }, '[download] original probe failed; naming it .webm');
         return null;
-    } finally {
-        clearTimeout(timer);
     }
+    await probe.body.cancel().catch(() => undefined);
+    return probe.contentType;
 }
 
 /**
@@ -164,9 +161,8 @@ function withExtension(filename: string, extension: string): string {
  * Resolve where a reply's audio should be fetched from.
  *
  * Probing (rather than optimistically returning the URL) is what lets the
- * fallback exist at all: Antiphony rejects sources it does not serve, and a link
- * that 404s after the click has no recovery path in the UI. The HEAD also warms
- * the cache, so the streaming route's GET is a cache hit rather than a second
+ * fallback exist at all: a transcode can fail, and a link that 404s after the
+ * click has no recovery path in the UI. The probe also warms the cache, so the streaming route's GET is a cache hit rather than a second
  * transcode — see `isRenditionReady` for why that is still true against
  * Antiphony, and what it costs.
  */
@@ -175,12 +171,14 @@ export async function resolveReplyDownload(
     args: { postId: string; uid: string; sourceUrl: string; filename: string },
 ): Promise<ResolvedReplyDownload> {
     const { postId, uid, sourceUrl, filename } = args;
-    const renditionUrl = buildRenditionDownloadUrl(sourceUrl);
-    if (renditionUrl && (await isRenditionReady(renditionUrl))) {
-        // The rendition URL is NOT what the client gets. It goes to
-        // `/api/v1/media/{token}` on this service instead, which streams those
-        // same bytes and sets `Content-Disposition` — the header no upstream sets
-        // any more, carrying a filename only Vox Pop can compose. See
+    // Null for a source that is not an Antiphony blob (a legacy signed-storage
+    // URL): nothing to probe, so it falls through to `original`, and the media
+    // route answers 404 for it.
+    const source = antiphonyAudioSource(sourceUrl);
+    if (source && (await isRenditionReady(c, source, uid))) {
+        // The client gets `/api/v1/media/{token}` on this service, which streams
+        // the rendition and sets `Content-Disposition` — the header Antiphony
+        // doesn't set, carrying a filename only Vox Pop can compose. See
         // `rest/media.ts` for that argument and `lib/media-token.ts` for the
         // token's scope.
         const token = await mintMediaToken({ postId, uid, filename, format: 'mp3' });
@@ -199,7 +197,7 @@ export async function resolveReplyDownload(
     // navigated the dashboard tab to the audio (`docs/ux-audit-2026-07.md`
     // R11). The media route sets the header, so both formats now save the same
     // way, under a name whose extension matches the bytes.
-    const originalName = withExtension(filename, originalExtension(await probeOriginalContentType(sourceUrl)));
+    const originalName = withExtension(filename, originalExtension(await probeOriginalContentType(c, source, uid)));
     const token = await mintMediaToken({ postId, uid, filename: originalName, format: 'original' });
     return {
         url: mediaDownloadUrl(c, token),
