@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-12
+last_validated: 2026-12-11
 ---
 
 # Mobile ↔ web parity checklist
@@ -18,7 +18,7 @@ Web reference: `apps/web/src/components/features/dashboard/`. Mobile:
 | Tab | List | Detail | The question it answers |
 |---|---|---|---|
 | **Prompts** | Your prompts | **Performance** of that prompt | *Is this prompt getting interaction?* |
-| **Replies** | Every reply (voicemail) | The reply: playback, transcript, summary, actions | *What did people say?* |
+| **Replies** | Every reply (voicemail) | The reply: playback, transcript, scores, actions | *What did people say?* |
 | **Relationships** | People, as an opinionated CRM | The person: notes, tags, label, activity, merge | *Who are these people to me?* |
 
 Replies is the join: each reply belongs to a prompt (Prompts) and comes from a
@@ -29,7 +29,9 @@ person (Relationships), so the reply detail links out to both.
 - **List:** title, live/archived state, reply count, and the row actions
   (share, archive/activate).
 - **Detail = performance.** Web's `PromptDetailPanel` shows, top to bottom:
-  1. **Reach** — views, listens (once counted), reply rate (replies ÷ views).
+  1. **Reach** — views, listens (once counted: the beacon and counters accept
+     `listen`, but no client sends one yet, so the tile stays hidden), reply
+     rate (replies ÷ views).
      Tells distribution problems (low views → reshare) from prompt problems
      (high views, low reply rate → rewrite). Spec: `specs/prompt-reach-analytics.md`.
   2. **Summary metrics** — reply count, average engagement score.
@@ -42,9 +44,11 @@ person (Relationships), so the reply detail links out to both.
 ### Replies — list and detail
 
 - **List:** newest first; filter by live/archived and by prompt; search.
-- **Detail:** audio playback, transcript, summary, sentiment, archive/restore,
-  next/previous within the filter. Should show **which prompt** it answers and
-  **who** sent it, each tappable.
+- **Detail:** audio playback, download, transcript, AI scores (sentiment,
+  energy, engagement), archive/restore, next/previous within the filter, plus
+  **which prompt** it answers and **who** sent it, each tappable. No new reply
+  gets a written summary since 2026-10-07 (Clef cannot write text); mobile
+  still renders a legacy `summary` when one exists, web does not.
 
 ### Relationships — an opinionated contacts CRM
 
@@ -83,11 +87,16 @@ Legend: ✅ parity · 🟡 partial · ❌ missing · ➖ intentionally web-only.
 
 ### Replies
 - ✅ Feed, live/archived/all filter, per-prompt filter, search
-- ✅ Playback, transcript, summary, archive/restore, pager
+- ✅ Playback, download, transcript, archive/restore, pager
+- ❌ AI scores on the reply detail — web's `ReplyDetailPanel` shows sentiment,
+  energy and engagement chips; mobile's `app/replies/[id].tsx` shows none of
+  them (the Prompts detail does carry the sentiment breakdown)
+- ➖ Summary: nothing writes one any more; mobile shows a legacy one, web never does
 - ✅ Prompt context line links to the prompt detail (web: `?tab=prompts&promptId=`)
 - ✅ "View in Relationships" link to the sender's person page, shown when the sender is in the audience rollup (web: same, for handle accounts)
 - ❌ Bulk export (`inbox.bulk-export`) — ➖ acceptable web-only
-- 🟡 Reply spaces (`inbox.reply-spaces`, status: building) — track with web
+- ➖ Bulk export is API-first even on web (an API key from Developer settings, which is a web-only section)
+- 🟡 Reply spaces (`inbox.reply-spaces`, status: building) — server-side, so both clients get it; track with web
 
 ### Relationships
 - ✅ Audience rollup list, person detail, notes/tags/label (offline via outbox)
@@ -106,10 +115,11 @@ Legend: ✅ parity · 🟡 partial · ❌ missing · ➖ intentionally web-only.
   rollup's all-time count; the screen says so rather than claiming nothing happened.
 
 ### Settings / account
-- ✅ Profile, call routing, notifications, account sections — same order, from the shared registry
+- ✅ Profile, account, notifications, Phone & voicemail — same groups and order on both apps, from `SETTINGS_SECTIONS` / `settingsGroupsFor` in `packages/shared/types/settings.ts`
+- ➖ Web & embed, inbound webhooks and Developers (API keys) — web only, by the registry's `platforms`; the screening allowlist and "Answer in the app" are mobile only
 - ➖ Email: removed on both (2026-10-28). Sign-in is AT Protocol only
-- ➖ Organizations section: web lists memberships; mobile keeps its read-only list under Account. Org management is the org's own settings on neither yet
-- 🟡 Bluesky disconnect: mobile only
+- ✅ Organizations: its own section on both apps since 2026-12-04, listed only to a member, read-only. Org management is the org's own settings on neither yet
+- 🟡 Bluesky disconnect: mobile only (web's Account shows the identity read-only)
 - ❌ Analytics beyond the Prompts detail — none planned separately
 - ➖ Admin console
 
@@ -125,12 +135,12 @@ Prompt performance is the fifth (Prompts detail).
 
 Web has component tests for every panel above
 (`PromptDetailPanel.test.tsx`, `ReplyDetailPanel.test.tsx`,
-`PersonDetailPanel.test.tsx`, …) plus Playwright. Mobile has 36 pure-logic test
-files and zero screen tests.
+`PersonDetailPanel.test.tsx`, …) plus Playwright. Mobile has 54 test files, 11 of them screen tests (10 under
+`apps/mobile/src/test/screens/`, plus `AudioDot.screen.test.tsx`).
 
 - ✅ Screen-test harness in `apps/mobile` (vitest + react-native-web; see the README § Testing)
-- 🟡 Screen tests: the three tabs, prompt detail, the person detail and the reply detail's links are covered; still to do: reply detail playback/actions, composer, settings
-- 🟡 Maestro flows (`apps/mobile/.maestro/`): sign in → record → play → archive, and Relationships, wired into `.github/workflows/mobile-e2e.yml` (opt-in, not a required check). All three pass locally (API 34 emulator, Maestro 2.0.0, 2026-10-19); a full green CI run is still to come. Getting there fixed a blank New prompt screen, a crash on publishing a prompt, and an empty People rollup in the dev seed
+- 🟡 Screen tests: the three tabs, prompt detail, person detail, the reply detail's links, the settings hub and the profile section are covered; still to do: reply detail playback/actions, the composer (`app/prompts/new.tsx`), and the other settings sections
+- 🟡 Maestro flows (`apps/mobile/.maestro/`): sign in → record → play → archive, and Relationships, wired into `.github/workflows/mobile-e2e.yml` (opt-in, not a required check). All three passed locally (API 34 emulator, Maestro 2.0.0, 2026-10-19). CI has **never** been green: the last real runs (manual dispatch, 2026-10-16 to 2026-10-18) all failed, and since then it runs only on a PR labelled `mobile-e2e`, so every run since has been skipped. Getting there fixed a blank New prompt screen, a crash on publishing a prompt, and an empty People rollup in the dev seed
 
 ## Suggested order
 
@@ -138,4 +148,5 @@ files and zero screen tests.
 2. ~~`app/prompts/[id].tsx` showing Reach, summary, sentiment, replies.~~ — done.
 3. ~~Link prompt and sender from the reply detail.~~ — done.
 4. ~~Screen-test harness~~ and ~~tab tests~~ — done; remaining details next.
-5. ~~Maestro smoke flow~~ — written, wired into CI (`mobile-e2e.yml`) and passing locally; the first green CI run is pending.
+5. ~~Maestro smoke flow~~ — written, wired into CI (`mobile-e2e.yml`) and passing locally; the first green CI run is pending (none since the October failures).
+6. Sentiment / energy / engagement on the mobile reply detail — the one ❌ left in Replies.
