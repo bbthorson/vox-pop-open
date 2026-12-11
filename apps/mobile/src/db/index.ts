@@ -19,6 +19,15 @@ export type LifecycleStatus = 'active' | 'dormant' | 'archived';
  * which is a platform concern, so archive is the terminal action.
  */
 export type ReplyInboxStatus = 'live' | 'archived';
+
+/**
+ * The AI score enums. Type-only and taken from the wire mirror, which is
+ * contract-tested against the BFF's openapi.json, so the cache columns cannot
+ * name a value the server never sends. `import type` is erased, so this adds no
+ * runtime edge between the DB barrel and the services.
+ */
+export type { ReplyEnergyLevel, ReplySentiment } from '@/services/reply-wire';
+import type { ReplyEnergyLevel, ReplySentiment } from '@/services/reply-wire';
 export type ScreeningAction = 'allow' | 'screen';
 export type ScreeningSource = 'manual' | 'contact-sync' | 'callback';
 
@@ -95,6 +104,11 @@ export interface InboxRow {
     duration_ms: number | null;
     transcript: string | null;
     summary: string | null;
+    /** AI scores (owner-tier, server-owned). NULL until the reply is scored. */
+    sentiment: ReplySentiment | null;
+    energy_level: ReplyEnergyLevel | null;
+    /** 1–10. Compare against null, never truthiness. */
+    engagement_score: number | null;
     is_unread: number; // 0/1
     /**
      * App-layer inbox lifecycle. Written by both sides now that the device has

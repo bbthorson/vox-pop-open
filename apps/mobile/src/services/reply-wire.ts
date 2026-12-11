@@ -17,7 +17,7 @@ import type { InboxRow } from '@/db';
  *
  * **Deliberately partial.** Only the fields mobile actually renders are
  * modelled. Zod strips unknown keys, so the owner-tier clusters we don't show
- * yet (notes, sentiment, energy, engagement, aiLabels) are dropped rather than
+ * yet (aiLabels, aiStatus) are dropped rather than
  * carried — adding one here is all it takes to surface it later.
  *
  * **This module is pure** — no `op-sqlite`, no `react-native`, no `expo-*`.
@@ -69,6 +69,16 @@ const ReplyEmbedSchema = z.object({
     durationMs: z.number().int().min(0).optional(),
 });
 
+/**
+ * The AI scores' wire enums, as the BFF's `ComposedReplyViewSchema` declares
+ * them. Exported so `db/index.ts` can type the cache columns from the same
+ * values rather than a second copy.
+ */
+export const ReplySentimentSchema = z.enum(['Positive', 'Negative', 'Neutral']);
+export type ReplySentiment = z.infer<typeof ReplySentimentSchema>;
+export const ReplyEnergyLevelSchema = z.enum(['High', 'Low', 'Neutral']);
+export type ReplyEnergyLevel = z.infer<typeof ReplyEnergyLevelSchema>;
+
 /** One item from `GET /api/v1/replies/feed`. */
 export const ReplyWireSchema = z.object({
     uri: z.string(),
@@ -96,6 +106,10 @@ export const ReplyWireSchema = z.object({
     /** The prompt owner's private notes. Owner-tier, so absent for other viewers. */
     notes: z.string().optional(),
     aiSummary: z.string().optional(),
+    /** Owner-tier AI scores. Absent until Clef has scored the reply. */
+    sentiment: ReplySentimentSchema.optional(),
+    energyLevel: ReplyEnergyLevelSchema.optional(),
+    engagementScore: z.number().min(1).max(10).optional(),
 });
 export type ReplyWire = z.infer<typeof ReplyWireSchema>;
 
@@ -167,6 +181,9 @@ export function toInboxRow(wire: ReplyWire, now: number = Date.now()): InboxRow 
         duration_ms: wire.embed?.durationMs ?? null,
         transcript: wire.transcription ?? null,
         summary: wire.aiSummary ?? null,
+        sentiment: wire.sentiment ?? null,
+        energy_level: wire.energyLevel ?? null,
+        engagement_score: wire.engagementScore ?? null,
         is_unread: wire.isRead ? 0 : 1,
         status: wire.status,
         notes: wire.notes ?? null,

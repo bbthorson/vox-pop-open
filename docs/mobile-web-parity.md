@@ -88,9 +88,10 @@ Legend: ✅ parity · 🟡 partial · ❌ missing · ➖ intentionally web-only.
 ### Replies
 - ✅ Feed, live/archived/all filter, per-prompt filter, search
 - ✅ Playback, download, transcript, archive/restore, pager
-- ❌ AI scores on the reply detail — web's `ReplyDetailPanel` shows sentiment,
-  energy and engagement chips; mobile's `app/replies/[id].tsx` shows none of
-  them (the Prompts detail does carry the sentiment breakdown)
+- ✅ AI scores on the reply detail — sentiment, energy and engagement chips under
+  "Insights", with web's labels (cached as `inbox_cache` columns, migration v8)
+- 🟡 Web's "Insights isn't in your plan" upsell (`aiStatus: 'gated'`) is not on mobile;
+  a gated reply just shows no chips
 - ➖ Summary: nothing writes one any more; mobile shows a legacy one, web never does
 - ✅ Prompt context line links to the prompt detail (web: `?tab=prompts&promptId=`)
 - ✅ "View in Relationships" link to the sender's person page, shown when the sender is in the audience rollup (web: same, for handle accounts)
@@ -139,7 +140,7 @@ Web has component tests for every panel above
 `apps/mobile/src/test/screens/`, plus `AudioDot.screen.test.tsx`).
 
 - ✅ Screen-test harness in `apps/mobile` (vitest + react-native-web; see the README § Testing)
-- 🟡 Screen tests: the three tabs, prompt detail, person detail, the reply detail's links, the settings hub and the profile section are covered; still to do: reply detail playback/actions, the composer (`app/prompts/new.tsx`), and the other settings sections
+- 🟡 Screen tests: the three tabs, prompt detail, person detail, the reply detail's links and score chips, the settings hub and the profile section are covered; still to do: reply detail playback/actions, the composer (`app/prompts/new.tsx`), and the other settings sections
 - 🟡 Maestro flows (`apps/mobile/.maestro/`): sign in → record → play → archive, and Relationships, wired into `.github/workflows/mobile-e2e.yml` (opt-in, not a required check). All three passed locally (API 34 emulator, Maestro 2.0.0, 2026-10-19). CI has **never** been green: the last real runs (manual dispatch, 2026-10-16 to 2026-10-18) all failed, and since then it runs only on a PR labelled `mobile-e2e`, so every run since has been skipped. Getting there fixed a blank New prompt screen, a crash on publishing a prompt, and an empty People rollup in the dev seed
 
 ## Suggested order
@@ -149,4 +150,4 @@ Web has component tests for every panel above
 3. ~~Link prompt and sender from the reply detail.~~ — done.
 4. ~~Screen-test harness~~ and ~~tab tests~~ — done; remaining details next.
 5. ~~Maestro smoke flow~~ — written, wired into CI (`mobile-e2e.yml`) and passing locally; the first green CI run is pending (none since the October failures).
-6. Sentiment / energy / engagement on the mobile reply detail — the one ❌ left in Replies.
+6. ~~Sentiment / energy / engagement on the mobile reply detail~~ — done; the gated-plan upsell is the remaining 🟡.

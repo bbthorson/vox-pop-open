@@ -6,8 +6,8 @@ import ReplyDetail from '../../../app/replies/[id]';
 
 /**
  * `app/replies/[id].tsx` — the join between Prompts and Relationships. These
- * tests cover that join: the prompt it answers and the person who sent it, each
- * a link out, mirroring web's `ReplyDetailPanel`.
+ * tests cover that join (the prompt it answers and the person who sent it, each
+ * a link out) and the AI-score chips, both mirroring web's `ReplyDetailPanel`.
  */
 
 const state = vi.hoisted(() => ({
@@ -44,6 +44,9 @@ function reply(overrides: Partial<InboxRow> = {}): InboxRow {
         duration_ms: 12_000,
         transcript: 'Loved it',
         summary: null,
+        sentiment: null,
+        energy_level: null,
+        engagement_score: null,
         is_unread: 0,
         status: 'live',
         notes: null,
@@ -84,5 +87,28 @@ describe('reply detail links', () => {
         state.prompts = [];
         render(<ReplyDetail />);
         expect(screen.queryByTestId('reply-detail-prompt-link')).toBeNull();
+    });
+});
+
+describe('reply detail insights', () => {
+    it('shows sentiment, energy and engagement chips with web\'s labels', () => {
+        state.reply = reply({ sentiment: 'Positive', energy_level: 'High', engagement_score: 7 });
+        render(<ReplyDetail />);
+        expect(screen.getByTestId('reply-insights')).toBeTruthy();
+        expect(screen.getByText('Positive')).toBeTruthy();
+        expect(screen.getByText('High Energy')).toBeTruthy();
+        expect(screen.getByText('Engagement: 7/10')).toBeTruthy();
+    });
+
+    it('shows only the scores that exist', () => {
+        state.reply = reply({ engagement_score: 4 });
+        render(<ReplyDetail />);
+        expect(screen.getByText('Engagement: 4/10')).toBeTruthy();
+        expect(screen.queryByText(/Energy/)).toBeNull();
+    });
+
+    it('leaves the section out for a reply that has not been scored', () => {
+        render(<ReplyDetail />);
+        expect(screen.queryByTestId('reply-insights')).toBeNull();
     });
 });

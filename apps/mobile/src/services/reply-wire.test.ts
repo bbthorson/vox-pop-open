@@ -84,14 +84,15 @@ describe('ReplyWireSchema', () => {
     });
 
     // Owner-tier fields we don't render yet must not leak into the row; Zod
-    // stripping them is what keeps `toInboxRow` honest. `notes` used to be one
-    // of them and is now modelled — the notes field renders it.
+    // stripping them is what keeps `toInboxRow` honest. `notes` and the AI
+    // scores used to be among them and are now modelled; the labels and the
+    // processing status are not.
     it('strips unmodelled owner-tier fields', () => {
         const parsed = ReplyWireSchema.parse(
-            wireFixture({ sentiment: 'Positive', energyLevel: 'High' }),
+            wireFixture({ aiLabels: ['praise'], aiStatus: 'complete' }),
         );
-        expect(parsed).not.toHaveProperty('sentiment');
-        expect(parsed).not.toHaveProperty('energyLevel');
+        expect(parsed).not.toHaveProperty('aiLabels');
+        expect(parsed).not.toHaveProperty('aiStatus');
     });
 
     it('carries owner-tier notes through', () => {
@@ -124,6 +125,9 @@ describe('toInboxRow', () => {
             duration_ms: 4200,
             transcript: 'hello there',
             summary: 'A greeting.',
+            sentiment: null,
+            energy_level: null,
+            engagement_score: null,
             is_unread: 1,
             status: 'live',
             notes: null,
@@ -131,6 +135,22 @@ describe('toInboxRow', () => {
             created_at: Date.parse('2026-08-01T12:00:00.000Z'),
             updated_at: 1_000,
         });
+    });
+
+    it('carries the AI scores onto the row', () => {
+        const row = toInboxRow(
+            ReplyWireSchema.parse(
+                wireFixture({ sentiment: 'Positive', energyLevel: 'High', engagementScore: 8 }),
+            ),
+            1_000,
+        );
+        expect(row).toMatchObject({ sentiment: 'Positive', energy_level: 'High', engagement_score: 8 });
+    });
+
+    // The enums are the BFF's; a value outside them is a contract break, and
+    // rejecting it here is what `wire.contract.test.ts` relies on.
+    it('rejects a sentiment the BFF never sends', () => {
+        expect(ReplyWireSchema.safeParse(wireFixture({ sentiment: 'Ecstatic' })).success).toBe(false);
     });
 
     // A row off the wire has no unconfirmed local write by definition — the

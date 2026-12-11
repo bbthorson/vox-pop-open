@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowDown, ArrowRight, ArrowUp, Download, MoreVertical } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioPlayer } from '@/components/AudioPlayer';
+import { Badge } from '@/components/Badge';
 import { Avatar } from '@/components/Avatar';
 import { PushPrimer } from '@/components/PushPrimer';
 import { ReplyActionSheet } from '@/components/ReplyActionSheet';
@@ -27,7 +28,7 @@ import type { InboxFilters } from '@/services/inbox-query';
 import { Pressable, ScrollView, Text, View } from '@/tw';
 
 /**
- * Voicemail detail — playback, transcript, AI summary, per-voicemail actions
+ * Voicemail detail — playback, AI scores, transcript, per-voicemail actions
  * (spec § 2).
  *
  * Reads from the `inbox_cache` the feed already populated rather than
@@ -330,6 +331,34 @@ export default function ReplyDetail() {
                         No audio attached to this message.
                     </Text>
                 )}
+
+                {/* AI scores — web's `ReplyDetailPanel` Insights section, same
+                    labels. `engagement_score` is compared against null, not
+                    tested for truthiness, for the reason web gives (July audit
+                    R14): a falsy score must not hide the chip or the section.
+                    The two strings keep truthiness, so an empty one renders no
+                    blank pill. */}
+                {reply.sentiment || reply.energy_level || reply.engagement_score != null ? (
+                    <>
+                        <Separator />
+                        <View className="gap-2" testID="reply-insights">
+                            <Text className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                Insights
+                            </Text>
+                            <View className="flex-row flex-wrap gap-2">
+                                {reply.sentiment ? (
+                                    <Badge variant="secondary">{reply.sentiment}</Badge>
+                                ) : null}
+                                {reply.energy_level ? (
+                                    <Badge variant="secondary">{`${reply.energy_level} Energy`}</Badge>
+                                ) : null}
+                                {reply.engagement_score != null ? (
+                                    <Badge variant="secondary">{`Engagement: ${reply.engagement_score}/10`}</Badge>
+                                ) : null}
+                            </View>
+                        </View>
+                    </>
+                ) : null}
 
                 {reply.summary ? (
                     <>

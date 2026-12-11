@@ -209,9 +209,9 @@ export function upsertCached(rows: InboxRow[]): void {
             db.executeSync(
                 `INSERT INTO inbox_cache (
                     id, prompt_id, caller_uid, caller_label, audio_url, duration_ms,
-                    transcript, summary, is_unread, status, notes, local_dirty,
-                    created_at, updated_at
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    transcript, summary, sentiment, energy_level, engagement_score,
+                    is_unread, status, notes, local_dirty, created_at, updated_at
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(id) DO UPDATE SET
                     prompt_id = excluded.prompt_id,
                     caller_uid = excluded.caller_uid,
@@ -220,6 +220,9 @@ export function upsertCached(rows: InboxRow[]): void {
                     duration_ms = excluded.duration_ms,
                     transcript = excluded.transcript,
                     summary = excluded.summary,
+                    sentiment = excluded.sentiment,
+                    energy_level = excluded.energy_level,
+                    engagement_score = excluded.engagement_score,
                     is_unread = excluded.is_unread,
                     status = excluded.status,
                     notes = excluded.notes,
@@ -235,6 +238,9 @@ export function upsertCached(rows: InboxRow[]): void {
                     r.duration_ms,
                     r.transcript,
                     r.summary,
+                    r.sentiment,
+                    r.energy_level,
+                    r.engagement_score,
                     r.is_unread,
                     r.status,
                     r.notes,

@@ -282,6 +282,27 @@ export const MIGRATIONS: readonly Migration[] = [
             `ALTER TABLE contacts ADD COLUMN tags TEXT`,
         ],
     },
+    {
+        version: 8,
+        label: 'inbox-ai-scores',
+        statements: [
+            // The reply's AI scores, which the voicemail detail renders as
+            // chips beside the transcript (the parity gap with web's
+            // `ReplyDetailPanel` Insights section). Same reason `status` and
+            // `notes` became columns: the detail renders from the cache, so
+            // anything not stored here is blank offline.
+            //
+            // Server-owned and never written on the device, so a pull simply
+            // overwrites them. Rows cached before this migration read NULL until
+            // the next feed pull refills them, which renders as "no scores yet":
+            // the same thing the screen shows before Clef has scored a reply.
+            // No CHECK constraints, for the reason v2 gives: the wire enum in
+            // `ReplyWireSchema` is the only writer.
+            `ALTER TABLE inbox_cache ADD COLUMN sentiment TEXT`,
+            `ALTER TABLE inbox_cache ADD COLUMN energy_level TEXT`,
+            `ALTER TABLE inbox_cache ADD COLUMN engagement_score REAL`,
+        ],
+    },
 ];
 
 /** Highest migration version defined — the target `user_version`. */
