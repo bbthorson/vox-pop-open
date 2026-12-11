@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ConflictError } from 'shared/errors';
 import { asUser, jsonRequest } from '../../../testing/requests.js';
 
-const { ensureUserForPhone, linkPhoneToUser, localDev } = vi.hoisted(() => ({
+const { ensureUserForPhone, linkPhoneToUser, localDev, createVerification } = vi.hoisted(() => ({
+    // `verifications.create` on a stubbed Twilio client. Only the "Twilio
+    // configured" block at the bottom reaches it; every other test stops at
+    // the dev fallback or the missing-config 503 first.
+    createVerification: vi.fn(),
     // The identity half of both routes. These used to be the Admin SDK's
     // `getUserByPhoneNumber` / `updateUser`; they are ports now, and the port
     // is a better place to assert from — `linkPhoneToUser` either binds the
@@ -26,6 +30,14 @@ vi.mock('../../outbound/postgres/user-identity-write.js', async (orig) => ({
     ...(await orig<typeof import('../../outbound/postgres/user-identity-write.js')>()),
     ensureUserForPhone,
     linkPhoneToUser,
+}));
+
+vi.mock('twilio', () => ({
+    default: () => ({
+        verify: {
+            v2: { services: () => ({ verifications: { create: createVerification } }) },
+        },
+    }),
 }));
 
 // The dev magic-code branch keys off this. It moved out of the Firebase
@@ -381,5 +393,62 @@ describe('OTP routes with Twilio unconfigured in production', () => {
 
         expect(res.status).toBe(400);
         expect(linkPhoneToUser).not.toHaveBeenCalled();
+    });
+});
+
+describe('POST /api/v1/auth/otp/send with Twilio configured', () => {
+    let instance: ReturnType<typeof app>;
+
+    beforeEach(() => {
+        instance = app();
+        localDev.enabled = false;
+        vi.stubEnv('NODE_ENV', 'production' as typeof process.env.NODE_ENV);
+        vi.stubEnv('TURNSTILE_SECRET_KEY', undefined);
+        vi.stubEnv('TWILIO_ACCOUNT_SID', 'AC00000000000000000000000000000000');
+        vi.stubEnv('TWILIO_AUTH_TOKEN', 'test-token');
+        vi.stubEnv('TWILIO_VERIFY_SERVICE_SID', 'VA00000000000000000000000000000000');
+    });
+
+    afterEach(() => {
+        localDev.enabled = true;
+    });
+
+    const send = () =>
+        instance.request('/api/v1/auth/otp/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phoneNumber: '+15551234567' }),
+        });
+
+    it('dispatches through Twilio Verify', async () => {
+        createVerification.mockResolvedValueOnce({ status: 'pending' });
+        const res = await send();
+        expect(res.status).toBe(200);
+        expect(createVerification).toHaveBeenCalledWith({ to: '+15551234567', channel: 'sms' });
+    });
+
+    // Every Twilio refusal used to come back as one `SMS_SEND_FAILED`, which
+    // the clients render as "Something went wrong. Please try again." The
+    // mapping itself is covered in lib/twilio-verify-errors.test.ts. This
+    // checks the route passes it through: Twilio's code in, status + code out.
+    it.each([
+        [60205, 400, 'SMS_LANDLINE'],
+        [60410, 400, 'SMS_BLOCKED'],
+        [60203, 429, 'TOO_MANY_REQUESTS'],
+        [20003, 503, 'SMS_NOT_CONFIGURED'],
+    ])('answers Twilio %i with %i %s', async (twilioCode, status, code) => {
+        createVerification.mockRejectedValueOnce(Object.assign(new Error('twilio'), { code: twilioCode, status: 400 }));
+        const res = await send();
+        expect(res.status).toBe(status);
+        const json = await res.json();
+        expect(json.error.code).toBe(code);
+        expect(typeof json.requestId).toBe('string');
+    });
+
+    it('keeps SMS_SEND_FAILED when the call fails without a Twilio code', async () => {
+        createVerification.mockRejectedValueOnce(new Error('Network connection failed'));
+        const res = await send();
+        expect(res.status).toBe(400);
+        expect((await res.json()).error.code).toBe('SMS_SEND_FAILED');
     });
 });

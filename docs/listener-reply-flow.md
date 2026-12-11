@@ -71,6 +71,34 @@ To verify the responder's identity and prevent spam submissions:
    responder-audience session JWT (12-hour TTL, no refresh token), held by
    `packages/web-auth/lib/auth/http-otp-adapter.ts`.
 
+#### When the code does not arrive
+
+`POST /api/v1/auth/otp/send` reads Twilio's error code and answers with a
+specific `error.code` (`apps/vox-pop-api/src/lib/twilio-verify-errors.ts`). The
+clients map that to copy in `packages/web-auth/lib/auth/otp-error-classification.ts`
+and `packages/web-auth/lib/auth/auth-error-messages.ts`:
+
+| Twilio code | BFF answer | The listener sees | What to do |
+| --- | --- | --- | --- |
+| 60200, 21211 | 400 `SMS_INVALID_NUMBER` | "That phone number doesn't look right…" | Nothing: the number really is wrong. |
+| 60205, 21614 | 400 `SMS_LANDLINE` | "That number can't receive texts. Use a mobile number, or sign in with Bluesky instead." | Nothing. |
+| 60410, 60412, 60413, 60605, 60238 | 400 `SMS_BLOCKED` | "We can't send a code to that number right now. Try a different number, or sign in with Bluesky instead." | Twilio refused the destination. 60410 is a 12-hour Fraud Guard block on the number's prefix; 60605 is Verify Geo Permissions (Console → Verify → Settings → Geo permissions). A legitimate number can go on the Verify Safe List. |
+| 60203, 60212 | 429 `TOO_MANY_REQUESTS` | "Too many attempts…" | Wait: Twilio allows 5 sends per verification, which expires after 10 minutes. |
+| 20003, 20404, 60217, 60223, 60407 | 503 `SMS_NOT_CONFIGURED` | "Phone verification isn't configured for this site…" | Ours: a bad `TWILIO_*` secret, a Verify service SID that no longer exists, or SMS disabled on the service. See `docs/local-dev.md` § `TWILIO_*`. |
+| anything else, or no code (network) | 400 `SMS_SEND_FAILED` | "Something went wrong. Please try again. (Ref 1a2b3c4d)" | Look it up in the logs (below). |
+
+Our own refusals come before Twilio and have their own copy: a country outside
+`OTP_ALLOWED_CALLING_CODES` (`UNSUPPORTED_COUNTRY`), more than 3 sends per
+number per hour or 5 requests per minute per IP (429), and a malformed number
+(400, Zod).
+
+**Finding the log line.** Every generic failure shows a `Ref`: the first
+segment of the BFF's `requestId`. Search the `vox-pop-api` Worker's logs for
+it, or for `[auth-otp] Failed to send SMS OTP via Twilio`. That line carries
+`twilioCode` (Twilio's code, absent on a network failure), `responseCode` (what
+the client was told) and a masked phone number. Twilio's side of the same
+attempt is under Console → Monitor → Logs → Errors.
+
 > [!NOTE]
 > The embed widget redirects the parent page to the prompt page (`/@handle/promptId?pending=pendingId`) for this step. That keeps phone verification and the session on a first-party origin and out of third-party frames.
 

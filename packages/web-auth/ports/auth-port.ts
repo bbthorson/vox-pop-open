@@ -193,6 +193,18 @@ export const AuthErrorSchema = z.discriminatedUnion('code', [
     }),
     z.object({
         /**
+         * The number is real, but a verification text cannot reach it:
+         * `landline` (Twilio 60205), or `blocked`, meaning Twilio refused this
+         * destination for now (Fraud Guard, Geo Permissions, an account
+         * review). Neither clears on retry, so the catalog points at the
+         * other way in instead. The BFF emits `SMS_LANDLINE` / `SMS_BLOCKED`
+         * (`apps/vox-pop-api/src/lib/twilio-verify-errors.ts`).
+         */
+        code: z.literal('sms-undeliverable'),
+        reason: z.enum(['landline', 'blocked']),
+    }),
+    z.object({
+        /**
          * Catch-all for adapter errors that don't fit a more specific
          * code. Carries the underlying message for logs and diagnostic
          * display, but should be USED SPARINGLY — every recurring
@@ -201,6 +213,12 @@ export const AuthErrorSchema = z.discriminatedUnion('code', [
          */
         code: z.literal('internal-error'),
         cause: z.string(),
+        /**
+         * The BFF's request id, when the failure came back from it. The
+         * catalog shows a short form next to the generic message so a
+         * screenshot is enough to find the server's log line.
+         */
+        requestId: z.string().optional(),
     }),
 ]);
 

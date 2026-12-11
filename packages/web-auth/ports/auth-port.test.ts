@@ -247,6 +247,8 @@ describe('Result<T, E> helpers', () => {
                     return error.reason === 'deactivated' ? 'Account deactivated.' : 'Account disabled.';
                 case 'unsupported-country':
                     return 'SMS verification is not available for that country code.';
+                case 'sms-undeliverable':
+                    return error.reason === 'landline' ? 'That number cannot receive texts.' : 'That number is blocked.';
                 case 'internal-error':
                     return `Something went wrong (${error.cause}). Please try again.`;
                 default: {

@@ -338,6 +338,10 @@ gcloud secrets versions access latest --secret=TWILIO_VERIFY_SERVICE_SID \
 Set `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` on the Worker the same way if
 they are not there already. A secret takes effect without a redeploy.
 
+When a listener reports that the code never arrived, or sees "Something went
+wrong" with a `Ref`, the table of Twilio errors and what each one means is in
+`docs/listener-reply-flow.md` § "When the code does not arrive".
+
 ### Optional BFF vars
 
 - **`ANTIPHONY_RENDITIONS`** — `"true"` to serve mp3 renditions from Antiphony's

@@ -40,8 +40,14 @@ import type { AuthError } from '../../ports/auth-port';
 const OTP_ERROR_CODES = {
     /** Turnstile challenge failed — never the user's phone number. */
     invalidCaptcha: 'INVALID_CAPTCHA',
-    /** Twilio Verify refused or errored on dispatch. */
+    /** Twilio Verify refused or errored on dispatch, for a reason not listed below. */
     smsSendFailed: 'SMS_SEND_FAILED',
+    /** Twilio says the destination is not a phone number it can text (400). */
+    smsInvalidNumber: 'SMS_INVALID_NUMBER',
+    /** A landline: real, but it cannot receive SMS (400). */
+    smsLandline: 'SMS_LANDLINE',
+    /** Twilio refuses this destination for now: fraud protection, Geo Permissions (400). */
+    smsBlocked: 'SMS_BLOCKED',
     /** The BFF has no Twilio credentials bound (503). */
     smsNotConfigured: 'SMS_NOT_CONFIGURED',
     /** Wrong or expired 6-digit code. */
@@ -81,12 +87,18 @@ export function classifyOtpError(error: unknown, which: 'phone' | 'code'): AuthE
             // re-type a number that was never the problem.
             return { code: 'verification-misconfigured', cause: `${error.status}: ${error.message}` };
         case OTP_ERROR_CODES.smsSendFailed:
-            // Twilio could not dispatch. That covers a carrier refusal as well
-            // as an outage, and the response does not say which — so this stays
-            // a generic failure rather than an accusation. The E.164 regex and
-            // the client's per-country digit check have already filtered out
-            // the shapes a user can actually mistype.
-            return { code: 'internal-error', cause: `${error.status}: ${error.message}` };
+            // Twilio could not dispatch, for a reason the BFF did not
+            // recognise (an outage, a network failure, an unlisted Twilio
+            // code). Generic, with the request id so the log line can be found.
+            return internalError(error);
+        case OTP_ERROR_CODES.smsInvalidNumber:
+            // Twilio itself rejected the number, so here the server really did
+            // blame what the user typed.
+            return { code: 'invalid-credential', which: 'phone' };
+        case OTP_ERROR_CODES.smsLandline:
+            return { code: 'sms-undeliverable', reason: 'landline' };
+        case OTP_ERROR_CODES.smsBlocked:
+            return { code: 'sms-undeliverable', reason: 'blocked' };
         case OTP_ERROR_CODES.invalidOtp:
             return { code: 'invalid-credential', which: 'code' };
         case OTP_ERROR_CODES.phoneInUse:
@@ -107,5 +119,13 @@ export function classifyOtpError(error: unknown, which: 'phone' | 'code'): AuthE
     // the credential really did not parse.
     if (error.status === 400) return { code: 'invalid-credential', which };
     if (error.status === 409) return { code: 'credential-in-use' };
-    return { code: 'internal-error', cause: `${error.status}: ${error.message}` };
+    return internalError(error);
+}
+
+function internalError(error: ApiError): AuthError {
+    return {
+        code: 'internal-error',
+        cause: `${error.status}: ${error.message}`,
+        ...(error.requestId ? { requestId: error.requestId } : {}),
+    };
 }

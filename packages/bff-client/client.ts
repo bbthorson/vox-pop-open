@@ -213,13 +213,27 @@ export class ApiError extends Error {
      * here would be an unchecked cast wearing a type annotation.
      */
     feature?: string;
+    /**
+     * The envelope's `requestId`: the id the BFF logged this request under.
+     *
+     * Carried so a generic failure can show it. "Something went wrong" on its
+     * own leaves nothing to search the logs for, and a person who saw it on a
+     * phone cannot open devtools to find the response. A short reference next
+     * to the message is enough to find the log line from a screenshot.
+     */
+    requestId?: string;
 
-    constructor(status: number, message: string, opts: { code?: string; feature?: string } = {}) {
+    constructor(
+        status: number,
+        message: string,
+        opts: { code?: string; feature?: string; requestId?: string } = {},
+    ) {
         super(message);
         this.name = 'ApiError';
         this.status = status;
         this.code = opts.code;
         this.feature = opts.feature;
+        this.requestId = opts.requestId;
     }
 }
 
@@ -248,9 +262,17 @@ async function apiErrorFrom(res: Response): Promise<ApiError> {
     // Same defensive `typeof` posture as `message` above: these come off an
     // untrusted body, so a non-string is dropped rather than propagated.
     const err = body?.error;
+    // The envelope's `requestId`, or the `X-Request-ID` header the BFF sets on
+    // every response (and exposes to browsers through CORS) when the body is
+    // not an envelope at all.
+    const requestId =
+        typeof body?.requestId === 'string' && body.requestId !== 'unknown'
+            ? body.requestId
+            : (res.headers.get('x-request-id') ?? undefined);
     return new ApiError(res.status, message, {
         code: typeof err?.code === 'string' ? err.code : undefined,
         feature: typeof err?.feature === 'string' ? err.feature : undefined,
+        requestId,
     });
 }
 

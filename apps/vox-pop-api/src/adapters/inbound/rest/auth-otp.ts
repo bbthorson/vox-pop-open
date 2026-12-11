@@ -5,6 +5,7 @@ import { rateLimit, RATE_LIMITS, checkRateLimit } from '../../../middleware/rate
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import { phoneOtpRateLimitKey } from '../../../lib/phone-rate-limit-key.js';
+import { classifyOtpSendFailure } from '../../../lib/twilio-verify-errors.js';
 import {
     allowedOtpCallingCodes,
     isAllowedOtpDestination,
@@ -362,8 +363,22 @@ authOtpRouter.openapi(
                 200,
             );
         } catch (err) {
-            logger.error({ err, phoneNumber: maskPhoneNumber(body.phoneNumber) }, '[auth-otp] Failed to send SMS OTP via Twilio');
-            return c.json(errorEnvelope(c, 'Failed to send SMS verification code', { code: 'SMS_SEND_FAILED' }), 400);
+            // Twilio's own code decides what the responder is told, so it is
+            // logged as a top-level field. Searching the logs for
+            // `twilioCode` finds every refused send without unpacking `err`.
+            // See lib/twilio-verify-errors.ts for the mapping and
+            // docs/listener-reply-flow.md § "When the code does not arrive".
+            const failure = classifyOtpSendFailure(err);
+            logger.error(
+                {
+                    err,
+                    twilioCode: failure.twilioCode,
+                    responseCode: failure.code,
+                    phoneNumber: maskPhoneNumber(body.phoneNumber),
+                },
+                '[auth-otp] Failed to send SMS OTP via Twilio',
+            );
+            return c.json(errorEnvelope(c, failure.message, { code: failure.code }), failure.status);
         }
     },
 );

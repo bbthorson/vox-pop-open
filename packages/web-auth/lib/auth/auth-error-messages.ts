@@ -66,6 +66,11 @@ function assertNever(_value: never): AuthErrorMessage {
     return { message: 'Something went wrong. Please try again.', recovery: 'refresh' };
 }
 
+/** First segment of a UUID request id; the whole id if it is not one. */
+function shortRef(requestId: string): string {
+    return requestId.split('-')[0] || requestId;
+}
+
 /**
  * Map an `AuthError` to its user-facing message + recovery action.
  *
@@ -168,10 +173,28 @@ export function describeAuthError(error: AuthError): AuthErrorMessage {
                 message: 'SMS verification is not currently available for that country code. Try signing in with Bluesky instead.',
                 recovery: 'refresh',
             };
+        case 'sms-undeliverable':
+            // Both point at the other way in: a retry cannot fix either one.
+            return error.reason === 'landline'
+                ? {
+                      message:
+                          'That number can’t receive texts. Use a mobile number, or sign in with Bluesky instead.',
+                      recovery: 'refresh',
+                  }
+                : {
+                      message:
+                          'We can’t send a code to that number right now. Try a different number, or sign in with Bluesky instead.',
+                      recovery: 'refresh',
+                  };
         case 'internal-error':
-            // `cause` stays in logs; the user gets a clean generic line.
+            // `cause` stays in logs; the user gets a clean generic line. The
+            // request id, when there is one, is shown in short form: the first
+            // segment of the BFF's UUID is enough to find the log line, and
+            // short enough to read off a phone screenshot.
             return {
-                message: 'Something went wrong. Please try again.',
+                message: error.requestId
+                    ? `Something went wrong. Please try again. (Ref ${shortRef(error.requestId)})`
+                    : 'Something went wrong. Please try again.',
                 recovery: 'refresh',
             };
         default:

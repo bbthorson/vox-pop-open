@@ -285,6 +285,33 @@ describe('api.postData / patchData / deleteData', () => {
         expect((init as RequestInit).method).toBe('PATCH');
     });
 
+    it('carries the envelope requestId on the ApiError, so a generic failure can show it', async () => {
+        mockFetch({
+            status: 400,
+            body: {
+                success: false,
+                error: { message: 'Failed to send SMS verification code', code: 'SMS_SEND_FAILED' },
+                requestId: '485d8795-1035-42f3-9b47-8d04929b91f4',
+            },
+        });
+
+        await expect(api.postData('/auth/otp/send', { phoneNumber: '+15551234567' })).rejects.toMatchObject({
+            name: 'ApiError',
+            status: 400,
+            code: 'SMS_SEND_FAILED',
+            requestId: '485d8795-1035-42f3-9b47-8d04929b91f4',
+        });
+    });
+
+    it('falls back to the X-Request-ID header when the error body is not an envelope', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('upstream exploded', { status: 502, headers: { 'x-request-id': 'hdr-123' } })),
+        );
+
+        await expect(api.postData('/auth/otp/send', {})).rejects.toMatchObject({ status: 502, requestId: 'hdr-123' });
+    });
+
     it('deleteData unwraps the envelope (e.g. for body-carrying deletes)', async () => {
         mockFetch({ body: { success: true, data: { deleted: 1 } } });
         const result = await api.deleteData<{ deleted: number }>('/prompts/p1');

@@ -55,6 +55,47 @@ describe('classifyOtpError', () => {
         expect(describeAuthError(error).message).not.toMatch(/phone number/i);
     });
 
+    it('keeps the request id on a generic failure, so the message can show a reference', () => {
+        const error = classifyOtpError(
+            new ApiError(400, 'Failed to send SMS verification code', {
+                code: 'SMS_SEND_FAILED',
+                requestId: '485d8795-1035-42f3-9b47-8d04929b91f4',
+            }),
+            'phone',
+        );
+
+        expect(error).toEqual({
+            code: 'internal-error',
+            cause: '400: Failed to send SMS verification code',
+            requestId: '485d8795-1035-42f3-9b47-8d04929b91f4',
+        });
+        expect(describeAuthError(error).message).toBe('Something went wrong. Please try again. (Ref 485d8795)');
+    });
+
+    // The BFF reads Twilio's error code and answers with one of these instead
+    // of a blanket SMS_SEND_FAILED (apps/vox-pop-api/src/lib/twilio-verify-errors.ts).
+    it('blames the number only when Twilio rejected it as a number', () => {
+        expect(
+            classifyOtpError(new ApiError(400, 'x', { code: 'SMS_INVALID_NUMBER' }), 'phone'),
+        ).toEqual({ code: 'invalid-credential', which: 'phone' });
+    });
+
+    it('tells a landline apart from a blocked destination', () => {
+        const landline = classifyOtpError(new ApiError(400, 'x', { code: 'SMS_LANDLINE' }), 'phone');
+        const blocked = classifyOtpError(new ApiError(400, 'x', { code: 'SMS_BLOCKED' }), 'phone');
+
+        expect(landline).toEqual({ code: 'sms-undeliverable', reason: 'landline' });
+        expect(blocked).toEqual({ code: 'sms-undeliverable', reason: 'blocked' });
+        expect(describeAuthError(landline).message).toMatch(/can’t receive texts/);
+        expect(describeAuthError(blocked).message).toMatch(/can’t send a code to that number/);
+    });
+
+    it("classifies Twilio's own send limit as rate-limited", () => {
+        expect(
+            classifyOtpError(new ApiError(429, 'x', { code: 'TOO_MANY_REQUESTS' }), 'phone').code,
+        ).toBe('rate-limited');
+    });
+
     it('still blames the number when the server actually rejected it', () => {
         // A Zod rejection carries no `error.code` — the number did not parse.
         expect(classifyOtpError(new ApiError(400, 'Must be a valid E.164 phone number'), 'phone')).toEqual({

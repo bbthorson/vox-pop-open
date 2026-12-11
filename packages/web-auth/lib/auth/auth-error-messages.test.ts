@@ -33,7 +33,10 @@ const ALL_ERRORS: AuthError[] = [
     { code: 'rate-limited', retryAfterSeconds: 30 },
     { code: 'account-unavailable', reason: 'disabled' },
     { code: 'account-unavailable', reason: 'deactivated' },
+    { code: 'sms-undeliverable', reason: 'landline' },
+    { code: 'sms-undeliverable', reason: 'blocked' },
     { code: 'internal-error', cause: 'Firebase: Unknown error' },
+    { code: 'internal-error', cause: '400: x', requestId: '485d8795-1035-42f3-9b47-8d04929b91f4' },
 ];
 
 describe('describeAuthError — every variant is mapped', () => {
@@ -124,5 +127,24 @@ describe('describeAuthError — copy + recovery per code', () => {
         const r = describeAuthError({ code: 'internal-error', cause: 'Firebase: Unknown error' });
         expect(r.recovery).toBe('refresh');
         expect(r.message).not.toContain('Firebase');
+    });
+
+    it('sms-undeliverable → refresh, pointing at the other way in rather than a retry', () => {
+        for (const reason of ['landline', 'blocked'] as const) {
+            const r = describeAuthError({ code: 'sms-undeliverable', reason });
+            expect(r.recovery).toBe('refresh');
+            expect(r.message).toMatch(/Bluesky/);
+            expect(r.message).not.toMatch(/try again\./i);
+        }
+    });
+
+    it('internal-error with a request id → shows its first segment as a reference', () => {
+        const r = describeAuthError({
+            code: 'internal-error',
+            cause: '400: Failed to send SMS verification code',
+            requestId: '485d8795-1035-42f3-9b47-8d04929b91f4',
+        });
+        expect(r.message).toBe('Something went wrong. Please try again. (Ref 485d8795)');
+        expect(r.message).not.toContain('Failed to send');
     });
 });
