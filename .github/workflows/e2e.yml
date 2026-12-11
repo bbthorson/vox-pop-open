@@ -15,6 +15,9 @@ name: E2E
 #      non-required E2E inside `ci.yml` meant production deploys waited on
 #      Playwright even though E2E never blocks merges.
 #
+# apps/public and apps/embed have their own suites and workflows
+# (e2e-public.yml, e2e-embed.yml), scoped to their own paths.
+#
 # `apps/web/playwright.config.ts` starts both the BFF (seeded PGlite, Antiphony
 # stub) and Next dev servers; this workflow only has to provide Chromium.
 on:

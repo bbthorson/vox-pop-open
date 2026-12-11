@@ -110,7 +110,9 @@ export default function PublicShell({
                 Vertical rhythm is deliberately tight: this footer is
                 `shrink-0` inside an `overflow-hidden` column, so every pixel
                 here comes straight out of the dots' room on the prompt page.
-                Was gap-4/pt-4/pb-6 (~64px of pure spacing); now ~46px. */}
+                Was gap-4/pt-4/pb-6 (~64px of pure spacing); now ~46px. The
+                legal links and the copyright share one wrapping row for the
+                same reason: stacked, the copyright cost a second line. */}
             {(isPromptPage || isProfilePage) && (
                 <footer className="shrink-0 w-full max-w-editorial mx-auto px-6 flex flex-col gap-3">
                     {isPromptPage && (
@@ -118,7 +120,7 @@ export default function PublicShell({
                             Your response is private.
                         </p>
                     )}
-                    <div className="pt-3 pb-4 border-t border-border/50 flex flex-col items-center gap-1.5">
+                    <div className="pt-3 pb-4 border-t border-border/50 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
                         <nav aria-label="Legal" className="flex items-center gap-4 text-xs text-muted-foreground">
                             <a
                                 href={`${APP_CONFIG.MARKETING_URL}/privacy`}
@@ -147,7 +149,7 @@ export default function PublicShell({
                                 </a>
                             )}
                         </nav>
-                        <p className="text-xs text-ink-subtle text-center">
+                        <p className="text-xs text-ink-subtle">
                             &copy; {new Date().getFullYear()} {APP_CONFIG.NAME}
                         </p>
                     </div>

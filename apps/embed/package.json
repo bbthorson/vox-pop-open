@@ -14,7 +14,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "pretest:e2e": "npm --prefix ../.. run build:packages",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource/arvo": "^5.3.1",
@@ -29,6 +31,7 @@
   "//@types/node": "Declared HERE, not inherited from the root. `vite.config.ts` imports `node:url`, and `build:cf` runs `tsc --noEmit` over it — but Workers Builds (and ci.yml's mirror of it) install with `npm ci --workspace=apps/embed`, which installs this workspace and its workspace dependencies and NOTHING from the root package.json, so a root @types/node is not there when it matters. This app was the ONLY one missing the declaration (public, mobile, vox-pop-api and telephony all carry it), which is why vox-pop-embed's Workers Build failed from 2026-09-08 until ci.yml gained a job that mirrors that install. Same reasoning as the esbuild and @antiphony/shared notes in packages/shared/package.json: the only placement that survives every install shape is on the package that needs it.",
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

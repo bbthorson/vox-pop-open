@@ -3,7 +3,7 @@ import voxPop from "../../eslint-rules/index.mjs";
 
 const config = [
     {
-        ignores: ["dist/", ".astro/", "node_modules/", ".next/"],
+        ignores: ["dist/", ".astro/", "node_modules/", ".next/", "e2e/", "playwright.config.ts", "playwright-report/", "test-results/"],
     },
     ...baseConfig,
     {

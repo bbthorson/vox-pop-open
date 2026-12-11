@@ -32,7 +32,7 @@ export default reactPreset({
     },
     test: {
         setupFiles: './src/test/setup.ts',
-        exclude: [...sharedExclude, '**/.next/**'],
+        exclude: [...sharedExclude, '**/.next/**', 'e2e/**'],
         server: {
             deps: {
                 inline: ['satori', '@resvg/resvg-wasm'],

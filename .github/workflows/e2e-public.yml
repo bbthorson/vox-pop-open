@@ -1,0 +1,74 @@
+name: E2E (public)
+
+# Browser end-to-end tests for apps/public (`apps/public/e2e/`): the prompt
+# and profile pages at a phone viewport, and the reply flow up to the phone
+# number step.
+#
+# NOT A REQUIRED CHECK, and outside `ci.yml`, for the reasons spelled out at
+# the top of e2e.yml (path-scoped trigger; production deploys do not wait on
+# it). Promote it only once it has a record of not flaking.
+#
+# `apps/public/playwright.config.ts` starts the BFF (seeded PGlite, Antiphony
+# stub) and the Astro dev server; this workflow only has to provide Chromium.
+on:
+  push:
+    branches: [ "master" ]
+    paths:
+      - 'apps/public/**'
+      - 'apps/vox-pop-api/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/actions/setup-node/**'
+      - '.github/workflows/e2e-public.yml'
+      - '!apps/public/**/*.md'
+      - '!apps/vox-pop-api/**/*.md'
+      - '!packages/**/*.md'
+  pull_request:
+    branches: [ "master" ]
+    paths:
+      - 'apps/public/**'
+      - 'apps/vox-pop-api/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/actions/setup-node/**'
+      - '.github/workflows/e2e-public.yml'
+      - '!apps/public/**/*.md'
+      - '!apps/vox-pop-api/**/*.md'
+      - '!packages/**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-public-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    # Two dev servers plus a cold Astro compile. This is a ceiling on a hang,
+    # not a budget.
+    timeout-minutes: 20
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: ./.github/actions/setup-node
+
+    - name: Install dependencies
+      run: npm ci
+
+    # The browser matching the installed @playwright/test, plus its system
+    # libraries. Not cached: a cache keyed on the Playwright version saves
+    # ~30s and has to be kept in step with every bump.
+    - name: Install Chromium
+      run: npx playwright install --with-deps chromium
+      working-directory: apps/public
+
+    # `test:e2e`'s pre-hook builds the workspace packages, then Playwright
+    # starts the BFF and public dev servers itself (see playwright.config.ts).
+    - name: Run e2e
+      run: npm run test:e2e -w @vox-pop/public

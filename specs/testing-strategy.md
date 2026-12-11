@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-16
+last_validated: 2026-12-11
 ---
 
 # Testing Strategy
@@ -69,7 +69,8 @@ them, the lint block in `eslint-config/base.mjs` enforces the rest, and
 `npm run lint` fails on a violation.
 
 **Where it goes.** Next to the code, as `foo.test.ts` (or `.tsx`). There are no
-`__tests__/` folders. `.spec.ts` is only for Playwright, in `apps/web/e2e/`.
+`__tests__/` folders. `.spec.ts` is only for Playwright, in `apps/web/e2e/`, `apps/public/e2e/` and
+`apps/embed/e2e/`.
 
 **The config.** A workspace's `vitest.config.*` calls `nodePreset()`
 (`vitest-config/node.ts`) or `reactPreset()` (`vitest-config/react.ts`) and
@@ -213,6 +214,8 @@ node scripts/coverage-summary.mjs
 | Web Components | `apps/web/src/components/**/*.test.tsx` | UI primitives, player widgets, login widgets, dashboard components |
 | Hooks | `apps/web/src/hooks/*.test.ts` | Frontend custom hook logic |
 | E2E | `apps/web/e2e/*.spec.ts` | End-to-end auth, dashboard protection, layout, and performance |
+| E2E | `apps/public/e2e/*.spec.ts` | Prompt and profile pages at a phone viewport; reply flow up to the phone-number step |
+| E2E | `apps/embed/e2e/*.spec.ts` | The widget in a cross-origin iframe at 340–480px; error states; reply upload and handoff |
 
 ## Browser end-to-end tests (Playwright)
 
@@ -237,6 +240,40 @@ for a named uid) and fail, never skip, when that route is missing.
 
 CI runs the suite in `.github/workflows/e2e.yml` (scoped to `apps/web/`, `apps/vox-pop-api/`, and `packages/`). It is **not** a required check.
 
+### apps/public and apps/embed
+
+```bash
+npm run test:e2e -w @vox-pop/public
+npm run test:e2e -w @vox-pop/embed
+```
+
+Same shape as apps/web's — each `playwright.config.ts` starts the BFF on its
+own freshly seeded database (`.pglite/e2e-public`, `.pglite/e2e-embed`) plus the
+app's dev server — and the same rate-limit opt-out. What they check is
+different: **layout**, which jsdom cannot see.
+
+-   **apps/public** runs at a phone viewport (`Pixel 7`), because the prompt
+    page is pinned to one viewport and a phone is where it is tightest. The
+    specs measure boxes: the Reply dot is on screen without scrolling, the
+    legal footer is one line. Astro server-renders its React islands, so a
+    button is visible before it works; `gotoHydrated()` in `e2e/fixtures.ts`
+    waits for every `astro-island` to lose its `ssr` attribute before a spec
+    clicks.
+-   **apps/embed** puts the widget in a real cross-origin `<iframe>` on a
+    stand-in creator page served by `page.route`, built like the published
+    snippet, and checks the dots and title fit at 340, 400 and 480px wide. The
+    reply spec records, asserts the anonymous `upload-pending` succeeds, and
+    waits for the top frame to reach apps/public with `?pending=` — that page
+    is stubbed too, so apps/public does not run. A reused local BFF must list
+    `http://localhost:5173` in `ALLOWED_ORIGINS`, which `dev:stack` does not.
+
+Both reply specs use Chromium's fake microphone (`--use-fake-device-for-media-stream`,
+permission pre-granted) and stop before anything would text a real number.
+
+CI runs them in `.github/workflows/e2e-public.yml` and
+`.github/workflows/e2e-embed.yml`, each scoped to its app plus
+`apps/vox-pop-api/` and `packages/`. Neither is a required check.
+
 ### Share video frame snapshots
 
 ```bash
@@ -256,6 +293,7 @@ All in `.github/workflows/ci.yml`, on every push and pull request:
 -   **Type Checking**: `npm run typecheck` ensures monorepo type safety across all workspaces.
 -   **Tests**: `npm run test -- --coverage`, plus the generated-file checks (`openapi:check -w @vox-pop/api`, `theme:check -w @vox-pop/mobile`).
 -   **E2E**: `.github/workflows/e2e.yml` runs `npm run test:e2e -w @vox-pop/web` when `apps/web`, `apps/vox-pop-api`, or `packages/` change (not required; see above).
+    `e2e-public.yml` and `e2e-embed.yml` do the same for `@vox-pop/public` and `@vox-pop/embed`.
 -   **Build**: the `build` job builds the BFF Worker bundle (`build:cf -w @vox-pop/api`); the `Build <app> for Cloudflare (mirrors Workers Builds)` jobs do a scoped `npm ci` plus `build:cf` and a `wrangler deploy --dry-run` for web, public and embed. Root `npm run build` builds only one workspace and is not what CI relies on.
 
 ## Local Stack Testing (Dashboard UI)

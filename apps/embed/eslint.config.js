@@ -17,7 +17,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
  * legacy eslintrc shape (`plugins` as a string array) and crashes flat config.
  */
 export default tseslint.config(
-    { ignores: ['dist/', 'node_modules/'] },
+    { ignores: ['dist/', 'node_modules/', 'e2e/', 'playwright.config.ts', 'playwright-report/', 'test-results/'] },
     ...baseConfig,
     reactHooks.configs.flat['recommended-latest'],
     {
