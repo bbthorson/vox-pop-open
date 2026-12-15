@@ -381,3 +381,15 @@ export const getFollowedOrgPromptIds = postgresOrgContent.getFollowedOrgPromptId
 export const listOrgPromptFollowers = postgresOrgContent.listOrgPromptFollowers;
 export const getOrgSettings = postgresOrgContent.getOrgSettings;
 export const setOrgSettings = postgresOrgContent.setOrgSettings;
+
+// --- Atmosphere Groups OAuth & org <-> group link (phase 6 M1, migration 0027) ---
+export {
+    createGroupOAuthStore,
+    deleteExpiredGroupOAuthEntries,
+    deleteOrgGroup,
+    getOrgGroup,
+    getOrgGroupByDid,
+    updateOrgGroupSessionStatus,
+    upsertOrgGroup,
+    type UpsertOrgGroupInput,
+} from '../../adapters/outbound/postgres/organization-groups.js';

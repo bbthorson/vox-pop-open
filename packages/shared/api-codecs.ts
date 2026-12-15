@@ -258,6 +258,29 @@ export const SwitchOrgRequestSchema = z.object({
   orgId: z.string().nullable(),
 });
 
+export const StartOrgGroupOAuthRequestSchema = z.discriminatedUnion('mode', [
+  z.object({
+    mode: z.literal('create'),
+    /** Optional group host origin (must match server allowlist; defaults to ATPROTO_GROUP_HOST_URL). */
+    groupHostUrl: httpsUrl().optional(),
+  }),
+  z.object({
+    mode: z.literal('link'),
+    /** Existing Atmosphere Group handle or DID (e.g. acme.groups.example or did:plc:...). */
+    groupIdentifier: z.string().trim().min(1).max(253),
+  }),
+  z.object({
+    mode: z.literal('reauthorize'),
+  }),
+]);
+export type StartOrgGroupOAuthRequest = z.infer<typeof StartOrgGroupOAuthRequestSchema>;
+
+export const StartOrgGroupOAuthResponseSchema = z.object({
+  authorizeUrl: httpsUrl(),
+});
+export type StartOrgGroupOAuthResponse = z.infer<typeof StartOrgGroupOAuthResponseSchema>;
+
+
 // Connector-config primitive (Plan B) — uniform control-plane write shapes.
 // `connectorType` comes from the path, `ownerId` from auth, the server stamps
 // `createdAt`/`updatedAt`, and `status` is connector-reported (NOT user-writable

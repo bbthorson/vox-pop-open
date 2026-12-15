@@ -21,6 +21,7 @@ import { OrganizationView, OrganizationViewPublic } from '../../../lib/openapi-c
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { registerOrgPeopleRoutes } from './org-people.js';
 import { registerOrgFollowSettingsRoutes } from './org-follows-settings.js';
+import { registerOrgGroupRoutes } from './org-group.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { getAntiphonyPosts } from '../../../lib/antiphony-client.js';
 import type { Context } from 'hono';
@@ -422,6 +423,8 @@ app.openapi(orgPromptsRoute, async (c) => {
 registerOrgPeopleRoutes(app);
 // Follows and the org's settings (phase 5) — `org-follows-settings.ts`.
 registerOrgFollowSettingsRoutes(app);
+// Atmosphere Group OAuth and connection lifecycle (phase 6 M1) — `org-group.ts`.
+registerOrgGroupRoutes(app);
 
 async function resolveCallerDid(c: Context, uid: string): Promise<string | null> {
     const session = c.get('viewerSession') as { did?: string } | null | undefined;

@@ -14,6 +14,7 @@ import { Textarea } from '@vox-pop/ui/components/ui/textarea';
 import { Label } from '@vox-pop/ui/components/ui/label';
 import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { orgSettingsKey, useOrgSettings } from '@/hooks/use-org-settings';
+import { OrgAtmosphereGroupCard } from './OrgAtmosphereGroupCard';
 
 export interface OrgSettingsInitialOrg {
     id: string;
@@ -556,6 +557,10 @@ export default function OrgSettingsClient({
                     </div>
                 )}
             </section>
+
+            <hr className="border-border" />
+
+            <OrgAtmosphereGroupCard orgId={org.id} orgName={org.name} isAdmin={isAdmin} isOwner={isOwner} />
 
             <hr className="border-border" />
 

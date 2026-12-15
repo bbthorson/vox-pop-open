@@ -366,6 +366,7 @@ describe('OpenAPI contract', () => {
         }
 
         expect(pairs.sort()).toEqual([
+            '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/group',
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/invites',
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/members',
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/people',

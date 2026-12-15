@@ -126,9 +126,11 @@ describe('the DDL', () => {
             // audio webhooks (0021): inbound_webhooks.
             // org content (0023): org_prompts, org_people, org_person_enrichments.
             // Org phase 5 (0024): org_prompt_follows, org_settings.
+            // Org phase 6 M1 (0027): atproto_group_oauth, organization_groups.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
                 'api_keys',
+                'atproto_group_oauth',
                 'atproto_handoff_codes',
                 'atproto_oauth_states',
                 'atproto_responder_handoffs',
@@ -141,6 +143,7 @@ describe('the DDL', () => {
                 'org_prompt_follows',
                 'org_prompts',
                 'org_settings',
+                'organization_groups',
                 'organization_invites',
                 'organization_members',
                 'organizations',

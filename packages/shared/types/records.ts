@@ -702,4 +702,45 @@ export const OrgInviteRecordSchema = z.object({
 });
 export type OrgInviteRecord = z.infer<typeof OrgInviteRecordSchema>;
 
+/** Atmosphere Groups host lexicon dialect. */
+export const OrgGroupDialectSchema = z.enum(['org.atgrp', 'fyi.opensocial']);
+export type OrgGroupDialect = z.infer<typeof OrgGroupDialectSchema>;
+
+/** Health state of the org's shared group-account OAuth session. */
+export const OrgGroupSessionStatusSchema = z.enum(['active', 'needs_reauth', 'revoked']);
+export type OrgGroupSessionStatus = z.infer<typeof OrgGroupSessionStatusSchema>;
+
+/**
+ * 1:1 link between a Vox Pop organization and its Atmosphere Group account.
+ * Stored in `organization_groups`.
+ */
+export const OrgGroupConnectionSchema = z.object({
+    orgId: z.string(),
+    /** Atmosphere Group DID (e.g. did:plc:... or did:web:...) */
+    groupDid: z.string().regex(/^did:[a-z]+:[a-zA-Z0-9._:%-]+$/),
+    /** Group handle snapshot for display */
+    groupHandle: z.string().optional(),
+    /** Origin URL of the group host (e.g. https://groups.voxpop.audio) */
+    groupHostUrl: httpsUrl(),
+    /** Lexicon dialect served by the group host */
+    dialect: OrgGroupDialectSchema.default('org.atgrp'),
+    /** Vox Pop user ID of the admin who authorized the shared group session */
+    authorizedByUserId: z.string(),
+    /** AT Protocol DID of the authorizing admin (if known) */
+    authorizedByDid: z.string().optional(),
+    /** Granted OAuth scope string */
+    grantedScope: z.string().optional(),
+    /** Current session health */
+    sessionStatus: OrgGroupSessionStatusSchema.default('active'),
+    /** Last error observed when verifying or writing with the group session */
+    sessionError: z.string().optional(),
+    /** When the group session was last verified */
+    lastVerifiedAt: TimestampSchema.optional(),
+    /** When the group was first linked to this org */
+    connectedAt: TimestampSchema,
+    /** Last update timestamp */
+    updatedAt: TimestampSchema,
+});
+export type OrgGroupConnection = z.infer<typeof OrgGroupConnectionSchema>;
+
 // #endregion

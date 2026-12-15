@@ -305,6 +305,15 @@
     //     (32+ random characters, e.g. `openssl rand -base64 48`. Seals MCP
     //     sign-in state; its own key, never the session key. Unset, MCP sign-in
     //     answers 503 and /health reports `mcpSignIn.configured: false`.)
+    //   npx wrangler secret put ATPROTO_GROUP_OAUTH_SECRET       --name vox-pop-api
+    //     (32+ random characters. Seals Atmosphere Groups OAuth state and
+    //     shared group sessions in `atproto_group_oauth`. Unset, group OAuth
+    //     answers 503.)
+    //   npx wrangler secret put ATPROTO_GROUP_OAUTH_PRIVATE_KEYS --name vox-pop-api
+    //     (JSON array of ES256 JWKs with `kid` for confidential `private_key_jwt`
+    //     group OAuth sessions — 90-day grants. Optional in loopback dev.)
+    //   Optional vars: ATPROTO_GROUP_HOST_URL (default group host origin for
+    //     `prompt=create`), ATPROTO_GROUP_HOST_ALLOWLIST (comma-separated origins).
     //
     // NOT set, on purpose: TURNSTILE_SECRET_KEY. Binding it switches the
     // captcha on phone-code sign-in ON, and every current client fails it

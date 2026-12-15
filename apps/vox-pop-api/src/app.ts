@@ -10,6 +10,7 @@ import { twilioVerifyHealth } from './lib/twilio-verify.js';
 import { connectorsRoute } from './adapters/inbound/rest/connectors.js';
 import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
+import { groupOAuthRoute } from './adapters/inbound/rest/group-oauth.js';
 import { notificationsRoute } from './adapters/inbound/rest/notifications.js';
 import { screeningRoute } from './adapters/inbound/rest/screening.js';
 import { usersChannelsRoute } from './adapters/inbound/rest/users-channels.js';
@@ -304,6 +305,7 @@ export function app(): OpenAPIHono {
     // prompt/feed-coupled reads (/{orgId}/prompts, /slug/{slug}/profile) used
     // to proxy out; see the route file for why they had to be reimplemented.
     a.route('/api/v1/organizations', organizationsRoute);
+    a.route('/api/v1/group-oauth', groupOAuthRoute);
 
     // Notifications (Vox Pop app) — push device register/disable, per-viewer.
     // Self-contained: a small Postgres token store, no shared service.
