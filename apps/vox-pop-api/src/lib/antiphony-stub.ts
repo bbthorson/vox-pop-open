@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import { NSID, XRPC_NSID } from 'shared/nsid';
+import { MAX_POSTS_BATCH } from 'shared/types/audio';
 import type { StatCounts, TenantStats } from 'shared/types/stats';
 import { RedriveProcessingRequestSchema, type ProcessingHealth } from 'shared/types/processing-health';
 import { logger } from './logger.js';
@@ -488,6 +489,19 @@ function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCa
         const p = posts.get(id);
         if (!p) return xrpcError(404, 'RecordNotFound', 'Post not found');
         return xrpcOk(toPostView(p, actingActor));
+    }
+
+    if (nsid === XRPC_NSID.GetPosts) {
+        if (method !== 'GET') return xrpcError(400, 'InvalidRequest', `${nsid} is a query; use GET`);
+        const ids = [...new Set(q.getAll('ids'))];
+        if (ids.length === 0) return xrpcError(400, 'InvalidRequest', 'Missing required param: ids');
+        if (ids.length > MAX_POSTS_BATCH) return xrpcError(400, 'InvalidRequest', `ids: at most ${MAX_POSTS_BATCH}`);
+        // As upstream: missing and deleted posts are left out, not errors.
+        const found = ids.flatMap((id) => {
+            const p = deletedPosts.has(id) ? undefined : posts.get(id);
+            return p ? [toPostView(p, actingActor)] : [];
+        });
+        return xrpcOk({ posts: found });
     }
 
     if (nsid === XRPC_NSID.ListPosts) {

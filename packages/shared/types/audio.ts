@@ -96,6 +96,12 @@ export {
     type PostRecordPublic,
     PostListViewSchema,
     type PostListView,
+    // 0.20.0: dev.antiphony.audio.getPosts, the batch read for hosted posts.
+    MAX_POSTS_BATCH,
+    GetPostsQuerySchema,
+    type GetPostsQuery,
+    PostsViewSchema,
+    type PostsView,
     // NOTE: if you add a line here, you are catching up to an upstream release.
 } from '@antiphony/shared/types/audio';
 

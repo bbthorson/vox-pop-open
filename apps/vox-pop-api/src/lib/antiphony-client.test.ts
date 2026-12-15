@@ -5,6 +5,7 @@ import { requestId } from '../middleware/request-id.js';
 import { resetAppDidKeyForTests } from './antiphony-service-auth.js';
 import {
     getAntiphonyPost,
+    getAntiphonyPosts,
     listAntiphonyPosts,
     getAntiphonyThread,
     getAntiphonySpace,
@@ -499,6 +500,97 @@ describe('uploadBlobToAntiphony', () => {
             status: 400,
             errorBody: { error: { message: 'too big' } },
         });
+    });
+});
+
+describe('getAntiphonyPosts (dev.antiphony.audio.getPosts)', () => {
+    const uri = (id: string) => `at://did:plc:x/dev.antiphony.audio.post/${id}`;
+    /** Answers each batch with the posts it asked for, minus `gone`, in reverse to prove order is restored. */
+    function upstream(gone: string[] = []) {
+        return vi.fn().mockImplementation(async (url: string) => {
+            const ids = new URL(url).searchParams.getAll('ids');
+            return jsonUpstream({ posts: ids.filter((id) => !gone.includes(id)).reverse().map((id) => ({ uri: uri(id) })) });
+        });
+    }
+
+    beforeEach(async () => {
+        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
+        await stubSigningKey();
+    });
+
+    it('sends repeated ids with the acting actor, keeps request order, and names the missing', async () => {
+        const fetchMock = upstream(['p2']);
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await getAntiphonyPosts(null, ['p1', 'p2', 'p3', 'p1'], { actingActor: 'u1' });
+
+        expect(res.ok).toBe(true);
+        expect(res.data?.posts.map((p) => p.uri)).toEqual([uri('p1'), uri('p3')]);
+        expect(res.data?.missing).toEqual(['p2']);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0];
+        const parsed = new URL(url as string);
+        expect(parsed.pathname).toBe('/xrpc/dev.antiphony.audio.getPosts');
+        expect(parsed.searchParams.getAll('ids')).toEqual(['p1', 'p2', 'p3']);
+        const headers = init.headers as Headers;
+        expect(decodeJwt((headers.get('authorization') ?? '').slice('Bearer '.length)).lxm).toBe(
+            'dev.antiphony.audio.getPosts',
+        );
+        expect(headers.get('x-antiphony-acting-actor')).toBe('u1');
+    });
+
+    it('splits more than 25 ids into batches of 25 and joins them in order', async () => {
+        const fetchMock = upstream();
+        vi.stubGlobal('fetch', fetchMock);
+        const ids = Array.from({ length: 60 }, (_, i) => `p${i}`);
+
+        const res = await getAntiphonyPosts(null, ids);
+
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        const sizes = fetchMock.mock.calls.map(([u]) => new URL(u as string).searchParams.getAll('ids').length);
+        expect(sizes).toEqual([25, 25, 10]);
+        expect(res.data?.posts.map((p) => p.uri)).toEqual(ids.map(uri));
+        expect(res.data?.missing).toEqual([]);
+    });
+
+    it('fails the whole call when any batch fails, rather than reporting its posts missing', async () => {
+        let call = 0;
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(async (url: string) =>
+                ++call === 2
+                    ? jsonUpstream({ error: 'InternalServerError', message: 'boom' }, 500)
+                    : jsonUpstream({ posts: new URL(url).searchParams.getAll('ids').map((id) => ({ uri: uri(id) })) }),
+            ),
+        );
+
+        const res = await getAntiphonyPosts(null, Array.from({ length: 30 }, (_, i) => `p${i}`));
+
+        expect(res.ok).toBe(false);
+        expect(res.status).toBe(500);
+        expect(res.data).toBeUndefined();
+    });
+
+    it('answers empty without calling upstream for no ids', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        expect(await getAntiphonyPosts(null, [])).toEqual({ ok: true, status: 200, data: { posts: [], missing: [] } });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('is served by the local stub, which leaves out unknown ids', async () => {
+        vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
+        vi.stubEnv('APP_DID_SIGNING_KEY', undefined);
+        resetAppDidKeyForTests();
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await getAntiphonyPosts(null, ['seed-prompt-audio', 'not-a-post']);
+
+        expect(res.ok).toBe(true);
+        expect(res.data?.posts).toHaveLength(1);
+        expect(res.data?.missing).toEqual(['not-a-post']);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 });
 

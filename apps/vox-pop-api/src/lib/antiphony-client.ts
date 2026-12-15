@@ -9,6 +9,7 @@ import {
     type ThreadPage,
 } from '@antiphony/client';
 import { XRPC_NSID } from 'shared/nsid';
+import { MAX_POSTS_BATCH } from 'shared/types/audio';
 import { BlobRefSchema, type BlobRef } from 'shared/types/blob';
 import { SpaceKeySchema, type SpaceKey } from 'shared/types/spaces';
 import { logger } from './logger.js';
@@ -16,6 +17,7 @@ import { signAntiphonyServiceAuth } from './antiphony-service-auth.js';
 import { errorEnvelope } from './error-envelope.js';
 import { antiphonyStubEnabled, stubAudioBytes, stubUpstream } from './antiphony-stub.js';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
+import { postIdFromUri } from './space-uri.js';
 
 /**
  * Thin HTTP client for the Antiphony platform service (standalone
@@ -602,6 +604,53 @@ export async function getAntiphonyPost(
         return { ok: true, status: 200, data: data as unknown as AntiphonyPostView };
     } catch (err) {
         return mapClientError(c, err, `/xrpc/${XRPC_NSID.GetPost}`);
+    }
+}
+
+/**
+ * Fetch several posts by id over XRPC (`dev.antiphony.audio.getPosts`) via
+ * `@antiphony/client`, in place of one `getAntiphonyPost` per id.
+ *
+ * Any number of ids: they are sent `MAX_POSTS_BATCH` (25) at a time, the
+ * batches in parallel. `posts` keeps the order of `ids`, a repeated id once.
+ *
+ * `missing` lists the ids Antiphony left out: deleted, erased, never existed,
+ * or another tenant's. Antiphony leaves a post out only when it is gone, and
+ * answers an error when a read fails, so a caller may prune an index on
+ * `missing`. Any failed batch fails the whole call: a page with holes would
+ * read as "fewer posts", which is untrue.
+ */
+export async function getAntiphonyPosts(
+    c: Context | null,
+    ids: string[],
+    opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
+): Promise<AntiphonyResult<{ posts: AntiphonyPostView[]; missing: string[] }>> {
+    const wanted = [...new Set(ids)];
+    if (wanted.length === 0) return { ok: true, status: 200, data: { posts: [], missing: [] } };
+    const requestId = c?.get('requestId');
+    const batches: string[][] = [];
+    for (let i = 0; i < wanted.length; i += MAX_POSTS_BATCH) batches.push(wanted.slice(i, i + MAX_POSTS_BATCH));
+    try {
+        const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
+        const pages = await Promise.all(
+            batches.map((batch) => client.getPosts(batch, { actor: opts.actingActor, requestId })),
+        );
+        const byId = new Map<string, AntiphonyPostView>();
+        for (const page of pages) {
+            for (const post of page.posts) {
+                byId.set(postIdFromUri(post.uri), post as unknown as AntiphonyPostView);
+            }
+        }
+        const posts: AntiphonyPostView[] = [];
+        const missing: string[] = [];
+        for (const id of wanted) {
+            const post = byId.get(id);
+            if (post) posts.push(post);
+            else missing.push(id);
+        }
+        return { ok: true, status: 200, data: { posts, missing } };
+    } catch (err) {
+        return mapClientError(c, err, `/xrpc/${XRPC_NSID.GetPosts}`);
     }
 }
 
