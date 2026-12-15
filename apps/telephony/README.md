@@ -107,7 +107,7 @@ PORT=8081 npm run dev -w @vox-pop/telephony
 Copy [`.env.example`](.env.example) to `.env` and fill it in; it documents
 every var. The load-bearing ones: `VOXPOP_API_BASE_URL` (required, no
 fallback — the BFF is `http://localhost:8091` locally), `SYSTEM_AUTH_TOKEN_TELEPHONY`
-(must match the BFF's), `WEB_BASE_URL`, `TELEPHONY_PUBLIC_BASE_URL` (this
+(must match the BFF's), `TELEPHONY_PUBLIC_BASE_URL` (this
 service's own public origin — the webhook URLs handed to Twilio and the
 signature check are built from it), and the `TWILIO_*` credentials.
 
@@ -133,7 +133,7 @@ domain. There is no longer a rollback deployable: rolling back means deploying a
 older commit.
 
 Env vars and secrets (`TWILIO_*`, `SYSTEM_AUTH_TOKEN_TELEPHONY`,
-`VOXPOP_API_BASE_URL`, `WEB_BASE_URL`, `TELEPHONY_PUBLIC_BASE_URL`,
+`VOXPOP_API_BASE_URL`, `TELEPHONY_PUBLIC_BASE_URL`,
 `ALLOWED_ORIGINS`, …) are configured **on the service**, not in the
 workflow — `gcloud run deploy` preserves any flag it isn't given, so a
 deploy can't clobber them. The workflow stamps only `COMMIT_SHA` /

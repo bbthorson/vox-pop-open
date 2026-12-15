@@ -16,11 +16,6 @@ function getTwilioClient() {
 /**
  * Provision a dedicated Twilio phone number for a paid-tier user.
  * Configures the voice webhook to point at our SIP webhook endpoint.
- *
- * In PR-E3 the webhook URL still lives on apps/web (which proxies to
- * apps/telephony with system-auth). PR-E4 flips Twilio to call
- * apps/telephony directly; at that point the WEB_BASE_URL here becomes
- * a TELEPHONY_BASE_URL.
  */
 export async function provisionDedicatedNumber(uid: string): Promise<{ phoneNumber: string; sid: string }> {
     const client = getTwilioClient();

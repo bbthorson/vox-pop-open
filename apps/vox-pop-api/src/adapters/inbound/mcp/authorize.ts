@@ -136,7 +136,7 @@ function escapeHtml(value: string): string {
         .replace(/'/g, '&#39;');
 }
 
-function htmlResponse(html: string, status: 200 | 400 | 403 = 200, headers = new Headers()): Response {
+function htmlResponse(html: string, status: 200 | 400 | 403 | 503 = 200, headers = new Headers()): Response {
     headers.set('Content-Type', 'text/html; charset=utf-8');
     headers.set('Cache-Control', 'no-store');
     headers.set('X-Frame-Options', 'DENY');
@@ -508,10 +508,40 @@ export async function finishMcpSignIn(
     return redirectResponse(redirectTo, headers);
 }
 
-function getMcpAtprotoAuth(oauth: OAuthHelpers): AtprotoAuth {
-    const baseSecret = process.env.MCP_ATPROTO_SECRET || process.env.SESSION_JWT_PRIVATE_KEY;
+/** Shortest `MCP_ATPROTO_SECRET` accepted: 32 characters, as for the system tokens. */
+const MCP_ATPROTO_SECRET_MIN_LENGTH = 32;
+
+/**
+ * The key that seals MCP sign-in state (in-flight AT Proto OAuth flows, with
+ * their DPoP keys) in Postgres. A Worker secret of its own.
+ *
+ * It used to fall back to `SESSION_JWT_PRIVATE_KEY`. One key doing two jobs
+ * meant rotating the session-signing key also invalidated every MCP sign-in in
+ * flight, and a leak of either secret's use exposed the other. Now it is this
+ * secret or nothing: unset or short, MCP sign-in answers 503 and `/health`
+ * says so, rather than borrowing a key meant for something else.
+ *
+ * Changing it costs little: only sign-ins in progress at that moment are lost.
+ * MCP grants that already finished live in `OAUTH_KV` and are not sealed with it.
+ */
+function mcpAtprotoSecret(): string | null {
+    const secret = process.env.MCP_ATPROTO_SECRET?.trim();
+    return secret && secret.length >= MCP_ATPROTO_SECRET_MIN_LENGTH ? secret : null;
+}
+
+/** For `GET /health`: whether MCP sign-in can run, without the secret itself. */
+export function mcpSignInHealth(): { configured: boolean } {
+    return { configured: mcpAtprotoSecret() !== null };
+}
+
+function getMcpAtprotoAuth(oauth: OAuthHelpers): AtprotoAuth | null {
+    const baseSecret = mcpAtprotoSecret();
     if (!baseSecret) {
-        throw new Error('MCP_ATPROTO_SECRET or SESSION_JWT_PRIVATE_KEY must be set for MCP AT Proto sign-in');
+        logger.error(
+            { minLength: MCP_ATPROTO_SECRET_MIN_LENGTH },
+            '[mcp-oauth] MCP_ATPROTO_SECRET is unset or too short; MCP sign-in is unavailable',
+        );
+        return null;
     }
     return createAtprotoAuth({
         appName: 'Vox Pop',
@@ -550,6 +580,11 @@ function toViewResponse(result: Response | AuthorizeView): Response {
     return htmlResponse(renderConsentHtml(result), 200, result.headers);
 }
 
+/** What a person sees when MCP sign-in is not configured here: a page, not a stack trace. */
+function signInUnavailable(): Response {
+    return htmlResponse(renderRefusedHtml("Sign-in for AI assistants isn't available right now. Please try again later."), 503);
+}
+
 const app = new Hono();
 
 app.get('/authorize', async (c) => {
@@ -562,6 +597,7 @@ app.post('/authorize', async (c) => {
     const oauth = await oauthApi(new URL(c.req.url), c.env as Record<string, unknown> | undefined);
     if (!oauth) return c.text('Not found', 404);
     const auth = getMcpAtprotoAuth(oauth);
+    if (!auth) return signInUnavailable();
     return toViewResponse(
         await decideMcpConsent(c.req.raw, oauth, {
             authorize: (req, input) => auth.authorize(req, { handle: input.handle, context: input.context }),
@@ -573,6 +609,7 @@ app.get('/callback', async (c) => {
     const oauth = await oauthApi(new URL(c.req.url), c.env as Record<string, unknown> | undefined);
     if (!oauth) return c.text('Not found', 404);
     const auth = getMcpAtprotoAuth(oauth);
+    if (!auth) return signInUnavailable();
     const res = await auth.handle(c.req.raw);
     return res ?? c.text('Not found', 404);
 });
@@ -581,6 +618,7 @@ app.get('/client-metadata.json', async (c) => {
     const oauth = await oauthApi(new URL(c.req.url), c.env as Record<string, unknown> | undefined);
     if (!oauth) return c.text('Not found', 404);
     const auth = getMcpAtprotoAuth(oauth);
+    if (!auth) return c.text('MCP sign-in is not configured', 503);
     const res = await auth.handle(c.req.raw);
     return res ?? c.text('Not found', 404);
 });

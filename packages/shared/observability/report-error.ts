@@ -28,9 +28,10 @@ const REPORTED_ERROR_EVENT_TYPE =
   'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent';
 
 /**
- * Logical service name for the `serviceContext`. `K_SERVICE` is set
- * automatically by Cloud Run; `SERVICE_NAME` is an explicit
- * override for local/other runtimes.
+ * Logical service name for the `serviceContext`. On Workers this is
+ * `SERVICE_NAME`, set in each app's `wrangler.jsonc` vars (`vox-pop-inbox`,
+ * `vox-pop-public`). `K_SERVICE` is Cloud Run's automatic equivalent, kept
+ * for anything still running there.
  */
 function serviceName(): string {
   return process.env.K_SERVICE ?? process.env.SERVICE_NAME ?? 'unknown';

@@ -301,6 +301,15 @@
     //     (generate with scripts/generate-pii-keys.mjs; keep a copy outside
     //     Cloudflare — losing them loses every stored phone number and email.
     //     /health reports `piiKeys.ok`.)
+    //   npx wrangler secret put MCP_ATPROTO_SECRET       --name vox-pop-api
+    //     (32+ random characters, e.g. `openssl rand -base64 48`. Seals MCP
+    //     sign-in state; its own key, never the session key. Unset, MCP sign-in
+    //     answers 503 and /health reports `mcpSignIn.configured: false`.)
+    //
+    // NOT set, on purpose: TURNSTILE_SECRET_KEY. Binding it switches the
+    // captcha on phone-code sign-in ON, and every current client fails it
+    // because none renders the widget yet. Set it only in the same change that
+    // ships the widget (apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts).
     //
     // Copy each out of Secret Manager without printing it:
     //   gcloud secrets versions access latest --secret=SESSION_JWT_PRIVATE_KEY \

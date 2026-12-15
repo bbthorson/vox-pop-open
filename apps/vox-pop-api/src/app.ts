@@ -55,7 +55,7 @@ import { authAtprotoResponderRouter } from './adapters/inbound/rest/auth-atproto
 import { authSessionRoute } from './adapters/inbound/rest/auth-session.js';
 import { antiphonyWebhookRoute } from './adapters/inbound/rest/antiphony-webhook.js';
 import { mcpRoute } from './adapters/inbound/mcp/index.js';
-import { mcpOAuthRoute } from './adapters/inbound/mcp/authorize.js';
+import { mcpOAuthRoute, mcpSignInHealth } from './adapters/inbound/mcp/authorize.js';
 
 /**
  * Hono app factory for the Vox Pop BFF (`@vox-pop/api`) — the app-layer
@@ -258,6 +258,9 @@ export function app(): OpenAPIHono {
             // Whether TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and
             // TWILIO_VERIFY_SERVICE_SID are bound (without exposing them).
             twilioVerify: twilioVerifyHealth(),
+            // Whether MCP_ATPROTO_SECRET is set (32+ characters), without it.
+            // Unset, MCP sign-in answers 503.
+            mcpSignIn: mcpSignInHealth(),
         }),
     );
 

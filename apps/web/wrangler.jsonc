@@ -88,6 +88,10 @@
   // variables (the Secret Manager-sourced ones). Setting a NEXT_PUBLIC_* here
   // only would be too late — the bundle is already built.
   "vars": {
+    // Names this Worker in error reports (packages/shared/observability/report-error.ts).
+    // Unset, every report says `unknown`: its other source, K_SERVICE, is Cloud Run's.
+    "SERVICE_NAME": "vox-pop-inbox",
+
     // Server-side RSC read path (serverProxy). Required — `bffBase()` throws
     // when unset, so without it every authenticated render 500s. There is no
     // fallback; Stream 4 E2 removed the core-api one on purpose.

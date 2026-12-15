@@ -88,6 +88,9 @@
     "html_handling": "drop-trailing-slash"
   },
   "vars": {
+    // Names this Worker in error reports (packages/shared/observability/report-error.ts).
+    // Unset, every report says `unknown`: its other source, K_SERVICE, is Cloud Run's.
+    "SERVICE_NAME": "vox-pop-public",
     "VOXPOP_API_BASE_URL": "https://api.voxpop.audio"
   }
 }

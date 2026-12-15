@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { app, parseAllowedOrigins } from './app.js';
 
 /**
@@ -41,6 +41,22 @@ describe('@vox-pop/api scaffold', () => {
     it('reports whether Twilio Verify is configured on /health, without credentials', async () => {
         const body = await (await app().request('/health')).json();
         expect(body.twilioVerify).toEqual({ configured: false });
+    });
+
+    it('reports whether MCP sign-in is configured on /health, without the secret', async () => {
+        vi.stubEnv('MCP_ATPROTO_SECRET', undefined);
+        expect((await (await app().request('/health')).json()).mcpSignIn).toEqual({ configured: false });
+
+        // Too short to seal with: as good as unset.
+        vi.stubEnv('MCP_ATPROTO_SECRET', 'short');
+        expect((await (await app().request('/health')).json()).mcpSignIn).toEqual({ configured: false });
+
+        const secret = 'm'.repeat(32);
+        vi.stubEnv('MCP_ATPROTO_SECRET', secret);
+        const res = await app().request('/health');
+        const text = await res.text();
+        expect(JSON.parse(text).mcpSignIn).toEqual({ configured: true });
+        expect(text).not.toContain(secret);
     });
 
     it('propagates an inbound X-Request-ID', async () => {
