@@ -72,3 +72,35 @@ export function toOrganizationItem(wire: OrganizationWire): OrganizationItem {
 export function toOrganizationItems(list: readonly OrganizationWire[]): OrganizationItem[] {
     return list.map(toOrganizationItem);
 }
+
+/** One item of `GET /api/v1/organizations/invites/mine`. */
+export const OrgInviteWireSchema = z.object({
+    record: z.object({
+        id: z.string(),
+        orgId: z.string(),
+        role: z.enum(['admin', 'member']),
+    }),
+    orgName: z.string(),
+    inviterName: z.string().optional(),
+});
+export type OrgInviteWire = z.infer<typeof OrgInviteWireSchema>;
+
+export const OrgInviteListSchema = z.array(OrgInviteWireSchema);
+
+export interface OrgInviteItem {
+    id: string;
+    orgId: string;
+    orgName: string;
+    role: 'admin' | 'member';
+    inviterName: string | null;
+}
+
+export function toOrgInviteItems(list: readonly OrgInviteWire[]): OrgInviteItem[] {
+    return list.map((wire) => ({
+        id: wire.record.id,
+        orgId: wire.record.orgId,
+        orgName: wire.orgName,
+        role: wire.record.role,
+        inviterName: wire.inviterName ?? null,
+    }));
+}

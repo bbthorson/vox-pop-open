@@ -1,15 +1,15 @@
 import { apiClient } from '@/lib/api-client';
 import {
     OrganizationListSchema,
+    OrgInviteListSchema,
     toOrganizationItems,
+    toOrgInviteItems,
     type OrganizationItem,
+    type OrgInviteItem,
 } from './account-wire';
 
 /**
- * Account service — the three BFF calls `/settings/account` makes.
- *
- * All three already exist (`adapters/inbound/rest/atproto.ts`, `users-me.ts`,
- * `organizations.ts`); nothing here needed a new route.
+ * Account service — the BFF calls `/settings/account` and `/settings/organizations` make.
  *
  * **Nothing is cached in SQLite**, same as the profile: an org list and an
  * identity link are not things you read on a train, and a local table would owe
@@ -20,18 +20,30 @@ import {
 /**
  * The organizations the viewer belongs to. Empty array when they belong to
  * none — that is a 200, not a fault.
- *
- * Read-only on purpose. The rest of the org surface — creating one
- * (`POST /organizations`), editing it (`PATCH /organizations/{orgId}`),
- * invites (`POST /organizations/{orgId}/invites`), and member management
- * (`GET|POST /organizations/{orgId}/members`,
- * `PATCH|DELETE /organizations/{orgId}/members/{userId}`) — is a much larger
- * slice with a role model behind it, and apps/web's Account screen is read-only
- * here too. Reading is what the section is for: knowing which teams you are in.
  */
 export async function fetchOrganizations(): Promise<OrganizationItem[]> {
     const data = await apiClient.getData<unknown>('/organizations');
     return toOrganizationItems(OrganizationListSchema.parse(data));
+}
+
+/** Pending, unexpired org invitations addressed to the viewer's AT Protocol DID. */
+export async function fetchMyOrgInvites(): Promise<OrgInviteItem[]> {
+    const data = await apiClient.getData<unknown>('/organizations/invites/mine');
+    return toOrgInviteItems(OrgInviteListSchema.parse(data));
+}
+
+/** Accept a pending org invitation. */
+export async function acceptOrgInvite(orgId: string, inviteId: string): Promise<void> {
+    await apiClient.postData<unknown>(
+        `/organizations/${encodeURIComponent(orgId)}/invites/${encodeURIComponent(inviteId)}`,
+    );
+}
+
+/** Decline a pending org invitation. */
+export async function declineOrgInvite(orgId: string, inviteId: string): Promise<void> {
+    await apiClient.deleteData<null>(
+        `/organizations/${encodeURIComponent(orgId)}/invites/${encodeURIComponent(inviteId)}`,
+    );
 }
 
 /**

@@ -2,18 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/auth/AuthContext';
 import { queryKeys } from '@/lib/query-keys';
 import * as account from '@/services/account';
-import type { OrganizationItem } from '@/services/account-wire';
+import type { OrganizationItem, OrgInviteItem } from '@/services/account-wire';
 
 /**
  * Account hooks — the data layer behind `/settings/account`, plus the
- * memberships list behind `/settings/organizations`.
+ * memberships & pending invites behind `/settings/organizations`.
  *
- * The two mutations here are the destructive pair. Neither is wrapped in an
- * optimistic update: an identity unlink and a deactivation are exactly the
- * writes whose confirmed server state is the only state worth showing.
+ * The two destructive mutations here are not wrapped in optimistic updates:
+ * confirmed server state is the only state worth showing.
  */
 
-/** The viewer's organization memberships. Read-only — see `services/account.ts`. */
+/** The viewer's organization memberships. */
 export function useOrganizations() {
     // Same auth gate as `useProfile`/`useInboxFeed`: a cold start would
     // otherwise fire before the session store restores the user and spend a 401 plus
@@ -24,6 +23,41 @@ export function useOrganizations() {
         queryKey: queryKeys.organizations.mine(),
         queryFn: () => account.fetchOrganizations(),
         enabled: user != null,
+    });
+}
+
+/** Pending organization invitations addressed to the viewer's AT Protocol DID. */
+export function useMyOrgInvites() {
+    const { user } = useAuth();
+
+    return useQuery<OrgInviteItem[]>({
+        queryKey: queryKeys.organizations.invites(),
+        queryFn: () => account.fetchMyOrgInvites(),
+        enabled: user != null,
+    });
+}
+
+export function useAcceptOrgInvite() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ orgId, inviteId }: { orgId: string; inviteId: string }) =>
+            account.acceptOrgInvite(orgId, inviteId),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.organizations.all });
+        },
+    });
+}
+
+export function useDeclineOrgInvite() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ orgId, inviteId }: { orgId: string; inviteId: string }) =>
+            account.declineOrgInvite(orgId, inviteId),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.organizations.invites() });
+        },
     });
 }
 

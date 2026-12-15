@@ -57,6 +57,7 @@ export const queryKeys = {
     organizations: {
         all: ['organizations'] as const,
         mine: () => ['organizations', 'mine'] as const,
+        invites: () => ['organizations', 'invites'] as const,
     },
     /**
      * Push registration for THIS device — OS permission plus whether the BFF

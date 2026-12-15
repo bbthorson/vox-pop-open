@@ -5,7 +5,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { orgSettingsKey, useOrgSettings } from '@/hooks/use-org-settings';
-import { Building2, ChevronDown, User } from 'lucide-react';
+import Link from 'next/link';
+import { Building2, ChevronDown, Plus, Settings, User } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import {
     DropdownMenu,
@@ -94,6 +95,21 @@ export function OrgContextSwitcher({ currentOrgId, orgs }: OrgContextSwitcherPro
                     </DropdownMenuItem>
                 ))}
                 {currentOrg && isAdmin && <OrgSettingsItems orgId={currentOrg.id} />}
+                <DropdownMenuSeparator />
+                {currentOrg && (
+                    <DropdownMenuItem asChild>
+                        <Link href={`/orgs/${encodeURIComponent(currentOrg.slug)}/settings`}>
+                            <Settings className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Manage organization
+                        </Link>
+                    </DropdownMenuItem>
+                )}
+                <DropdownMenuItem asChild>
+                    <Link href="/orgs/new">
+                        <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                        New organization
+                    </Link>
+                </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
     );
