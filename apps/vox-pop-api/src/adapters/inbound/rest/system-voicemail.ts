@@ -3,7 +3,11 @@ import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { getAntiphonyPost, listAntiphonyPosts } from '../../../lib/antiphony-client.js';
 import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
-import { getVoicemailRouting } from '../../../lib/ports/bindings.js';
+import {
+    getOrgPromptOwnerships,
+    getVoicemailRouting,
+    organizationService,
+} from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 
@@ -12,7 +16,7 @@ import { logger } from '../../../lib/logger.js';
  * channel needs to answer a call, in one request (Stream 4 F7 C).
  *
  *   { default: Target | null, options: [{ extension, ...Target }] }
- *   Target = { postId, title, audioUrl? }
+ *   Target = { postId, title, audioUrl?, orgName? }
  *
  * **This is the contract, not the IVR.** apps/telephony is the first caller;
  * the planned Android voicemail app is the second, and a future "configure
@@ -49,6 +53,8 @@ interface VoicemailTarget {
     title: string;
     /** Signed, anonymously-playable Antiphony URL. Absent when the prompt has no audio. */
     audioUrl?: string;
+    /** Present when this prompt belongs to an organization, so the IVR can disclose team access. */
+    orgName?: string;
 }
 
 const app = new Hono();
@@ -58,11 +64,12 @@ const app = new Hono();
  * post's text: the lexicon's `title` is optional, but a caller has to hear
  * *something* to identify the prompt they're answering.
  */
-function toTarget(post: AntiphonyPostView): VoicemailTarget {
+function toTarget(post: AntiphonyPostView, orgName?: string): VoicemailTarget {
     return {
         postId: postIdFromUri(post.uri),
         title: post.record.title || post.record.text,
         audioUrl: post.embed?.url,
+        ...(orgName ? { orgName } : {}),
     };
 }
 
@@ -91,9 +98,9 @@ app.get('/routing', requireSystemAuth({ callers: ['telephony'] }), async (c) => 
         ...extensionEntries.map(([, postId]) => fetchPost(c, postId, uid)),
     ]);
 
-    let defaultTarget = configuredDefault ? toTarget(configuredDefault) : null;
+    let defaultPost = configuredDefault;
 
-    if (!defaultTarget) {
+    if (!defaultPost) {
         if (routing.defaultPromptId) {
             // Configured, but gone. Don't strand the caller on a dead pointer —
             // fall through to the newest prompt, same as if it were never set.
@@ -103,14 +110,33 @@ app.get('/routing', requireSystemAuth({ callers: ['telephony'] }), async (c) => 
             );
         }
         const newest = await listAntiphonyPosts(c, { kind: 'prompt', limit: 1 }, { actingActor: uid });
-        const post = newest.ok ? newest.data?.items?.[0] : undefined;
-        defaultTarget = post ? toTarget(post) : null;
+        defaultPost = newest.ok ? (newest.data?.items?.[0] ?? null) : null;
     }
+
+    const allPostIds = [
+        ...(defaultPost ? [postIdFromUri(defaultPost.uri)] : []),
+        ...optionPosts.filter((p): p is AntiphonyPostView => p !== null).map((p) => postIdFromUri(p.uri)),
+    ];
+    const orgOwnerships = allPostIds.length > 0 ? await getOrgPromptOwnerships(allPostIds) : new Map();
+    const orgNames = new Map<string, string>();
+    const uniqueOrgIds = [...new Set([...orgOwnerships.values()].map((o) => o.orgId))];
+    await Promise.all(
+        uniqueOrgIds.map(async (orgId) => {
+            const org = await organizationService.getOrganization(orgId);
+            if (org?.record.name) orgNames.set(orgId, org.record.name);
+        }),
+    );
+    const orgNameFor = (post: AntiphonyPostView): string | undefined => {
+        const ownership = orgOwnerships.get(postIdFromUri(post.uri));
+        return ownership ? orgNames.get(ownership.orgId) : undefined;
+    };
+
+    const defaultTarget = defaultPost ? toTarget(defaultPost, orgNameFor(defaultPost)) : null;
 
     const options = extensionEntries
         .map(([extension], i) => {
             const post = optionPosts[i];
-            return post ? { extension, ...toTarget(post) } : null;
+            return post ? { extension, ...toTarget(post, orgNameFor(post)) } : null;
         })
         .filter((o): o is { extension: string } & VoicemailTarget => o !== null);
 

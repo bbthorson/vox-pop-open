@@ -223,27 +223,64 @@ export class OrganizationService {
         await this.deps.deleteMember(orgId, userId);
     }
 
+    /**
+     * Transfers ownership of an organization to an existing member.
+     * The previous owner becomes an `admin`.
+     */
+    async transferOwnership(orgId: string, currentOwnerId: string, newOwnerId: string): Promise<void> {
+        if (currentOwnerId === newOwnerId) {
+            throw new ConflictError('You already own this organization');
+        }
+        const currentOwnerRole = await this.deps.getMemberRole(orgId, currentOwnerId);
+        if (currentOwnerRole !== 'owner') {
+            throw new ForbiddenError('Only the organization owner can transfer ownership');
+        }
+        const targetRole = await this.deps.getMemberRole(orgId, newOwnerId);
+        if (targetRole === null) {
+            throw new NotFoundError('Target user is not a member of this organization');
+        }
+
+        await this.deps.transferOwnership(orgId, currentOwnerId, newOwnerId);
+    }
+
+    /**
+     * Deletes an organization and releases its slug reservation.
+     */
+    async deleteOrganization(orgId: string): Promise<void> {
+        const org = await this.deps.getOrganizationById(orgId);
+        if (!org) throw new NotFoundError('Organization not found');
+        await this.deps.deleteOrganization(orgId);
+    }
+
     // =========================================================================
     // Invites
     // =========================================================================
 
     /**
-     * Creates an invite for a user to join an organization.
+     * Creates an invite addressed to an AT Protocol DID to join an organization.
      */
     async createInvite(
         orgId: string,
-        data: { email: string; role: 'admin' | 'member'; invitedBy: string },
+        data: { targetDid: string; targetHandle?: string; role: 'admin' | 'member'; invitedBy: string },
     ): Promise<OrgInviteRecord> {
-        const id = this.deps.newInviteId(orgId);
         const now = this.deps.now();
+        const existingInvites = await this.deps.listOrgInvites(orgId);
+        const alreadyPending = existingInvites.some(
+            (inv) => inv.status === 'pending' && inv.expiresAt > now && inv.targetDid === data.targetDid,
+        );
+        if (alreadyPending) {
+            throw new ConflictError('An invite is already pending for this account');
+        }
 
+        const id = this.deps.newInviteId(orgId);
         // Invite expires in 7 days.
         const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
         const inviteData: OrgInviteRecord = {
             id,
             orgId,
-            email: data.email,
+            targetDid: data.targetDid,
+            ...(data.targetHandle ? { targetHandle: data.targetHandle } : {}),
             role: data.role,
             invitedBy: data.invitedBy,
             status: 'pending',
@@ -257,6 +294,52 @@ export class OrganizationService {
     }
 
     /**
+     * Lists pending, unexpired invites for an organization, hydrated as Views.
+     */
+    async listOrgInvites(orgId: string): Promise<OrgInviteView[]> {
+        const now = this.deps.now();
+        const records = (await this.deps.listOrgInvites(orgId)).filter(
+            (inv) => inv.status === 'pending' && inv.expiresAt > now,
+        );
+        if (records.length === 0) return [];
+        const orgName = (await this.deps.getOrgName(orgId)) || 'Unknown Organization';
+        return Promise.all(records.map((r) => this.hydrateInvite(r, orgName)));
+    }
+
+    /**
+     * Lists pending, unexpired invites addressed to an AT Protocol DID, hydrated as Views.
+     */
+    async listInvitesForDid(targetDid: string): Promise<OrgInviteView[]> {
+        const now = this.deps.now();
+        const records = await this.deps.listPendingInvitesForDid(targetDid, now);
+        if (records.length === 0) return [];
+        return Promise.all(records.map((r) => this.hydrateInvite(r)));
+    }
+
+    /**
+     * Revokes a pending invite (admin/owner action).
+     */
+    async revokeInvite(orgId: string, inviteId: string): Promise<void> {
+        const invite = await this.deps.getInviteById(orgId, inviteId);
+        if (!invite) throw new NotFoundError('Invite not found');
+        if (invite.status !== 'pending') throw new ConflictError('Invite is no longer pending');
+        await this.deps.updateInviteStatus(orgId, inviteId, 'revoked');
+    }
+
+    /**
+     * Declines a pending invite (invitee action, verified against caller DID).
+     */
+    async declineInvite(orgId: string, inviteId: string, callerDid: string): Promise<void> {
+        const invite = await this.deps.getInviteById(orgId, inviteId);
+        if (!invite) throw new NotFoundError('Invite not found');
+        if (invite.targetDid !== callerDid) {
+            throw new ForbiddenError('This invite is addressed to a different account');
+        }
+        if (invite.status !== 'pending') throw new ConflictError('Invite is no longer pending');
+        await this.deps.updateInviteStatus(orgId, inviteId, 'declined');
+    }
+
+    /**
      * Retrieves an invite by ID, hydrated as a View.
      */
     async getInvite(orgId: string, inviteId: string): Promise<OrgInviteView | null> {
@@ -266,19 +349,27 @@ export class OrganizationService {
     }
 
     /**
-     * Accepts an invite: verifies recipient & non-membership, marks the invite
+     * Accepts an invite: verifies recipient DID & non-membership, marks the invite
      * accepted atomically when the backing store supports transactions, and
      * adds the user as a member without overwriting an existing role.
      */
-    async acceptInvite(orgId: string, inviteId: string, userId: string): Promise<OrganizationMemberRecord> {
+    async acceptInvite(
+        orgId: string,
+        inviteId: string,
+        userId: string,
+        callerDid: string,
+    ): Promise<OrganizationMemberRecord> {
         const now = this.deps.now();
 
         if (this.deps.acceptInviteTransaction) {
-            return this.deps.acceptInviteTransaction(orgId, inviteId, userId, now);
+            return this.deps.acceptInviteTransaction(orgId, inviteId, userId, callerDid, now);
         }
 
         const invite = await this.deps.getInviteById(orgId, inviteId);
         if (!invite) throw new NotFoundError('Invite not found');
+        if (invite.targetDid !== callerDid) {
+            throw new ForbiddenError('This invite is addressed to a different account');
+        }
         if (invite.status !== 'pending') throw new ConflictError('Invite is no longer valid');
         if (invite.expiresAt <= now) {
             await this.deps.updateInviteStatus(orgId, inviteId, 'expired');

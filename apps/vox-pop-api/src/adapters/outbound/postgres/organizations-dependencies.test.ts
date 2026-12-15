@@ -221,26 +221,61 @@ describe('members and invites', () => {
         expect(await deps.getMemberRole('org-1', 'member-1')).toBe('admin');
     });
 
-    it('round-trips an invite, scoped to its org', async () => {
+    it('round-trips an invite, scoped to its org, and lists pending invites by org and DID', async () => {
         const id = deps.newInviteId('org-1');
+        const expiresAt = new Date('2099-02-01T00:00:00Z');
         await deps.saveInvite({
             id,
             orgId: 'org-1',
-            email: 'new@x.test',
+            targetDid: 'did:plc:guest1',
+            targetHandle: 'guest.bsky.social',
             role: 'member',
             invitedBy: 'owner-1',
             status: 'pending',
             createdAt: new Date('2026-01-02T00:00:00Z'),
-            expiresAt: new Date('2026-02-01T00:00:00Z'),
+            expiresAt,
         });
 
-        expect((await deps.getInviteById('org-1', id))?.email).toBe('new@x.test');
+        const read = await deps.getInviteById('org-1', id);
+        expect(read?.targetDid).toBe('did:plc:guest1');
+        expect(read?.targetHandle).toBe('guest.bsky.social');
         // Scoping is the difference between "read an invite" and "read anyone's
         // invite if you can guess an id".
         expect(await deps.getInviteById('org-2', id)).toBeNull();
 
-        await deps.updateInviteStatus('org-1', id, 'accepted');
+        expect((await deps.listOrgInvites('org-1')).map((i) => i.id)).toEqual([id]);
+        expect((await deps.listPendingInvitesForDid('did:plc:guest1', new Date('2026-01-03T00:00:00Z'))).map((i) => i.id)).toEqual([id]);
+        expect(await deps.listPendingInvitesForDid('did:plc:other', new Date('2026-01-03T00:00:00Z'))).toEqual([]);
+
+        // Wrong DID is rejected in acceptInviteTransaction.
+        await expect(
+            deps.acceptInviteTransaction!('org-1', id, 'member-1', 'did:plc:wrong', new Date('2026-01-03T00:00:00Z')),
+        ).rejects.toThrow('different account');
+
+        // Matching DID succeeds atomically.
+        const member = await deps.acceptInviteTransaction!(
+            'org-1',
+            id,
+            'member-1',
+            'did:plc:guest1',
+            new Date('2026-01-03T00:00:00Z'),
+        );
+        expect(member.userId).toBe('member-1');
         expect((await deps.getInviteById('org-1', id))?.status).toBe('accepted');
+    });
+
+    it('transfers ownership atomically and deletes org + releases slug', async () => {
+        await deps.saveMember(mkMember({ userId: 'member-1', role: 'member' }));
+        await deps.transferOwnership('org-1', 'owner-1', 'member-1');
+
+        expect((await deps.getOrganizationById('org-1'))?.ownerId).toBe('member-1');
+        expect(await deps.getMemberRole('org-1', 'owner-1')).toBe('admin');
+        expect(await deps.getMemberRole('org-1', 'member-1')).toBe('owner');
+
+        await deps.deleteOrganization('org-1');
+        expect(await deps.getOrganizationById('org-1')).toBeNull();
+        const { rows } = await harness.db.query<{ handle: string }>('SELECT handle FROM handles');
+        expect(rows).toEqual([]);
     });
 
     it('mints ids without a round trip', async () => {

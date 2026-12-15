@@ -135,6 +135,7 @@ interface VoicemailTarget {
     postId: string;
     title: string;
     audioUrl?: string;
+    orgName?: string;
 }
 
 interface VoicemailRouting {
@@ -332,6 +333,13 @@ export class IvrService {
             }
         }
 
+        if (routing.default.orgName) {
+            greetingActions.push({
+                type: 'say',
+                text: `Your reply goes to ${routing.default.orgName}'s team.`,
+            });
+        }
+
         // With no extensions there is nothing to collect, and `<Gather>` would
         // still sit through its timeout before falling through to `<Record>` —
         // a dead pause between the greeting and the beep, on every single call.
@@ -425,10 +433,17 @@ export class IvrService {
         const selected = routing.options.find((o) => o.extension === ctx.digits);
 
         if (selected) {
-            return [
+            const actions: IvrAction[] = [
                 { type: 'say', text: `Recording your answer for: ${selected.title}. Beep.` },
-                recordAction(selected.postId, ctx.userId),
             ];
+            if (selected.orgName) {
+                actions.splice(1, 0, {
+                    type: 'say',
+                    text: `Your reply goes to ${selected.orgName}'s team.`,
+                });
+            }
+            actions.push(recordAction(selected.postId, ctx.userId));
+            return actions;
         }
 
         // Unknown extension — don't punish the caller, just fall back to the
@@ -440,10 +455,17 @@ export class IvrService {
             ];
         }
 
-        return [
+        const fallbackActions: IvrAction[] = [
             { type: 'say', text: 'That extension was not recognized. Please leave a message.' },
-            recordAction(routing.default.postId, ctx.userId),
         ];
+        if (routing.default.orgName) {
+            fallbackActions.push({
+                type: 'say',
+                text: `Your reply goes to ${routing.default.orgName}'s team.`,
+            });
+        }
+        fallbackActions.push(recordAction(routing.default.postId, ctx.userId));
+        return fallbackActions;
     }
 
     /**

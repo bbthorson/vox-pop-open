@@ -240,12 +240,17 @@ export const UpdateOrgRequestSchema = z.object({
 });
 
 export const CreateOrgInviteRequestSchema = z.object({
-  email: z.email(),
+  /** Bluesky / AT Protocol handle (e.g. alice.bsky.social) or DID (did:plc:...) */
+  identifier: z.string().trim().min(1).max(253),
   role: z.enum(['admin', 'member']),
 });
 
 export const UpdateMemberRoleRequestSchema = z.object({
   role: z.enum(['admin', 'member']),
+});
+
+export const TransferOrgOwnershipRequestSchema = z.object({
+  newOwnerUserId: z.string().min(1),
 });
 
 export const SwitchOrgRequestSchema = z.object({

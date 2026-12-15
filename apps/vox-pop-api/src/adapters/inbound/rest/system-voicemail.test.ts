@@ -25,6 +25,7 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     getVoicemailRouting: vi.fn(),
+    getOrgPromptOwnerships: vi.fn(),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>
@@ -34,7 +35,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { getAntiphonyPost, listAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
-const { getVoicemailRouting } = await import('../../../lib/ports/bindings.js');
+const { getOrgPromptOwnerships, getVoicemailRouting } = await import('../../../lib/ports/bindings.js');
 
 /** A hydrated Antiphony post, as the route's `fetchPost` sees it. */
 const post = (id: string, over: Parameters<typeof makeAntiphonyPost>[0] = {}) => makeAntiphonyPost({ id, ...over });
@@ -43,6 +44,7 @@ let sysAuth: Record<string, string>;
 
 beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(getOrgPromptOwnerships).mockResolvedValue(new Map());
     sysAuth = systemAuth();
 });
 

@@ -192,7 +192,7 @@ if you're looking for one that used to be here.
 |---|------|-------|------------------------|
 | — | **Listener-CRM / contact-list bulk export** | Per-reply download (#898) and bulk **audio** export via `GET /api/v1/exports/replies` (#1037) are shipped | Listener-CRM / contact-list export (planned for Creator Pro); see § Data export |
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), parked on clip length | The rotary "DJ pad"; 1–2 days once replies grow past ~1 min. See § Dot playback |
-| — | **Telephony greeting** plays the owner's recording via Antiphony — never heard on a real call | What is left of Drift #9 ([archived](archive/tech-debt-resolved-2026H2.md#9-appsaudio-rendition-rejects-every-request-it-receives---closed-2026-08-20-the-service-is-deleted--issue)); flag deployed, unobserved | One real inbound call. See § Telephony greeting from Antiphony's rendition |
+| ✅ | ~~**Telephony greeting** plays the owner's recording via Antiphony — never heard on a real call~~ | **Verified 2026-12-15** on a real inbound call (played owner's recorded prompt via Antiphony MP3 rendition) | Done |
 | ✅ | ~~Org-scoped prompts return viewer-scoped/empty content~~ | **Built 2026-12-15**: phases 1–5 of `specs/organizations.md` | Done. Open follow-ups (org create/manage UI, phase 6 group DIDs, phone IVR disclosure) are in `specs/organizations.md` |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | ✅ | ~~`apps/mobile` plays audio with its own player, not the **Dot**~~ | **Shipped 2026-11-23** (`apps/mobile/src/components/AudioDot.tsx`, [archived](archive/tech-debt-resolved-2026H2.md)) | Done |

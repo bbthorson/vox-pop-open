@@ -685,14 +685,16 @@ export type OrganizationMemberRecord = z.infer<typeof OrganizationMemberRecordSc
 export const OrgInviteRecordSchema = z.object({
     id: z.string(),
     orgId: z.string(),
-    /** Email the invite was sent to */
-    email: z.email(),
+    /** AT Protocol DID of the invited person */
+    targetDid: z.string().regex(/^did:[a-z]+:[a-zA-Z0-9._:%-]+$/),
+    /** AT Protocol handle snapshot when the invite was created (for display) */
+    targetHandle: z.string().optional(),
     /** Role to assign on acceptance */
     role: z.enum(['admin', 'member']),
     /** User ID of who sent the invite */
     invitedBy: z.string(),
     /** Invite lifecycle status */
-    status: z.enum(['pending', 'accepted', 'expired', 'revoked']).default('pending'),
+    status: z.enum(['pending', 'accepted', 'declined', 'expired', 'revoked']).default('pending'),
     /** Server timestamp of creation */
     createdAt: TimestampSchema,
     /** When this invite expires */

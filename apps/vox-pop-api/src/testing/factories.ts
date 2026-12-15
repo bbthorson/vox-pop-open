@@ -216,7 +216,8 @@ export function makeOrgInviteRecord(overrides: Partial<z.input<typeof OrgInviteR
     return OrgInviteRecordSchema.parse({
         id: 'inv-1',
         orgId: 'org-1',
-        email: 'invitee@example.com',
+        targetDid: 'did:plc:invitee1',
+        targetHandle: 'invitee.bsky.social',
         role: 'member',
         invitedBy: 'u-owner',
         createdAt: T0,

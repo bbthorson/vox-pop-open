@@ -156,6 +156,10 @@ const organizationDependencies: OrganizationDependencies = {
         postgresOrganizationDependencies.getOrganizationsForMember(...args),
     updateOrganization: (...args) =>
         postgresOrganizationDependencies.updateOrganization(...args),
+    deleteOrganization: (...args) =>
+        postgresOrganizationDependencies.deleteOrganization(...args),
+    transferOwnership: (...args) =>
+        postgresOrganizationDependencies.transferOwnership(...args),
     getMemberRole: (...args) =>
         postgresOrganizationDependencies.getMemberRole(...args),
     listMembers: (...args) =>
@@ -172,8 +176,14 @@ const organizationDependencies: OrganizationDependencies = {
         postgresOrganizationDependencies.saveInvite(...args),
     getInviteById: (...args) =>
         postgresOrganizationDependencies.getInviteById(...args),
+    listOrgInvites: (...args) =>
+        postgresOrganizationDependencies.listOrgInvites(...args),
+    listPendingInvitesForDid: (...args) =>
+        postgresOrganizationDependencies.listPendingInvitesForDid(...args),
     updateInviteStatus: (...args) =>
         postgresOrganizationDependencies.updateInviteStatus(...args),
+    acceptInviteTransaction: (...args) =>
+        postgresOrganizationDependencies.acceptInviteTransaction!(...args),
     countOrgMembers: (...args) =>
         postgresOrganizationDependencies.countOrgMembers(...args),
     loadUser: (...args) =>

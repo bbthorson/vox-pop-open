@@ -26,6 +26,10 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
     getAntiphonyPosts: vi.fn(),
 }));
 
+vi.mock('../../../lib/atproto-identity.js', () => ({
+    resolveAtprotoIdentifier: vi.fn(),
+}));
+
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
 // at the Postgres binding, so the test needs no
 // database. Spread rather than replaced: `app.ts` mounts every router,
@@ -38,12 +42,14 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     getPromptAppState: vi.fn(),
     getPromptAppStates: vi.fn(async () => new Map()),
     setPromptStatus: vi.fn(),
+    findUserByDid: vi.fn(async () => null),
     // Prompt reads hydrate their author through here (`lib/prompt-author.ts`).
     // Unmocked it reaches for Postgres and the composed page 500s.
     loadUserProfile: vi.fn(async (uid: string) => ({
         id: uid,
         handle: 'owner',
         tier: 'creator_pro' as const,
+        bluesky: { handle: `${uid}.bsky.social`, did: `did:plc:${uid}` },
         unreadReplyCount: 0,
         newReplierCount: 0,
     })),
@@ -72,10 +78,16 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
         getMembers: vi.fn(),
         createOrganization: vi.fn(),
         updateOrganization: vi.fn(),
+        deleteOrganization: vi.fn(),
+        transferOwnership: vi.fn(),
         addMember: vi.fn(),
         updateMemberRole: vi.fn(),
         removeMember: vi.fn(),
         createInvite: vi.fn(),
+        listOrgInvites: vi.fn(),
+        listInvitesForDid: vi.fn(),
+        revokeInvite: vi.fn(),
+        declineInvite: vi.fn(),
         acceptInvite: vi.fn(),
         // View hydration folded into the service on relocation.
         hydrateOrganization: vi.fn(),
@@ -91,7 +103,10 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 const { app } = await import('../../../app.js');
 const { organizationService } = await import('../../../lib/ports/bindings.js');
 const { getAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
+const { resolveAtprotoIdentifier } = await import('../../../lib/atproto-identity.js');
 const {
+    findUserByDid,
+    loadUserProfile,
     getPromptAppStates,
     getPromptEnrichmentRollups,
     listOrgPrompts,
@@ -872,29 +887,35 @@ describe('DELETE /api/v1/organizations/:orgId/members/:userId', () => {
 describe('POST /api/v1/organizations/:orgId/invites', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        vi.mocked(findUserByDid).mockResolvedValue(null);
     });
 
-    it('admin creates an invite; response is hydrated view', async () => {
+    it('admin creates an invite by handle; response is hydrated view', async () => {
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
-        const fakeRecord = makeOrgInviteRecord({ email: 'newbie@example.com', invitedBy: 'u-admin' });
+        vi.mocked(resolveAtprotoIdentifier).mockResolvedValue({
+            did: 'did:plc:newbie',
+            handle: 'newbie.bsky.social',
+        });
+        const fakeRecord = makeOrgInviteRecord({
+            targetDid: 'did:plc:newbie',
+            targetHandle: 'newbie.bsky.social',
+            invitedBy: 'u-admin',
+        });
         const fakeView = makeOrgInviteView({ record: fakeRecord, inviterName: 'Admin Person', orgName: 'Acme' });
-        vi.mocked(organizationService.createInvite).mockResolvedValue(
-            fakeRecord,
-        );
-        vi.mocked(organizationService.hydrateInvite).mockResolvedValue(
-            fakeView,
-        );
+        vi.mocked(organizationService.createInvite).mockResolvedValue(fakeRecord);
+        vi.mocked(organizationService.hydrateInvite).mockResolvedValue(fakeView);
 
         const res = await app().request(
             '/api/v1/organizations/org-1/invites',
-            jsonInit('u-admin', { email: 'newbie@example.com', role: 'member' }),
+            jsonInit('u-admin', { identifier: 'newbie.bsky.social', role: 'member' }),
         );
 
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.data.record.id).toBe('inv-1');
         expect(organizationService.createInvite).toHaveBeenCalledWith('org-1', {
-            email: 'newbie@example.com',
+            targetDid: 'did:plc:newbie',
+            targetHandle: 'newbie.bsky.social',
             role: 'member',
             invitedBy: 'u-admin',
         });
@@ -904,7 +925,7 @@ describe('POST /api/v1/organizations/:orgId/invites', () => {
         const res = await app().request('/api/v1/organizations/org-1/invites', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ email: 'x@y.com', role: 'member' }),
+            body: JSON.stringify({ identifier: 'x.bsky.social', role: 'member' }),
         });
         expect(res.status).toBe(401);
     });
@@ -914,25 +935,106 @@ describe('POST /api/v1/organizations/:orgId/invites', () => {
 
         const res = await app().request(
             '/api/v1/organizations/org-1/invites',
-            jsonInit('u-member', { email: 'x@y.com', role: 'member' }),
+            jsonInit('u-member', { identifier: 'x.bsky.social', role: 'member' }),
         );
         expect(res.status).toBe(403);
     });
 
-    it('400 on invalid email', async () => {
+    it('400 on unresolvable identifier', async () => {
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
+        vi.mocked(resolveAtprotoIdentifier).mockResolvedValue(null);
 
         const res = await app().request(
             '/api/v1/organizations/org-1/invites',
-            jsonInit('u-admin', { email: 'not-an-email', role: 'member' }),
+            jsonInit('u-admin', { identifier: 'not-a-valid-handle', role: 'member' }),
         );
         expect(res.status).toBe(400);
+    });
+
+    it('409 when resolved user is already a member', async () => {
+        vi.mocked(organizationService.getMemberRole)
+            .mockResolvedValueOnce('admin')
+            .mockResolvedValueOnce('member');
+        vi.mocked(resolveAtprotoIdentifier).mockResolvedValue({
+            did: 'did:plc:existing',
+            handle: 'existing.bsky.social',
+        });
+        vi.mocked(findUserByDid).mockResolvedValue('u-existing');
+
+        const res = await app().request(
+            '/api/v1/organizations/org-1/invites',
+            jsonInit('u-admin', { identifier: 'existing.bsky.social', role: 'member' }),
+        );
+        expect(res.status).toBe(409);
+    });
+});
+
+describe('GET /api/v1/organizations/invites/mine & /:orgId/invites & DELETE invite', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.mocked(loadUserProfile).mockResolvedValue({
+            id: 'u-invitee',
+            handle: 'invitee',
+            tier: 'free',
+            bluesky: { handle: 'invitee.bsky.social', did: 'did:plc:invitee1' },
+            unreadReplyCount: 0,
+            newReplierCount: 0,
+        });
+    });
+
+    it('lists pending invites for the authenticated user DID', async () => {
+        const fakeView = makeOrgInviteView({ orgName: 'Acme' });
+        vi.mocked(organizationService.listInvitesForDid).mockResolvedValue([fakeView]);
+
+        const res = await app().request('/api/v1/organizations/invites/mine', {
+            headers: asUser('u-invitee'),
+        });
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toHaveLength(1);
+        expect(organizationService.listInvitesForDid).toHaveBeenCalledWith('did:plc:invitee1');
+    });
+
+    it('admin lists pending invites for an org', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
+        vi.mocked(organizationService.listOrgInvites).mockResolvedValue([makeOrgInviteView()]);
+
+        const res = await app().request('/api/v1/organizations/org-1/invites', {
+            headers: asUser('u-admin'),
+        });
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toHaveLength(1);
+    });
+
+    it('admin revokes an invite and invitee declines an invite', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValueOnce('admin');
+        const revokeRes = await app().request('/api/v1/organizations/org-1/invites/inv-1', {
+            method: 'DELETE',
+            headers: asUser('u-admin'),
+        });
+        expect(revokeRes.status).toBe(200);
+        expect(organizationService.revokeInvite).toHaveBeenCalledWith('org-1', 'inv-1');
+
+        vi.mocked(organizationService.getMemberRole).mockResolvedValueOnce(null);
+        const declineRes = await app().request('/api/v1/organizations/org-1/invites/inv-2', {
+            method: 'DELETE',
+            headers: asUser('u-invitee'),
+        });
+        expect(declineRes.status).toBe(200);
+        expect(organizationService.declineInvite).toHaveBeenCalledWith('org-1', 'inv-2', 'did:plc:invitee1');
     });
 });
 
 describe('POST /api/v1/organizations/:orgId/invites/:inviteId', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        vi.mocked(loadUserProfile).mockResolvedValue({
+            id: 'u-accepter',
+            handle: 'accepter',
+            tier: 'free',
+            bluesky: { handle: 'accepter.bsky.social', did: 'did:plc:accepter' },
+            unreadReplyCount: 0,
+            newReplierCount: 0,
+        });
     });
 
     it('accepts an invite and returns the member record', async () => {
@@ -954,7 +1056,7 @@ describe('POST /api/v1/organizations/:orgId/invites/:inviteId', () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.data.userId).toBe('u-accepter');
-        expect(organizationService.acceptInvite).toHaveBeenCalledWith('org-1', 'inv-1', 'u-accepter');
+        expect(organizationService.acceptInvite).toHaveBeenCalledWith('org-1', 'inv-1', 'u-accepter', 'did:plc:accepter');
     });
 
     it('401s without auth', async () => {
@@ -962,6 +1064,46 @@ describe('POST /api/v1/organizations/:orgId/invites/:inviteId', () => {
             method: 'POST',
         });
         expect(res.status).toBe(401);
+    });
+});
+
+describe('DELETE /api/v1/organizations/:orgId & POST /:orgId/transfer-ownership', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    it('owner deletes an org; admin is refused', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValueOnce('admin');
+        const denied = await app().request('/api/v1/organizations/org-1', {
+            method: 'DELETE',
+            headers: asUser('u-admin'),
+        });
+        expect(denied.status).toBe(403);
+
+        vi.mocked(organizationService.getMemberRole).mockResolvedValueOnce('owner');
+        const ok = await app().request('/api/v1/organizations/org-1', {
+            method: 'DELETE',
+            headers: asUser('u-owner'),
+        });
+        expect(ok.status).toBe(200);
+        expect(organizationService.deleteOrganization).toHaveBeenCalledWith('org-1');
+    });
+
+    it('owner transfers ownership; non-owner is refused', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValueOnce('admin');
+        const denied = await app().request(
+            '/api/v1/organizations/org-1/transfer-ownership',
+            jsonInit('u-admin', { newOwnerUserId: 'u-member' }),
+        );
+        expect(denied.status).toBe(403);
+
+        vi.mocked(organizationService.getMemberRole).mockResolvedValueOnce('owner');
+        const ok = await app().request(
+            '/api/v1/organizations/org-1/transfer-ownership',
+            jsonInit('u-owner', { newOwnerUserId: 'u-member' }),
+        );
+        expect(ok.status).toBe(200);
+        expect(organizationService.transferOwnership).toHaveBeenCalledWith('org-1', 'u-owner', 'u-member');
     });
 });
 

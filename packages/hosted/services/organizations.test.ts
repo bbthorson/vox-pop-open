@@ -78,6 +78,23 @@ function fakeDeps(options: { now?: Date; users?: ProfileView[] } = {}) {
         async deleteMember(orgId, userId) {
             members.delete(memberKey(orgId, userId));
         },
+        async deleteOrganization(orgId) {
+            orgs.delete(orgId);
+            for (const [k, m] of members) {
+                if (m.orgId === orgId) members.delete(k);
+            }
+            for (const [k, i] of invites) {
+                if (i.orgId === orgId) invites.delete(k);
+            }
+        },
+        async transferOwnership(orgId, currentOwnerId, newOwnerId) {
+            const org = orgs.get(orgId);
+            if (org) orgs.set(orgId, { ...org, ownerId: newOwnerId });
+            const cur = members.get(memberKey(orgId, currentOwnerId));
+            if (cur) members.set(memberKey(orgId, currentOwnerId), { ...cur, role: 'admin' });
+            const next = members.get(memberKey(orgId, newOwnerId));
+            if (next) members.set(memberKey(orgId, newOwnerId), { ...next, role: 'owner' });
+        },
         newInviteId() {
             inviteSeq += 1;
             return `inv-${inviteSeq}`;
@@ -87,6 +104,14 @@ function fakeDeps(options: { now?: Date; users?: ProfileView[] } = {}) {
         },
         async getInviteById(orgId, inviteId) {
             return invites.get(inviteKey(orgId, inviteId)) ?? null;
+        },
+        async listOrgInvites(orgId) {
+            return [...invites.values()].filter((i) => i.orgId === orgId && i.status === 'pending');
+        },
+        async listPendingInvitesForDid(targetDid, now) {
+            return [...invites.values()].filter(
+                (i) => i.targetDid === targetDid && i.status === 'pending' && i.expiresAt > now,
+            );
         },
         async updateInviteStatus(orgId, inviteId, status) {
             const existing = invites.get(inviteKey(orgId, inviteId));
@@ -190,6 +215,27 @@ describe('OrganizationService', () => {
             expect(forMember).toHaveLength(1);
             expect(forMember[0]?.currentUserRole).toBe('member');
         });
+
+        it('transferOwnership swaps owner/admin roles and deleteOrganization removes the org', async () => {
+            const { deps } = fakeDeps({
+                users: [makeProfile('owner-1'), makeProfile('member-2')],
+            });
+            const svc = new OrganizationService(deps);
+            const org = await svc.createOrganization('owner-1', { name: 'Show B', slug: 'show-b' });
+            await svc.addMember(org.id, 'member-2', 'member', 'owner-1');
+
+            await expect(svc.transferOwnership(org.id, 'owner-1', 'owner-1')).rejects.toThrow('already own');
+            await expect(svc.transferOwnership(org.id, 'member-2', 'owner-1')).rejects.toThrow('Only the organization owner');
+            await expect(svc.transferOwnership(org.id, 'owner-1', 'outsider')).rejects.toThrow('not a member');
+
+            await svc.transferOwnership(org.id, 'owner-1', 'member-2');
+            expect(await svc.getMemberRole(org.id, 'owner-1')).toBe('admin');
+            expect(await svc.getMemberRole(org.id, 'member-2')).toBe('owner');
+
+            await svc.deleteOrganization(org.id);
+            expect(await svc.getOrganization(org.id)).toBeNull();
+            await expect(svc.deleteOrganization(org.id)).rejects.toThrow('Organization not found');
+        });
     });
 
     describe('member management', () => {
@@ -233,7 +279,7 @@ describe('OrganizationService', () => {
     });
 
     describe('invites', () => {
-        it('createInvite sets a 7-day expiry and hydrateInvite resolves inviter and org names with fallbacks', async () => {
+        it('createInvite sets a 7-day expiry, prevents duplicates, and hydrateInvite resolves names', async () => {
             const { deps } = fakeDeps({
                 users: [makeProfile('owner-1', { displayName: 'Alice Host' })],
             });
@@ -241,13 +287,24 @@ describe('OrganizationService', () => {
             const org = await svc.createOrganization('owner-1', { name: 'Nightly Pod', slug: 'nightly-pod' });
 
             const invite = await svc.createInvite(org.id, {
-                email: 'guest@example.com',
+                targetDid: 'did:plc:guest1',
+                targetHandle: 'guest.bsky.social',
                 role: 'member',
                 invitedBy: 'owner-1',
             });
 
             expect(invite.status).toBe('pending');
+            expect(invite.targetDid).toBe('did:plc:guest1');
+            expect(invite.targetHandle).toBe('guest.bsky.social');
             expect(invite.expiresAt.getTime() - invite.createdAt.getTime()).toBe(7 * 24 * 60 * 60 * 1000);
+
+            await expect(
+                svc.createInvite(org.id, {
+                    targetDid: 'did:plc:guest1',
+                    role: 'member',
+                    invitedBy: 'owner-1',
+                }),
+            ).rejects.toThrow('already pending');
 
             const view = await svc.getInvite(org.id, invite.id);
             expect(view).toEqual({
@@ -255,6 +312,9 @@ describe('OrganizationService', () => {
                 inviterName: 'Alice Host',
                 orgName: 'Nightly Pod',
             });
+
+            expect(await svc.listOrgInvites(org.id)).toHaveLength(1);
+            expect(await svc.listInvitesForDid('did:plc:guest1')).toHaveLength(1);
 
             const fallbackView = await svc.hydrateInvite({
                 ...invite,
@@ -268,34 +328,63 @@ describe('OrganizationService', () => {
             expect(prefetchedView.orgName).toBe('Prefetched Name');
         });
 
-        it('acceptInvite adds the member and marks accepted, and rejects missing, non-pending, or expired invites', async () => {
+        it('acceptInvite verifies callerDid, adds the member, and rejects missing/mismatched/expired invites', async () => {
             const { deps, invites, setNow } = fakeDeps();
             const svc = new OrganizationService(deps);
             const org = await svc.createOrganization('owner-1', { name: 'Pod', slug: 'pod' });
 
-            await expect(svc.acceptInvite(org.id, 'missing', 'u-2')).rejects.toThrow('Invite not found');
+            await expect(svc.acceptInvite(org.id, 'missing', 'u-2', 'did:plc:u2')).rejects.toThrow('Invite not found');
 
             const invite = await svc.createInvite(org.id, {
-                email: 'u2@example.com',
+                targetDid: 'did:plc:u2',
+                targetHandle: 'u2.bsky.social',
                 role: 'admin',
                 invitedBy: 'owner-1',
             });
-            const member = await svc.acceptInvite(org.id, invite.id, 'u-2');
+
+            // Wrong DID is refused.
+            await expect(svc.acceptInvite(org.id, invite.id, 'u-wrong', 'did:plc:wrong')).rejects.toThrow(
+                'different account',
+            );
+
+            const member = await svc.acceptInvite(org.id, invite.id, 'u-2', 'did:plc:u2');
             expect(member.role).toBe('admin');
             expect(member.invitedBy).toBe('owner-1');
             expect(invites.get(`${org.id}:${invite.id}`)?.status).toBe('accepted');
 
             // Re-accepting an already-accepted invite fails.
-            await expect(svc.acceptInvite(org.id, invite.id, 'u-3')).rejects.toThrow('Invite is no longer valid');
+            await expect(svc.acceptInvite(org.id, invite.id, 'u-2', 'did:plc:u2')).rejects.toThrow(
+                'Invite is no longer valid',
+            );
+
+            // Decline and revoke flows.
+            const decInvite = await svc.createInvite(org.id, {
+                targetDid: 'did:plc:u3',
+                role: 'member',
+                invitedBy: 'owner-1',
+            });
+            await expect(svc.declineInvite(org.id, decInvite.id, 'did:plc:wrong')).rejects.toThrow('different account');
+            await svc.declineInvite(org.id, decInvite.id, 'did:plc:u3');
+            expect(invites.get(`${org.id}:${decInvite.id}`)?.status).toBe('declined');
+
+            const revInvite = await svc.createInvite(org.id, {
+                targetDid: 'did:plc:u5',
+                role: 'member',
+                invitedBy: 'owner-1',
+            });
+            await svc.revokeInvite(org.id, revInvite.id);
+            expect(invites.get(`${org.id}:${revInvite.id}`)?.status).toBe('revoked');
 
             // Expired invite is marked expired and rejected.
             const expInvite = await svc.createInvite(org.id, {
-                email: 'late@example.com',
+                targetDid: 'did:plc:u4',
                 role: 'member',
                 invitedBy: 'owner-1',
             });
             setNow(new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000));
-            await expect(svc.acceptInvite(org.id, expInvite.id, 'u-4')).rejects.toThrow('Invite has expired');
+            await expect(svc.acceptInvite(org.id, expInvite.id, 'u-4', 'did:plc:u4')).rejects.toThrow(
+                'Invite has expired',
+            );
             expect(invites.get(`${org.id}:${expInvite.id}`)?.status).toBe('expired');
         });
     });

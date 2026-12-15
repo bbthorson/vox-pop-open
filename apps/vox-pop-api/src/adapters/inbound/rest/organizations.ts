@@ -4,6 +4,7 @@ import {
     UpdateOrgRequestSchema,
     CreateOrgInviteRequestSchema,
     UpdateMemberRoleRequestSchema,
+    TransferOrgOwnershipRequestSchema,
 } from 'shared/api-codecs';
 import {
     OrganizationMemberViewSchema,
@@ -24,6 +25,7 @@ import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../li
 import { getAntiphonyPosts } from '../../../lib/antiphony-client.js';
 import type { Context } from 'hono';
 import { logger } from '../../../lib/logger.js';
+import { resolveAtprotoIdentifier } from '../../../lib/atproto-identity.js';
 import { resolvePromptAuthors, unknownPromptAuthor, visibleAuthorDid } from '../../../lib/prompt-author.js';
 import {
     AntiphonyPromptSummarySchema,
@@ -32,10 +34,12 @@ import {
 } from '../../../lib/antiphony-post-view.js';
 import {
     deleteOrgPrompts,
+    findUserByDid,
     getPromptAppStates,
     getPromptEnrichmentRollups,
     getFollowedOrgPromptIds,
     listOrgPrompts,
+    loadUserProfile,
     organizationService,
 } from '../../../lib/ports/bindings.js';
 
@@ -419,6 +423,42 @@ registerOrgPeopleRoutes(app);
 // Follows and the org's settings (phase 5) — `org-follows-settings.ts`.
 registerOrgFollowSettingsRoutes(app);
 
+async function resolveCallerDid(c: Context, uid: string): Promise<string | null> {
+    const session = c.get('viewerSession') as { did?: string } | null | undefined;
+    if (typeof session?.did === 'string' && session.did.length > 0) return session.did;
+    const profile = await loadUserProfile(uid);
+    return profile?.bluesky?.did ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// GET /invites/mine — pending invites addressed to the authenticated viewer
+// ---------------------------------------------------------------------------
+
+const myInvitesRoute = createAppRoute({
+    method: 'get',
+    path: '/invites/mine',
+    tags: ['Organizations'],
+    operationId: 'listMyOrganizationInvites',
+    summary: 'List pending invites for the authenticated user',
+    description:
+        'Returns pending, unexpired organization invites addressed to the viewer\'s AT Protocol DID.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    responses: {
+        200: jsonResponse(z.array(OrgInviteViewSchema), 'Pending invites addressed to the viewer'),
+        401: errorResponse('Not authenticated'),
+    },
+});
+
+app.openapi(myInvitesRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const did = await resolveCallerDid(c, uid);
+    if (!did) {
+        return c.json({ success: true as const, data: [] }, 200);
+    }
+    const invites = await organizationService.listInvitesForDid(did);
+    return c.json({ success: true as const, data: invites }, 200);
+});
+
 // ---------------------------------------------------------------------------
 // GET /{orgId} — org details
 // ---------------------------------------------------------------------------
@@ -700,6 +740,110 @@ app.openapi(removeMemberRoute, async (c) => {
 });
 
 // ---------------------------------------------------------------------------
+// DELETE /{orgId} — delete an organization
+// ---------------------------------------------------------------------------
+
+const deleteOrgRoute = createAppRoute({
+    method: 'delete',
+    path: '/{orgId}',
+    tags: ['Organizations'],
+    operationId: 'deleteOrganization',
+    summary: 'Delete an organization',
+    description: 'Owner only. Deletes the organization, its memberships, invites, and org-scoped app state, and releases its slug.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive)] as const,
+    request: { params: OrgIdParam },
+    responses: {
+        200: jsonResponse(z.null(), 'Organization deleted'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Owner role required'),
+        404: errorResponse('Organization not found'),
+    },
+});
+
+app.openapi(deleteOrgRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { orgId } = c.req.valid('param');
+
+    const role = await organizationService.getMemberRole(orgId, uid);
+    if (role !== 'owner') {
+        return c.json(errorEnvelope(c, 'Only the organization owner can delete this organization'), 403);
+    }
+
+    await organizationService.deleteOrganization(orgId);
+    return c.json({ success: true as const, data: null }, 200);
+});
+
+// ---------------------------------------------------------------------------
+// POST /{orgId}/transfer-ownership — transfer ownership to another member
+// ---------------------------------------------------------------------------
+
+const transferOwnershipRoute = createAppRoute({
+    method: 'post',
+    path: '/{orgId}/transfer-ownership',
+    tags: ['Organizations'],
+    operationId: 'transferOrganizationOwnership',
+    summary: 'Transfer organization ownership',
+    description: 'Owner only. Promotes an existing member to owner and demotes the current owner to admin.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive)] as const,
+    request: { params: OrgIdParam, ...jsonBody(TransferOrgOwnershipRequestSchema) },
+    responses: {
+        200: jsonResponse(z.null(), 'Ownership transferred'),
+        400: errorResponse('Invalid request body'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Owner role required'),
+        404: errorResponse('Target user is not a member'),
+        409: errorResponse('Already the owner'),
+    },
+});
+
+app.openapi(transferOwnershipRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { orgId } = c.req.valid('param');
+
+    const role = await organizationService.getMemberRole(orgId, uid);
+    if (role !== 'owner') {
+        return c.json(errorEnvelope(c, 'Only the organization owner can transfer ownership'), 403);
+    }
+
+    const { newOwnerUserId } = c.req.valid('json');
+    await organizationService.transferOwnership(orgId, uid, newOwnerUserId);
+    return c.json({ success: true as const, data: null }, 200);
+});
+
+// ---------------------------------------------------------------------------
+// GET /{orgId}/invites — list pending invites for an org
+// ---------------------------------------------------------------------------
+
+const listOrgInvitesRoute = createAppRoute({
+    method: 'get',
+    path: '/{orgId}/invites',
+    tags: ['Organizations'],
+    operationId: 'listOrganizationInvites',
+    summary: 'List pending invites for an organization',
+    description: 'Admin+ only. Returns pending, unexpired invites.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
+    request: { params: OrgIdParam },
+    responses: {
+        200: jsonResponse(z.array(OrgInviteViewSchema), 'Pending invites'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Insufficient permissions'),
+    },
+});
+
+app.openapi(listOrgInvitesRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { orgId } = c.req.valid('param');
+
+    const role = await organizationService.getMemberRole(orgId, uid);
+    if (!role || (role !== 'owner' && role !== 'admin')) {
+        return c.json(errorEnvelope(c, 'Insufficient permissions'), 403);
+    }
+
+    const invites = await organizationService.listOrgInvites(orgId);
+    return c.json({ success: true as const, data: invites }, 200);
+});
+
+// ---------------------------------------------------------------------------
 // POST /{orgId}/invites — create an invite
 // ---------------------------------------------------------------------------
 
@@ -709,14 +853,15 @@ const createInviteRoute = createAppRoute({
     tags: ['Organizations'],
     operationId: 'createOrganizationInvite',
     summary: 'Create an invite',
-    description: 'Admin+ only. 7-day expiry.',
+    description: 'Admin+ only. Addresses a Bluesky/AT Protocol handle or DID. 7-day expiry.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: { params: OrgIdParam, ...jsonBody(CreateOrgInviteRequestSchema) },
     responses: {
         200: jsonResponse(OrgInviteViewSchema, 'The created invite'),
-        400: errorResponse('Invalid request body'),
+        400: errorResponse('Invalid request body or unresolvable handle'),
         401: errorResponse('Not authenticated'),
         403: errorResponse('Insufficient permissions'),
+        409: errorResponse('User is already a member or has a pending invite'),
     },
 });
 
@@ -730,8 +875,22 @@ app.openapi(createInviteRoute, async (c) => {
     }
 
     const input = c.req.valid('json');
+    const resolved = await resolveAtprotoIdentifier(input.identifier);
+    if (!resolved) {
+        return c.json(errorEnvelope(c, 'Could not resolve AT Protocol handle or DID'), 400);
+    }
+
+    const existingUid = await findUserByDid(resolved.did);
+    if (existingUid) {
+        const existingRole = await organizationService.getMemberRole(orgId, existingUid);
+        if (existingRole) {
+            return c.json(errorEnvelope(c, 'User is already a member of this organization'), 409);
+        }
+    }
+
     const inviteRecord = await organizationService.createInvite(orgId, {
-        email: input.email,
+        targetDid: resolved.did,
+        targetHandle: resolved.handle,
         role: input.role,
         invitedBy: uid,
     });
@@ -749,20 +908,67 @@ const acceptInviteRoute = createAppRoute({
     tags: ['Organizations'],
     operationId: 'acceptOrganizationInvite',
     summary: 'Accept an invite',
-    description: 'Any authenticated user can accept an invite addressed to them. Returns the new membership.',
+    description: 'Accepts a pending invite addressed to the viewer\'s AT Protocol DID. Returns the new membership.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: { params: OrgInviteParams },
     responses: {
         200: jsonResponse(z.record(z.string(), z.unknown()), 'The new membership'),
         401: errorResponse('Not authenticated'),
+        403: errorResponse('Invite is addressed to a different account'),
+        404: errorResponse('Invite not found'),
+        409: errorResponse('Invite is expired, no longer valid, or user is already a member'),
     },
 });
 
 app.openapi(acceptInviteRoute, async (c) => {
     const uid = c.get('viewerUid')!;
     const { orgId, inviteId } = c.req.valid('param');
-    const member = await organizationService.acceptInvite(orgId, inviteId, uid);
+    const callerDid = await resolveCallerDid(c, uid);
+    if (!callerDid) {
+        return c.json(errorEnvelope(c, 'An AT Protocol identity is required to accept an invite'), 403);
+    }
+    const member = await organizationService.acceptInvite(orgId, inviteId, uid, callerDid);
     return c.json({ success: true as const, data: member }, 200);
+});
+
+// ---------------------------------------------------------------------------
+// DELETE /{orgId}/invites/{inviteId} — revoke (admin+) or decline (invitee)
+// ---------------------------------------------------------------------------
+
+const deleteInviteRoute = createAppRoute({
+    method: 'delete',
+    path: '/{orgId}/invites/{inviteId}',
+    tags: ['Organizations'],
+    operationId: 'deleteOrganizationInvite',
+    summary: 'Revoke or decline an invite',
+    description: 'Admin+ revokes a pending invite; the invitee (matching DID) declines it.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: { params: OrgInviteParams },
+    responses: {
+        200: jsonResponse(z.null(), 'Invite revoked or declined'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Insufficient permissions'),
+        404: errorResponse('Invite not found'),
+        409: errorResponse('Invite is no longer pending'),
+    },
+});
+
+app.openapi(deleteInviteRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { orgId, inviteId } = c.req.valid('param');
+
+    const role = await organizationService.getMemberRole(orgId, uid);
+    if (role === 'owner' || role === 'admin') {
+        await organizationService.revokeInvite(orgId, inviteId);
+        return c.json({ success: true as const, data: null }, 200);
+    }
+
+    const callerDid = await resolveCallerDid(c, uid);
+    if (!callerDid) {
+        return c.json(errorEnvelope(c, 'Insufficient permissions'), 403);
+    }
+    await organizationService.declineInvite(orgId, inviteId, callerDid);
+    return c.json({ success: true as const, data: null }, 200);
 });
 
 export { app as organizationsRoute };

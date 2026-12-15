@@ -371,6 +371,7 @@ describe('OpenAPI contract', () => {
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/people',
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/prompts',
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/settings',
+            '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/transfer-ownership',
             '/api/v1/organizations/slug/{slug}/profile ⟷ /api/v1/organizations/{orgId}/invites/{inviteId}',
             '/api/v1/organizations/slug/{slug}/profile ⟷ /api/v1/organizations/{orgId}/members/{userId}',
             // Same family as the two below; `prompts.ts` registers `/by-author/*`

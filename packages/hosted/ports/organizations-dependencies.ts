@@ -58,6 +58,15 @@ export interface OrganizationDependencies {
     /** Apply a partial update to an existing organization. */
     updateOrganization(orgId: string, updates: Partial<OrganizationRecord>): Promise<void>;
 
+    /** Delete an organization and release its reserved slug. */
+    deleteOrganization(orgId: string): Promise<void>;
+
+    /**
+     * Atomically transfer ownership from `currentOwnerId` (demoted to `admin`)
+     * to `newOwnerId` (promoted to `owner`) and update `organizations.owner_id`.
+     */
+    transferOwnership(orgId: string, currentOwnerId: string, newOwnerId: string): Promise<void>;
+
     // --- Members ---
 
     /** Get a member's role in an organization, or null if not a member. */
@@ -86,6 +95,12 @@ export interface OrganizationDependencies {
     /** Fetch an invite by ID, or null if missing. */
     getInviteById(orgId: string, inviteId: string): Promise<OrgInviteRecord | null>;
 
+    /** List pending invites for an organization, newest first. */
+    listOrgInvites(orgId: string): Promise<OrgInviteRecord[]>;
+
+    /** List pending, unexpired invites addressed to an AT Protocol DID, newest first. */
+    listPendingInvitesForDid(targetDid: string, now: Date): Promise<OrgInviteRecord[]>;
+
     /** Update an invite's lifecycle status. */
     updateInviteStatus(
         orgId: string,
@@ -94,13 +109,15 @@ export interface OrganizationDependencies {
     ): Promise<void>;
 
     /**
-     * Atomically verify and claim a pending, unexpired invite and insert the
-     * accepting user as a new member without overwriting an existing membership.
+     * Atomically verify recipient DID and claim a pending, unexpired invite and
+     * insert the accepting user as a new member without overwriting an existing
+     * membership.
      */
     acceptInviteTransaction?(
         orgId: string,
         inviteId: string,
         userId: string,
+        callerDid: string,
         now: Date,
     ): Promise<OrganizationMemberRecord>;
 

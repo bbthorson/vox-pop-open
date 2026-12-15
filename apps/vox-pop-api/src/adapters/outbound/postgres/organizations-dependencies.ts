@@ -10,7 +10,7 @@ import type {
     OrgInviteRecord,
 } from 'shared/types/records';
 import type { OrganizationDependencies } from '@vox-pop/hosted';
-import { ConflictError, NotFoundError } from 'shared/errors';
+import { ConflictError, ForbiddenError, NotFoundError } from 'shared/errors';
 import { z } from 'zod';
 import { getPool, getSql } from '../../../lib/neon.js';
 import { parseRows, sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
@@ -153,7 +153,8 @@ function rowToMember(row: MemberRow): OrganizationMemberRecord {
 const InviteRowSchema = z.object({
     id: z.string(),
     org_id: z.string(),
-    email: z.string(),
+    target_did: z.string(),
+    target_handle: z.string().nullable(),
     role: z.string(),
     invited_by: z.string(),
     status: z.string(),
@@ -166,7 +167,8 @@ function rowToInvite(row: InviteRow): OrgInviteRecord {
     return OrgInviteRecordSchema.parse({
         id: row.id,
         orgId: row.org_id,
-        email: row.email,
+        targetDid: row.target_did,
+        targetHandle: nullToUndefined(row.target_handle),
         role: row.role,
         invitedBy: row.invited_by,
         status: row.status,
@@ -425,6 +427,52 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
         }
     },
 
+    async deleteOrganization(orgId: string) {
+        const client = await getPool().connect();
+        try {
+            await client.query('BEGIN');
+            const current = await client.query('SELECT slug FROM organizations WHERE id = $1 FOR UPDATE', [orgId]);
+            const slug = current.rows[0]?.slug as string | undefined;
+            await client.query('DELETE FROM organizations WHERE id = $1', [orgId]);
+            if (slug) {
+                await client.query(
+                    `DELETE FROM handles WHERE org_id = $1 OR (handle = $2 AND uid = 'system')`,
+                    [orgId, slug],
+                );
+            } else {
+                await client.query('DELETE FROM handles WHERE org_id = $1', [orgId]);
+            }
+            await client.query('COMMIT');
+        } catch (err) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw err;
+        } finally {
+            client.release();
+        }
+    },
+
+    async transferOwnership(orgId: string, currentOwnerId: string, newOwnerId: string) {
+        const client = await getPool().connect();
+        try {
+            await client.query('BEGIN');
+            await client.query('UPDATE organizations SET owner_id = $1 WHERE id = $2', [newOwnerId, orgId]);
+            await client.query(
+                `UPDATE organization_members SET role = 'admin' WHERE org_id = $1 AND uid = $2`,
+                [orgId, currentOwnerId],
+            );
+            await client.query(
+                `UPDATE organization_members SET role = 'owner' WHERE org_id = $1 AND uid = $2`,
+                [orgId, newOwnerId],
+            );
+            await client.query('COMMIT');
+        } catch (err) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw err;
+        } finally {
+            client.release();
+        }
+    },
+
     async listMembers(orgId: string) {
         if (!orgId || !orgId.trim()) return [];
         const rows = parseRows(MemberRowSchema, await getSql()`
@@ -444,7 +492,13 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
         `;
     },
 
-    async acceptInviteTransaction(orgId: string, inviteId: string, userId: string, now: Date) {
+    async acceptInviteTransaction(
+        orgId: string,
+        inviteId: string,
+        userId: string,
+        callerDid: string,
+        now: Date,
+    ) {
         const client = await getPool().connect();
         try {
             await client.query('BEGIN');
@@ -461,14 +515,14 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
             const claimed = await client.query(
                 `UPDATE organization_invites
                  SET status = 'accepted'
-                 WHERE id = $1 AND org_id = $2 AND status = 'pending' AND expires_at > $3
-                 RETURNING id, org_id, email, role, invited_by, status, created_at, expires_at`,
-                [inviteId, orgId, now],
+                 WHERE id = $1 AND org_id = $2 AND target_did = $3 AND status = 'pending' AND expires_at > $4
+                 RETURNING id, org_id, target_did, target_handle, role, invited_by, status, created_at, expires_at`,
+                [inviteId, orgId, callerDid, now],
             );
 
             if (claimed.rows.length === 0) {
                 const lookup = await client.query(
-                    'SELECT status, expires_at FROM organization_invites WHERE id = $1 AND org_id = $2',
+                    'SELECT target_did, status, expires_at FROM organization_invites WHERE id = $1 AND org_id = $2',
                     [inviteId, orgId],
                 );
                 if (lookup.rows.length === 0) {
@@ -476,9 +530,13 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
                     throw new NotFoundError('Invite not found');
                 }
                 const [row] = parseRows(
-                    z.object({ status: z.string(), expires_at: sqlDate }),
+                    z.object({ target_did: z.string(), status: z.string(), expires_at: sqlDate }),
                     lookup.rows,
                 );
+                if (row && row.target_did !== callerDid) {
+                    await client.query('ROLLBACK');
+                    throw new ForbiddenError('This invite is addressed to a different account');
+                }
                 if (row && row.status === 'pending' && row.expires_at <= now) {
                     await client.query(
                         `UPDATE organization_invites SET status = 'expired' WHERE id = $1 AND org_id = $2 AND status = 'pending'`,
@@ -545,12 +603,13 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
     async saveInvite(record: OrgInviteRecord) {
         await getSql()`
             INSERT INTO organization_invites
-                (id, org_id, email, role, invited_by, status, created_at, expires_at)
-            VALUES (${record.id}, ${record.orgId}, ${record.email}, ${record.role},
-                    ${record.invitedBy}, ${record.status}, ${record.createdAt},
+                (id, org_id, target_did, target_handle, role, invited_by, status, created_at, expires_at)
+            VALUES (${record.id}, ${record.orgId}, ${record.targetDid}, ${record.targetHandle ?? null},
+                    ${record.role}, ${record.invitedBy}, ${record.status}, ${record.createdAt},
                     ${record.expiresAt})
             ON CONFLICT (id) DO UPDATE
-                SET email = EXCLUDED.email,
+                SET target_did = EXCLUDED.target_did,
+                    target_handle = EXCLUDED.target_handle,
                     role = EXCLUDED.role,
                     status = EXCLUDED.status,
                     expires_at = EXCLUDED.expires_at
@@ -559,10 +618,32 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
 
     async getInviteById(orgId: string, inviteId: string) {
         const rows = parseRows(InviteRowSchema, await getSql()`
-            SELECT id, org_id, email, role, invited_by, status, created_at, expires_at
+            SELECT id, org_id, target_did, target_handle, role, invited_by, status, created_at, expires_at
             FROM organization_invites WHERE id = ${inviteId} AND org_id = ${orgId}
         `);
         return rows[0] ? rowToInvite(rows[0]) : null;
+    },
+
+    async listOrgInvites(orgId: string) {
+        if (!orgId || !orgId.trim()) return [];
+        const rows = parseRows(InviteRowSchema, await getSql()`
+            SELECT id, org_id, target_did, target_handle, role, invited_by, status, created_at, expires_at
+            FROM organization_invites
+            WHERE org_id = ${orgId} AND status = 'pending'
+            ORDER BY created_at DESC
+        `);
+        return rows.map(rowToInvite);
+    },
+
+    async listPendingInvitesForDid(targetDid: string, now: Date) {
+        if (!targetDid || !targetDid.trim()) return [];
+        const rows = parseRows(InviteRowSchema, await getSql()`
+            SELECT id, org_id, target_did, target_handle, role, invited_by, status, created_at, expires_at
+            FROM organization_invites
+            WHERE target_did = ${targetDid} AND status = 'pending' AND expires_at > ${now}
+            ORDER BY created_at DESC
+        `);
+        return rows.map(rowToInvite);
     },
 
     async updateInviteStatus(orgId: string, inviteId: string, status: OrgInviteRecord['status']) {
