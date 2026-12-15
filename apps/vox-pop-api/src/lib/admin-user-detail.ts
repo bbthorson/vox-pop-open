@@ -1,7 +1,7 @@
 import type { AdminUserDetail, AdminUserSummary } from 'shared/api-codecs';
 import { maskPhoneNumber } from 'shared/utils/phone-mask';
-import { AntiphonyPostViewSchema, postIdFromUri } from './antiphony-post-view.js';
-import { callAntiphonyJson } from './antiphony-client.js';
+import { postIdFromUri } from './antiphony-post-view.js';
+import { listAntiphonyPosts } from './antiphony-client.js';
 import { logger } from './logger.js';
 import {
     connectorConfigService,
@@ -86,19 +86,15 @@ async function readTelephony(uid: string): Promise<AdminUserDetail['telephony']>
  * `section()` reports the block unavailable instead of rendering "no prompts".
  */
 async function readPrompts(uid: string): Promise<AdminUserDetail['prompts']> {
-    const res = await callAntiphonyJson<{ items?: unknown[] }>(
+    const res = await listAntiphonyPosts(
         null,
-        'GET',
-        `/api/v1/posts?kind=prompt&limit=${PROMPT_LIMIT}`,
+        { kind: 'prompt', limit: PROMPT_LIMIT },
         { actingActor: uid },
     );
     if (!res.ok) throw new Error(`Antiphony answered ${res.status}`);
 
     const prompts: NonNullable<AdminUserDetail['prompts']> = [];
-    for (const raw of res.data?.items ?? []) {
-        const parsed = AntiphonyPostViewSchema.safeParse(raw);
-        if (!parsed.success) continue;
-        const post = parsed.data;
+    for (const post of res.data?.items ?? []) {
         prompts.push({
             postId: postIdFromUri(post.uri),
             title: post.record.title ?? null,

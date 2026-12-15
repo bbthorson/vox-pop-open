@@ -7,8 +7,8 @@ import {
     getVoicemailRouting,
     verifyInboundWebhook,
 } from '../../../lib/ports/bindings.js';
-import { callAntiphonyJson, uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
-import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { listAntiphonyPosts, uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
+import { postIdFromUri } from '../../../lib/antiphony-post-view.js';
 import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
 import { replySpaceForParent } from '../../../lib/reply-space.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
@@ -90,10 +90,9 @@ async function resolveTargetPromptId(
         if (owned.ok) return { ok: true, promptId: postIdFromUri(owned.post.uri) };
     }
 
-    const newest = await callAntiphonyJson<{ items: AntiphonyPostView[] }>(
+    const newest = await listAntiphonyPosts(
         c,
-        'GET',
-        '/api/v1/posts?kind=prompt&limit=1',
+        { kind: 'prompt', limit: 1 },
         { actingActor: ownerUid },
     );
     const first = newest.ok ? newest.data?.items?.[0] : undefined;

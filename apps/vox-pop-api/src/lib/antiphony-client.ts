@@ -103,7 +103,7 @@ type AntiphonyMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 /**
  * The code Antiphony answers a read of a deleted post with, as a `410`
- * (contract 0.10.0, its `specs/deletion.md` § 2.3). `callAntiphonyJson` turns
+ * (contract 0.10.0, its `specs/deletion.md` § 2.3). `mapClientError` turns
  * that into a `404` carrying this code, so every caller that resolves a post
  * treats a deleted one as missing without knowing about the `410`.
  */
@@ -308,9 +308,8 @@ async function autoRegisterWithAntiphony(requestId?: string): Promise<boolean> {
 }
 
 /**
- * Shared fetch + auth + transport-error handling for
- * `proxyGetToAntiphony` (relays the raw body), `callAntiphonyJson` (parses the
- * REST envelope) and `callAntiphonyXrpc` (parses a bare XRPC body). Fail-closed
+ * Shared fetch + auth + transport-error handling for `callAntiphonyXrpc`
+ * (parses a bare XRPC body) and direct upload/registration helpers. Fail-closed
  * on a missing signing key (503), a network failure (502), or a non-JSON
  * upstream body (502, e.g. a gateway's HTML error page) — identical posture
  * regardless of which caller is asking.
@@ -691,157 +690,6 @@ export async function deleteAntiphonySpace(
     } catch (err) {
         return mapClientError(c, err, `/xrpc/${XRPC_NSID.DeleteSpace}`);
     }
-}
-
-/**
- * Call the Antiphony platform and return a parsed, inspectable result.
- *
- * All `GET /api/v1/posts*` and `/api/v1/spaces/{type}/{skey}` paths are routed
- * over XRPC via `@antiphony/client`, so no legacy REST calls leave the process.
- */
-export async function callAntiphonyJson<T>(
-    c: Context | null,
-    method: AntiphonyMethod,
-    path: string,
-    opts: CallOptions = {},
-): Promise<AntiphonyResult<T>> {
-    const qIdx = path.indexOf('?');
-    const pathname = qIdx === -1 ? path : path.slice(0, qIdx);
-    const query = new URLSearchParams(qIdx === -1 ? '' : path.slice(qIdx + 1));
-
-    if (method === 'GET') {
-        // GET /api/v1/posts/{id}/replies → XRPC dev.antiphony.audio.getThread
-        const repliesMatch = pathname.match(/^\/api\/v1\/posts\/([^/]+)\/replies$/);
-        if (repliesMatch) {
-            const limitRaw = query.get('limit');
-            const res = await getAntiphonyThread(
-                c,
-                {
-                    id: decodeURIComponent(repliesMatch[1]),
-                    limit: limitRaw ? Number(limitRaw) : undefined,
-                    cursor: query.get('cursor') ?? undefined,
-                },
-                opts,
-            );
-            if (!res.ok) return res as unknown as AntiphonyResult<T>;
-            return {
-                ok: true,
-                status: res.status,
-                data: { items: res.data!.replies, nextCursor: res.data!.cursor ?? null } as unknown as T,
-            };
-        }
-
-        // GET /api/v1/posts/{id} → XRPC dev.antiphony.audio.getPost
-        const postMatch = pathname.match(/^\/api\/v1\/posts\/([^/]+)$/);
-        if (postMatch) {
-            return (await getAntiphonyPost(
-                c,
-                decodeURIComponent(postMatch[1]),
-                opts,
-            )) as unknown as AntiphonyResult<T>;
-        }
-
-        // GET /api/v1/posts → XRPC dev.antiphony.audio.listPosts
-        if (pathname === '/api/v1/posts') {
-            const limitRaw = query.get('limit');
-            const kindRaw = query.get('kind');
-            const kind = kindRaw === 'prompt' || kindRaw === 'reply' ? kindRaw : undefined;
-            return (await listAntiphonyPosts(
-                c,
-                {
-                    limit: limitRaw ? Number(limitRaw) : undefined,
-                    cursor: query.get('cursor') ?? undefined,
-                    kind,
-                    rootAuthor: query.get('rootAuthor') ?? undefined,
-                },
-                opts,
-            )) as unknown as AntiphonyResult<T>;
-        }
-    }
-
-    // /api/v1/spaces/{type}/{skey} → XRPC dev.antiphony.space.{getSpace,putSpace,deleteSpace}
-    const spaceMatch = pathname.match(/^\/api\/v1\/spaces\/([^/]+)\/([^/]+)$/);
-    if (spaceMatch) {
-        const type = decodeURIComponent(spaceMatch[1]);
-        const skey = decodeURIComponent(spaceMatch[2]);
-        if (method === 'GET') {
-            return (await getAntiphonySpace(c, { type, skey }, opts)) as unknown as AntiphonyResult<T>;
-        }
-        if (method === 'PUT') {
-            const body = (opts.body ?? {}) as {
-                readPolicy?: 'public' | 'member-list' | 'managing-app';
-                writePolicy?: 'public' | 'member-list' | 'managing-app';
-                managingAppEndpoint?: string;
-            };
-            return (await putAntiphonySpace(
-                c,
-                {
-                    type,
-                    skey,
-                    readPolicy: body.readPolicy ?? 'member-list',
-                    writePolicy: body.writePolicy ?? 'member-list',
-                    ...(body.managingAppEndpoint ? { managingAppEndpoint: body.managingAppEndpoint } : {}),
-                },
-                opts,
-            )) as unknown as AntiphonyResult<T>;
-        }
-        if (method === 'DELETE') {
-            return (await deleteAntiphonySpace(c, { type, skey }, opts)) as unknown as AntiphonyResult<T>;
-        }
-    }
-
-    const requestId = c?.get('requestId') ?? 'no-request-context';
-    const result = await fetchUpstream(c, method, path, opts);
-    if (!result.ok) {
-        return {
-            ok: false,
-            status: result.status,
-            errorBody: { success: false, error: { message: result.message }, requestId },
-        };
-    }
-
-    let parsed: unknown;
-    try {
-        parsed = result.bodyText ? JSON.parse(result.bodyText) : undefined;
-    } catch (err) {
-        logger.error({ err, path, requestId }, '[antiphony-client] failed to parse upstream JSON');
-        return {
-            ok: false,
-            status: 502,
-            errorBody: { success: false, error: { message: 'Upstream returned a malformed response' }, requestId },
-        };
-    }
-
-    if (
-        result.status >= 200 &&
-        result.status < 300 &&
-        parsed !== null &&
-        typeof parsed === 'object' &&
-        (parsed as { success?: unknown }).success === true
-    ) {
-        return { ok: true, status: result.status, data: (parsed as { data: T }).data };
-    }
-
-    const errorBody =
-        parsed !== null && typeof parsed === 'object' && 'error' in (parsed as Record<string, unknown>)
-            ? (parsed as AntiphonyResult<T>['errorBody'])
-            : { success: false as const, error: { message: 'Upstream request failed' }, requestId };
-
-    // A deleted post reads as a missing one everywhere in the BFF. Antiphony's
-    // `410` is only visible to the tenant that deleted it, so it tells us
-    // nothing a client should act on differently from a `404`, and every route
-    // here already documents and narrows `404`. Done once here rather than at
-    // each of the dozen call sites that resolve a post.
-    if (result.status === 410 && errorBody?.error.code === POST_DELETED) {
-        return {
-            ok: false,
-            status: 404,
-            deleted: true,
-            errorBody: { success: false, error: { message: 'Post not found', code: POST_DELETED }, requestId },
-        };
-    }
-
-    return { ok: false, status: result.status, errorBody };
 }
 
 /**

@@ -2,8 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { ANONYMOUS_REPLIER_UID } from 'shared/types/records';
-import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
-import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { listAntiphonyPosts } from '../../../lib/antiphony-client.js';
+import { postIdFromUri } from '../../../lib/antiphony-post-view.js';
 import { composeRepliesForView, type ComposedReplyView } from '../../../lib/composed-reply-view.js';
 import {
     matchesReplyEnrichmentFilters,
@@ -136,13 +136,9 @@ export async function handleListPrompts(
     const statusFilter = input.status ?? 'all';
     const limit = Math.min(Math.max(input.limit ?? 20, 1), 50);
 
-    const qs = new URLSearchParams({ kind: 'prompt', limit: String(limit) });
-    if (input.cursor) qs.set('cursor', input.cursor);
-
-    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+    const result = await listAntiphonyPosts(
         ctx.c,
-        'GET',
-        `/api/v1/posts?${qs.toString()}`,
+        { kind: 'prompt', limit, cursor: input.cursor },
         { actingActor: ctx.viewerUid },
     );
     if (!result.ok || !result.data) {
@@ -229,14 +225,9 @@ export async function handleSearchReplies(
     }
 
     // Bounded scan mode: fetch most recent MCP_SEARCH_SCAN_LIMIT replies and filter in-process.
-    const qs = new URLSearchParams({
-        rootAuthor: ctx.viewerUid,
-        limit: String(MCP_SEARCH_SCAN_LIMIT),
-    });
-    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+    const result = await listAntiphonyPosts(
         ctx.c,
-        'GET',
-        `/api/v1/posts?${qs.toString()}`,
+        { rootAuthor: ctx.viewerUid, limit: MCP_SEARCH_SCAN_LIMIT },
         { actingActor: ctx.viewerUid },
     );
     if (!result.ok || !result.data) {
@@ -368,14 +359,9 @@ export async function handleGetPersonHistory(
             : toMcpAuthor(profile, rollup.personUid, viewerLabels[rollup.personUid]);
 
     // Pull recent replies across the viewer's inbox and filter to this person.
-    const qs = new URLSearchParams({
-        rootAuthor: ctx.viewerUid,
-        limit: String(MCP_SEARCH_SCAN_LIMIT),
-    });
-    const repliesRes = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+    const repliesRes = await listAntiphonyPosts(
         ctx.c,
-        'GET',
-        `/api/v1/posts?${qs.toString()}`,
+        { rootAuthor: ctx.viewerUid, limit: MCP_SEARCH_SCAN_LIMIT },
         { actingActor: ctx.viewerUid },
     );
 

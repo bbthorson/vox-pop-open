@@ -52,7 +52,7 @@ vi.mock('../../outbound/postgres/user-auth.js', () => ({
 // Deactivation lists the viewer's prompts from Antiphony, archives them, and
 // drops their push tokens before marking the account (`account-deactivation.ts`).
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    callAntiphonyJson: vi.fn(),
+    listAntiphonyPosts: vi.fn(),
 }));
 
 vi.mock('../../outbound/postgres/prompt-app-state.js', async (orig) => ({
@@ -79,7 +79,7 @@ const { unbindPhoneFromAuthUser, authUserHasBlueskyIdentity } = await import(
     '../../outbound/postgres/user-auth.js'
 );
 const { ConflictError } = await import('shared/errors');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { listAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
 const { setPromptStatuses } = await import('../../outbound/postgres/prompt-app-state.js');
 const { deleteAllPushDevices } = await import('../../outbound/postgres/push-token-store.js');
 
@@ -282,7 +282,7 @@ describe('POST /api/v1/users/me/delete', () => {
         makeAntiphonyPost({ id, viewer: { isAuthor: true, canReply: true } });
 
     it('deactivates the token uid on an explicit confirmation', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyPage([own('p1')]));
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyPage([own('p1')]));
 
         const res = await app().request('/api/v1/users/me/delete', authed('POST', { confirm: true }));
 
@@ -293,7 +293,7 @@ describe('POST /api/v1/users/me/delete', () => {
     // Nothing stays live (partner-readiness § 0.4): every prompt the viewer owns
     // is archived, across every page, before the account is marked.
     it('archives every prompt the viewer owns, across pages, as the viewer', async () => {
-        vi.mocked(callAntiphonyJson)
+        vi.mocked(listAntiphonyPosts)
             .mockResolvedValueOnce(antiphonyPage([own('p1'), own('p2')], 'next-page'))
             .mockResolvedValueOnce(antiphonyPage([own('p3')]));
 
@@ -303,11 +303,11 @@ describe('POST /api/v1/users/me/delete', () => {
         expect(setPromptStatuses).toHaveBeenCalledWith(['p1', 'p2', 'p3'], 'archived');
         // Listed with the viewer as the acting actor, which is what scopes the
         // list to their own prompts, and paged by the cursor Antiphony returned.
-        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
-            1, expect.anything(), 'GET', '/api/v1/posts?kind=prompt&limit=100', { actingActor: 'u-brad' },
+        expect(listAntiphonyPosts).toHaveBeenNthCalledWith(
+            1, expect.anything(), { kind: 'prompt', limit: 100, cursor: undefined }, { actingActor: 'u-brad' },
         );
-        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
-            2, expect.anything(), 'GET', '/api/v1/posts?kind=prompt&limit=100&cursor=next-page', { actingActor: 'u-brad' },
+        expect(listAntiphonyPosts).toHaveBeenNthCalledWith(
+            2, expect.anything(), { kind: 'prompt', limit: 100, cursor: 'next-page' }, { actingActor: 'u-brad' },
         );
         // Archived and switched off before the account is marked, so a failure
         // part-way never leaves a deactivated account with live prompts.
@@ -318,7 +318,7 @@ describe('POST /api/v1/users/me/delete', () => {
     });
 
     it('archives only prompts the viewer authored', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(
             antiphonyPage([
                 own('mine'),
                 makeAntiphonyPost({ id: 'theirs', viewer: { isAuthor: false, canReply: true } }),
@@ -332,7 +332,7 @@ describe('POST /api/v1/users/me/delete', () => {
     });
 
     it('502s and changes nothing when the prompts cannot be listed', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(503, 'down'));
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyError(503, 'down'));
 
         const res = await app().request('/api/v1/users/me/delete', authed('POST', { confirm: true }));
 

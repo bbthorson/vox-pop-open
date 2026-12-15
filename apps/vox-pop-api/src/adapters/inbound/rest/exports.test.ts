@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { antiphonyOk, makeAntiphonyReply, makeProfile, profileMap } from '../../../testing/factories.js';
+import { antiphonyOk, makeAntiphonyPost, makeAntiphonyReply, makeProfile, profileMap } from '../../../testing/factories.js';
 import { asUser } from '../../../testing/requests.js';
 import type { ComposedReplyView } from '../../../lib/composed-reply-view.js';
 import type { ProfileView } from 'shared/types/views';
@@ -25,7 +25,7 @@ vi.mock('../../../lib/audio-rendition.js', async (importOriginal) => {
 });
 vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/antiphony-client.js')>()),
-    callAntiphonyJson: vi.fn(),
+    getAntiphonyPost: vi.fn(),
     fetchAntiphonyAudio: vi.fn(),
 }));
 vi.mock('../../../lib/auth/session-verifier.js', () =>
@@ -38,7 +38,7 @@ const { app } = await import('../../../app.js');
 const { readInboxPage } = await import('../../../lib/reply-feed.js');
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
 const { isRenditionReady } = await import('../../../lib/audio-rendition.js');
-const { callAntiphonyJson, fetchAntiphonyAudio } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost, fetchAntiphonyAudio } = await import('../../../lib/antiphony-client.js');
 const { verifyMediaToken, MEDIA_TOKEN_TTL_SECONDS } = await import('../../../lib/media-token.js');
 
 const SOURCE_URL = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
@@ -82,9 +82,13 @@ beforeEach(() => {
         profileMap({ id: 'owner-uid', handle: 'my.show' }),
     );
     vi.mocked(isRenditionReady).mockResolvedValue(true);
-    vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
-        const id = String(path).split('/').pop();
-        return antiphonyOk({ record: { title: id === 'p1' ? 'Best Concert Ever?' : 'Second Prompt', text: '' } });
+    vi.mocked(getAntiphonyPost).mockImplementation(async (_c, id) => {
+        return antiphonyOk(
+            makeAntiphonyPost({
+                id,
+                record: { title: id === 'p1' ? 'Best Concert Ever?' : 'Second Prompt', text: '', createdAt: '2026-09-01T00:00:00.000Z' },
+            }),
+        );
     });
 });
 
@@ -147,7 +151,7 @@ describe('GET /api/v1/exports/replies', () => {
         });
 
         const body = await (await get()).json();
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(2);
+        expect(getAntiphonyPost).toHaveBeenCalledTimes(2);
         expect(body.data.items.map((i: { promptTitle: string }) => i.promptTitle)).toEqual([
             'Best Concert Ever?',
             'Best Concert Ever?',

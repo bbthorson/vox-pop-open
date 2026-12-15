@@ -75,10 +75,11 @@ vi.mock('../../../lib/account-erasure.js', async (orig) => ({
     eraseAccount: vi.fn(),
 }));
 
-// Only the JSON helper, which the user detail uses to read a creator's prompts.
+// Only the read helpers, which the user detail and content routes use.
 vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/antiphony-client.js')>()),
-    callAntiphonyJson: vi.fn(),
+    getAntiphonyPost: vi.fn(),
+    listAntiphonyPosts: vi.fn(),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>
@@ -114,7 +115,7 @@ const {
     connectorConfigService,
     screeningService,
 } = await import('../../../lib/ports/bindings.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost, listAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
 const { resetTenantStatsCacheForTests } = await import('../../../lib/tenant-stats.js');
 const { runEnrichmentSweep } = await import('../../../lib/enrichment-sweep.js');
 const { runReplyEnrichment } = await import('../../../lib/reply-enrichment.js');
@@ -246,7 +247,8 @@ describe('admin surface authorization matrix', () => {
                 vi.mocked(getAdminUser).mockResolvedValue(USER_ROW);
                 vi.mocked(listPromptStates).mockResolvedValue([]);
                 vi.mocked(getPromptStateRow).mockResolvedValue(null);
-                vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(PROMPT_POST));
+                vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(PROMPT_POST));
+                vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyOk({ items: [], nextCursor: null }));
                 vi.mocked(loadUserProfiles).mockResolvedValue(profileMap());
                 vi.mocked(replyAppEnrichmentService.listByAiStatus).mockResolvedValue([]);
                 vi.mocked(getProcessingHealth).mockResolvedValue({ ok: true, data: PROCESSING_HEALTH });
@@ -832,7 +834,7 @@ describe('GET /api/v1/admin/users/:uid', () => {
     it('composes every section', async () => {
         asAdminSession();
         arrangeSources();
-        vi.mocked(callAntiphonyJson).mockResolvedValue(
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(
             antiphonyOk({
                 items: [
                     makeAntiphonyPost({
@@ -842,6 +844,7 @@ describe('GET /api/v1/admin/users/:uid', () => {
                         viewer: {},
                     }),
                 ],
+                nextCursor: null,
             }),
         );
 
@@ -856,10 +859,9 @@ describe('GET /api/v1/admin/users/:uid', () => {
         expect(data.telephony).toMatchObject({ connectorState: 'active', hasSip: true, extensionCount: 1 });
         expect(data.screeningRuleCount).toBe(2);
         expect(data.prompts).toMatchObject([{ postId: 'p-1', title: 'First', text: 'hello' }]);
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(
             null,
-            'GET',
-            expect.stringContaining('/api/v1/posts?kind=prompt'),
+            expect.objectContaining({ kind: 'prompt' }),
             { actingActor: 'u-target' },
         );
     });
@@ -867,7 +869,7 @@ describe('GET /api/v1/admin/users/:uid', () => {
     it('marks one section unavailable rather than failing the page', async () => {
         asAdminSession();
         arrangeSources();
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(503));
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyError(503));
         vi.mocked(screeningService.listRules).mockRejectedValue(new Error('db blip'));
 
         const res = await get('/users/u-target');
@@ -886,7 +888,7 @@ describe('GET /api/v1/admin/users/:uid', () => {
         const res = await get('/users/u-nobody');
 
         expect(res.status).toBe(404);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(listAntiphonyPosts).not.toHaveBeenCalled();
     });
 });
 
@@ -1104,7 +1106,8 @@ describe('GET /api/v1/admin/content', () => {
             listenCount: null,
             lastActivityAt: '2026-09-25T00:00:00.000Z',
         });
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
+        expect(listAntiphonyPosts).not.toHaveBeenCalled();
     });
 
     it('rejects an unknown filter', async () => {
@@ -1119,7 +1122,7 @@ describe('GET /api/v1/admin/content', () => {
 describe('GET /api/v1/admin/content/:postId', () => {
     it('joins the canonical record to the app state', async () => {
         asAdminSession();
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(PROMPT_POST));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(PROMPT_POST));
         vi.mocked(getPromptStateRow).mockResolvedValue(null);
         vi.mocked(loadUserProfiles).mockResolvedValue(profileMap());
 
@@ -1140,13 +1143,13 @@ describe('GET /api/v1/admin/content/:postId', () => {
 
     it('answers 404 for a reply and 502 when Antiphony is down', async () => {
         asAdminSession();
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce(
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce(
             antiphonyOk({ ...PROMPT_POST, kind: 'reply' as const }),
         );
         const headers = asUser('u-admin');
         expect((await app().request('/api/v1/admin/content/p-target', { headers })).status).toBe(404);
 
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce(antiphonyError(503));
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce(antiphonyError(503));
         expect((await app().request('/api/v1/admin/content/p-target', { headers })).status).toBe(502);
     });
 });
@@ -1154,7 +1157,7 @@ describe('GET /api/v1/admin/content/:postId', () => {
 describe('POST /api/v1/admin/content/:postId/visibility', () => {
     it('audits first, then hides, recording who and why', async () => {
         asAdminSession();
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(PROMPT_POST));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(PROMPT_POST));
         vi.mocked(beginAdminAudit).mockResolvedValue('70');
 
         const res = await post('/content/p-target/visibility', { hidden: true, reason: 'impersonation' });
@@ -1182,7 +1185,7 @@ describe('POST /api/v1/admin/content/:postId/visibility', () => {
 
     it('unhides under its own audit verb', async () => {
         asAdminSession();
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(PROMPT_POST));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(PROMPT_POST));
         vi.mocked(beginAdminAudit).mockResolvedValue('71');
 
         const res = await post('/content/p-target/visibility', { hidden: false, reason: 'appeal upheld' });
@@ -1194,10 +1197,10 @@ describe('POST /api/v1/admin/content/:postId/visibility', () => {
 
     it('changes nothing when the post is not a prompt, or Antiphony is down', async () => {
         asAdminSession();
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce(antiphonyError(404));
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce(antiphonyError(404));
         expect((await post('/content/p-target/visibility', { hidden: true, reason: 'x' })).status).toBe(404);
 
-        vi.mocked(callAntiphonyJson).mockResolvedValueOnce(antiphonyError(503));
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce(antiphonyError(503));
         expect((await post('/content/p-target/visibility', { hidden: true, reason: 'x' })).status).toBe(502);
 
         expect(beginAdminAudit).not.toHaveBeenCalled();
@@ -1207,7 +1210,7 @@ describe('POST /api/v1/admin/content/:postId/visibility', () => {
     it('requires a reason', async () => {
         asAdminSession();
         expect((await post('/content/p-target/visibility', { hidden: true })).status).toBe(400);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
     });
 });
 

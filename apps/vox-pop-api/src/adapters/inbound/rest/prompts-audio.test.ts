@@ -7,7 +7,7 @@ import { asUser } from '../../../testing/requests.js';
  * Tests for `GET /api/v1/prompts/{postId}/audio` — the author's own prompt audio,
  * fetched from Antiphony by the BFF and streamed back.
  *
- * Only the post read is mocked (`callAntiphonyJson`, which is what
+ * Only the post read is mocked (`getAntiphonyPost`, which is what
  * `checkPromptOwnership` calls). The byte fetch — `fetchAntiphonyAudio` — runs
  * for real against a stubbed global `fetch`, because what matters most here is
  * what it dials: `dev.antiphony.audio.getAudio` on the BFF's own configured
@@ -18,14 +18,14 @@ import { asUser } from '../../../testing/requests.js';
 
 vi.mock('../../../lib/antiphony-client.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../lib/antiphony-client.js')>();
-    return { ...actual, callAntiphonyJson: vi.fn() };
+    return { ...actual, getAntiphonyPost: vi.fn(), listAntiphonyPosts: vi.fn() };
 });
 vi.mock('../../../lib/auth/session-verifier.js', () =>
     import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
 );
 
 const { app } = await import('../../../app.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost, listAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
 const { MAX_AUDIO_SIZE } = await import('../../../lib/audio-validation.js');
 
 const BASE = 'https://antiphony.internal.test';
@@ -50,7 +50,7 @@ const promptPost = (over: { isAuthor?: boolean; kind?: 'prompt' | 'reply'; audio
 };
 
 const postRead = (post: ReturnType<typeof promptPost>) =>
-    vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(post));
+    vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(post));
 
 const audioBytes = (n = 1024): Uint8Array<ArrayBuffer> => new Uint8Array(n).map((_, i) => i % 251);
 
@@ -107,7 +107,7 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         await get();
 
         // Ownership was checked as the viewer.
-        expect(callAntiphonyJson).toHaveBeenCalledWith(expect.anything(), 'GET', '/api/v1/posts/p1', {
+        expect(getAntiphonyPost).toHaveBeenCalledWith(expect.anything(), 'p1', {
             actingActor: 'owner-uid',
         });
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -151,7 +151,7 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         const res = await get('p1', {});
         expect(res.status).toBe(401);
         expect((await res.json()).success).toBe(false);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -167,7 +167,7 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
     });
 
     it('404s an unknown prompt', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404, 'Post not found'));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyError(404, 'Post not found'));
 
         const res = await get('nope');
         expect(res.status).toBe(404);
@@ -332,15 +332,14 @@ describe('GET /api/v1/prompts/{postId}/audio', () => {
         // `/by-author/{authorId}` and `/{postId}/audio` both match this URL.
         // An anonymous caller reaching the audio route would get a 401; the
         // public list answers instead.
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyPage([]));
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyPage([]));
 
         const res = await app().request('/api/v1/prompts/by-author/audio');
 
         expect(res.status).toBe(200);
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            expect.stringContaining('/api/v1/posts?'),
+            expect.objectContaining({ kind: 'prompt' }),
             expect.objectContaining({ actingActor: 'audio' }),
         );
         expect(fetchMock).not.toHaveBeenCalled();

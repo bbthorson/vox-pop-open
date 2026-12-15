@@ -1,5 +1,5 @@
 import { closeNeonPool, getSql, isNeonConfigured } from '../src/lib/neon.js';
-import { callAntiphonyJson } from '../src/lib/antiphony-client.js';
+import { getAntiphonyPost } from '../src/lib/antiphony-client.js';
 import { AntiphonyPostViewSchema, postIdFromUri } from '../src/lib/antiphony-post-view.js';
 import { listReplyIdsMissingRoot, setReplyRootPostId } from '../src/adapters/outbound/postgres/reply-app-enrichment.js';
 import { antiphonyEnvProblem } from './lib/antiphony-env.js';
@@ -35,7 +35,7 @@ import { antiphonyEnvProblem } from './lib/antiphony-env.js';
 const PAGE = 100;
 
 async function rootOf(postId: string): Promise<{ root: string } | { skip: string }> {
-    const res = await callAntiphonyJson<unknown>(null, 'GET', `/api/v1/posts/${encodeURIComponent(postId)}`);
+    const res = await getAntiphonyPost(null, postId);
     if (!res.ok) return { skip: `Antiphony ${res.status}` };
     const parsed = AntiphonyPostViewSchema.safeParse(res.data);
     if (!parsed.success) return { skip: 'post view failed validation' };

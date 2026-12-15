@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const callAntiphonyJson = vi.fn();
+const getAntiphonyPost = vi.fn();
 const get = vi.fn();
 const update = vi.fn();
 const loadUserProfile = vi.fn();
 const readReplyEnrichmentCreatedAt = vi.fn();
 const deletePostAppState = vi.fn();
 
-vi.mock('./antiphony-client.js', () => ({ callAntiphonyJson }));
+vi.mock('./antiphony-client.js', () => ({ getAntiphonyPost }));
 vi.mock('./ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('./ports/bindings.js')>()),
     replyAppEnrichmentService: { get, update },
@@ -63,7 +63,7 @@ function postView(opts: { stage?: string; transcript?: unknown; rootUri?: string
     };
 }
 
-const okPost = (v: unknown) => callAntiphonyJson.mockResolvedValue({ ok: true, status: 200, data: v });
+const okPost = (v: unknown) => getAntiphonyPost.mockResolvedValue({ ok: true, status: 200, data: v });
 
 const scorer = {
     score: vi.fn().mockResolvedValue({
@@ -162,7 +162,7 @@ describe('runReplyEnrichment', () => {
     // failure paths too — which is why it's written up front, before the work.
     it.each([
         ['a still-pending stage', () => okPost(postView({ stage: 'pending' }))],
-        ['a failed upstream read', () => callAntiphonyJson.mockResolvedValue({ ok: false, status: 502 })],
+        ['a failed upstream read', () => getAntiphonyPost.mockResolvedValue({ ok: false, status: 502 })],
     ])('stamps aiAttemptedAt even on %s', async (_label, arrange) => {
         arrange();
 
@@ -213,7 +213,7 @@ describe('runReplyEnrichment', () => {
         get.mockResolvedValue({ id: 'p1', aiStatus: 'complete' });
 
         expect(await runReplyEnrichment('p1', { scorer })).toEqual({ status: 'already-complete' });
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
     });
 
     it('re-scores a complete reply when forced (the recompute path)', async () => {
@@ -237,7 +237,7 @@ describe('runReplyEnrichment', () => {
     });
 
     it('stays retryable when the upstream read fails', async () => {
-        callAntiphonyJson.mockResolvedValue({
+        getAntiphonyPost.mockResolvedValue({
             ok: false, status: 502,
             errorBody: { success: false, error: { message: 'Upstream service unavailable' }, requestId: 'r' },
         });
@@ -248,7 +248,7 @@ describe('runReplyEnrichment', () => {
 
     describe('a 404 from Antiphony', () => {
         const notFound = () =>
-            callAntiphonyJson.mockResolvedValue({
+            getAntiphonyPost.mockResolvedValue({
                 ok: false, status: 404,
                 errorBody: { success: false, error: { message: 'Post not found: p1' }, requestId: 'r' },
             });
@@ -281,7 +281,7 @@ describe('runReplyEnrichment', () => {
         });
 
         it('does not consult the record age for other failures', async () => {
-            callAntiphonyJson.mockResolvedValue({
+            getAntiphonyPost.mockResolvedValue({
                 ok: false, status: 502,
                 errorBody: { success: false, error: { message: 'down' }, requestId: 'r' },
             });
@@ -324,7 +324,7 @@ describe('runReplyEnrichment', () => {
 
         await runReplyEnrichment('p1', { scorer });
 
-        expect(callAntiphonyJson).toHaveBeenCalledWith(null, 'GET', '/api/v1/posts/p1');
+        expect(getAntiphonyPost).toHaveBeenCalledWith(null, 'p1');
     });
 });
 
@@ -377,8 +377,8 @@ describe('runReplyEnrichment — tier gate', () => {
      * them would mean no creator's gate ever applies.
      */
     it('resolves the tier from the thread root, not the replier', async () => {
-        callAntiphonyJson.mockImplementation((_c: unknown, _m: string, path: string) => {
-            if (path === '/api/v1/posts/p1') {
+        getAntiphonyPost.mockImplementation((_c: unknown, postId: string) => {
+            if (postId === 'p1') {
                 return Promise.resolve({
                     ok: true,
                     status: 200,

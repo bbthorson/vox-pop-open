@@ -1,7 +1,6 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
-import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
-import type { AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { getAntiphonyPost } from '../../../lib/antiphony-client.js';
 import { createPendingUpload, hashIp, extractClientIp } from '../../../lib/pending-uploads.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
@@ -216,11 +215,7 @@ app.openapi(uploadPendingRoute, async (c) => {
     // Anonymous read (no acting actor): the embed is off-domain and has no user.
     // Encoded: `promptId` is unvalidated multipart input, and a `/`, `?` or `#`
     // in it would otherwise reshape the upstream path rather than 404.
-    const parent = await callAntiphonyJson<AntiphonyPostView>(
-        c,
-        'GET',
-        `/api/v1/posts/${encodeURIComponent(promptId)}`,
-    );
+    const parent = await getAntiphonyPost(c, promptId);
     // Only a 404 means the prompt does not exist. Anything else is the check
     // failing, and calling that "not found" told the embed to give up on a
     // prompt that was there, with a recording the visitor would then lose.

@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import { getAntiphonyPost, listAntiphonyPosts } from '../../../lib/antiphony-client.js';
 import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import { getVoicemailRouting } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
@@ -42,7 +42,7 @@ import { logger } from '../../../lib/logger.js';
 /**
  * One prompt a caller can reach. Built here from an Antiphony post rather than
  * parsed from the wire, so it's a plain type — the Zod validation that matters
- * on this path is on the *inbound* post, which `callAntiphonyJson` already owns.
+ * on this path is on the *inbound* post, which the Antiphony client already owns.
  */
 interface VoicemailTarget {
     postId: string;
@@ -67,12 +67,7 @@ function toTarget(post: AntiphonyPostView): VoicemailTarget {
 }
 
 async function fetchPost(c: Context, postId: string, uid: string): Promise<AntiphonyPostView | null> {
-    const res = await callAntiphonyJson<AntiphonyPostView>(
-        c,
-        'GET',
-        `/api/v1/posts/${encodeURIComponent(postId)}`,
-        { actingActor: uid },
-    );
+    const res = await getAntiphonyPost(c, postId, { actingActor: uid });
     return res.ok ? (res.data ?? null) : null;
 }
 
@@ -107,12 +102,7 @@ app.get('/routing', requireSystemAuth({ callers: ['telephony'] }), async (c) => 
                 '[system-voicemail] configured default prompt no longer resolves; falling back to newest',
             );
         }
-        const newest = await callAntiphonyJson<{ items: AntiphonyPostView[] }>(
-            c,
-            'GET',
-            '/api/v1/posts?kind=prompt&limit=1',
-            { actingActor: uid },
-        );
+        const newest = await listAntiphonyPosts(c, { kind: 'prompt', limit: 1 }, { actingActor: uid });
         const post = newest.ok ? newest.data?.items?.[0] : undefined;
         defaultTarget = post ? toTarget(post) : null;
     }

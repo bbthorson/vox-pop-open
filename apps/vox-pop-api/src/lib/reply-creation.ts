@@ -3,7 +3,7 @@ import { XRPC_NSID } from 'shared/nsid';
 import { StrongRefSchema, type AudioEmbed, type ReplyRef, type StrongRef } from 'shared/types/audio';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { postIdFromUri } from './space-uri.js';
-import { callAntiphonyJson, type AntiphonyResult } from './antiphony-client.js';
+import { getAntiphonyPost, type AntiphonyResult } from './antiphony-client.js';
 import { callAntiphonyXrpc } from './antiphony-xrpc.js';
 import { errorEnvelope } from './error-envelope.js';
 import { actingIdentity } from './acting-identity.js';
@@ -72,12 +72,7 @@ export async function createReplyOrchestrated(
     const { authorUid, parentPostId, text, embed, langs, selfLabels, idempotencyKey } = input;
     const requestId = c.get('requestId');
 
-    const parentResult = await callAntiphonyJson<AntiphonyPostView>(
-        c,
-        'GET',
-        `/api/v1/posts/${encodeURIComponent(parentPostId)}`,
-        { actingActor: authorUid },
-    );
+    const parentResult = await getAntiphonyPost(c, parentPostId, { actingActor: authorUid });
     if (!parentResult.ok) {
         // Re-shape rather than return `parentResult` verbatim — its generic
         // `data` type is `AudioPostView`, not this function's `{postId}`.
@@ -291,12 +286,7 @@ async function recordAudienceReplyBestEffort(
         ownerUid = parentView.authorId;
     } else {
         const rootPostId = postIdFromUri(reply.root.uri);
-        const rootResult = await callAntiphonyJson<AntiphonyPostView>(
-            c,
-            'GET',
-            `/api/v1/posts/${encodeURIComponent(rootPostId)}`,
-            { actingActor: authorUid },
-        );
+        const rootResult = await getAntiphonyPost(c, rootPostId, { actingActor: authorUid });
         ownerUid = rootResult.ok ? rootResult.data?.authorId : undefined;
     }
 

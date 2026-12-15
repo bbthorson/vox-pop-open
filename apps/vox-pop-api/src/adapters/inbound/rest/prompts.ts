@@ -8,12 +8,11 @@ import { logger } from '../../../lib/logger.js';
 import {
     AntiphonyPromptSummarySchema,
     postIdFromUri,
-    type AntiphonyPostView,
 } from '../../../lib/antiphony-post-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { checkCreatorPro } from '../../../middleware/require-tier.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
-import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import { getAntiphonyPost, listAntiphonyPosts } from '../../../lib/antiphony-client.js';
 import { callAntiphonyXrpc } from '../../../lib/antiphony-xrpc.js';
 import { ensureReplySpace } from '../../../lib/reply-space.js';
 import { actingIdentity } from '../../../lib/acting-identity.js';
@@ -309,13 +308,9 @@ app.openapi(listRoute, async (c) => {
     const { limit, cursor } = c.req.valid('query');
     const effectiveLimit = limit ?? 20;
 
-    const qs = new URLSearchParams({ kind: 'prompt', limit: String(effectiveLimit) });
-    if (cursor) qs.set('cursor', cursor);
-
-    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+    const result = await listAntiphonyPosts(
         c,
-        'GET',
-        `/api/v1/posts?${qs.toString()}`,
+        { kind: 'prompt', limit: effectiveLimit, cursor },
         { actingActor: uid },
     );
     if (!result.ok || !result.data) {
@@ -493,12 +488,7 @@ app.openapi(getByIdRoute, async (c) => {
     const uid = c.get('viewerUid');
     const { postId } = c.req.valid('param');
 
-    const result = await callAntiphonyJson<AntiphonyPostView>(
-        c,
-        'GET',
-        `/api/v1/posts/${encodeURIComponent(postId)}`,
-        { actingActor: uid ?? undefined },
-    );
+    const result = await getAntiphonyPost(c, postId, { actingActor: uid ?? undefined });
     if (!result.ok || !result.data) {
         const status = narrowUpstreamStatus(result.status, [401, 404, 503] as const);
         if (status >= 500) {
@@ -682,15 +672,11 @@ app.openapi(byAuthorRoute, async (c) => {
     const { limit, cursor } = c.req.valid('query');
     const effectiveLimit = limit ?? 100;
 
-    const qs = new URLSearchParams({ kind: 'prompt', limit: String(effectiveLimit) });
-    if (cursor) qs.set('cursor', cursor);
-
     // actingActor = the requested author — Antiphony's list-by-author mechanism
     // (see the block comment above). NOT the viewer: this is a public read.
-    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+    const result = await listAntiphonyPosts(
         c,
-        'GET',
-        `/api/v1/posts?${qs.toString()}`,
+        { kind: 'prompt', limit: effectiveLimit, cursor },
         { actingActor: authorId },
     );
     if (!result.ok || !result.data) {

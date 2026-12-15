@@ -10,15 +10,17 @@ import { composeWithoutAppState, makeAntiphonyPost, makeProfile, profileMap, wir
 
 /**
  * Tests for `POST /api/v1/prompts` (create-prompt, F3 "write ops"). The
- * Antiphony write is mocked via `callAntiphonyJson` (unit-tested separately
- * in `antiphony-client.test.ts`); idempotency is mocked via its own module
- * (unit-tested separately in `idempotency.test.ts`) so these tests focus on
- * the route's own orchestration: body validation, the reply-rejection rule,
- * and error-passthrough.
+ * Antiphony reads/writes are mocked via `antiphony-client` / `antiphony-xrpc`
+ * (unit-tested separately in `antiphony-client.test.ts`); idempotency is
+ * mocked via its own module (unit-tested separately in `idempotency.test.ts`)
+ * so these tests focus on the route's own orchestration: body validation, the
+ * reply-rejection rule, and error-passthrough.
  */
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    callAntiphonyJson: vi.fn(),
+    getAntiphonyPost: vi.fn(),
+    listAntiphonyPosts: vi.fn(),
+    getAntiphonyThread: vi.fn(),
     putAntiphonySpace: vi.fn(),
 }));
 
@@ -75,7 +77,9 @@ vi.mock('../../outbound/postgres/user-profile-read.js', async (importOriginal) =
 });
 
 const { app } = await import('../../../app.js');
-const { callAntiphonyJson, putAntiphonySpace } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost, listAntiphonyPosts, getAntiphonyThread, putAntiphonySpace } = await import(
+    '../../../lib/antiphony-client.js'
+);
 const { callAntiphonyXrpc } = await import('../../../lib/antiphony-xrpc.js');
 const createdPost = (id: string) => ({
     ok: true as const,
@@ -137,12 +141,11 @@ describe('POST /api/v1/prompts', () => {
             body: JSON.stringify({ text: 'hi' }),
         });
         expect(res.status).toBe(401);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 
     it('creates a prompt: calls callAntiphonyXrpc with the acting actor and relays postId', async () => {
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         const res = await app().request('/api/v1/prompts', jsonInit({ text: 'What should we build next?' }));
 
@@ -217,7 +220,6 @@ describe('POST /api/v1/prompts', () => {
     it('asserts the author DID on the create when the creator has a linked identity', async () => {
         vi.mocked(getLinkedDid).mockResolvedValue('did:plc:abc123');
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         await app().request('/api/v1/prompts', jsonInit({ text: 'What should we build next?' }));
 
@@ -233,7 +235,6 @@ describe('POST /api/v1/prompts', () => {
     it('omits the author DID for a creator who has not linked one', async () => {
         vi.mocked(getLinkedDid).mockResolvedValue(null);
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         await app().request('/api/v1/prompts', jsonInit({ text: 'What should we build next?' }));
 
@@ -257,14 +258,14 @@ describe('POST /api/v1/prompts', () => {
         expect(res.status).toBe(400);
         const body = await res.json();
         expect(body.error.message).toMatch(/reply reference/);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
         expect(failIdempotency).toHaveBeenCalled();
     });
 
     it('400s on an empty body (no text, no embed) — CreateAudioPostRequestSchema validation', async () => {
         const res = await app().request('/api/v1/prompts', jsonInit({ text: '' }));
         expect(res.status).toBe(400);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 
     it('relays an Antiphony error envelope + status verbatim, and clears the idempotency key', async () => {
@@ -293,7 +294,7 @@ describe('POST /api/v1/prompts', () => {
         );
 
         expect(res.status).toBe(409);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 
     it('replays the cached response on a repeated idempotency key', async () => {
@@ -307,14 +308,14 @@ describe('POST /api/v1/prompts', () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.data.postId).toBe('p-cached');
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 });
 
 /**
  * Tests for the composed reads (F2 "read composition"): `GET /api/v1/prompts`
  * and `GET /api/v1/prompts/:postId`. The Antiphony fetch is mocked via
- * `callAntiphonyJson` (as above); the app-enrichment merge is mocked via
+ * `antiphony-client.ts` (as above); the app-enrichment merge is mocked via
  * `prompt-app-state.js` so these tests focus on the route's own composition
  * logic, not either dependency's internals.
  */
@@ -366,7 +367,7 @@ describe('POST /api/v1/prompts — denoise gate', () => {
         const body = await res.json();
         // Same contract every other gate satisfies (require-tier.test.ts).
         expect(TierRequiredErrorSchema.parse(body.error).feature).toBe('audio.voice-isolation');
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
         // A refused request must not pin its idempotency key as in-flight.
         expect(failIdempotency).toHaveBeenCalled();
     });
@@ -377,13 +378,12 @@ describe('POST /api/v1/prompts — denoise gate', () => {
         const res = await app().request('/api/v1/prompts', jsonInit(denoiseBody));
 
         expect(res.status).toBe(403);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 
     it('forwards processing.denoise to Antiphony for creator_pro', async () => {
         vi.mocked(loadUserProfile).mockResolvedValue(profile('creator_pro'));
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         const res = await app().request('/api/v1/prompts', jsonInit(denoiseBody));
 
@@ -402,7 +402,6 @@ describe('POST /api/v1/prompts — denoise gate', () => {
 
     it('does not read the tier when denoise is not requested (prompt creation stays free)', async () => {
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         const res = await app().request(
             '/api/v1/prompts',
@@ -415,7 +414,6 @@ describe('POST /api/v1/prompts — denoise gate', () => {
 
     it('opts every prompt into transcription and silence trimming, with or without denoise', async () => {
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: {} });
 
         const res = await app().request('/api/v1/prompts', jsonInit({ text: 'hi' }));
 
@@ -439,7 +437,7 @@ describe('POST /api/v1/prompts — denoise gate', () => {
         );
 
         expect(res.status).toBe(400);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 
     it('400s when the client names a stage itself — even one the BFF always sets', async () => {
@@ -451,7 +449,7 @@ describe('POST /api/v1/prompts — denoise gate', () => {
         );
 
         expect(res.status).toBe(400);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 
     it('400s on a processing stage this app does not expose, rather than forwarding the spend', async () => {
@@ -461,7 +459,7 @@ describe('POST /api/v1/prompts — denoise gate', () => {
         );
 
         expect(res.status).toBe(400);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 });
 
@@ -478,12 +476,12 @@ describe('GET /api/v1/prompts', () => {
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/prompts', { method: 'GET' });
         expect(res.status).toBe(401);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(listAntiphonyPosts).not.toHaveBeenCalled();
     });
 
     it('lists prompts, forcing kind=prompt and defaulting limit to 20, composing replyCount by post id', async () => {
         const post = fakePost();
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({
             ok: true,
             status: 200,
             data: { items: [post], nextCursor: null },
@@ -499,17 +497,16 @@ describe('GET /api/v1/prompts', () => {
         ]);
         expect(body.data.nextCursor).toBeNull();
 
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts?kind=prompt&limit=20',
+            expect.objectContaining({ kind: 'prompt', limit: 20 }),
             expect.objectContaining({ actingActor: 'u-1' }),
         );
         expect(getPromptAppStates).toHaveBeenCalledWith(['p1']);
     });
 
     it('composes the engagement rollup onto each of the viewer\'s prompts in one batched read', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({
             ok: true,
             status: 200,
             data: { items: [fakePost(), fakePost({ uri: 'at://author-1/dev.antiphony.audio.post/p2' })], nextCursor: null },
@@ -527,20 +524,19 @@ describe('GET /api/v1/prompts', () => {
     });
 
     it('forwards a caller-supplied limit and cursor', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items: [], nextCursor: null } });
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({ ok: true, status: 200, data: { items: [], nextCursor: null } });
 
         await app().request('/api/v1/prompts?limit=5&cursor=abc', getInit());
 
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts?kind=prompt&limit=5&cursor=abc',
+            { kind: 'prompt', limit: 5, cursor: 'abc' },
             expect.anything(),
         );
     });
 
     it('relays an Antiphony error envelope + status verbatim', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({
             ok: false,
             status: 502,
             errorBody: { success: false, error: { message: 'Upstream service unavailable' }, requestId: 'req-1' },
@@ -562,7 +558,7 @@ describe('GET /api/v1/prompts/:postId', () => {
     // upstream (Antiphony then computes the signed-out viewer state itself).
     it('serves an anonymous reader, forwarding no acting actor', async () => {
         const post = fakePost();
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: post });
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: post });
         vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, lastReplyAt: undefined, status: 'live' });
 
         const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
@@ -570,17 +566,16 @@ describe('GET /api/v1/prompts/:postId', () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.data).toEqual(wire({ ...post, author: HYDRATED_AUTHOR, replyCount: 0, status: 'live' }));
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(getAntiphonyPost).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts/p1',
+            'p1',
             expect.objectContaining({ actingActor: undefined }),
         );
     });
 
     it('composes the post with its app-state reply count', async () => {
         const post = fakePost();
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: post });
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: post });
         const lastReplyAt = new Date('2026-07-01T00:00:00.000Z');
         vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 7, lastReplyAt, status: 'live' });
 
@@ -592,17 +587,16 @@ describe('GET /api/v1/prompts/:postId', () => {
             wire({ ...post, author: HYDRATED_AUTHOR, replyCount: 7, lastReplyAt, status: 'live' }),
         );
 
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(getAntiphonyPost).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts/p1',
+            'p1',
             expect.objectContaining({ actingActor: 'u-1' }),
         );
         expect(getPromptAppState).toHaveBeenCalledWith('p1');
     });
 
     it('composes the engagement rollup for the prompt\'s author', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
         vi.mocked(getPromptEnrichmentRollups).mockResolvedValue(new Map([['p1', ROLLUP]]));
 
         const res = await app().request('/api/v1/prompts/p1', getInit());
@@ -612,7 +606,7 @@ describe('GET /api/v1/prompts/:postId', () => {
     });
 
     it('never reads or returns the engagement rollup for anyone but the author', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
             ok: true,
             status: 200,
             data: fakePost({ viewer: { isAuthor: false, canReply: true } }),
@@ -627,7 +621,7 @@ describe('GET /api/v1/prompts/:postId', () => {
     });
 
     it('404s when the fetched post is a reply, not a prompt', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost({ kind: 'reply' }) });
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: fakePost({ kind: 'reply' }) });
 
         const res = await app().request('/api/v1/prompts/r1', getInit());
 
@@ -638,7 +632,7 @@ describe('GET /api/v1/prompts/:postId', () => {
     });
 
     it('relays an Antiphony 404 verbatim', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
             ok: false,
             status: 404,
             errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'req-1' },
@@ -654,7 +648,7 @@ describe('GET /api/v1/prompts/:postId', () => {
     });
 
     it('maps any other upstream failure to 502 service_unavailable, without relaying its text', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
             ok: false,
             status: 500,
             errorBody: { success: false, error: { message: 'boom', code: 'UPSTREAM_INTERNAL' }, requestId: 'req-1' },
@@ -695,7 +689,7 @@ describe('GET /api/v1/prompts/:postId — the public contract', () => {
 
     /** A recorded prompt whose author linked Bluesky, with every app-state counter set. */
     function arrange(opts: { viewer?: z.input<typeof ViewerState>; showBlueskyPublicly?: boolean } = {}) {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
             ok: true,
             status: 200,
             data: fakePost({
@@ -809,7 +803,7 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
     // Antiphony's list-by-author mechanism — and must work with no session.
     it('lists a specific author\'s prompts anonymously, asserting acting-actor = the path author', async () => {
         const post = fakePost();
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({
             ok: true,
             status: 200,
             data: { items: [post], nextCursor: null },
@@ -832,10 +826,9 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
         ]);
         expect(body.data.nextCursor).toBeNull();
 
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts?kind=prompt&limit=100',
+            expect.objectContaining({ kind: 'prompt', limit: 100 }),
             // The requested author, NOT the viewer — this is the whole point.
             expect.objectContaining({ actingActor: 'author-1' }),
         );
@@ -846,7 +839,7 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
     // `isAuthor` is true on every item. The DID gate must not trust it.
     it("withholds the author's DID unless they show Bluesky publicly, whatever `viewer` says", async () => {
         const items = [fakePost({ authorDid: 'did:plc:creator', viewer: { isAuthor: true, canReply: true } })];
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items, nextCursor: null } });
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({ ok: true, status: 200, data: { items, nextCursor: null } });
         vi.mocked(loadUserProfiles).mockResolvedValue(
             profileMap({
                 id: 'author-1',
@@ -872,20 +865,19 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
     });
 
     it('forwards a caller-supplied limit and cursor', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items: [], nextCursor: null } });
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({ ok: true, status: 200, data: { items: [], nextCursor: null } });
 
         await app().request('/api/v1/prompts/by-author/author-1?limit=5&cursor=abc', { method: 'GET' });
 
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts?kind=prompt&limit=5&cursor=abc',
+            { kind: 'prompt', limit: 5, cursor: 'abc' },
             expect.objectContaining({ actingActor: 'author-1' }),
         );
     });
 
     it('relays an Antiphony error envelope + status verbatim, without composing', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({
             ok: false,
             status: 502,
             errorBody: { success: false, error: { message: 'Upstream service unavailable' }, requestId: 'req-1' },
@@ -904,10 +896,11 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/prompts/p1/replies', { method: 'GET' });
         expect(res.status).toBe(401);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(getAntiphonyThread).not.toHaveBeenCalled();
     });
 
-    it('fetches the thread, resolves owner-tier via the root, then composes; defaults limit to 50', async () => {
+    it('fetches the thread, resolves owner-tier via the root parent, then composes; defaults limit to 50', async () => {
+        const parentPrompt = fakePost({ viewer: { isAuthor: true, canReply: true } });
         const reply = fakePost({
             uri: 'at://responder/dev.antiphony.audio.post/r1',
             cid: 'cid-r1',
@@ -921,10 +914,11 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
                 },
             },
         });
-        // First call = the replies page; second = the root-post owner probe.
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { items: [reply], nextCursor: null } })
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { ...reply, viewer: { isAuthor: true, canReply: true } } });
+        vi.mocked(getAntiphonyThread).mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            data: { parent: parentPrompt, replies: [reply], cursor: null },
+        });
 
         const res = await app().request('/api/v1/prompts/p1/replies', getInit());
 
@@ -932,19 +926,13 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
         const body = await res.json();
         expect(body.data).toEqual(wire({ items: await composeWithoutAppState([reply]), nextCursor: null }));
 
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(getAntiphonyThread).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts/p1/replies?limit=50',
+            expect.objectContaining({ id: 'p1', limit: 50 }),
             expect.objectContaining({ actingActor: 'u-1' }),
         );
-        // Owner-tier resolved from the thread root (its uri's last segment = p1).
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
-            expect.anything(),
-            'GET',
-            '/api/v1/posts/p1',
-            expect.objectContaining({ actingActor: 'u-1' }),
-        );
+        // Root parent already answers ownership — no redundant getAntiphonyPost hop.
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
         // Root `viewer.isAuthor: true` ⇒ owner-tier composition.
         expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: true });
         // Thread reads don't touch prompt-app-state (that's the prompt list/get).
@@ -957,6 +945,7 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
         // is asking. Someone who does not own the prompt must not get other
         // listeners' replies back — not even as the "stripped" view, which
         // still carries the playback URL and transcript.
+        const parentPrompt = fakePost({ viewer: { isAuthor: false, canReply: true } });
         const threadRef = {
             root: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
             parent: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
@@ -975,10 +964,11 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
             record: { text: 'mine', createdAt: '2026-06-26T02:00:00.000Z', reply: threadRef },
             viewer: { isAuthor: true, canReply: true },
         });
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { items: [someoneElses, mine], nextCursor: null } })
-            // The root-post owner probe: the viewer does not own the prompt.
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { ...someoneElses, viewer: { isAuthor: false, canReply: true } } });
+        vi.mocked(getAntiphonyThread).mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            data: { parent: parentPrompt, replies: [someoneElses, mine], cursor: null },
+        });
 
         const res = await app().request('/api/v1/prompts/p1/replies', getInit());
 
@@ -989,6 +979,13 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
     });
 
     it('withholds every reply from a non-owner when the owner probe fails', async () => {
+        // Parent is a reply (sub-thread), so ownership falls back to getAntiphonyPost on the root.
+        const parentReply = fakePost({
+            uri: 'at://responder/dev.antiphony.audio.post/r0',
+            cid: 'cid-r0',
+            kind: 'reply',
+            viewer: { isAuthor: false, canReply: true },
+        });
         const reply = fakePost({
             uri: 'at://responder/dev.antiphony.audio.post/r1',
             cid: 'cid-r1',
@@ -998,36 +995,43 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
                 createdAt: '2026-06-26T01:00:00.000Z',
                 reply: {
                     root: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
-                    parent: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+                    parent: { uri: 'at://responder/dev.antiphony.audio.post/r0', cid: 'cid-r0' },
                 },
             },
             viewer: { isAuthor: false, canReply: true },
         });
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce({ ok: true, status: 200, data: { items: [reply], nextCursor: null } })
-            .mockResolvedValueOnce({ ok: false, status: 503 });
+        vi.mocked(getAntiphonyThread).mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            data: { parent: parentReply, replies: [reply], cursor: null },
+        });
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce({ ok: false, status: 503 });
 
-        const res = await app().request('/api/v1/prompts/p1/replies', getInit());
+        const res = await app().request('/api/v1/prompts/r0/replies', getInit());
 
         expect(res.status).toBe(200);
+        expect(getAntiphonyPost).toHaveBeenCalledWith(expect.anything(), 'p1', expect.objectContaining({ actingActor: 'u-1' }));
         expect(composeRepliesForView).toHaveBeenCalledWith([], { isRootAuthor: false });
     });
 
     it('forwards a caller-supplied limit and cursor', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: { items: [], nextCursor: null } });
+        vi.mocked(getAntiphonyThread).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: { parent: fakePost(), replies: [], cursor: null },
+        });
 
         await app().request('/api/v1/prompts/p1/replies?limit=10&cursor=r5', getInit());
 
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(getAntiphonyThread).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts/p1/replies?limit=10&cursor=r5',
+            { id: 'p1', limit: 10, cursor: 'r5' },
             expect.anything(),
         );
     });
 
     it('relays a 404 when the parent post is missing', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyThread).mockResolvedValue({
             ok: false,
             status: 404,
             errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'req-1' },
@@ -1067,7 +1071,7 @@ describe('PATCH /api/v1/prompts/:postId/status', () => {
     });
 
     it('archives the viewer\'s own prompt in app-state, never mutating the Antiphony post', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
 
         const res = await app().request('/api/v1/prompts/p1/status', patchInit({ status: 'archived' }));
 
@@ -1077,17 +1081,16 @@ describe('PATCH /api/v1/prompts/:postId/status', () => {
 
         // The ONLY upstream call is the ownership read. Archiving is Vox Pop
         // policy — a write to Antiphony here would be rewriting protocol history.
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(getAntiphonyPost).toHaveBeenCalledTimes(1);
+        expect(getAntiphonyPost).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts/p1',
+            'p1',
             expect.objectContaining({ actingActor: 'u-1' }),
         );
     });
 
     it('re-activates an archived prompt', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
 
         const res = await app().request('/api/v1/prompts/p1/status', patchInit({ status: 'live' }));
 
@@ -1096,7 +1099,7 @@ describe('PATCH /api/v1/prompts/:postId/status', () => {
     });
 
     it('403s on a prompt the viewer does not own — otherwise anyone could archive anyone\'s prompt', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
             ok: true,
             status: 200,
             data: fakePost({ viewer: { isAuthor: false, canReply: true } }),
@@ -1109,7 +1112,7 @@ describe('PATCH /api/v1/prompts/:postId/status', () => {
     });
 
     it('400s when the id names a reply, not a prompt', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
             ok: true,
             status: 200,
             data: fakePost({ kind: 'reply' }),
@@ -1122,7 +1125,7 @@ describe('PATCH /api/v1/prompts/:postId/status', () => {
     });
 
     it('404s when the post does not exist (or the viewer may not see it)', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: false, status: 404 });
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: false, status: 404 });
 
         const res = await app().request('/api/v1/prompts/nope/status', patchInit({ status: 'archived' }));
 
@@ -1134,7 +1137,7 @@ describe('PATCH /api/v1/prompts/:postId/status', () => {
         const res = await app().request('/api/v1/prompts/p1/status', patchInit({ status: 'deleted' }));
 
         expect(res.status).toBe(400);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
         expect(setPromptStatus).not.toHaveBeenCalled();
     });
 });
@@ -1147,7 +1150,7 @@ describe('PATCH /api/v1/prompts/:postId/status', () => {
  */
 describe('archived prompts are gone from the public reads', () => {
     it('404s the public single-prompt read for a non-author when archived', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
             ok: true,
             status: 200,
             data: fakePost({ viewer: { isAuthor: false, canReply: true } }),
@@ -1160,7 +1163,7 @@ describe('archived prompts are gone from the public reads', () => {
     });
 
     it('still serves the archived prompt to its author (it lives on in their dashboard)', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
         vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 3, status: 'archived' });
 
         const res = await app().request('/api/v1/prompts/p1', getInit());
@@ -1173,7 +1176,7 @@ describe('archived prompts are gone from the public reads', () => {
     it('filters archived prompts out of the public by-author list', async () => {
         const live = fakePost();
         const archived = fakePost({ uri: 'at://author-1/dev.antiphony.audio.post/p2', cid: 'cid-p2' });
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({
             ok: true,
             status: 200,
             data: { items: [live, archived], nextCursor: null },
@@ -1195,7 +1198,7 @@ describe('archived prompts are gone from the public reads', () => {
 
     it('KEEPS archived prompts in the owner\'s own list — the dashboard toggle needs them', async () => {
         const archived = fakePost();
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({
             ok: true,
             status: 200,
             data: { items: [archived], nextCursor: null },
@@ -1219,7 +1222,7 @@ describe('archived prompts are gone from the public reads', () => {
  */
 describe('prompts an operator hid are gone from the public reads', () => {
     it('404s the public single-prompt read for a non-author', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
             ok: true,
             status: 200,
             data: fakePost({ viewer: { isAuthor: false, canReply: true } }),
@@ -1232,7 +1235,7 @@ describe('prompts an operator hid are gone from the public reads', () => {
     });
 
     it('still serves it to its author', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
         vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 3, status: 'live', moderationHidden: true });
 
         const res = await app().request('/api/v1/prompts/p1', getInit());
@@ -1243,7 +1246,7 @@ describe('prompts an operator hid are gone from the public reads', () => {
     it('filters it out of the public by-author list, leaving the wire shape alone', async () => {
         const live = fakePost();
         const hidden = fakePost({ uri: 'at://author-1/dev.antiphony.audio.post/p2', cid: 'cid-p2' });
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({
             ok: true,
             status: 200,
             data: { items: [live, hidden], nextCursor: null },

@@ -14,7 +14,7 @@ import { antiphonyError, antiphonyOk, makeAntiphonyPost } from '../../../testing
  */
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    callAntiphonyJson: vi.fn(),
+    getAntiphonyPost: vi.fn(),
 }));
 
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
@@ -30,7 +30,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 
 const { app } = await import('../../../app.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost } = await import('../../../lib/antiphony-client.js');
 const routing = await import('../../../lib/ports/bindings.js');
 const { ExtensionTakenError } = await import('../../../lib/ports/bindings.js');
 
@@ -64,7 +64,7 @@ describe('PUT /users/me/voicemail/default', () => {
     });
 
     it('sets the default to a prompt the viewer owns', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(postOwnedBy(true));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(postOwnedBy(true));
 
         const res = await put('/default', { promptId: 'p1' });
 
@@ -73,7 +73,7 @@ describe('PUT /users/me/voicemail/default', () => {
     });
 
     it("403s — and writes nothing — when the prompt is someone else's", async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(postOwnedBy(false));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(postOwnedBy(false));
 
         const res = await put('/default', { promptId: 'p1' });
 
@@ -82,7 +82,7 @@ describe('PUT /users/me/voicemail/default', () => {
     });
 
     it('404s when the prompt does not exist', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyError(404));
 
         const res = await put('/default', { promptId: 'nope' });
 
@@ -95,13 +95,13 @@ describe('PUT /users/me/voicemail/default', () => {
 
         expect(res.status).toBe(200);
         expect(routing.setDefaultPrompt).toHaveBeenCalledWith(VIEWER, null);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
     });
 });
 
 describe('PUT /users/me/voicemail/extension', () => {
     it('assigns an extension to an owned prompt', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(postOwnedBy(true));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(postOwnedBy(true));
 
         const res = await put('/extension', { promptId: 'p1', extension: '101' });
 
@@ -110,7 +110,7 @@ describe('PUT /users/me/voicemail/extension', () => {
     });
 
     it("403s when the prompt isn't the viewer's", async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(postOwnedBy(false));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(postOwnedBy(false));
 
         const res = await put('/extension', { promptId: 'p1', extension: '101' });
 
@@ -119,7 +119,7 @@ describe('PUT /users/me/voicemail/extension', () => {
     });
 
     it('400s on a reply — a voicemail can only answer a prompt', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(postOwnedBy(true, 'reply'));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(postOwnedBy(true, 'reply'));
 
         const res = await put('/extension', { promptId: 'p1', extension: '101' });
 
@@ -128,7 +128,7 @@ describe('PUT /users/me/voicemail/extension', () => {
     });
 
     it('400s on a non-numeric extension — the caller can only dial digits', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(postOwnedBy(true));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(postOwnedBy(true));
 
         const res = await put('/extension', { promptId: 'p1', extension: 'abc' });
 
@@ -137,7 +137,7 @@ describe('PUT /users/me/voicemail/extension', () => {
     });
 
     it('409s when the extension already answers for another prompt', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(postOwnedBy(true));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(postOwnedBy(true));
         vi.mocked(routing.setPromptExtension).mockRejectedValue(new ExtensionTakenError('101'));
 
         const res = await put('/extension', { promptId: 'p1', extension: '101' });
@@ -146,7 +146,7 @@ describe('PUT /users/me/voicemail/extension', () => {
     });
 
     it('clears a prompt\'s extension with null', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(postOwnedBy(true));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(postOwnedBy(true));
 
         const res = await put('/extension', { promptId: 'p1', extension: null });
 

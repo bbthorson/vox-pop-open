@@ -19,12 +19,11 @@ import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope
 import { OrganizationView, OrganizationViewPublic } from '../../../lib/openapi-components.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
-import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import { listAntiphonyPosts } from '../../../lib/antiphony-client.js';
 import { resolvePromptAuthors, unknownPromptAuthor } from '../../../lib/prompt-author.js';
 import {
     AntiphonyPromptSummarySchema,
     postIdFromUri,
-    type AntiphonyPostView,
 } from '../../../lib/antiphony-post-view.js';
 import {
     getPromptAppStates,
@@ -294,13 +293,9 @@ app.openapi(orgPromptsRoute, async (c) => {
     }
 
     const effectiveLimit = limit ?? 20;
-    const qs = new URLSearchParams({ kind: 'prompt', limit: String(effectiveLimit) });
-    if (cursor) qs.set('cursor', cursor);
-
-    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+    const result = await listAntiphonyPosts(
         c,
-        'GET',
-        `/api/v1/posts?${qs.toString()}`,
+        { kind: 'prompt', limit: effectiveLimit, cursor },
         { actingActor: uid },
     );
     if (!result.ok || !result.data) {

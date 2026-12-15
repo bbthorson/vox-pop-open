@@ -19,14 +19,14 @@ import {
  *
  * `/{orgId}/prompts` is native too as of the org-proxy repair: a membership gate
  * plus the same Antiphony-composed prompt read `GET /api/v1/prompts` uses,
- * asserted against a mocked `callAntiphonyJson`. Its predecessor proxied to
+ * asserted against a mocked `listAntiphonyPosts`. Its predecessor proxied to
  * core-api and was tested against a mocked `proxyGetToAntiphony` — which is
  * precisely why its breakage went unnoticed: mocking the proxy asserts the path
  * we *send*, never that anything serves it. `/slug/{slug}/profile` is gone.
  */
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    callAntiphonyJson: vi.fn(),
+    listAntiphonyPosts: vi.fn(),
 }));
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
@@ -85,7 +85,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { organizationService } = await import('../../../lib/ports/bindings.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { listAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
 const { getPromptAppStates } = await import('../../../lib/ports/bindings.js');
 const { ConflictError } = await import('shared/errors');
 
@@ -409,7 +409,7 @@ describe('GET /api/v1/organizations/:orgId/prompts (native)', () => {
 
     it('gates on org membership, then returns the composed prompt page', async () => {
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
-        vi.mocked(callAntiphonyJson).mockResolvedValue(
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(
             antiphonyPage([promptPost('p1')]),
         );
 
@@ -423,11 +423,11 @@ describe('GET /api/v1/organizations/:orgId/prompts (native)', () => {
         expect(body.data.nextCursor).toBeNull();
         // Reads Antiphony's real posts endpoint — NOT an /organizations/* path,
         // which the platform does not serve.
-        const [, method, path] = vi.mocked(callAntiphonyJson).mock.calls[0];
-        expect(method).toBe('GET');
-        expect(path).toContain('/api/v1/posts?');
-        expect(path).toContain('kind=prompt');
-        expect(path).toContain('limit=3');
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(
+            expect.anything(),
+            { kind: 'prompt', limit: 3, cursor: undefined },
+            { actingActor: 'u-member' },
+        );
     });
 
     // The gate is the security-relevant half and is the one that carries
@@ -440,19 +440,19 @@ describe('GET /api/v1/organizations/:orgId/prompts (native)', () => {
         });
 
         expect(res.status).toBe(403);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(listAntiphonyPosts).not.toHaveBeenCalled();
     });
 
     it('401s at the edge when no auth is provided', async () => {
         const res = await app().request('/api/v1/organizations/org-1/prompts');
         expect(res.status).toBe(401);
         expect(organizationService.getMemberRole).not.toHaveBeenCalled();
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(listAntiphonyPosts).not.toHaveBeenCalled();
     });
 
     it('relays an upstream failure as 502 rather than throwing', async () => {
         vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(500, 'boom'));
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyError(500, 'boom'));
 
         const res = await app().request('/api/v1/organizations/org-1/prompts', {
             headers: asUser('u-member'),

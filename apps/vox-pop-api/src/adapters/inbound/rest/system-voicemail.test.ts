@@ -14,7 +14,8 @@ import { antiphonyError, antiphonyOk, makeAntiphonyPost } from '../../../testing
  */
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    callAntiphonyJson: vi.fn(),
+    getAntiphonyPost: vi.fn(),
+    listAntiphonyPosts: vi.fn(),
 }));
 
 // Partial mock (spread the original) — a bare factory drops the module's
@@ -32,7 +33,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 
 const { app } = await import('../../../app.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost, listAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
 const { getVoicemailRouting } = await import('../../../lib/ports/bindings.js');
 
 /** A hydrated Antiphony post, as the route's `fetchPost` sees it. */
@@ -66,7 +67,7 @@ describe('GET /system/voicemail/routing', () => {
             defaultPromptId: 'p_default',
             extensions: {},
         });
-        vi.mocked(callAntiphonyJson).mockResolvedValue(
+        vi.mocked(getAntiphonyPost).mockResolvedValue(
             antiphonyOk(
                 post('p_default', {
                     record: { text: 'body', title: 'Ask me anything', createdAt: '2026-06-01T00:00:00.000Z' },
@@ -88,14 +89,14 @@ describe('GET /system/voicemail/routing', () => {
 
     it('falls back to the newest prompt when no default is configured', async () => {
         vi.mocked(getVoicemailRouting).mockResolvedValue({ extensions: {} });
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk({ items: [post('p_newest')] }));
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyOk({ items: [post('p_newest')], nextCursor: null }));
 
         const res = await call();
         const body = await res.json();
 
         expect(body.data.default.postId).toBe('p_newest');
         // The fallback is the LIST query, not a by-id fetch.
-        expect(vi.mocked(callAntiphonyJson).mock.calls[0][2]).toContain('/api/v1/posts?kind=prompt&limit=1');
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(expect.anything(), { kind: 'prompt', limit: 1 }, { actingActor: 'owner' });
     });
 
     it('falls back to the newest prompt when the configured default no longer resolves', async () => {
@@ -103,9 +104,8 @@ describe('GET /system/voicemail/routing', () => {
             defaultPromptId: 'p_deleted',
             extensions: {},
         });
-        vi.mocked(callAntiphonyJson)
-            .mockResolvedValueOnce(antiphonyError(404)) // the configured default is gone
-            .mockResolvedValueOnce(antiphonyOk({ items: [post('p_newest')] }));
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce(antiphonyError(404)); // the configured default is gone
+        vi.mocked(listAntiphonyPosts).mockResolvedValueOnce(antiphonyOk({ items: [post('p_newest')], nextCursor: null }));
 
         const res = await call();
         const body = await res.json();
@@ -116,7 +116,7 @@ describe('GET /system/voicemail/routing', () => {
 
     it('returns null default when the user has no prompts at all', async () => {
         vi.mocked(getVoicemailRouting).mockResolvedValue({ extensions: {} });
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk({ items: [] }));
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyOk({ items: [], nextCursor: null }));
 
         const res = await call();
         const body = await res.json();
@@ -130,10 +130,10 @@ describe('GET /system/voicemail/routing', () => {
             defaultPromptId: 'p_default',
             extensions: { '101': 'p_one', '202': 'p_two' },
         });
-        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path: string) => {
-            if (path.includes('p_default')) return antiphonyOk(post('p_default'));
-            if (path.includes('p_one')) return antiphonyOk(post('p_one', { record: { text: 'One', createdAt: '2026-06-01T00:00:00.000Z' } }));
-            if (path.includes('p_two')) return antiphonyOk(post('p_two', { record: { text: 'Two', createdAt: '2026-06-01T00:00:00.000Z' } }));
+        vi.mocked(getAntiphonyPost).mockImplementation(async (_c, postId: string) => {
+            if (postId === 'p_default') return antiphonyOk(post('p_default'));
+            if (postId === 'p_one') return antiphonyOk(post('p_one', { record: { text: 'One', createdAt: '2026-06-01T00:00:00.000Z' } }));
+            if (postId === 'p_two') return antiphonyOk(post('p_two', { record: { text: 'Two', createdAt: '2026-06-01T00:00:00.000Z' } }));
             return antiphonyError(404);
         });
 
@@ -151,9 +151,9 @@ describe('GET /system/voicemail/routing', () => {
             defaultPromptId: 'p_default',
             extensions: { '101': 'p_one', '999': 'p_deleted' },
         });
-        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path: string) => {
-            if (path.includes('p_deleted')) return antiphonyError(404);
-            if (path.includes('p_default')) return antiphonyOk(post('p_default'));
+        vi.mocked(getAntiphonyPost).mockImplementation(async (_c, postId: string) => {
+            if (postId === 'p_deleted') return antiphonyError(404);
+            if (postId === 'p_default') return antiphonyOk(post('p_default'));
             return antiphonyOk(post('p_one', { record: { text: 'One', createdAt: '2026-06-01T00:00:00.000Z' } }));
         });
 

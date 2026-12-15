@@ -7,7 +7,8 @@ const verifyInboundWebhook = vi.fn();
 const getAccountBlock = vi.fn();
 const getVoicemailRouting = vi.fn();
 const findOrCreateAuthUserByPhone = vi.fn();
-const callAntiphonyJson = vi.fn();
+const getAntiphonyPost = vi.fn();
+const listAntiphonyPosts = vi.fn();
 const uploadBlobToAntiphony = vi.fn();
 const replySpaceForParent = vi.fn();
 const createReplyOrchestrated = vi.fn();
@@ -28,7 +29,8 @@ vi.mock('../../../lib/ports/bindings.js', () => ({
 }));
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    callAntiphonyJson,
+    getAntiphonyPost,
+    listAntiphonyPosts,
     uploadBlobToAntiphony,
 }));
 
@@ -71,7 +73,7 @@ describe('POST /api/v1/ingest/:id', () => {
         getAccountBlock.mockResolvedValue(null);
         getVoicemailRouting.mockResolvedValue({ defaultPromptId: null, extensions: {} });
         findOrCreateAuthUserByPhone.mockResolvedValue({ uid: 'caller-u1', created: false });
-        callAntiphonyJson.mockResolvedValue({
+        getAntiphonyPost.mockResolvedValue({
             ok: true,
             status: 200,
             data: {
@@ -169,7 +171,7 @@ describe('POST /api/v1/ingest/:id', () => {
     it('falls back to the owner voicemail default prompt when webhook has no pinned promptId', async () => {
         verifyInboundWebhook.mockResolvedValue({ id: 'wh-1', uid: 'owner-1', promptId: null });
         getVoicemailRouting.mockResolvedValue({ defaultPromptId: 'prompt-default', extensions: {} });
-        callAntiphonyJson.mockResolvedValue({
+        getAntiphonyPost.mockResolvedValue({
             ok: true,
             status: 200,
             data: {

@@ -1,7 +1,7 @@
 import { z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
-import { callAntiphonyJson } from './antiphony-client.js';
-import { postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
+import { listAntiphonyPosts } from './antiphony-client.js';
+import { postIdFromUri } from './antiphony-post-view.js';
 import { composeRepliesForView, type ComposedReplyView } from './composed-reply-view.js';
 import { errorEnvelope } from './error-envelope.js';
 
@@ -101,7 +101,7 @@ export function matchesReplyFilters(r: ComposedReplyView, f: ReplyFilterParams):
     }
     if (f.from !== null || f.to !== null) {
         // `record.createdAt` is TYPED as a Date but arrives as a raw ISO STRING at
-        // runtime — `callAntiphonyJson` only `JSON.parse`s the upstream body and
+        // runtime — `listAntiphonyPosts` returns the JSON-parsed upstream body and
         // `composeReplyViews` spreads it through without the schema transform, so
         // the value is never coerced. `new Date(...)` normalizes both shapes;
         // calling `.getTime()` on the bare string would throw. A malformed date
@@ -175,13 +175,9 @@ export async function readInboxPage(
     let upstreamExhausted = false;
 
     for (let page = 0; page < MAX_FEED_UPSTREAM_PAGES && matches.length < limit; page++) {
-        const qs = new URLSearchParams({ rootAuthor: uid, limit: String(limit) });
-        if (upstreamCursor) qs.set('cursor', upstreamCursor);
-
-        const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+        const result = await listAntiphonyPosts(
             c,
-            'GET',
-            `/api/v1/posts?${qs.toString()}`,
+            { rootAuthor: uid, limit, cursor: upstreamCursor },
             { actingActor: uid },
         );
         if (!result.ok || !result.data) {

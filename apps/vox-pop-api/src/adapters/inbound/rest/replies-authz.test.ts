@@ -22,7 +22,7 @@ import { asUser, jsonRequest } from '../../../testing/requests.js';
  */
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    callAntiphonyJson: vi.fn(),
+    getAntiphonyPost: vi.fn(),
 }));
 
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
@@ -35,7 +35,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 );
 
 const { app } = await import('../../../app.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost } = await import('../../../lib/antiphony-client.js');
 const { replyAppEnrichmentService } = await import('../../../lib/ports/bindings.js');
 
 const OWNER = 'owner-uid';
@@ -61,9 +61,9 @@ const promptPost = (viewer: string) =>
 
 /** Antiphony, answering post reads as the acting actor. Unknown ids 404. */
 function antiphonyAs(viewer: string) {
-    vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _method, path) => {
-        if (path === '/api/v1/posts/r1') return antiphonyOk(replyPost(viewer));
-        if (path === '/api/v1/posts/p1') return antiphonyOk(promptPost(viewer));
+    vi.mocked(getAntiphonyPost).mockImplementation(async (_c, postId) => {
+        if (postId === 'r1') return antiphonyOk(replyPost(viewer));
+        if (postId === 'p1') return antiphonyOk(promptPost(viewer));
         return antiphonyError(404);
     });
 }
@@ -105,7 +105,7 @@ describe.each(OWNER_ONLY)('$name — real ownership guard', (route) => {
     });
 
     it('404s a reply Antiphony will not show the viewer, and writes nothing', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyError(404));
 
         const res = await call(route, 'stranger-uid');
 

@@ -16,7 +16,7 @@ vi.mock('../../../lib/pending-uploads.js', () => ({
 }));
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    callAntiphonyJson: vi.fn(),
+    getAntiphonyPost: vi.fn(),
 }));
 
 // The archived / hidden half of the rule is app state in Postgres.
@@ -31,7 +31,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { createPendingUpload } = await import('../../../lib/pending-uploads.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost } = await import('../../../lib/antiphony-client.js');
 const { getPromptAppState } = await import('../../../lib/ports/bindings.js');
 
 /** What Antiphony returns to this route's anonymous read of a live prompt. */
@@ -54,7 +54,7 @@ const post = (file: File | null, promptId: string | null) => {
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(livePrompt()));
+    vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(livePrompt()));
     vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, status: 'live' });
     vi.mocked(createPendingUpload).mockResolvedValue({ pendingId: 'pend_abc' });
 });
@@ -79,15 +79,11 @@ describe('POST /api/v1/audio/upload-pending', () => {
         // The id the embed carries is an ANTIPHONY POST ID — a legacy `prompts/`
         // lookup (what core-api did) could never resolve it. This is the whole
         // reason the route had to move.
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
-            expect.anything(),
-            'GET',
-            '/api/v1/posts/post-1',
-        );
+        expect(getAntiphonyPost).toHaveBeenCalledWith(expect.anything(), 'post-1');
     });
 
     it('404s an unknown parent post without staging any bytes', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404, 'not found'));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyError(404, 'not found'));
 
         const res = await post(audioFile(), 'ghost');
 
@@ -102,7 +98,7 @@ describe('POST /api/v1/audio/upload-pending', () => {
     // an archived or hidden prompt exists.
     describe('refuses a post the public cannot reply to', () => {
         it('a reply, not a prompt', async () => {
-            vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(makeAntiphonyReply({ id: 'reply-1' })));
+            vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(makeAntiphonyReply({ id: 'reply-1' })));
 
             const res = await post(audioFile(), 'reply-1');
 
@@ -156,7 +152,7 @@ describe('POST /api/v1/audio/upload-pending', () => {
     // A failed check is not a missing prompt. A 404 tells the embed the prompt
     // is gone; a 502 tells it to retry, so the visitor keeps their recording.
     it.each([500, 502, 503, 401])('502s, not 404s, when the parent check fails upstream with %i', async (status) => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(status, 'internal detail'));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyError(status, 'internal detail'));
 
         const res = await post(audioFile(), 'post-1');
 
@@ -213,7 +209,7 @@ describe('POST /api/v1/audio/upload-pending', () => {
         const missing = await post(audioFile(), null);
         expect((await missing.json()).error).toEqual({ message: 'Missing "promptId" field', code: 'validation_failed' });
 
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404, 'not found'));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyError(404, 'not found'));
         const ghost = await post(audioFile(), 'ghost');
         expect((await ghost.json()).error).toEqual({ message: 'Prompt not found', code: 'not_found' });
     });

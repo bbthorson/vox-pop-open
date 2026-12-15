@@ -7,14 +7,14 @@ import { asUser } from '../../../testing/requests.js';
  * Tests for `POST /api/v1/prompts/{postId}/transcribe`: the author asks
  * Antiphony to transcribe a prompt recorded before creation opted in.
  *
- * Two seams are mocked: `callAntiphonyJson` (the ownership read) and
+ * Two seams are mocked: `getAntiphonyPost` (the ownership read) and
  * `callAntiphonyXrpc` (the `reprocessPost` call), so the assertions are about
  * what the route decides to send, and whether it sends at all.
  */
 
 vi.mock('../../../lib/antiphony-client.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../lib/antiphony-client.js')>();
-    return { ...actual, callAntiphonyJson: vi.fn() };
+    return { ...actual, getAntiphonyPost: vi.fn() };
 });
 vi.mock('../../../lib/antiphony-xrpc.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../lib/antiphony-xrpc.js')>();
@@ -25,7 +25,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 );
 
 const { app } = await import('../../../app.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost } = await import('../../../lib/antiphony-client.js');
 const { callAntiphonyXrpc } = await import('../../../lib/antiphony-xrpc.js');
 
 type Stage = 'pending' | 'ready' | 'failed' | 'skipped';
@@ -51,7 +51,7 @@ const promptPost = (
     });
 
 const postRead = (post: ReturnType<typeof promptPost>) =>
-    vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(post));
+    vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(post));
 
 /** What upstream answers with once the stage has been requested. */
 const reprocessed = (transcribe: Stage | undefined) =>
@@ -143,7 +143,7 @@ describe('POST /api/v1/prompts/{postId}/transcribe', () => {
     it('401s without a session and reaches nothing upstream', async () => {
         const res = await post('p1', {});
         expect(res.status).toBe(401);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
         expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 
@@ -167,7 +167,7 @@ describe('POST /api/v1/prompts/{postId}/transcribe', () => {
     });
 
     it('404s an unknown prompt', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404, 'Post not found'));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyError(404, 'Post not found'));
 
         const res = await post('nope');
 

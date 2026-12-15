@@ -1,9 +1,9 @@
 import type { Context } from 'hono';
 import { XRPC_NSID } from 'shared/nsid';
 import { DeletePostResultSchema, type DeletedPostRef } from 'shared/types/deletion';
-import { callAntiphonyJson } from './antiphony-client.js';
+import { getAntiphonyPost } from './antiphony-client.js';
 import { callAntiphonyXrpc } from './antiphony-xrpc.js';
-import { postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
+import { postIdFromUri } from './antiphony-post-view.js';
 import { errorEnvelope } from './error-envelope.js';
 import { logger } from './logger.js';
 import { deletePostAppState, forgetReplyCounters } from './ports/bindings.js';
@@ -49,8 +49,7 @@ type ReplyDeletionResult =
     | { ok: false; status: number; errorBody: ErrorEnvelope };
 
 export async function deleteOwnReply(c: Context, replyId: string, uid: string): Promise<ReplyDeletionResult> {
-    const path = `/api/v1/posts/${encodeURIComponent(replyId)}`;
-    const target = await callAntiphonyJson<AntiphonyPostView>(c, 'GET', path, { actingActor: uid });
+    const target = await getAntiphonyPost(c, replyId, { actingActor: uid });
 
     if (!target.ok || !target.data) {
         if (target.deleted) {
@@ -133,12 +132,7 @@ async function forgetCountersBestEffort(c: Context, rootPostId: string, uid: str
     try {
         // The People row belongs to the prompt owner, whose uid only the root
         // carries. A deleted root (410, now 404) just skips that half.
-        const root = await callAntiphonyJson<AntiphonyPostView>(
-            c,
-            'GET',
-            `/api/v1/posts/${encodeURIComponent(rootPostId)}`,
-            { actingActor: uid },
-        );
+        const root = await getAntiphonyPost(c, rootPostId, { actingActor: uid });
         await forgetReplyCounters({
             rootPostId,
             ownerUid: root.ok ? root.data?.authorId : undefined,

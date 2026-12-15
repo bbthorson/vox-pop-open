@@ -122,8 +122,8 @@ function parseJson(bodyText: string): { ok: true; value: unknown } | { ok: false
  * else if (res.kind === 'xrpc' && res.error === 'RemotePostNotFound') …
  * ```
  *
- * `c` is nullable for callers outside an inbound request, as with
- * `callAntiphonyJson`; with one, its request id is forwarded as `X-Request-ID`.
+ * `c` is nullable for callers outside an inbound request, as with the
+ * `antiphony-client.ts` helpers; with one, its request id is forwarded as `X-Request-ID`.
  * A procedure with no output can pass `z.undefined()` (an empty body parses as
  * `undefined`).
  */

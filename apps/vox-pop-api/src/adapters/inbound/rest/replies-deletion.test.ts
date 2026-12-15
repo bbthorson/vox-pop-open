@@ -14,7 +14,8 @@ import { asResponder, asUser, jsonRequest } from '../../../testing/requests.js';
 
 vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/antiphony-client.js')>()),
-    callAntiphonyJson: vi.fn(),
+    getAntiphonyPost: vi.fn(),
+    listAntiphonyPosts: vi.fn(),
 }));
 
 vi.mock('../../../lib/antiphony-xrpc.js', async (orig) => ({
@@ -34,7 +35,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 );
 
 const { app } = await import('../../../app.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost, listAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
 const { callAntiphonyXrpc } = await import('../../../lib/antiphony-xrpc.js');
 const store = await import('../../../lib/ports/bindings.js');
 
@@ -58,9 +59,9 @@ const deleteResult = (status: 'deleted' | 'already-deleted') => ({
 
 /** Antiphony answering as `viewer`, with the reply live. */
 function antiphonyAs(viewer: string) {
-    vi.mocked(callAntiphonyJson).mockImplementation(async (_c, method, path) => {
-        if (method === 'GET' && path === '/api/v1/posts/r1') return antiphonyOk(reply(viewer));
-        if (method === 'GET' && path === '/api/v1/posts/p1') return antiphonyOk(prompt);
+    vi.mocked(getAntiphonyPost).mockImplementation(async (_c, postId) => {
+        if (postId === 'r1') return antiphonyOk(reply(viewer));
+        if (postId === 'p1') return antiphonyOk(prompt);
         return antiphonyError(404);
     });
     vi.mocked(callAntiphonyXrpc).mockResolvedValue(deleteResult('deleted'));
@@ -110,19 +111,19 @@ describe('DELETE /api/v1/replies/{replyId}', () => {
     });
 
     it('404s a prompt id: this route deletes replies only', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(makeAntiphonyPost({ id: 'r1', authorId: LISTENER })));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(makeAntiphonyPost({ id: 'r1', authorId: LISTENER })));
 
         expect((await del(LISTENER)).status).toBe(404);
     });
 
     it('404s an id Antiphony never had', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(404));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyError(404));
 
         expect((await del(LISTENER)).status).toBe(404);
     });
 
     it('answers 404 when Antiphony returns 410 POST_DELETED so non-authors cannot probe deleted post IDs', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
             ...antiphonyError(404, 'Post not found'),
             deleted: true,
         });
@@ -135,7 +136,7 @@ describe('DELETE /api/v1/replies/{replyId}', () => {
     });
 
     it('leaves the app state alone when the upstream delete fails, so the reply is never half-deleted', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(reply(LISTENER)));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(reply(LISTENER)));
         vi.mocked(callAntiphonyXrpc).mockResolvedValue({
             ok: false,
             kind: 'transport',
@@ -165,7 +166,7 @@ describe('DELETE /api/v1/replies/{replyId}', () => {
 
 describe('GET /api/v1/replies/mine', () => {
     it("lists the viewer's own replies, and is not swallowed by GET /{replyId}", async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(
             antiphonyPage([
                 makeAntiphonyReply({
                     id: 'r1',
@@ -197,13 +198,13 @@ describe('GET /api/v1/replies/mine', () => {
                 nextCursor: 'next-page',
             },
         });
-        expect(callAntiphonyJson).toHaveBeenCalledWith(expect.anything(), 'GET', '/api/v1/posts?kind=reply&limit=10', {
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(expect.anything(), { kind: 'reply', limit: 10, cursor: undefined }, {
             actingActor: LISTENER,
         });
     });
 
     it('relays an unconfigured upstream as 503', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyError(503));
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyError(503));
 
         const res = await app().request('/api/v1/replies/mine', { headers: asResponder(LISTENER) });
         expect(res.status).toBe(503);

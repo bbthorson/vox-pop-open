@@ -4,7 +4,6 @@ import { decodeJwt, exportJWK, generateKeyPair } from 'jose';
 import { requestId } from '../middleware/request-id.js';
 import { resetAppDidKeyForTests } from './antiphony-service-auth.js';
 import {
-    callAntiphonyJson,
     getAntiphonyPost,
     listAntiphonyPosts,
     getAntiphonyThread,
@@ -18,7 +17,6 @@ import {
     antiphonyBaseUrl,
     antiphonyServiceDid,
     looksLikePersonalIdentifier,
-    type CallOptions,
 } from './antiphony-client.js';
 
 let cachedTestSigningKeyJson: string | null = null;
@@ -234,30 +232,14 @@ describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, 
         expect(url).toBe('https://api.test/xrpc/dev.antiphony.space.deleteSpace');
         expect(init.method).toBe('POST');
     });
-});
-
-function mkJsonApp<T>(method: 'GET' | 'POST', upstreamPath: string, opts?: CallOptions) {
-    const a = new Hono();
-    a.use('*', requestId());
-    a.get('/t', async (c) => c.json(await callAntiphonyJson<T>(c, method, upstreamPath, opts)));
-    return a;
-}
-
-describe('callAntiphonyJson', () => {
-    beforeEach(async () => {
-        vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
-        await stubSigningKey();
-    });
 
     it('reads a deleted post (410 PostDeleted) as a 404, flagged deleted', async () => {
         vi.stubGlobal(
             'fetch',
-            vi.fn().mockResolvedValue(
-                jsonUpstream({ error: 'PostDeleted', message: 'Post deleted' }, 410),
-            ),
+            vi.fn().mockResolvedValue(jsonUpstream({ error: 'PostDeleted', message: 'Post deleted' }, 410)),
         );
 
-        const result = await (await mkJsonApp('GET', '/api/v1/posts/p1').request('/t')).json();
+        const result = await getAntiphonyPost(null, 'p1');
 
         expect(result).toMatchObject({
             ok: false,
@@ -270,143 +252,24 @@ describe('callAntiphonyJson', () => {
     it('leaves any other 410 alone', async () => {
         vi.stubGlobal(
             'fetch',
-            vi.fn().mockResolvedValue(jsonUpstream({ success: false, error: { message: 'Gone' }, requestId: 'up' }, 410)),
+            vi.fn().mockResolvedValue(jsonUpstream({ error: 'Gone', message: 'Gone' }, 410)),
         );
 
-        const result = await (await mkJsonApp('GET', '/api/v1/posts/p1').request('/t')).json();
+        const result = await getAntiphonyPost(null, 'p1');
 
         expect(result).toMatchObject({ ok: false, status: 410 });
         expect(result).not.toHaveProperty('deleted');
     });
 
-    it('unwraps a success envelope into { ok: true, data }', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { postId: 'p1' } })));
+    it('returns 502 when the upstream body is not valid JSON despite a JSON content-type', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(
+                new Response('not actually json', { status: 200, headers: { 'content-type': 'application/json' } }),
+            ),
+        );
 
-        const res = await mkJsonApp('POST', '/api/v1/posts', { body: { text: 'hi' } }).request('/t');
-        const result = await res.json();
-
-        expect(result).toEqual({ ok: true, status: 200, data: { postId: 'p1' } });
-    });
-
-    it('sends the body as JSON with Content-Type, plus Idempotency-Key when set', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { postId: 'p1' } }));
-        vi.stubGlobal('fetch', fetchMock);
-
-        await mkJsonApp('POST', '/api/v1/posts', {
-            body: { text: 'hi' },
-            actingActor: 'u-1',
-            idempotencyKey: 'key-1',
-        }).request('/t');
-
-        const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://api.test/api/v1/posts');
-        expect(init.method).toBe('POST');
-        expect(init.body).toBe(JSON.stringify({ text: 'hi' }));
-        const headers = init.headers as Record<string, string>;
-        expect(headers['Content-Type']).toBe('application/json');
-        expect(headers['Idempotency-Key']).toBe('key-1');
-        expect(headers['X-Antiphony-Acting-Actor']).toBe('u-1');
-    });
-
-    /*
-     * The acting-actor DID (`specs/service-auth.md` in `bbthorson/antiphony`):
-     * optional, and stamped as `authorDid` on created posts. The two assertions
-     * below are the whole contract from this side — it rides ALONGSIDE the
-     * acting actor (which stays the Firebase uid, because it doubles as the
-     * read-side author/viewer join key), and it is absent when there is no
-     * linked identity.
-     */
-    it('sends the acting-actor DID alongside — not instead of — the acting actor', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { postId: 'p1' } }));
-        vi.stubGlobal('fetch', fetchMock);
-
-        await mkJsonApp('POST', '/api/v1/posts', {
-            body: { text: 'hi' },
-            actingActor: 'u-1',
-            actingActorDid: 'did:plc:abc123',
-        }).request('/t');
-
-        const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
-        expect(headers['X-Antiphony-Acting-Actor']).toBe('u-1');
-        expect(headers['X-Antiphony-Acting-Actor-Did']).toBe('did:plc:abc123');
-    });
-
-    /*
-     * The replier path. Phone-OTP users and voicemail callers have no DID, so
-     * their post creates must go out exactly as they did before this header
-     * existed — an empty-string or `undefined` header would be a new value on
-     * the wire for every reply in the product.
-     */
-    it('omits the DID header entirely when the actor has no linked identity', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ success: true, data: { postId: 'p1' } }));
-        vi.stubGlobal('fetch', fetchMock);
-
-        await mkJsonApp('POST', '/api/v1/posts', {
-            body: { text: 'hi' },
-            actingActor: 'u-replier',
-        }).request('/t');
-
-        const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
-        expect(headers['X-Antiphony-Acting-Actor']).toBe('u-replier');
-        expect('X-Antiphony-Acting-Actor-Did' in headers).toBe(false);
-    });
-
-    it('relays a non-2xx upstream envelope as { ok: false, errorBody }', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            jsonUpstream({ success: false, error: { message: 'Only the thread participants can reply here' } }, 403),
-        ));
-
-        const res = await mkJsonApp('POST', '/api/v1/posts', { body: {} }).request('/t');
-        const result = await res.json();
-
-        expect(result.ok).toBe(false);
-        expect(result.status).toBe(403);
-        expect(result.errorBody.error.message).toBe('Only the thread participants can reply here');
-    });
-
-    it('returns { ok: false, status: 503 } without calling fetch when APP_DID_SIGNING_KEY is unset', async () => {
-        vi.stubEnv('APP_DID_SIGNING_KEY', undefined);
-        resetAppDidKeyForTests();
-        const fetchMock = vi.fn();
-        vi.stubGlobal('fetch', fetchMock);
-
-        const res = await mkJsonApp('POST', '/api/v1/posts', { body: {} }).request('/t');
-        const result = await res.json();
-
-        expect(result.ok).toBe(false);
-        expect(result.status).toBe(503);
-        expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('returns { ok: false, status: 502 } when the upstream fetch throws', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')));
-
-        const res = await mkJsonApp('POST', '/api/v1/posts', { body: {} }).request('/t');
-        const result = await res.json();
-
-        expect(result.ok).toBe(false);
-        expect(result.status).toBe(502);
-    });
-
-    it('returns { ok: false, status: 502 } when the upstream returns non-JSON', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            new Response('<html>bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } }),
-        ));
-
-        const res = await mkJsonApp('POST', '/api/v1/posts', { body: {} }).request('/t');
-        const result = await res.json();
-
-        expect(result.ok).toBe(false);
-        expect(result.status).toBe(502);
-    });
-
-    it('returns { ok: false, status: 502 } when the upstream body is not valid JSON despite a JSON content-type', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-            new Response('not actually json', { status: 200, headers: { 'content-type': 'application/json' } }),
-        ));
-
-        const res = await mkJsonApp('GET', '/api/v1/posts/p1').request('/t');
-        const result = await res.json();
+        const result = await getAntiphonyPost(null, 'p1');
 
         expect(result.ok).toBe(false);
         expect(result.status).toBe(502);
@@ -645,7 +508,7 @@ describe('uploadBlobToAntiphony', () => {
 // in-memory fixture with NO signing key and NO network — the branch a deployed
 // env (flag unset) never enters. Stub-internal behaviour is covered in
 // antiphony-stub.test.ts; this only locks the wiring + gating.
-describe('callAntiphonyJson — VOXPOP_ANTIPHONY_STUB short-circuit', () => {
+describe('getAntiphonyPost — VOXPOP_ANTIPHONY_STUB short-circuit', () => {
     beforeEach(() => {
         vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
         vi.stubEnv('APP_DID_SIGNING_KEY', undefined); // deliberately absent — the stub needs none
@@ -656,8 +519,7 @@ describe('callAntiphonyJson — VOXPOP_ANTIPHONY_STUB short-circuit', () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
 
-        const res = await mkJsonApp<{ kind: string }>('GET', '/api/v1/posts/seed-prompt-audio').request('/t');
-        const result = await res.json();
+        const result = await getAntiphonyPost(null, 'seed-prompt-audio');
 
         expect(result).toMatchObject({ ok: true, status: 200, data: { kind: 'prompt' } });
         expect(fetchMock).not.toHaveBeenCalled();
@@ -667,8 +529,8 @@ describe('callAntiphonyJson — VOXPOP_ANTIPHONY_STUB short-circuit', () => {
         vi.stubEnv('VOXPOP_ANTIPHONY_STUB', undefined);
         // No signing key set ⇒ the real client fails closed with 503, proving the stub
         // branch was NOT taken.
-        const res = await mkJsonApp('GET', '/api/v1/posts/seed-prompt-audio').request('/t');
-        await expect(res.json()).resolves.toMatchObject({ ok: false, status: 503 });
+        const result = await getAntiphonyPost(null, 'seed-prompt-audio');
+        expect(result).toMatchObject({ ok: false, status: 503 });
     });
 });
 
@@ -698,7 +560,7 @@ describe('looksLikePersonalIdentifier', () => {
     });
 });
 
-describe('callAntiphonyJson — personal-identifier guard', () => {
+describe('getAntiphonyPost — personal-identifier guard', () => {
     beforeEach(async () => {
         vi.stubEnv('ANTIPHONY_API_BASE_URL', 'https://api.test');
         await stubSigningKey();
@@ -708,23 +570,22 @@ describe('callAntiphonyJson — personal-identifier guard', () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
 
-        const res = await mkJsonApp('POST', '/api/v1/posts', {
-            body: { text: 'hi' },
+        const result = await getAntiphonyPost(null, 'p1', {
             actingActor: '+15551234567',
-        }).request('/t');
+        });
 
-        await expect(res.json()).resolves.toMatchObject({ ok: false, status: 500 });
+        expect(result).toMatchObject({ ok: false, status: 500 });
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('refuses it on the local stub too, so dev runs catch the bug', async () => {
         vi.stubEnv('VOXPOP_ANTIPHONY_STUB', 'true');
 
-        const res = await mkJsonApp('GET', '/api/v1/posts/seed-prompt-audio', {
+        const result = await getAntiphonyPost(null, 'seed-prompt-audio', {
             actingActor: 'caller@example.com',
-        }).request('/t');
+        });
 
-        await expect(res.json()).resolves.toMatchObject({ ok: false, status: 500 });
+        expect(result).toMatchObject({ ok: false, status: 500 });
     });
 });
 
@@ -767,46 +628,6 @@ describe('registerWithAntiphony', () => {
         expect(claims.iss).toBe('did:web:did.voxpop.audio');
     });
 
-    it('auto-registers and retries once when fetchUpstream receives 403 unregistered tenant', async () => {
-        const fetchMock = vi
-            .fn()
-            .mockResolvedValueOnce(
-                jsonUpstream(
-                    {
-                        success: false,
-                        error: {
-                            message: 'Application DID is not registered; call dev.antiphony.tenant.register first',
-                        },
-                    },
-                    403,
-                ),
-            )
-            .mockResolvedValueOnce(
-                jsonUpstream({
-                    did: 'did:web:did.voxpop.audio',
-                    displayName: 'VoxPop',
-                    webhookUrl: 'https://api.voxpop.audio/api/v1/webhooks/antiphony',
-                    registeredAt: '2026-12-01T00:00:00.000Z',
-                    updatedAt: '2026-12-01T00:00:00.000Z',
-                }),
-            )
-            .mockResolvedValueOnce(jsonUpstream({ success: true, data: { postId: 'p1' } }));
-        vi.stubGlobal('fetch', fetchMock);
-
-        const res = await mkJsonApp('POST', '/api/v1/posts', { body: { text: 'hi' } }).request('/t');
-        const result = await res.json();
-
-        expect(result).toEqual({ ok: true, status: 200, data: { postId: 'p1' } });
-        expect(fetchMock).toHaveBeenCalledTimes(3);
-        expect(fetchMock.mock.calls[0][0]).toBe('https://api.test/api/v1/posts');
-        expect(fetchMock.mock.calls[1][0]).toBe('https://api.test/xrpc/dev.antiphony.tenant.register');
-        expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
-            displayName: 'VoxPop',
-            webhookUrl: 'https://api.voxpop.audio/api/v1/webhooks/antiphony',
-        });
-        expect(fetchMock.mock.calls[2][0]).toBe('https://api.test/api/v1/posts');
-    });
-
     it('auto-registers and retries once when @antiphony/client XRPC call receives 403 unregistered tenant', async () => {
         const fetchMock = vi
             .fn()
@@ -846,10 +667,8 @@ describe('registerWithAntiphony', () => {
             .mockResolvedValueOnce(
                 jsonUpstream(
                     {
-                        success: false,
-                        error: {
-                            message: 'Application DID is not registered; call dev.antiphony.tenant.register first',
-                        },
+                        error: 'Forbidden',
+                        message: 'Application DID is not registered; call dev.antiphony.tenant.register first',
                     },
                     403,
                 ),
@@ -859,8 +678,7 @@ describe('registerWithAntiphony', () => {
             );
         vi.stubGlobal('fetch', fetchMock);
 
-        const res = await mkJsonApp('GET', '/api/v1/posts/p1').request('/t');
-        const result = await res.json();
+        const result = await getAntiphonyPost(null, 'p1', { actingActor: 'u-1' });
 
         expect(result.ok).toBe(false);
         expect(result.status).toBe(403);

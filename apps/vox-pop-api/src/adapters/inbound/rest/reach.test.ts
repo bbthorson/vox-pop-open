@@ -13,7 +13,7 @@ import { antiphonyError, antiphonyOk, makeAntiphonyPost, makeAntiphonyReply } fr
 
 const bumpPromptReach = vi.fn();
 const startPromptReach = vi.fn();
-const callAntiphonyJson = vi.fn();
+const getAntiphonyPost = vi.fn();
 
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
@@ -23,7 +23,7 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
 
 vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/antiphony-client.js')>()),
-    callAntiphonyJson: (...args: unknown[]) => callAntiphonyJson(...args),
+    getAntiphonyPost: (...args: unknown[]) => getAntiphonyPost(...args),
 }));
 
 const { app } = await import('../../../app.js');
@@ -51,13 +51,13 @@ describe('POST /api/v1/reach', () => {
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ success: true, data: { recorded: true } });
         expect(bumpPromptReach).toHaveBeenCalledWith('p1', 'view');
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
         expect(startPromptReach).not.toHaveBeenCalled();
     });
 
     it('verifies the post before creating a row for a first view', async () => {
         bumpPromptReach.mockResolvedValueOnce(false);
-        callAntiphonyJson.mockResolvedValueOnce(antiphonyOk(makeAntiphonyPost()));
+        getAntiphonyPost.mockResolvedValueOnce(antiphonyOk(makeAntiphonyPost()));
 
         const res = await post({ promptId: 'p1', kind: 'view' });
 
@@ -69,7 +69,7 @@ describe('POST /api/v1/reach', () => {
         // The reason the route is shaped this way: without it, anyone could
         // create unbounded rows in `prompt_app_state` keyed by any string.
         bumpPromptReach.mockResolvedValueOnce(false);
-        callAntiphonyJson.mockResolvedValueOnce(antiphonyError(404));
+        getAntiphonyPost.mockResolvedValueOnce(antiphonyError(404));
 
         const res = await post({ promptId: 'made-up', kind: 'view' });
 
@@ -80,7 +80,7 @@ describe('POST /api/v1/reach', () => {
 
     it('writes nothing when the id names a reply rather than a prompt', async () => {
         bumpPromptReach.mockResolvedValueOnce(false);
-        callAntiphonyJson.mockResolvedValueOnce(antiphonyOk(makeAntiphonyReply()));
+        getAntiphonyPost.mockResolvedValueOnce(antiphonyOk(makeAntiphonyReply()));
 
         expect(await (await post({ promptId: 'r1', kind: 'view' })).json()).toEqual({
             success: true,
@@ -95,14 +95,14 @@ describe('POST /api/v1/reach', () => {
         // anyway — handing it one only produces console noise on a page whose
         // job is to load fast.
         bumpPromptReach.mockResolvedValueOnce(false);
-        callAntiphonyJson.mockResolvedValueOnce(antiphonyError(404));
+        getAntiphonyPost.mockResolvedValueOnce(antiphonyError(404));
 
         expect((await post({ promptId: 'made-up', kind: 'view' })).status).toBe(200);
     });
 
     it('does not fail the request when the counter write throws', async () => {
         bumpPromptReach.mockResolvedValueOnce(false);
-        callAntiphonyJson.mockResolvedValueOnce(antiphonyOk(makeAntiphonyPost()));
+        getAntiphonyPost.mockResolvedValueOnce(antiphonyOk(makeAntiphonyPost()));
         startPromptReach.mockRejectedValueOnce(new Error('neon is down'));
 
         const res = await post({ promptId: 'p1', kind: 'view' });

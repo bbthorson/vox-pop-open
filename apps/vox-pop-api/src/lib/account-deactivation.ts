@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
-import { callAntiphonyJson } from './antiphony-client.js';
-import { postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
+import { listAntiphonyPosts } from './antiphony-client.js';
+import { postIdFromUri } from './antiphony-post-view.js';
 import { deactivateUser, deleteAllPushDevices, setPromptStatuses } from './ports/bindings.js';
 import { logger } from './logger.js';
 
@@ -60,12 +60,9 @@ export async function listOwnedPromptIds(
     const ids: string[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < MAX_PAGES; page++) {
-        const qs = new URLSearchParams({ kind: 'prompt', limit: String(PAGE_SIZE) });
-        if (cursor) qs.set('cursor', cursor);
-        const res = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+        const res = await listAntiphonyPosts(
             c,
-            'GET',
-            `/api/v1/posts?${qs.toString()}`,
+            { kind: 'prompt', limit: PAGE_SIZE, cursor: cursor ?? undefined },
             { actingActor: uid },
         );
         if (!res.ok || !res.data) return { ok: false, status: res.status };

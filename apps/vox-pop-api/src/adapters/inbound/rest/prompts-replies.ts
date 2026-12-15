@@ -3,7 +3,7 @@ import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-po
 import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import { getAntiphonyPost, getAntiphonyThread } from '../../../lib/antiphony-client.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse } from '../../../lib/openapi-envelopes.js';
@@ -57,13 +57,9 @@ export function registerPromptRepliesRoute(app: OpenAPIHono): void {
         const { limit, cursor } = c.req.valid('query');
         const effectiveLimit = limit ?? 50;
 
-        const qs = new URLSearchParams({ limit: String(effectiveLimit) });
-        if (cursor) qs.set('cursor', cursor);
-
-        const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+        const result = await getAntiphonyThread(
             c,
-            'GET',
-            `/api/v1/posts/${encodeURIComponent(postId)}/replies?${qs.toString()}`,
+            { id: postId, limit: effectiveLimit, cursor },
             { actingActor: uid },
         );
         if (!result.ok || !result.data) {
@@ -73,23 +69,21 @@ export function registerPromptRepliesRoute(app: OpenAPIHono): void {
             );
         }
 
+        const replies = result.data.replies as unknown as AntiphonyPostView[];
+        const parent = result.data.parent as unknown as AntiphonyPostView | undefined;
+
         // Owner-tier gating (see `ComposedReplyView`): resolve once per page whether
         // the viewer owns the THREAD ROOT — that's what unlocks the private
-        // enrichment cluster + author PII. Every reply carries its thread root in
-        // `record.reply.root`, so we read Antiphony's own `viewer.isAuthor` on that
-        // root post (not a uid compare — actor↔author mapping stays Antiphony's
-        // concern). Any failure ⇒ treated as non-owner: withhold the private
-        // cluster, never over-share.
+        // enrichment cluster + author PII. When `getThread`'s parent is already the
+        // root prompt, its `viewer.isAuthor` is authoritative without a second hop;
+        // otherwise read the root via `getAntiphonyPost`.
         let isRootAuthor = false;
-        const rootUri = result.data.items[0]?.record.reply?.root?.uri;
-        if (rootUri) {
+        const rootUri = replies[0]?.record.reply?.root?.uri;
+        if (parent?.kind === 'prompt' && (!rootUri || postIdFromUri(rootUri) === postIdFromUri(parent.uri))) {
+            isRootAuthor = parent.viewer?.isAuthor === true;
+        } else if (rootUri) {
             const rootPostId = postIdFromUri(rootUri);
-            const rootResult = await callAntiphonyJson<AntiphonyPostView>(
-                c,
-                'GET',
-                `/api/v1/posts/${encodeURIComponent(rootPostId)}`,
-                { actingActor: uid },
-            );
+            const rootResult = await getAntiphonyPost(c, rootPostId, { actingActor: uid });
             isRootAuthor = rootResult.ok && rootResult.data?.viewer?.isAuthor === true;
         }
 
@@ -102,10 +96,10 @@ export function registerPromptRepliesRoute(app: OpenAPIHono): void {
         // the page was empty. Each reply's `viewer.isAuthor` is Antiphony's answer
         // for the acting actor; a reply without one is withheld.
         const visible = isRootAuthor
-            ? result.data.items
-            : result.data.items.filter((reply) => reply.viewer?.isAuthor === true);
+            ? replies
+            : replies.filter((reply) => reply.viewer?.isAuthor === true);
 
         const items = await composeRepliesForView(visible, { isRootAuthor });
-        return c.json({ success: true as const, data: { items, nextCursor: result.data.nextCursor } }, 200);
+        return c.json({ success: true as const, data: { items, nextCursor: result.data.cursor ?? null } }, 200);
     });
 }

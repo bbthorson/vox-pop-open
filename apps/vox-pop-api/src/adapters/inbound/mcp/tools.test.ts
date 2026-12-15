@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Context } from 'hono';
 
-const callAntiphonyJson = vi.fn();
+const listAntiphonyPosts = vi.fn();
 const composeRepliesForView = vi.fn();
 const readInboxPage = vi.fn();
 const loadOwnedThreadContext = vi.fn();
@@ -13,7 +13,7 @@ const getDisplayNames = vi.fn();
 const getNotes = vi.fn();
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    callAntiphonyJson: (...args: unknown[]) => callAntiphonyJson(...args),
+    listAntiphonyPosts: (...args: unknown[]) => listAntiphonyPosts(...args),
 }));
 
 vi.mock('../../../lib/composed-reply-view.js', () => ({
@@ -109,7 +109,7 @@ describe('MCP read-only tools', () => {
 
     describe('list_prompts', () => {
         it('lists prompts with reply counts, status filtering, and dashboard URLs', async () => {
-            callAntiphonyJson.mockResolvedValueOnce({
+            listAntiphonyPosts.mockResolvedValueOnce({
                 ok: true,
                 data: {
                     items: [
@@ -177,7 +177,7 @@ describe('MCP read-only tools', () => {
         });
 
         it('filters by transcript query and Clef scores in scan mode and surfaces scanNote', async () => {
-            callAntiphonyJson.mockResolvedValueOnce({
+            listAntiphonyPosts.mockResolvedValueOnce({
                 ok: true,
                 data: {
                     items: [{ uri: 'at://x/c/r1' }, { uri: 'at://x/c/r2' }],
@@ -292,7 +292,7 @@ describe('MCP read-only tools', () => {
                 tags: ['vip', 'transit'],
                 displayName: 'Pat (Transit Beat)',
             });
-            callAntiphonyJson.mockResolvedValueOnce({
+            listAntiphonyPosts.mockResolvedValueOnce({
                 ok: true,
                 data: {
                     items: [{ uri: 'at://x/c/reply-1', authorId: 'replier-phone-only' }],

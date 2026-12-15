@@ -1,5 +1,5 @@
 import { closeNeonPool, getSql, isNeonConfigured } from '../src/lib/neon.js';
-import { callAntiphonyJson } from '../src/lib/antiphony-client.js';
+import { listAntiphonyPosts } from '../src/lib/antiphony-client.js';
 import { AntiphonyPostViewSchema, type AntiphonyPostView } from '../src/lib/antiphony-post-view.js';
 import { planOwnerBackfill } from '../src/lib/reply-followups-backfill.js';
 import { applyOwnerBackfill, diffOwnerBackfill } from '../src/adapters/outbound/postgres/reply-followups-backfill.js';
@@ -59,12 +59,9 @@ async function readOwnerReplies(ownerUid: string): Promise<AntiphonyPostView[] |
     const posts: AntiphonyPostView[] = [];
     let cursor: string | undefined;
     for (;;) {
-        const qs = new URLSearchParams({ rootAuthor: ownerUid, limit: String(PAGE) });
-        if (cursor) qs.set('cursor', cursor);
-        const res = await callAntiphonyJson<{ items: unknown[]; nextCursor: string | null }>(
+        const res = await listAntiphonyPosts(
             null,
-            'GET',
-            `/api/v1/posts?${qs.toString()}`,
+            { rootAuthor: ownerUid, limit: PAGE, cursor },
             { actingActor: ownerUid },
         );
         if (!res.ok || !res.data) return { error: `Antiphony ${res.status}` };

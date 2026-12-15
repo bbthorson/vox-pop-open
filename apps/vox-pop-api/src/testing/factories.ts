@@ -79,8 +79,8 @@ type PostInput = z.input<typeof AntiphonyPostViewSchema>;
  *
  * ## The one fixture that is not the parsed value
  *
- * `callAntiphonyJson<T>` JSON-parses the upstream body and never runs a schema
- * over it, so what a route receives has **string** timestamps, whatever `T`
+ * The Antiphony read helpers JSON-parse the upstream body without running a Zod
+ * transform over it, so what a route receives has **string** timestamps, whatever `T`
  * says. A `Date` here would hide exactly the bug that split once broke: a
  * predicate calling `.getTime()` on `record.createdAt` passes against a `Date`
  * fixture and throws on the real wire value. So this parses (to validate and
@@ -118,17 +118,17 @@ export function makeAntiphonyReply(
     });
 }
 
-/** A successful `callAntiphonyJson` result. */
+/** A successful `AntiphonyResult`. */
 export function antiphonyOk<T>(data: T, status = 200): AntiphonyResult<T> {
     return { ok: true, status, data };
 }
 
-/** A failed `callAntiphonyJson` result, with the error envelope Antiphony relays. */
+/** A failed `AntiphonyResult`, with the error envelope Antiphony relays. */
 export function antiphonyError(status: number, message = 'upstream error'): AntiphonyResult<never> {
     return { ok: false, status, errorBody: { success: false, error: { message }, requestId: 'req-upstream' } };
 }
 
-/** A successful paginated `callAntiphonyJson` result. */
+/** A successful paginated `AntiphonyResult`. */
 export function antiphonyPage<T>(items: T[], nextCursor: string | null = null): AntiphonyResult<{ items: T[]; nextCursor: string | null }> {
     return antiphonyOk({ items, nextCursor });
 }

@@ -24,7 +24,8 @@ vi.mock('../../../lib/reply-creation.js', () => ({
 }));
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
-    callAntiphonyJson: vi.fn(),
+    getAntiphonyPost: vi.fn(),
+    listAntiphonyPosts: vi.fn(),
 }));
 
 // The composition (identity + enrichment merge) has its own unit test
@@ -67,7 +68,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 const { app } = await import('../../../app.js');
 const { createReplyOrchestrated } = await import('../../../lib/reply-creation.js');
 const { resolvePendingEmbed, consumePendingUpload } = await import('../../../lib/pending-uploads.js');
-const { callAntiphonyJson } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPost, listAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 const { assertViewerOwnsThreadRoot } = await import('../../../lib/reply-ownership.js');
 const { replyAppEnrichmentService } = await import('../../../lib/ports/bindings.js');
@@ -289,7 +290,7 @@ describe('GET /api/v1/replies/feed', () => {
 
     /** Mock one upstream page and the composer. */
     const mockPage = (items: AntiphonyPostView[], nextCursor: string | null) => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyPage(items, nextCursor));
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyPage(items, nextCursor));
         vi.mocked(composeRepliesForView).mockImplementation(composeWithAppState);
     };
     const uris = (body: { data: { items: { uri: string }[] } }) => body.data.items.map((i) => i.uri);
@@ -297,7 +298,7 @@ describe('GET /api/v1/replies/feed', () => {
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/replies/feed');
         expect(res.status).toBe(401);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(listAntiphonyPosts).not.toHaveBeenCalled();
     });
 
     it('403s a responder — this is a creator inbox, and the tier may not read one', async () => {
@@ -305,7 +306,7 @@ describe('GET /api/v1/replies/feed', () => {
         // minted by phone OTP alone, lives 12 hours, and cannot be revoked; a
         // creator who linked their number was fully readable by whoever
         // received SMS for it. The refusal must happen before the upstream
-        // call, so the assertion on `callAntiphonyJson` is half the test.
+        // call, so the assertion on `listAntiphonyPosts` is half the test.
         const res = await app().request('/api/v1/replies/feed', { headers: asResponder('u-1') });
 
         expect(res.status).toBe(403);
@@ -313,10 +314,10 @@ describe('GET /api/v1/replies/feed', () => {
             success: false,
             error: { code: 'audience_not_permitted' },
         });
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(listAntiphonyPosts).not.toHaveBeenCalled();
     });
 
-    it("queries Antiphony /posts?rootAuthor=<viewer> and composes the viewer's inbox", async () => {
+    it("queries Antiphony listPosts with rootAuthor=<viewer> and composes the viewer's inbox", async () => {
         mockPage([inboxReply], null);
 
         const res = await app().request('/api/v1/replies/feed?limit=25', {
@@ -330,10 +331,9 @@ describe('GET /api/v1/replies/feed', () => {
 
         // rootAuthor is the authenticated viewer (u-1); app-layer filters are
         // NOT forwarded to Antiphony.
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts?rootAuthor=u-1&limit=25',
+            expect.objectContaining({ rootAuthor: 'u-1', limit: 25 }),
             expect.objectContaining({ actingActor: 'u-1' }),
         );
         // Every reply in the feed is the viewer's own thread root ⇒ owner-tier.
@@ -341,7 +341,7 @@ describe('GET /api/v1/replies/feed', () => {
     });
 
     it('relays an Antiphony upstream error', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({
             ok: false,
             status: 502,
             errorBody: { success: false, error: { message: 'Upstream service unavailable' }, requestId: 'r' },
@@ -388,7 +388,7 @@ describe('GET /api/v1/replies/feed', () => {
     });
 
     it('date bounds filter on createdAt', async () => {
-        // Strings, NOT Date objects — this is the real wire shape (callAntiphonyJson
+        // Strings, NOT Date objects — this is the real wire shape (the client
         // JSON.parses and never runs the schema transform). A Date fixture here
         // would mask the `.getTime()`-on-a-string crash the predicate must survive.
         mockPage(
@@ -417,7 +417,7 @@ describe('GET /api/v1/replies/feed', () => {
         // Page 1: 20 archived (0 match the default live filter), more upstream.
         // Page 2: 1 live match, upstream exhausted.
         const page1 = Array.from({ length: 20 }, (_, i) => mkReply(`a${i}`, { status: 'archived' }));
-        vi.mocked(callAntiphonyJson)
+        vi.mocked(listAntiphonyPosts)
             .mockResolvedValueOnce(antiphonyPage(page1, 'c1'))
             .mockResolvedValueOnce(antiphonyPage([mkReply('live1', { status: 'live' })], null));
         vi.mocked(composeRepliesForView).mockImplementation(composeWithAppState);
@@ -427,13 +427,12 @@ describe('GET /api/v1/replies/feed', () => {
 
         expect(uris(body)).toEqual([expect.stringContaining('/live1')]);
         expect(body.data.nextCursor).toBeNull(); // upstream exhausted ⇒ null
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(2);
+        expect(listAntiphonyPosts).toHaveBeenCalledTimes(2);
         // Second page resumes from the first page's cursor.
-        expect(callAntiphonyJson).toHaveBeenNthCalledWith(
+        expect(listAntiphonyPosts).toHaveBeenNthCalledWith(
             2,
             expect.anything(),
-            'GET',
-            '/api/v1/posts?rootAuthor=u-1&limit=20&cursor=c1',
+            { rootAuthor: 'u-1', limit: 20, cursor: 'c1' },
             expect.objectContaining({ actingActor: 'u-1' }),
         );
     });
@@ -449,7 +448,7 @@ describe('GET /api/v1/replies/feed', () => {
 
         expect(body.data.items).toHaveLength(0);
         expect(body.data.nextCursor).not.toBeNull(); // NOT exhausted — cap tripped
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(5); // MAX_FEED_UPSTREAM_PAGES
+        expect(listAntiphonyPosts).toHaveBeenCalledTimes(5); // MAX_FEED_UPSTREAM_PAGES
     });
 });
 
@@ -475,14 +474,14 @@ describe('GET /api/v1/replies/:replyId', () => {
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/replies/r1');
         expect(res.status).toBe(401);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
     });
 
     it('resolves the thread root and composes owner-tier when the viewer owns the prompt', async () => {
         // Two reads: the target reply (r1), then its thread root (p1).
-        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
-            if (path.includes('/r1')) return antiphonyOk(reply);
-            if (path.includes('/p1')) return antiphonyOk(rootPrompt);
+        vi.mocked(getAntiphonyPost).mockImplementation(async (_c, id) => {
+            if (id === 'r1') return antiphonyOk(reply);
+            if (id === 'p1') return antiphonyOk(rootPrompt);
             return antiphonyError(404);
         });
         vi.mocked(composeRepliesForView).mockImplementation(composeWithoutAppState);
@@ -492,11 +491,11 @@ describe('GET /api/v1/replies/:replyId', () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.data.uri).toContain('/r1');
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
-            expect.anything(), 'GET', '/api/v1/posts/r1', expect.objectContaining({ actingActor: 'u-1' }),
+        expect(getAntiphonyPost).toHaveBeenCalledWith(
+            expect.anything(), 'r1', expect.objectContaining({ actingActor: 'u-1' }),
         );
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
-            expect.anything(), 'GET', '/api/v1/posts/p1', expect.objectContaining({ actingActor: 'u-1' }),
+        expect(getAntiphonyPost).toHaveBeenCalledWith(
+            expect.anything(), 'p1', expect.objectContaining({ actingActor: 'u-1' }),
         );
         // Root's viewer.isAuthor === true ⇒ owner-tier composition.
         expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: true });
@@ -509,8 +508,8 @@ describe('GET /api/v1/replies/:replyId', () => {
         // and transcript.
         const foreignRoot = { ...rootPrompt, viewer: { isAuthor: false, canReply: true } };
         const foreignReply = { ...reply, viewer: { isAuthor: false, canReply: true } };
-        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
-            if (path.includes('/r1')) return antiphonyOk(foreignReply);
+        vi.mocked(getAntiphonyPost).mockImplementation(async (_c, id) => {
+            if (id === 'r1') return antiphonyOk(foreignReply);
             return antiphonyOk(foreignRoot);
         });
 
@@ -525,8 +524,8 @@ describe('GET /api/v1/replies/:replyId', () => {
     it('404s the same way when the reply carries no viewer state at all', async () => {
         const foreignRoot = { ...rootPrompt, viewer: { isAuthor: false, canReply: true } };
         const { viewer: _viewer, ...replyWithoutViewer } = reply;
-        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
-            if (path.includes('/r1')) return antiphonyOk(replyWithoutViewer);
+        vi.mocked(getAntiphonyPost).mockImplementation(async (_c, id) => {
+            if (id === 'r1') return antiphonyOk(replyWithoutViewer as AntiphonyPostView);
             return antiphonyOk(foreignRoot);
         });
 
@@ -539,8 +538,8 @@ describe('GET /api/v1/replies/:replyId', () => {
     it('lets the replier read their own reply, as the non-owner view', async () => {
         const foreignRoot = { ...rootPrompt, viewer: { isAuthor: false, canReply: true } };
         const ownReply = { ...reply, viewer: { isAuthor: true, canReply: true } };
-        vi.mocked(callAntiphonyJson).mockImplementation(async (_c, _m, path) => {
-            if (path.includes('/r1')) return antiphonyOk(ownReply);
+        vi.mocked(getAntiphonyPost).mockImplementation(async (_c, id) => {
+            if (id === 'r1') return antiphonyOk(ownReply);
             return antiphonyOk(foreignRoot);
         });
         vi.mocked(composeRepliesForView).mockImplementation(composeWithoutAppState);
@@ -566,7 +565,7 @@ describe('GET /api/v1/replies/:replyId', () => {
                 },
             },
         };
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyOk(selfRootReply));
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(selfRootReply));
         vi.mocked(composeRepliesForView).mockImplementation(composeWithoutAppState);
 
         const res = await app().request('/api/v1/replies/r1', { headers: asUser('u-1') });
@@ -574,12 +573,12 @@ describe('GET /api/v1/replies/:replyId', () => {
         expect(res.status).toBe(200);
         // Only the target is fetched (rootId === replyId → no second read), and
         // the composed view is NON-owner despite the replier's isAuthor.
-        expect(callAntiphonyJson).toHaveBeenCalledTimes(1);
+        expect(getAntiphonyPost).toHaveBeenCalledTimes(1);
         expect(composeRepliesForView).toHaveBeenCalledWith([selfRootReply], { isRootAuthor: false });
     });
 
     it('404s when Antiphony cannot see the reply (client maps to null)', async () => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
             ok: false,
             status: 404,
             errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'r' },
@@ -736,7 +735,7 @@ describe('GET /api/v1/replies/search', () => {
 
     /** Feed the composer's output straight through as the search corpus. */
     const corpus = (...replies: ComposedReplyView[]) => {
-        vi.mocked(callAntiphonyJson).mockResolvedValue(antiphonyPage(replies));
+        vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyPage(replies));
         vi.mocked(composeRepliesForView).mockResolvedValue(replies);
     };
 
@@ -745,13 +744,13 @@ describe('GET /api/v1/replies/search', () => {
     it('401s without auth', async () => {
         const res = await app().request('/api/v1/replies/search?q=hello');
         expect(res.status).toBe(401);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(listAntiphonyPosts).not.toHaveBeenCalled();
     });
 
     it('400s on a one-character query — below the useful-match threshold', async () => {
         const res = await search('q=a');
         expect(res.status).toBe(400);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(listAntiphonyPosts).not.toHaveBeenCalled();
     });
 
     it('matches the transcript case-insensitively, scoped to the viewer as thread-root author', async () => {
@@ -767,10 +766,9 @@ describe('GET /api/v1/replies/search', () => {
 
         // rootAuthor = the viewer is what makes the transcript visible at all —
         // it's owner-tier enrichment, withheld from anyone but the prompt's author.
-        expect(callAntiphonyJson).toHaveBeenCalledWith(
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(
             expect.anything(),
-            'GET',
-            '/api/v1/posts?rootAuthor=owner&limit=100',
+            { rootAuthor: 'owner', limit: 100 },
             expect.objectContaining({ actingActor: 'owner' }),
         );
     });
@@ -863,13 +861,13 @@ describe('GET /api/v1/replies/search', () => {
         const res = await search('q=hello&dateFrom=not-a-date');
 
         expect(res.status).toBe(400);
-        expect(callAntiphonyJson).not.toHaveBeenCalled();
+        expect(listAntiphonyPosts).not.toHaveBeenCalled();
     });
 
     it('relays an Antiphony failure rather than reporting an empty result set', async () => {
         // "No matches" and "the search never ran" must not look the same — an
         // empty 200 here would read as "you have nothing like that".
-        vi.mocked(callAntiphonyJson).mockResolvedValue({
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({
             ok: false,
             status: 503,
             errorBody: { success: false, error: { message: 'Antiphony client not configured' }, requestId: 'r' },

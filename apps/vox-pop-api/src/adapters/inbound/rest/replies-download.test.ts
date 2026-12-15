@@ -35,7 +35,6 @@ vi.mock('../../../lib/audio-rendition.js', async (importOriginal) => {
 const { fetchAntiphonyAudio } = vi.hoisted(() => ({ fetchAntiphonyAudio: vi.fn() }));
 vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/antiphony-client.js')>()),
-    callAntiphonyJson: vi.fn(),
     fetchAntiphonyAudio,
 }));
 vi.mock('../../../lib/reply-creation.js', () => ({ createReplyOrchestrated: vi.fn() }));

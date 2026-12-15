@@ -4,8 +4,8 @@ import { httpsUrl } from 'shared/types/records';
 import { slugifyFilenamePart } from 'shared/utils';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
-import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { getAntiphonyPost } from '../../../lib/antiphony-client.js';
+import { postIdFromUri } from '../../../lib/antiphony-post-view.js';
 import type { ComposedReplyView } from '../../../lib/composed-reply-view.js';
 import { ReplyFilterQuerySchema, readInboxPage, toReplyFilterParams } from '../../../lib/reply-feed.js';
 import { resolveReplierIdentities } from '../../../lib/reply-identity.js';
@@ -243,9 +243,7 @@ function promptIdOf(r: ComposedReplyView): string {
 async function readPromptTitles(c: Context, uid: string, promptIds: string[]): Promise<Map<string, string>> {
     const results = await Promise.all(
         promptIds.map(async (id) => {
-            const res = await callAntiphonyJson<AntiphonyPostView>(c, 'GET', `/api/v1/posts/${encodeURIComponent(id)}`, {
-                actingActor: uid,
-            });
+            const res = await getAntiphonyPost(c, id, { actingActor: uid });
             const title = res.ok ? (res.data?.record.title ?? res.data?.record.text) : undefined;
             return [id, title] as const;
         }),

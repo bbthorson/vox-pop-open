@@ -1,7 +1,7 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { CreateReplyRequestSchema } from 'shared/api-codecs';
 import { httpsUrl } from 'shared/types/records';
-import { AntiphonyPostViewSchema, postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { postIdFromUri } from '../../../lib/antiphony-post-view.js';
 import { deleteOwnReply } from '../../../lib/reply-deletion.js';
 import {
     ReplyFilterQuerySchema,
@@ -12,7 +12,7 @@ import {
 import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { callAntiphonyJson } from '../../../lib/antiphony-client.js';
+import { getAntiphonyPost, listAntiphonyPosts } from '../../../lib/antiphony-client.js';
 import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
 import { resolvePendingEmbed, consumePendingUpload } from '../../../lib/pending-uploads.js';
 import {
@@ -296,11 +296,9 @@ app.openapi(searchRoute, async (c) => {
     const uid = c.get('viewerUid')!;
     const { q, promptId, status, readStatus, dateFrom, dateTo } = c.req.valid('query');
 
-    const qs = new URLSearchParams({ rootAuthor: uid, limit: String(SEARCH_SCAN_LIMIT) });
-    const result = await callAntiphonyJson<{ items: AntiphonyPostView[]; nextCursor: string | null }>(
+    const result = await listAntiphonyPosts(
         c,
-        'GET',
-        `/api/v1/posts?${qs.toString()}`,
+        { rootAuthor: uid, limit: SEARCH_SCAN_LIMIT },
         { actingActor: uid },
     );
     if (!result.ok || !result.data) {
@@ -382,21 +380,19 @@ const mineRoute = createAppRoute({
 app.openapi(mineRoute, async (c) => {
     const uid = c.get('viewerUid')!;
     const { cursor, limit } = c.req.valid('query');
-    const qs = new URLSearchParams({ kind: 'reply', limit: String(limit) });
-    if (cursor) qs.set('cursor', cursor);
-
-    const res = await callAntiphonyJson<unknown>(c, 'GET', `/api/v1/posts?${qs.toString()}`, { actingActor: uid });
-    const parsed = res.ok
-        ? z.object({ items: z.array(AntiphonyPostViewSchema), nextCursor: z.string().nullable() }).safeParse(res.data)
-        : null;
-    if (!parsed?.success) {
+    const res = await listAntiphonyPosts(
+        c,
+        { kind: 'reply', limit, cursor },
+        { actingActor: uid },
+    );
+    if (!res.ok || !res.data) {
         return c.json(
             res.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
-            narrowUpstreamStatus(res.ok ? 502 : res.status, [503] as const),
+            narrowUpstreamStatus(res.status, [503] as const),
         );
     }
 
-    const items = parsed.data.items.flatMap((post) => {
+    const items = res.data.items.flatMap((post) => {
         const rootUri = post.record.reply?.root?.uri;
         // Only what the viewer wrote, and only replies with a prompt to name.
         if (post.kind !== 'reply' || post.viewer?.isAuthor !== true || !rootUri) return [];
@@ -410,7 +406,7 @@ app.openapi(mineRoute, async (c) => {
             },
         ];
     });
-    return c.json({ success: true as const, data: { items, nextCursor: parsed.data.nextCursor } }, 200);
+    return c.json({ success: true as const, data: { items, nextCursor: res.data.nextCursor } }, 200);
 });
 
 // ---------------------------------------------------------------------------
@@ -453,12 +449,7 @@ app.openapi(getByIdRoute, async (c) => {
     // The target post. Antiphony gates visibility by the acting actor, so a
     // reply this viewer can't see (foreign private thread) returns 404 here,
     // which the web `getById` maps back to `null` (its "gone" deep-link state).
-    const target = await callAntiphonyJson<AntiphonyPostView>(
-        c,
-        'GET',
-        `/api/v1/posts/${encodeURIComponent(replyId)}`,
-        { actingActor: uid },
-    );
+    const target = await getAntiphonyPost(c, replyId, { actingActor: uid });
     if (!target.ok || !target.data) {
         return c.json(
             target.errorBody ?? errorEnvelope(c, 'Reply not found'),
@@ -490,12 +481,7 @@ app.openapi(getByIdRoute, async (c) => {
         // replier's own `isAuthor` grant owner-tier. Fall back to non-owner.
         isRootAuthor = false;
     } else {
-        const root = await callAntiphonyJson<AntiphonyPostView>(
-            c,
-            'GET',
-            `/api/v1/posts/${encodeURIComponent(rootId)}`,
-            { actingActor: uid },
-        );
+        const root = await getAntiphonyPost(c, rootId, { actingActor: uid });
         if (!root.ok || !root.data) {
             return c.json(
                 root.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
