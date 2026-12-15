@@ -33,6 +33,8 @@ vi.mock('./ports/bindings.js', async (orig) => ({
     setReplyRootPostId: vi.fn(),
     recordPersonReply: vi.fn(),
     getPromptAppState: vi.fn(),
+    getOrgPromptOwnership: vi.fn(async () => null),
+    recordOrgPersonReply: vi.fn(),
 }));
 
 vi.mock('./enrichment-queue.js', () => ({
@@ -55,9 +57,14 @@ const createdPost = (id: string) => ({
 });
 const { loadUserProfile, getLinkedDid } = await import('../adapters/outbound/postgres/user-profile-read.js');
 const { notifyNewReply } = await import('../adapters/outbound/push/reply-notifications.js');
-const { incrementPromptReplyCount, setReplyRootPostId, recordPersonReply, getPromptAppState } = await import(
-    './ports/bindings.js'
-);
+const {
+    incrementPromptReplyCount,
+    setReplyRootPostId,
+    recordPersonReply,
+    getPromptAppState,
+    getOrgPromptOwnership,
+    recordOrgPersonReply,
+} = await import('./ports/bindings.js');
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
 const { ensureReplySpace } = await import('./reply-space.js');
 
@@ -457,6 +464,42 @@ describe('createReplyOrchestrated', () => {
                 }),
             ),
         );
+    });
+
+    it('also counts a reply to an ORG prompt toward the org audience, crediting the recorder', async () => {
+        const parent = promptView();
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-org'));
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: parent.authorId });
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'for the team',
+        });
+
+        await vi.waitFor(() =>
+            expect(recordOrgPersonReply).toHaveBeenCalledWith(
+                expect.objectContaining({ orgId: 'org-1', personUid: 'responder-uid', memberUid: parent.authorId }),
+            ),
+        );
+        // The personal row is still written: replies route to the recorder until phase 5.
+        expect(recordPersonReply).toHaveBeenCalled();
+    });
+
+    it('writes no org row for a personal prompt', async () => {
+        const parent = promptView();
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-personal'));
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'just for you',
+        });
+
+        await vi.waitFor(() => expect(getOrgPromptOwnership).toHaveBeenCalled());
+        expect(recordOrgPersonReply).not.toHaveBeenCalled();
     });
 
     it('does NOT add a self-reply to your own audience', async () => {

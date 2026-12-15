@@ -1,0 +1,25 @@
+-- ---------------------------------------------------------------------------
+-- prompt_app_state — unlisted (the owner keeps a prompt off their profile)
+-- ---------------------------------------------------------------------------
+--
+-- `docs/decisions/unlisted-prompts.md`. An unlisted prompt is public to anyone
+-- with its link: the capture page, the embed, the OG card and oEmbed all keep
+-- working. It is left out of every list a stranger can read, which is one
+-- read, `GET /prompts/by-author/{authorId}` (the profile page, the profile OG
+-- card's count and the sitemap are all built from it), and its page asks
+-- search engines not to index it.
+--
+-- ## Not `status`, and not `moderation_hidden_at`
+--
+-- `status` decides whether a prompt takes replies; an unlisted prompt still
+-- does. `moderation_hidden_at` is an operator's and the owner cannot undo it;
+-- this one is the owner's alone, set through `PATCH /prompts/:id/visibility`.
+--
+-- App state rather than Antiphony state: whether our profile page lists a
+-- prompt is a fact about a Vox Pop surface, not about the audio. Antiphony
+-- already refuses an anonymous list of an author's posts.
+--
+-- `unlisted_at IS NOT NULL` is the flag. Personal prompts only for now: org
+-- prompts are public records on the group host, which anyone can list there.
+ALTER TABLE prompt_app_state
+    ADD COLUMN IF NOT EXISTS unlisted_at timestamptz;

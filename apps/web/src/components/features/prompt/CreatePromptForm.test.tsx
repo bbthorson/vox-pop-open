@@ -1,4 +1,4 @@
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import CreatePromptForm from './CreatePromptForm';
 import { usePromptCreation } from '@/hooks/use-prompt-creation';
@@ -52,6 +52,15 @@ vi.mock('@/hooks/use-viewer-tier', () => ({
   useViewerTier: () => mockViewerTier(),
 }));
 
+// The "Post as" picker's org list. Empty by default: most accounts are in no org.
+const mockOrgs = vi.hoisted(() => vi.fn((): { record: { id: string; name: string } }[] => []));
+vi.mock('@/hooks/use-authed-query', () => ({
+  useAuthedQuery: () => ({ data: mockOrgs() }),
+}));
+vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
+  useAuthenticatedApi: () => ({ getData: vi.fn() }),
+}));
+
 vi.mock('idb-keyval', () => ({
   get: vi.fn(() => Promise.resolve(null)),
   set: vi.fn(() => Promise.resolve()),
@@ -69,6 +78,8 @@ const baseMockState = {
   setAsGreeting: false,
   denoise: false,
   denoiseRefused: false,
+  listed: true,
+  orgId: null as string | null,
 };
 
 const baseMockActions = {
@@ -81,11 +92,79 @@ const baseMockActions = {
   reset: vi.fn(),
   setAsGreeting: vi.fn(),
   setDenoise: vi.fn(),
+  setListed: vi.fn(),
+  setOrgId: vi.fn(),
 };
 
 describe('CreatePromptForm', () => {
   beforeEach(() => {
     mockViewerTier.mockReturnValue({ tier: 'free', isCreatorPro: false, isLoading: false });
+  });
+
+  describe('profile listing (prompts.unlisted)', () => {
+    const withRecording = (state: Partial<typeof baseMockState> = {}) =>
+      vi.mocked(usePromptCreation).mockReturnValue({
+        state: { ...baseMockState, audioBlob: new Blob([''], { type: 'audio/webm' }), title: 'Test Title', ...state },
+        actions: baseMockActions,
+      });
+
+    it('offers "Show on my profile", ticked, to every account', async () => {
+      withRecording();
+      await act(async () => {
+        render(<CreatePromptForm />);
+      });
+      const box = screen.getByTestId('prompt-listed-input') as HTMLInputElement;
+      expect(box.checked).toBe(true);
+      expect(screen.getByText('Show on my profile')).toBeInTheDocument();
+    });
+
+    it('unticking it asks for an unlisted prompt, and says the link still works', async () => {
+      withRecording({ listed: false });
+      await act(async () => {
+        render(<CreatePromptForm />);
+      });
+      expect(screen.getByText(/anyone you send the link to can open it/)).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('prompt-listed-input'));
+      expect(baseMockActions.setListed).toHaveBeenCalledWith(true);
+    });
+  });
+
+  describe('post as an organization', () => {
+    const withRecording = (state: Partial<typeof baseMockState> = {}) =>
+      vi.mocked(usePromptCreation).mockReturnValue({
+        state: { ...baseMockState, audioBlob: new Blob([''], { type: 'audio/webm' }), title: 'Test Title', ...state },
+        actions: baseMockActions,
+      });
+
+    it('offers no picker to an account in no organization', async () => {
+      withRecording();
+      await act(async () => {
+        render(<CreatePromptForm />);
+      });
+      expect(screen.queryByTestId('prompt-post-as-input')).not.toBeInTheDocument();
+    });
+
+    it('lists the viewer\'s organizations, and picking one posts as it', async () => {
+      mockOrgs.mockReturnValue([{ record: { id: 'org-1', name: 'Acme Radio' } }]);
+      withRecording();
+      await act(async () => {
+        render(<CreatePromptForm />);
+      });
+      const picker = screen.getByTestId('prompt-post-as-input') as HTMLSelectElement;
+      expect(screen.getByRole('option', { name: 'Acme Radio' })).toBeInTheDocument();
+      fireEvent.change(picker, { target: { value: 'org-1' } });
+      expect(baseMockActions.setOrgId).toHaveBeenCalledWith('org-1');
+    });
+
+    it('does not offer unlisting for an org prompt', async () => {
+      mockOrgs.mockReturnValue([{ record: { id: 'org-1', name: 'Acme Radio' } }]);
+      withRecording({ orgId: 'org-1' });
+      await act(async () => {
+        render(<CreatePromptForm />);
+      });
+      expect(screen.queryByTestId('prompt-listed-input')).not.toBeInTheDocument();
+      expect(screen.getByTestId('prompt-org-listed-note')).toBeInTheDocument();
+    });
   });
 
   describe('noise removal (audio.voice-isolation)', () => {

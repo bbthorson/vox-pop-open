@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Vox Pop API",
-    "version": "0.4.1",
+    "version": "0.4.2",
     "description": "Programmatic access to your Vox Pop account, and the public reads and upload\nthe embed widget makes.\n\nCreate a personal API key in Settings, exchange it at `POST /api/v1/auth/token`\nfor a short-lived access token, and send that token as `Authorization: Bearer <token>`.\nOperations marked with no security requirement take no credential at all.\n\nEvery response uses the envelope `{ success, data }` on success and\n`{ success, error, requestId }` on failure.\n\n**Preview.** This surface is pre-1.0 and may change between minor versions."
   },
   "servers": [
@@ -1872,7 +1872,8 @@
                     },
                     "replyCount": 12,
                     "lastReplyAt": "2026-10-15T18:42:07.000Z",
-                    "status": "live"
+                    "status": "live",
+                    "visibility": "public"
                   }
                 }
               }
@@ -3572,6 +3573,14 @@
               "live"
             ],
             "description": "Always `live`: a closed prompt is a `404` to anyone but its author."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "description": "`unlisted` when the asker keeps this prompt off their public profile. It is still open to anyone with its link, and still takes replies. A page that shows it should ask search engines not to index it."
           }
         },
         "required": [
@@ -3582,7 +3591,8 @@
           "record",
           "author",
           "replyCount",
-          "status"
+          "status",
+          "visibility"
         ]
       },
       "PostRecordPublic": {

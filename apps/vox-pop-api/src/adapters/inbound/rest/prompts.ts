@@ -23,7 +23,11 @@ import {
     getPromptAppStates,
     getPromptEnrichmentRollups,
     setPromptStatus,
+    setPromptUnlisted,
+    recordOrgPrompt,
+    getOrgPromptOwnership,
 } from '../../../lib/ports/bindings.js';
+import { organizationService } from '../../../lib/ports/bindings-identity.js';
 import {
     checkIdempotency,
     saveIdempotencyResult,
@@ -61,12 +65,13 @@ import { registerPromptRepliesRoute } from './prompts-replies.js';
  * far; org attribution / visibility / a greeting-candidate flag remain
  * unbuilt until actually needed.
  *
- * Org-owned prompts (`orgId`) are out of scope: `CreateAudioPostRequestSchema`
- * has no field for it, and the `apps/core-api` handler this route was ported
- * from never wired org attribution through to `audioPostService.createPost`
- * either. (That app was deleted in Stream 4 E2, so the second half of this
- * claim now lives only in git history. Tracked in `docs/tech-debt.md`
- * § Org-scoped prompts.)
+ * Org-owned prompts: an optional `orgId` in the body (a Vox Pop field beside
+ * the Antiphony request) makes the prompt the org's. The caller must be a
+ * member; the post is still authored by the caller under Vox Pop's DID, and
+ * ownership is the `org_prompts` index row written right after Antiphony
+ * accepts the post (`specs/organizations.md` § 6, phase 1). An org prompt
+ * cannot be unlisted yet: the org decides whether its prompts may be hidden,
+ * and that control is not built.
  *
  * **GET / and GET /:postId** compose Antiphony's `AudioPostView` with that
  * same `prompt_app_state` counter into `PromptSummaryView`. **GET
@@ -76,7 +81,42 @@ import { registerPromptRepliesRoute } from './prompts-replies.js';
  * NOT merged yet (the F4-scoped CRM/AI enrichment cluster).
  */
 
-const CreateResponseSchema = z.object({ postId: z.string() });
+/**
+ * `public` | `unlisted` (`docs/decisions/unlisted-prompts.md`). Declared up here
+ * because the create route takes it too, and route definitions are evaluated
+ * top to bottom.
+ */
+const VisibilitySchema = z.enum(['public', 'unlisted']);
+
+/**
+ * What `POST /prompts` takes on top of Antiphony's create codec: Vox Pop app
+ * state, which never reaches Antiphony. `CreateAudioPostRequestSchema` strips
+ * unknown keys, so the upstream body cannot carry it by accident.
+ */
+const CreatePromptOptionsSchema = z.object({
+    visibility: VisibilitySchema.optional().openapi({
+        description:
+            '`unlisted` keeps the new prompt off your public profile from the moment it exists. Defaults to `public`. ' +
+            'Not available on an org prompt.',
+    }),
+    orgId: z.string().min(1).max(128).optional().openapi({
+        description:
+            'Post from this organization\'s account: the org owns the prompt, and you are its author. You must be ' +
+            'a member. Omit for a personal prompt.',
+    }),
+});
+
+const CreateResponseSchema = z.object({
+    postId: z.string(),
+    /** The org that owns the prompt, when it was posted from an org's account. */
+    orgId: z.string().optional(),
+    /**
+     * The visibility the prompt actually has. Normally what was asked for; reads
+     * `public` when `unlisted` was asked for and could not be recorded, so the
+     * client can say so rather than leave the creator believing it is hidden.
+     */
+    visibility: VisibilitySchema,
+});
 
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
@@ -90,7 +130,8 @@ const createRouteDef = createAppRoute({
         'Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. ' +
         'Use `POST /api/v1/replies` to reply to an existing prompt or reply. Every prompt is opted into ' +
         'Antiphony transcription and silence trimming; `processing.denoise` is the only stage a caller chooses. ' +
-        'Supports `Idempotency-Key`.',
+        '`visibility: "unlisted"` keeps it off the creator\'s public profile from the start (see ' +
+        '`PATCH /prompts/{postId}/visibility`). Supports `Idempotency-Key`.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: {
         headers: z.object({
@@ -99,7 +140,7 @@ const createRouteDef = createAppRoute({
             }),
         }),
         body: {
-            content: { 'application/json': { schema: CreateAudioPostRequestSchema } },
+            content: { 'application/json': { schema: CreateAudioPostRequestSchema.and(CreatePromptOptionsSchema) } },
         },
     },
     responses: {
@@ -152,12 +193,36 @@ app.openapi(createRouteDef, async (c) => {
         return c.json(errorEnvelope(c, 'Validation failed', { issues: validation.error.issues }), 400);
     }
 
+    const options = CreatePromptOptionsSchema.safeParse(rawBody);
+    if (!options.success) {
+        await failIdempotency(c, uid);
+        return c.json(errorEnvelope(c, 'Validation failed', { issues: options.error.issues }), 400);
+    }
+
     if (validation.data.reply) {
         await failIdempotency(c, uid);
         return c.json(
             errorEnvelope(c, 'Prompts must not include a reply reference — use POST /api/v1/replies'),
             400,
         );
+    }
+
+    // Org prompts (`specs/organizations.md` § 6, phase 1). Membership, not
+    // ownership: any member may post from the org's account. Checked before the
+    // Antiphony write, so a refused request leaves nothing behind.
+    const orgId = options.data.orgId;
+    if (orgId) {
+        const role = await organizationService.getMemberRole(orgId, uid);
+        if (!role) {
+            await failIdempotency(c, uid);
+            return c.json(errorEnvelope(c, 'Not a member of this organization'), 403);
+        }
+        // Whether an org's prompts can be hidden is the org's call, and there is
+        // no org setting for it yet (`docs/decisions/unlisted-prompts.md`).
+        if (options.data.visibility === 'unlisted') {
+            await failIdempotency(c, uid);
+            return c.json(errorEnvelope(c, 'An organization\'s prompts cannot be unlisted yet'), 400);
+        }
     }
 
     // Denoise is the paid half of this route (`audio.voice-isolation`,
@@ -236,6 +301,49 @@ app.openapi(createRouteDef, async (c) => {
 
     const postId = postIdFromUri(result.data.uri);
 
+    // Unlisting comes first, before anything else that can take time: from the
+    // moment Antiphony has the post, the by-author list (the profile, the
+    // sitemap) can see it, and only this row keeps it out.
+    //
+    // Not fatal. The post exists, so failing the request would invite a retry
+    // that publishes a second copy. Instead the response says the prompt is
+    // public, and the form tells the creator to unlist it by hand.
+    // The org index row is what makes the prompt the org's: until phase 6 the
+    // post itself is an ordinary one under Vox Pop's DID, authored by `uid`.
+    //
+    // A failure here fails the request (§ 6: a prompt that is real but
+    // invisible to its org is a silent wrong answer). The post exists, so the
+    // error names it; `recordOrgPrompt` is idempotent, which is what makes the
+    // repair a single re-run of the write.
+    if (orgId) {
+        try {
+            await recordOrgPrompt({ orgId, postId, authorUid: uid });
+        } catch (err) {
+            logger.error(
+                { requestId: c.get('requestId'), postId, orgId, err },
+                '[prompts/createPrompt] org index write failed; the prompt exists but is not the org\'s',
+            );
+            await failIdempotency(c, uid);
+            return c.json(
+                errorEnvelope(c, `The prompt was created (${postId}) but could not be added to the organization`),
+                500,
+            );
+        }
+    }
+
+    let visibility: 'public' | 'unlisted' = 'public';
+    if (options.data.visibility === 'unlisted') {
+        try {
+            await setPromptUnlisted(postId, true);
+            visibility = 'unlisted';
+        } catch (err) {
+            logger.error(
+                { requestId: c.get('requestId'), postId, err },
+                '[prompts/createPrompt] could not record unlisted; the prompt is public',
+            );
+        }
+    }
+
     // The prompt stays flat and public; its replies get a space of their own
     // (`lib/reply-space.ts`, `specs/organizations.md` § 6). Awaited so the space
     // is normally there before the first reply's upload, but never fatal: the
@@ -244,7 +352,7 @@ app.openapi(createRouteDef, async (c) => {
     // logs its own failure.
     await ensureReplySpace(c, postId);
 
-    const responseBody = { success: true as const, data: { postId } };
+    const responseBody = { success: true as const, data: { postId, visibility, ...(orgId ? { orgId } : {}) } };
     await saveIdempotencyResult(c, uid, responseBody);
 
     return c.json(responseBody, 200);
@@ -340,6 +448,7 @@ app.openapi(listRoute, async (c) => {
             replyCount: state?.replyCount ?? 0,
             lastReplyAt: state?.lastReplyAt,
             status: state?.status ?? 'live',
+            visibility: promptVisibility(state),
             // Absent stays absent — see `AntiphonyPromptSummarySchema`. A `?? 0`
             // here would report "seen zero times" for every prompt that predates
             // the counters.
@@ -414,6 +523,7 @@ const getByIdRoute = createAppRoute({
                 replyCount: 12,
                 lastReplyAt: '2026-10-15T18:42:07.000Z',
                 status: 'live',
+                visibility: 'public',
             },
         },
     },
@@ -448,6 +558,7 @@ const getByIdRoute = createAppRoute({
                     replyCount: 12,
                     lastReplyAt: '2026-10-15T18:42:07.000Z',
                     status: 'live',
+                    visibility: 'public',
                 },
             },
         }),
@@ -550,6 +661,9 @@ app.openapi(getByIdRoute, async (c) => {
                 replyCount: state.replyCount,
                 lastReplyAt: state.lastReplyAt,
                 status: state.status,
+                // Sent to everyone, the anonymous reader included: the capture
+                // page reads it to ask search engines not to index the prompt.
+                visibility: promptVisibility(state),
                 // Reach is the author's, like the rollup. The beacon that feeds
                 // it is public, so the counts are advisory and inflatable
                 // (`specs/prompt-reach-analytics.md`): publishing them to every
@@ -614,6 +728,70 @@ app.openapi(patchStatusRoute, async (c) => {
 });
 
 // ---------------------------------------------------------------------------
+// PATCH /{postId}/visibility — unlist / list (docs/decisions/unlisted-prompts.md)
+// ---------------------------------------------------------------------------
+
+const VisibilityUpdateSchema = z.object({ visibility: VisibilitySchema });
+
+/** `prompt_app_state.unlisted` as the wire spells it. */
+function promptVisibility(state: { unlisted?: true } | undefined): 'public' | 'unlisted' {
+    return state?.unlisted ? 'unlisted' : 'public';
+}
+
+const patchVisibilityRoute = createAppRoute({
+    method: 'patch',
+    path: '/{postId}/visibility',
+    tags: ['Prompts'],
+    operationId: 'updatePromptVisibility',
+    summary: "List or unlist the viewer's own prompt",
+    description:
+        '`unlisted` keeps the prompt off its author\'s public profile, and out of every list a stranger can read ' +
+        '(`GET /prompts/by-author/:authorId`, and the sitemap and profile card built from it). It is NOT private: ' +
+        'anyone with the link can still open it, play it and reply, and `GET /prompts/:id` answers as before, ' +
+        'with `visibility: "unlisted"` so the page can ask search engines not to index it. `public` puts it back. ' +
+        'Personal prompts only. The Antiphony post is not mutated.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        params: z.object({ postId: z.string().openapi({ description: 'The prompt post id' }) }),
+        body: { content: { 'application/json': { schema: VisibilityUpdateSchema } } },
+    },
+    responses: {
+        200: jsonResponse(VisibilityUpdateSchema, 'Visibility updated'),
+        400: errorResponse('Invalid visibility, the id names a reply, or the prompt is not a personal one'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Not your prompt'),
+        404: errorResponse('Prompt not found'),
+    },
+});
+
+app.openapi(patchVisibilityRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { postId } = c.req.valid('param');
+    const { visibility } = c.req.valid('json');
+
+    const owned = await checkPromptOwnership(c, postId, uid);
+    if (!owned.ok) {
+        const message = {
+            not_found: 'Prompt not found',
+            not_author: 'You can only change the visibility of your own prompts',
+            not_a_prompt: 'Only a prompt can be unlisted, not a reply',
+        }[owned.reason];
+        return c.json(errorEnvelope(c, message), owned.status);
+    }
+    // Personal prompts only. Until phase 6 an org prompt is authored by its
+    // creator like a personal one, so the org index is what tells them apart,
+    // not the post. Whether an org's prompts can be hidden is the org's call,
+    // and there is no org setting for it yet. (After phase 6 an org prompt is a
+    // public record on the group's host, which anyone can list there.)
+    if (owned.post.authorId !== uid || (await getOrgPromptOwnership(postId))) {
+        return c.json(errorEnvelope(c, 'Only a personal prompt can be unlisted'), 400);
+    }
+
+    await setPromptUnlisted(postId, visibility === 'unlisted');
+    return c.json({ success: true as const, data: { visibility } }, 200);
+});
+
+// ---------------------------------------------------------------------------
 // GET /by-author/:authorId — a user's public prompt list (Stream 4 F5.5)
 // ---------------------------------------------------------------------------
 //
@@ -630,7 +808,11 @@ app.openapi(patchStatusRoute, async (c) => {
 // Antiphony's *documented* mechanism for "list author X's posts". This is not
 // over-exposure: every post is already public-by-id (the `GET /:postId` read
 // above is `optionalAuth`), so enumerating a user's public prompts grants no
-// capability their profile page doesn't already imply. The per-item `viewer`
+// capability their profile page doesn't already imply. That holds because this
+// list leaves out the prompts their author UNLISTED (`PATCH /:postId/visibility`):
+// an unlisted prompt is public to whoever has its link, and this route is the
+// only way a stranger could otherwise learn its id. Antiphony's own list refuses
+// an anonymous caller, so the filter below is the whole of the guarantee. The per-item `viewer`
 // state comes back computed as if <authorId> were the viewer (isAuthor=true);
 // the profile list ignores it. Public route — no viewer session required.
 
@@ -641,9 +823,11 @@ const byAuthorRoute = createAppRoute({
     operationId: 'listPromptsByAuthor',
     summary: "List a user's prompts (public)",
     description:
-        "Paginated list of the live root posts (kind=prompt) authored by `authorId`, composed with the " +
+        "Paginated list of the live, listed root posts (kind=prompt) authored by `authorId`, composed with the " +
         "BFF's own `replyCount`/`lastReplyAt` app-enrichment. Public — this is what the creator's public " +
-        'profile renders to anonymous visitors. Cursor-paginated by post id.',
+        'profile renders to anonymous visitors. Unlisted prompts are left out for every caller, the author ' +
+        "included; the author's complete list is `GET /prompts`. Cursor-paginated by post id, so a page can " +
+        'come back short of `limit` while `nextCursor` is still set.',
     middleware: [optionalAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: z.object({
@@ -712,6 +896,7 @@ app.openapi(byAuthorRoute, async (c) => {
                     replyCount: state?.replyCount ?? 0,
                     lastReplyAt: state?.lastReplyAt,
                     status: state?.status ?? 'live',
+                    visibility: promptVisibility(state),
                 },
                 hidden: state?.moderationHidden === true,
             };
@@ -725,7 +910,12 @@ app.openapi(byAuthorRoute, async (c) => {
         //
         // A prompt an operator hid is dropped for the same reason. `hidden`
         // rides beside the item rather than on it so the wire shape is unchanged.
-        .filter(({ item, hidden }) => item.status === 'live' && !hidden)
+        //
+        // An unlisted prompt is dropped for EVERY caller, its author included:
+        // the author's full list is `GET /`. Letting the author's session see
+        // it here would make their own profile page show prompts a visitor's
+        // does not, which is the confusion unlisting exists to avoid.
+        .filter(({ item, hidden }) => item.status === 'live' && !hidden && item.visibility === 'public')
         .map(({ item }) => item);
 
     return c.json({ success: true as const, data: { items: composed, nextCursor } }, 200);

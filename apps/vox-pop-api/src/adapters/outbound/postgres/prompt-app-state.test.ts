@@ -22,6 +22,7 @@ const {
     bumpPromptReach,
     startPromptReach,
     setPromptModeration,
+    setPromptUnlisted,
     getPromptStateRow,
     listPromptStates,
 } = await import('./prompt-app-state.js');
@@ -295,6 +296,43 @@ describe('moderation', () => {
 
     it('unhiding a prompt that was never touched writes nothing', async () => {
         await setPromptModeration('p9', { hidden: false });
+        expect(await getPromptStateRow('p9')).toBeNull();
+    });
+});
+
+describe('unlisted', () => {
+    it('unlists a prompt with no row yet, and reads back as unlisted and still live', async () => {
+        await setPromptUnlisted('p1', true);
+
+        const state = await getPromptAppState('p1');
+        expect(state).toMatchObject({ unlisted: true, status: 'live', replyCount: 0 });
+        expect(state.moderationHidden).toBeUndefined();
+    });
+
+    it("leaves the owner's status, the counters and a takedown alone, both ways", async () => {
+        await seedState('p1', 4, 'archived');
+        await setPromptModeration('p1', { hidden: true, reason: 'spam', by: 'did:plc:op' });
+
+        await setPromptUnlisted('p1', true);
+        expect(await getPromptAppState('p1')).toMatchObject({ replyCount: 4, status: 'archived', moderationHidden: true, unlisted: true });
+
+        await setPromptUnlisted('p1', false);
+        const state = await getPromptAppState('p1');
+        expect(state).toMatchObject({ replyCount: 4, status: 'archived', moderationHidden: true });
+        expect(state.unlisted).toBeUndefined();
+    });
+
+    it('reads unlisted in the batched lookup too', async () => {
+        await seedState('p1', 1);
+        await setPromptUnlisted('p2', true);
+
+        const states = await getPromptAppStates(['p1', 'p2']);
+        expect(states.get('p1')?.unlisted).toBeUndefined();
+        expect(states.get('p2')?.unlisted).toBe(true);
+    });
+
+    it('listing a prompt that was never touched writes nothing', async () => {
+        await setPromptUnlisted('p9', false);
         expect(await getPromptStateRow('p9')).toBeNull();
     });
 });

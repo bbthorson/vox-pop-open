@@ -3,6 +3,7 @@ import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authe
 import { adaptPrompt, adaptPromptPage, adaptReplyPage } from '@vox-pop/bff-client/bff-reads';
 import { useAuthedInfiniteQuery, useAuthedQuery } from '@/hooks/use-authed-query';
 import type { PromptView } from 'shared/types/views';
+import { promptListPath, useActiveOrgId } from '@/components/features/dashboard/active-org';
 
 /**
  * The Prompts tab's reads, all against the Vox Pop BFF (Stream 4 F7 H).
@@ -24,6 +25,10 @@ interface UseDashboardDataProps {
 
 export function useDashboardData({ searchQuery = '', activePromptId, showArchived = false }: UseDashboardDataProps = {}) {
     const authenticatedApi = useAuthenticatedApi();
+    // In an org context the list is the org's (`active-org.tsx`). The personal
+    // key keeps its old shape, so `page.tsx`'s seed and every `['prompts']`
+    // invalidation match either way.
+    const orgId = useActiveOrgId();
 
     // 1. Prompts Query
     // Note: RecentPromptsListClient's onSnapshot listener writes into this cache
@@ -39,7 +44,7 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
         refetch: refetchPrompts,
         isAuthHydrating,
     } = useAuthedInfiniteQuery({
-        queryKey: ['prompts', searchQuery],
+        queryKey: orgId ? ['prompts', searchQuery, orgId] : ['prompts', searchQuery],
         // One "page" holding EVERY prompt, walked from the first cursor here.
         // The tab sorts, searches and filters this list client-side, so it has
         // to be complete — and `page.tsx` seeds the cache the same way. Fetching
@@ -51,14 +56,15 @@ export function useDashboardData({ searchQuery = '', activePromptId, showArchive
             let pages = 0;
             do {
                 if (++pages > 50) break;
-                const params = new URLSearchParams({ limit: '100' });
+                // The org list caps a page at 50 (two batched Antiphony reads).
+                const params = new URLSearchParams({ limit: orgId ? '50' : '100' });
                 if (cursor) params.set('cursor', cursor);
                 // NOTE: `q` is accepted by the client but IGNORED by the BFF — its
                 // prompt list has no text filter (Antiphony has no text query). The
                 // prompt search box filters the loaded list client-side.
                 if (searchQuery) params.set('q', searchQuery);
                 const page = adaptPromptPage(
-                    await authenticatedApi.getData<WirePage>(`/prompts?${params.toString()}`),
+                    await authenticatedApi.getData<WirePage>(`${promptListPath(orgId)}?${params.toString()}`),
                 );
                 items.push(...page.items);
                 cursor = page.nextCursor ?? undefined;

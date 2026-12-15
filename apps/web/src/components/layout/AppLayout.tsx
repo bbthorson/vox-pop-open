@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState, useCallback, useEffect } from 'react';
+import React, { useMemo, useState, useCallback, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Shell from '@/components/layout/Shell';
@@ -54,8 +54,23 @@ function resolveTab(raw: string | null): DashboardTab {
     return 'inbox';
 }
 
+/** No subscription: switching orgs is a hard navigation, so `?org=` never changes under a mounted page. */
+const subscribeNever = () => () => {};
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
+
+    // In an org context (`?org=`), a new prompt defaults to posting as that org.
+    // The server snapshot is the plain path, so the server render and hydration
+    // agree; the client snapshot then reads the URL, like `?tab=` below.
+    const newPromptHref = useSyncExternalStore(
+        subscribeNever,
+        () => {
+            const org = getSearchParam('org');
+            return org ? `/prompts/new?org=${encodeURIComponent(org)}` : '/prompts/new';
+        },
+        () => '/prompts/new',
+    );
 
     // Variant detection lives in `useLayoutVariant` — keyed off the active
     // route group. Post apps/public split, the inbox only has dashboard, focus,
@@ -217,7 +232,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // single, always-visible button to the left of the settings icon.
     const dashboardActions = (
         <Button size="sm" asChild data-testid="header-new-prompt-button" aria-label="New prompt">
-            <Link href="/prompts/new">
+            <Link href={newPromptHref}>
                 <Plus className="h-4 w-4 md:mr-2" />
                 <span className="hidden md:inline">New prompt</span>
             </Link>

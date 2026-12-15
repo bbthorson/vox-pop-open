@@ -124,6 +124,7 @@ describe('the DDL', () => {
             // Expo tickets awaiting a receipt (0014): push_receipts. AT Protocol
             // sign-in for repliers (0017): atproto_responder_handoffs. Inbound
             // audio webhooks (0021): inbound_webhooks.
+            // org content (0023): org_prompts, org_people, org_person_enrichments.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
                 'api_keys',
@@ -134,6 +135,9 @@ describe('the DDL', () => {
                 'handles',
                 'idempotency_keys',
                 'inbound_webhooks',
+                'org_people',
+                'org_person_enrichments',
+                'org_prompts',
                 'organization_invites',
                 'organization_members',
                 'organizations',

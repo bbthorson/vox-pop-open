@@ -23,6 +23,8 @@ import { TIMING } from "@/config/timing";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { generatePromptTitle } from "@/lib/ai/generate-prompt-title";
 import { PROMPT_MAX_DURATION_MS } from "shared/types/audio-limits";
+import { useAuthedQuery } from "@/hooks/use-authed-query";
+import { useAuthenticatedApi } from "@vox-pop/web-auth/components/auth/use-authenticated-api";
 
 /** The take limit, in whole seconds, as the recorder's clock counts it. */
 const LIMIT_SECONDS = Math.round(PROMPT_MAX_DURATION_MS / 1000);
@@ -60,14 +62,35 @@ export default function CreatePromptForm({
     promptSubmitted,
     denoise,
     denoiseRefused,
+    listed,
+    orgId,
   } = state;
   const {
     setAudioBlob,
     setTitle,
     setDescription,
     setDenoise,
+    setListed,
+    setOrgId,
     handleSubmitPrompt,
   } = actions;
+
+  // "Post as": the viewer's organizations. Defaults to the org named by
+  // `?org=` (set by the new-prompt links in an org's dashboard), honoured only
+  // for an org the viewer belongs to. The BFF checks membership again on create.
+  const authenticatedApi = useAuthenticatedApi();
+  const { data: orgs = [] } = useAuthedQuery({
+    queryKey: ["my-organizations"],
+    queryFn: async () =>
+      (await authenticatedApi.getData<{ record: { id: string; name: string } }[]>("/organizations")) ?? [],
+  });
+  const defaultedOrg = React.useRef(false);
+  React.useEffect(() => {
+    if (defaultedOrg.current || orgs.length === 0) return;
+    defaultedOrg.current = true;
+    const requested = new URLSearchParams(window.location.search).get("org");
+    if (requested && orgs.some((o) => o.record.id === requested)) setOrgId(requested);
+  }, [orgs, setOrgId]);
   // Copy, not the gate: `POST /prompts` refuses `processing.denoise` for a
   // free account server-side. This only decides whether to offer the toggle
   // or the upsell, so nobody ticks a box that turns into a 403 at Publish.
@@ -432,6 +455,56 @@ export default function CreatePromptForm({
                 className="min-h-[80px] resize-none"
               />
             </Field>
+
+            {/* Post as yourself or as one of your organizations. Only shown
+                to members of at least one org. */}
+            {orgs.length > 0 && (
+              <Field label="Post as" htmlFor="post-as">
+                <select
+                  id="post-as"
+                  data-testid="prompt-post-as-input"
+                  value={orgId ?? ""}
+                  onChange={(e) => setOrgId(e.target.value || null)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">Myself</option>
+                  {orgs.map((o) => (
+                    <option key={o.record.id} value={o.record.id}>
+                      {o.record.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+
+            {/* Profile listing. Ticked by default: a prompt is meant to be
+                seen. Unticked publishes it unlisted (off the profile, open
+                by link). Free, so no tier check. An org prompt is always
+                listed until orgs can decide otherwise, so the choice is not
+                offered for one. */}
+            {orgId ? (
+              <p className="text-xs text-muted-foreground" data-testid="prompt-org-listed-note">
+                Listed on the organization&apos;s profile. Organization prompts can&apos;t be unlisted yet.
+              </p>
+            ) : (
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={listed}
+                onChange={(e) => setListed(e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-input accent-primary"
+                data-testid="prompt-listed-input"
+              />
+              <div>
+                <p className="text-sm font-medium text-foreground">Show on my profile</p>
+                <p className="text-xs text-muted-foreground">
+                  {listed
+                    ? "Listed on your public profile. Untick to keep it off your profile and share it only by link."
+                    : "Unlisted: off your profile, but anyone you send the link to can open it and reply."}
+                </p>
+              </div>
+            </label>
+            )}
 
             {/* Noise removal (`audio.voice-isolation`). Creator Pro gets the
                 toggle; everyone else gets the upsell in its place — also after

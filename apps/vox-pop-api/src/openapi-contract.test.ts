@@ -368,6 +368,7 @@ describe('OpenAPI contract', () => {
         expect(pairs.sort()).toEqual([
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/invites',
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/members',
+            '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/people',
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/prompts',
             '/api/v1/organizations/slug/{slug}/profile ⟷ /api/v1/organizations/{orgId}/invites/{inviteId}',
             '/api/v1/organizations/slug/{slug}/profile ⟷ /api/v1/organizations/{orgId}/members/{userId}',
@@ -381,6 +382,7 @@ describe('OpenAPI contract', () => {
             // the two cannot shadow each other. Listed because this check goes
             // by path alone.
             '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/transcribe',
+            '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/visibility',
             '/api/v1/replies/feed ⟷ /api/v1/replies/{replyId}',
             // The listener's account page. `replies.ts` registers `/mine`
             // before `/{replyId}`, and `replies-deletion.test.ts` asserts a GET

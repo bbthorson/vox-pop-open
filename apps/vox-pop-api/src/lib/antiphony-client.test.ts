@@ -547,8 +547,14 @@ describe('getAntiphonyPosts (dev.antiphony.audio.getPosts)', () => {
         const res = await getAntiphonyPosts(null, ids);
 
         expect(fetchMock).toHaveBeenCalledTimes(3);
-        const sizes = fetchMock.mock.calls.map(([u]) => new URL(u as string).searchParams.getAll('ids').length);
-        expect(sizes).toEqual([25, 25, 10]);
+        // The batches go out in parallel, so the order their fetches start in is
+        // not fixed: compare the batches themselves, in any order. The joined
+        // result below is what must keep request order.
+        const batches = fetchMock.mock.calls.map(([u]) => new URL(u as string).searchParams.getAll('ids'));
+        expect(batches).toHaveLength(3);
+        expect(batches).toEqual(
+            expect.arrayContaining([ids.slice(0, 25), ids.slice(25, 50), ids.slice(50)]),
+        );
         expect(res.data?.posts.map((p) => p.uri)).toEqual(ids.map(uri));
         expect(res.data?.missing).toEqual([]);
     });

@@ -5,7 +5,7 @@ import type { PromptView, ReplyView } from 'shared/types/views';
 import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
-import { Archive, ArrowLeft, BarChart3, Eye, Frown, Meh, Share2, Smile } from 'lucide-react';
+import { Archive, ArrowLeft, BarChart3, Eye, EyeOff, Frown, Globe, Meh, Share2, Smile } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateReplyCaches } from '@/hooks/reply-cache';
@@ -48,7 +48,8 @@ interface PromptDetailPanelProps {
 /**
  * Drill-down view for a single prompt in the Prompts tab. Surfaces the
  * sentiment breakdown as a stacked bar with counts, plus lifecycle controls
- * (archive ↔ activate) and the same share menu used in the list rows.
+ * (archive ↔ activate, listed ↔ unlisted) and the same share menu used in the
+ * list rows.
  *
  * Delete is intentionally not wired here — the existing `/prompts/:id`
  * delete surface isn't exposed via the action bar today; treating it as a
@@ -65,6 +66,7 @@ export function PromptDetailPanel({
     const queryClient = useQueryClient();
     const authenticatedApi = useAuthenticatedApi();
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+    const [isUpdatingVisibility, setIsUpdatingVisibility] = useState(false);
     const [shareOpen, setShareOpen] = useState(false);
 
     // Shared with the inbox — see `useAudioPlayback` for the single-element
@@ -124,6 +126,29 @@ export function PromptDetailPanel({
         }
     };
 
+    const isUnlisted = prompt.visibility === 'unlisted';
+
+    // Unlisted keeps the prompt off the creator's public profile; the link,
+    // embed and replies all keep working (`PATCH /prompts/:id/visibility`).
+    const handleToggleVisibility = async () => {
+        setIsUpdatingVisibility(true);
+        try {
+            const visibility = isUnlisted ? 'public' : 'unlisted';
+            await authenticatedApi.patchData(`/prompts/${encodeURIComponent(prompt.record.id)}/visibility`, { visibility });
+            queryClient.invalidateQueries({ queryKey: ['prompts'] });
+            queryClient.invalidateQueries({ queryKey: ['activePrompt'] });
+            toast.success(
+                visibility === 'unlisted'
+                    ? 'Unlisted: hidden from your profile, still open to anyone with the link'
+                    : 'Listed on your profile',
+            );
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'An error occurred');
+        } finally {
+            setIsUpdatingVisibility(false);
+        }
+    };
+
     return (
         <div className="h-full flex flex-col">
             <PanelHeader
@@ -139,6 +164,14 @@ export function PromptDetailPanel({
                 }
                 right={
                     <>
+                        <IconButton
+                            onClick={handleToggleVisibility}
+                            disabled={isUpdatingVisibility}
+                            aria-label={isUnlisted ? 'Show prompt on your profile' : 'Unlist prompt'}
+                            title={isUnlisted ? 'Show on profile' : 'Unlist (hide from profile, keep the link)'}
+                        >
+                            {isUnlisted ? <Globe /> : <EyeOff />}
+                        </IconButton>
                         <IconButton
                             onClick={handleToggleStatus}
                             disabled={isUpdatingStatus}
@@ -173,6 +206,7 @@ export function PromptDetailPanel({
                     <div className="flex items-center gap-2 mb-2">
                         <h2 className="text-xl font-semibold">{prompt.record.title || '(untitled)'}</h2>
                         {!isActive && <Badge variant="secondary">Archived</Badge>}
+                        {isUnlisted && <Badge variant="secondary">Unlisted</Badge>}
                     </div>
                     {prompt.record.description && (
                         <p className="text-sm text-muted-foreground whitespace-pre-line">{prompt.record.description}</p>

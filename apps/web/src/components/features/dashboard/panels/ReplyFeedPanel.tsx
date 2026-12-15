@@ -27,6 +27,7 @@ import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Chip } from '@vox-pop/ui/components/ui/chip';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { ListRowSkeleton } from '@/components/layout/PaneSkeleton';
+import { useActiveOrgId } from '../active-org';
 import { ReplyListItem } from '../ReplyListItem';
 import type { ReplyView, PromptView } from 'shared/types/views';
 import type { ReplyFeedFilters } from '@/hooks/use-reply-feed';
@@ -100,6 +101,8 @@ export function ReplyFeedPanel({
     isSearching,
     isSearchMode,
 }: ReplyFeedPanelProps) {
+    // A new prompt made from an org's dashboard defaults to posting as the org.
+    const activeOrgId = useActiveOrgId();
     // Playback (including failure handling and the shared-element staleness
     // guard) lives in `useAudioPlayback`, shared with the Prompts tab's panel.
     const queryClient = useQueryClient();
@@ -284,7 +287,7 @@ export function ReplyFeedPanel({
                                     className="h-auto py-4"
                                 />
                                 <Button asChild data-testid="inbox-empty-new-prompt">
-                                    <Link href="/prompts/new">New prompt</Link>
+                                    <Link href={activeOrgId ? `/prompts/new?org=${encodeURIComponent(activeOrgId)}` : '/prompts/new'}>New prompt</Link>
                                 </Button>
                             </>
                         ) : (

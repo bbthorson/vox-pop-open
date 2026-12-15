@@ -108,6 +108,8 @@ export function SharePromptDialog({ prompt, open, onOpenChange }: SharePromptDia
                     <DialogDescription>
                         Anyone with the link can listen and record a reply — no account needed
                         until they send it.
+                        {prompt.visibility === 'unlisted' &&
+                            ' This prompt is unlisted: it stays off your profile, but the link is not private.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -126,7 +128,9 @@ export function SharePromptDialog({ prompt, open, onOpenChange }: SharePromptDia
                         plain text so the URL stays selectable on platforms
                         where the clipboard API is unavailable. */}
                     <div className="space-y-2">
-                        <Label htmlFor="share-prompt-url">Public link</Label>
+                        <Label htmlFor="share-prompt-url">
+                            {prompt.visibility === 'unlisted' ? 'Unlisted link' : 'Public link'}
+                        </Label>
                         <div className="flex gap-2">
                             <Input
                                 id="share-prompt-url"

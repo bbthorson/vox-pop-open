@@ -104,6 +104,12 @@ describe('promptSummaryToPromptView', () => {
         expect(promptSummaryToPromptView(archived).record.status).toBe('archived');
     });
 
+    it('carries visibility, defaulting to public for a BFF that predates unlisting', () => {
+        expect(promptSummaryToPromptView(promptWireFixture()).visibility).toBe('public');
+        const unlisted = PromptSummaryWireSchema.parse({ ...promptWireFixture(), visibility: 'unlisted' });
+        expect(promptSummaryToPromptView(unlisted).visibility).toBe('unlisted');
+    });
+
     it('leaves analytics undefined when nothing was observed, and aiSummary always', () => {
         const view = promptSummaryToPromptView(promptWireFixture());
         expect(view.analytics).toBeUndefined();

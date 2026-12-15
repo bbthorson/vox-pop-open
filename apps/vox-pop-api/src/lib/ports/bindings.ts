@@ -26,6 +26,7 @@ import {
 import { postgresPersonEnrichmentsDependencies } from '../../adapters/outbound/postgres/person-enrichments-dependencies.js';
 import { postgresCallForwardingDependencies } from '../../adapters/outbound/postgres/call-forwarding-dependencies.js';
 import * as postgresPeople from '../../adapters/outbound/postgres/people-projection.js';
+import * as postgresOrgContent from '../../adapters/outbound/postgres/org-content.js';
 import { ReplyAppEnrichmentService } from '@vox-pop/hosted/services/reply-app-enrichment';
 import { PersonEnrichmentsService } from '@vox-pop/hosted/services/person-enrichments';
 import { CallForwardingService } from '@vox-pop/hosted/services/call-forwarding';
@@ -144,6 +145,9 @@ export const setPromptStatus = (postId: string, status: PromptStatus): Promise<v
 
 export const setPromptStatuses = (postIds: string[], status: PromptStatus): Promise<void> =>
     postgresPromptState.setPromptStatuses(postIds, status);
+
+export const setPromptUnlisted = (postId: string, unlisted: boolean): Promise<void> =>
+    postgresPromptState.setPromptUnlisted(postId, unlisted);
 
 export const setPromptModeration = (
     ...args: Parameters<typeof postgresPromptState.setPromptModeration>
@@ -350,3 +354,24 @@ export const recordPersonReply = (input: {
 
 export const listPeople = (ownerUid: string, limit?: number): Promise<PersonRollup[]> =>
     postgresPeople.listPeople(ownerUid, limit);
+
+// --- organizations' own content (`specs/organizations.md` § 4, migration 0023) ---
+//
+// The org → prompt index and its reverse pointer, the org's audience rollup,
+// and its shared notes and tags. Functions, like the people projection above.
+
+export type {
+    OrgPromptOwnership,
+    OrgPromptPage,
+    OrgPersonRollup,
+    OrgPersonNotes,
+} from '../../adapters/outbound/postgres/org-content.js';
+export const recordOrgPrompt = postgresOrgContent.recordOrgPrompt;
+export const getOrgPromptOwnership = postgresOrgContent.getOrgPromptOwnership;
+export const getOrgPromptOwnerships = postgresOrgContent.getOrgPromptOwnerships;
+export const listOrgPrompts = postgresOrgContent.listOrgPrompts;
+export const deleteOrgPrompts = postgresOrgContent.deleteOrgPrompts;
+export const recordOrgPersonReply = postgresOrgContent.recordOrgPersonReply;
+export const listOrgPeople = postgresOrgContent.listOrgPeople;
+export const getOrgPersonNotes = postgresOrgContent.getOrgPersonNotes;
+export const setOrgPersonNotes = postgresOrgContent.setOrgPersonNotes;

@@ -10,7 +10,13 @@ import { actingIdentity } from './acting-identity.js';
 import { ensureReplySpace } from './reply-space.js';
 import { runAfterResponse } from './after-response.js';
 import { notifyNewReply } from '../adapters/outbound/push/reply-notifications.js';
-import { getPromptAppState, incrementPromptReplyCount, setReplyRootPostId } from '../lib/ports/bindings.js';
+import {
+    getOrgPromptOwnership,
+    getPromptAppState,
+    incrementPromptReplyCount,
+    recordOrgPersonReply,
+    setReplyRootPostId,
+} from '../lib/ports/bindings.js';
 import {
     loadUserProfile,
     recordPersonReply,
@@ -292,7 +298,19 @@ async function recordAudienceReplyBestEffort(
 
     if (!ownerUid || ownerUid === authorUid) return;
 
-    await recordPersonReply({ ownerUid, personUid: authorUid, at: new Date() });
+    const at = new Date();
+    await recordPersonReply({ ownerUid, personUid: authorUid, at });
+
+    // An org's prompt also counts toward the org's shared audience
+    // (`specs/organizations.md` § 6, phase 3), with the recorder kept in the
+    // per-member breakdown. The personal row above stays: until phase 5 moves
+    // replies to the org, the recorder's own People list is still where the
+    // reply lands. Replying as another member of the same org is not skipped —
+    // only answering your own prompt is.
+    const org = await getOrgPromptOwnership(postIdFromUri(reply.root.uri));
+    if (org) {
+        await recordOrgPersonReply({ orgId: org.orgId, personUid: authorUid, memberUid: ownerUid, at });
+    }
 }
 
 /**

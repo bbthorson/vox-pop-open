@@ -229,7 +229,14 @@ function PromptRow({ prompt, isSelected, onSelect }: PromptRowProps) {
             emphasis={status === 'archived' ? 'subtle' : 'default'}
             testId="performance-row"
             title={prompt.record.title || '(untitled)'}
-            titleBadges={status === 'archived' ? <StatusBadge status="archived" /> : undefined}
+            titleBadges={
+                status === 'archived' || prompt.visibility === 'unlisted' ? (
+                    <>
+                        {status === 'archived' && <StatusBadge status="archived" />}
+                        {prompt.visibility === 'unlisted' && <StatusBadge status="unlisted" />}
+                    </>
+                ) : undefined
+            }
             metaLine={<PromptMetaLine prompt={prompt} />}
             extraRow={hasSentiment ? <SentimentBar breakdown={breakdown!} /> : undefined}
             rightSlot={

@@ -292,7 +292,8 @@ export const httpImpl = {
         // no `publicOnly` handling on the receiving end either.
         getPromptsForOrgContext: async (
             orgId: string,
-            limit: number = 100,
+            // The org list's page cap is 50 (two batched Antiphony reads).
+            limit: number = 50,
             lastPromptId?: string,
             _publicOnly: boolean = false,
         ): Promise<PromptsForOrgContextResult> =>
@@ -368,15 +369,17 @@ export const httpImpl = {
 
         // The viewer's audience, from the BFF's write-time rollup.
         //
-        // `orgId` is accepted and ignored. It only ever existed to point
-        // core-api's per-request recompute at an org's prompts; the BFF reads a
-        // viewer-keyed projection and orgs are deferred. When orgs land, the
-        // rollup gains an owner dimension rather than this read gaining a filter.
+        // With an `orgId`, the org's shared audience (membership-gated by the
+        // BFF, `specs/organizations.md` § 6 phase 3); without one, the viewer's
+        // own. The viewer always comes from the forwarded session.
         getPeopleList: async (
             _userId: string,
-            _orgId?: string | null,
+            orgId?: string | null,
         ): Promise<PeopleListResult> => {
-            return getJson('/api/v1/people', z.array(EnrichedReplierSchema));
+            return getJson(
+                orgId ? `/api/v1/organizations/${encodeURIComponent(orgId)}/people` : '/api/v1/people',
+                z.array(EnrichedReplierSchema),
+            );
         },
 
         // Aggregated org-profile page, backing the org branch of apps/public's
@@ -389,14 +392,21 @@ export const httpImpl = {
         // Every org profile has been a silent hard 404 since. `allowNull` stays:
         // a genuinely unknown slug still 404s and still means null.
         //
-        // `prompts` is empty until posts carry an `orgId` facet; see the BFF
-        // route's note.
+        // `prompts` arrive in the BFF's wire shape and are adapted like the
+        // user profile's, one at a time, so one bad prompt cannot blank the page.
         getCachedOrgProfileData: cache(async (slug: string): Promise<CachedOrgProfileDataResult> => {
-            return getJson(
+            const data = await getJson(
                 `/api/v1/organizations/slug/${encodeURIComponent(slug)}/profile`,
-                OrgProfileDataSchema.nullable(),
+                OrgProfileDataSchema.extend({ prompts: z.array(z.unknown()) }).nullable(),
                 { allowNull: true },
             );
+            if (!data) return null;
+            const prompts: PromptView[] = [];
+            for (const raw of data.prompts) {
+                const view = adaptPrompt(raw, 'org-profile');
+                if (view) prompts.push(view);
+            }
+            return { org: data.org, prompts };
         }),
     },
     users: {

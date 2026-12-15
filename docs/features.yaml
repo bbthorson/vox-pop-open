@@ -372,6 +372,28 @@
     transport — `navigator.share`/`navigator.clipboard` on web, `Share` +
     `expo-clipboard` on mobile — because those have nothing in common.
 
+- id: prompts.unlisted
+  name: Unlisted prompts
+  description: Keep a personal prompt off your public profile while its link still works for anyone you send it to.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+    - apps/vox-pop-api/migrations/0022_prompt_unlisted.sql
+    - apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx
+    - apps/web/src/components/features/prompt/CreatePromptForm.tsx
+    - apps/public/src/pages/[handle]/[promptId].astro
+  status: shipped
+  paid: false
+  ties_into: [prompts.authoring, prompts.sharing]
+  note: >-
+    Unlisted, not private: the capture page, embed, OG card and oEmbed all work
+    by link, and the page sends `noindex`. Left out of
+    `GET /prompts/by-author/{authorId}` for every caller, which is also what the
+    sitemap and profile card read. Chosen at creation (web's "Show on my
+    profile" box, ticked by default) or later from the prompt pane. Not on
+    mobile yet. Personal prompts only; org prompts are public records on the
+    group host. Decision: `docs/decisions/unlisted-prompts.md`.
+
 - id: prompts.live-limit
   name: One live prompt on free
   description: Would have capped free accounts at a single live prompt at a time.
@@ -714,16 +736,23 @@
   layer: hosted
   surfaces:
     - apps/vox-pop-api/src/adapters/inbound/rest/organizations.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/org-people.ts
+    - apps/vox-pop-api/src/adapters/outbound/postgres/org-content.ts
+    - apps/web/src/components/features/dashboard/active-org.tsx
     - packages/hosted/services/organizations.ts
-  status: planned
+  status: building
   paid: true
   tier: creator_pro
   rationale: willingness_to_pay
   ties_into: [identity.public-profile]
   doc: docs/features/organizations-create.md
   note: >-
-    Still blocked on UI — there is no create/manage surface, and the API has no
-    tier check. The record default is FIXED (2026-08-13): createOrganization
+    Phases 1-4 of specs/organizations.md built 2026-12-15: prompts posted as an
+    org, the org's prompt list and public profile, its shared audience, and
+    shared notes and tags, behind the dashboard's org switcher. The spend is
+    gated where it starts, at POST /organizations (requireCreatorPro); every
+    org-scoped route is membership-gated. Org prompts cannot be unlisted yet.
+    Still blocked on UI for create/manage — there is no create/manage surface. The record default is FIXED (2026-08-13): createOrganization
     minted every org at tier 'business', the entry PAID tier, with no
     subscription behind it, so an org-tier gate would have admitted all of them.
     Now 'free'. The gate itself waits on the UI.

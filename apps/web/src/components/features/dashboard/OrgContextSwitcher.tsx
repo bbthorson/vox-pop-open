@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import { Building2, ChevronDown, User } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import {
@@ -10,7 +9,6 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@vox-pop/ui/components/ui/dropdown-menu';
-import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { cn } from '@vox-pop/ui/lib/utils';
 
 interface OrgOption {
@@ -26,35 +24,28 @@ interface OrgContextSwitcherProps {
 }
 
 /**
- * Org context switcher for the dashboard header.
- * Only renders when the user belongs to 2+ orgs.
+ * Org context switcher for the dashboard header. Renders for anyone in at
+ * least one org: "Personal" is always the other choice.
  *
- * NOT MOUNTED: `UnifiedDashboardClient` keeps it behind `ORG_SWITCHER_ENABLED`
- * (`docs/ux-audit-2026-07.md` M3). The switch-org endpoint verifies membership
- * but stores nothing and re-issues no session, so this has never changed the
- * viewer's context. Before turning it on: make the BFF re-mint the session with
- * the new `currentOrg`, replace the `router.refresh()` below with a hard reload
- * (a soft refresh re-renders with the old cookie), and report a failed switch
- * instead of only logging it.
+ * The context is the `?org=` search param (`active-org.tsx`), so switching is a
+ * navigation, not an API call: the page re-renders on the server for the new
+ * context, which validates the org against the viewer's memberships. A HARD
+ * navigation, so every client cache seeded for the old context is thrown away
+ * rather than shown under the new one. The other dashboard params are dropped
+ * with it: a deep-linked prompt or person may not exist in the other context.
  */
 export function OrgContextSwitcher({ currentOrgId, orgs }: OrgContextSwitcherProps) {
-    const router = useRouter();
-    const authenticatedApi = useAuthenticatedApi();
-
-    const handleSwitch = useCallback(async (orgId: string | null) => {
+    const handleSwitch = useCallback((orgId: string | null) => {
         if (orgId === currentOrgId) return;
+        const url = new URL(window.location.href);
+        url.search = '';
+        if (orgId) url.searchParams.set('org', orgId);
+        const tab = new URL(window.location.href).searchParams.get('tab');
+        if (tab) url.searchParams.set('tab', tab);
+        window.location.assign(url.toString());
+    }, [currentOrgId]);
 
-        try {
-            await authenticatedApi.post('/users/switch-org', { orgId });
-            // See the docblock: this does not yet pick up a new context.
-            router.refresh();
-        } catch (err) {
-            console.error('[OrgContextSwitcher] Failed to switch org:', err);
-        }
-    }, [authenticatedApi, currentOrgId, router]);
-
-    // Don't render if user has fewer than 2 orgs
-    if (orgs.length < 2) return null;
+    if (orgs.length < 1) return null;
 
     const currentOrg = currentOrgId ? orgs.find(o => o.id === currentOrgId) : null;
     const label = currentOrg ? currentOrg.name : 'Personal';

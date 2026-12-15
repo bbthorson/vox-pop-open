@@ -15,18 +15,25 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { requireCreatorPro } from '../../../middleware/require-tier.js';
 import { RESERVED_HANDLES } from '../../../lib/handle-validation.js';
-import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
+import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { OrganizationView, OrganizationViewPublic } from '../../../lib/openapi-components.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
+import { registerOrgPeopleRoutes } from './org-people.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
-import { listAntiphonyPosts } from '../../../lib/antiphony-client.js';
-import { resolvePromptAuthors, unknownPromptAuthor } from '../../../lib/prompt-author.js';
+import { getAntiphonyPosts } from '../../../lib/antiphony-client.js';
+import type { Context } from 'hono';
+import { logger } from '../../../lib/logger.js';
+import { resolvePromptAuthors, unknownPromptAuthor, visibleAuthorDid } from '../../../lib/prompt-author.js';
 import {
     AntiphonyPromptSummarySchema,
     postIdFromUri,
+    type AntiphonyPostView,
 } from '../../../lib/antiphony-post-view.js';
 import {
+    deleteOrgPrompts,
     getPromptAppStates,
+    getPromptEnrichmentRollups,
+    listOrgPrompts,
     organizationService,
 } from '../../../lib/ports/bindings.js';
 
@@ -76,6 +83,9 @@ const jsonBody = <T extends z.ZodTypeAny>(schema: T) => ({
     body: { content: { 'application/json': { schema } } },
 });
 
+/** How many of an org's newest prompts its public profile page shows. */
+const ORG_PROFILE_PROMPTS = 50;
+
 const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
 // ---------------------------------------------------------------------------
@@ -90,12 +100,11 @@ const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 // every org) since the core-api removal, quietly, because the failure mode was
 // indistinguishable from "no such org".
 //
-// `prompts` is empty for the same reason `GET /{orgId}/prompts` is viewer-scoped
-// — no post carries an `orgId` facet yet and the platform has no filter for one
-// (see that route's note). Returning the org with an empty prompt list restores
-// the page and degrades honestly; it fills in on its own once org-tagged posts
-// exist. The alternative — keep 404ing — hides a real org behind a "not found"
-// that is simply untrue.
+// `prompts` are the org's live, public prompts (`specs/organizations.md` § 6,
+// phase 2), read from the `org_prompts` index and hydrated anonymously: the
+// newest `ORG_PROFILE_PROMPTS` of them, minus anything archived or hidden by an
+// operator. An org prompt cannot be unlisted yet, but the filter covers it so
+// the day one can, this page already keeps it off.
 //
 // Public: no auth. Registered before `/slug/{slug}` so the literal `/profile`
 // tail wins.
@@ -107,17 +116,18 @@ const orgProfileRoute = createAppRoute({
     operationId: 'getOrganizationProfileBySlug',
     summary: 'Public organization profile payload',
     description:
-        'Public (no auth). Returns the organization plus its public prompts. `prompts` is currently ' +
-        'always empty pending the `orgId` post facet — see the note above this route.',
+        'Public (no auth). Returns the organization plus its newest live, public prompts, in the same wire ' +
+        'shape as `GET /api/v1/prompts/by-author/{authorId}`.',
     security: [],
     middleware: [rateLimit(RATE_LIMITS.read)] as const,
     request: { params: SlugParam },
     responses: {
         200: jsonResponse(
-            z.object({ org: OrganizationViewPublic, prompts: z.array(z.unknown()) }),
+            z.object({ org: OrganizationViewPublic, prompts: z.array(AntiphonyPromptSummarySchema) }),
             'The organization and its public prompts',
         ),
         404: errorResponse('Organization not found'),
+        502: errorResponse('Antiphony upstream error'),
     },
 });
 
@@ -134,8 +144,39 @@ app.openapi(orgProfileRoute, async (c) => {
     // status, owner uid, and the DNS verification token that proves control of
     // the org's domain. This route has no auth at all, so returning the view as
     // hydrated published every one of them to anyone who could guess a slug.
+    const page = await listOrgPrompts(org.record.id, ORG_PROFILE_PROMPTS);
+    const hydrated = await hydrateOrgPrompts(c, page.items.map((item) => item.postId), undefined);
+    if (!hydrated.ok) {
+        return c.json(errorEnvelope(c, 'Antiphony upstream error'), 502);
+    }
+    const [appStates, authors] = await Promise.all([
+        getPromptAppStates(hydrated.items.map((item) => item.postId)),
+        resolvePromptAuthors(hydrated.items.map((item) => item.authorId)),
+    ]);
+    const prompts = hydrated.items
+        .filter((item) => item.kind === 'prompt')
+        .map(({ postId, authorDid, ...item }) => {
+            const state = appStates.get(postId);
+            const author = authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId);
+            const did = visibleAuthorDid(authorDid, author, false);
+            return {
+                item: {
+                    ...item,
+                    ...(did ? { authorDid: did } : {}),
+                    author,
+                    replyCount: state?.replyCount ?? 0,
+                    lastReplyAt: state?.lastReplyAt,
+                    status: state?.status ?? 'live',
+                    visibility: state?.unlisted ? ('unlisted' as const) : ('public' as const),
+                },
+                hidden: state?.moderationHidden === true,
+            };
+        })
+        .filter(({ item, hidden }) => item.status === 'live' && !hidden && item.visibility === 'public')
+        .map(({ item }) => item);
+
     return c.json(
-        { success: true as const, data: { org: toOrganizationViewPublic(org), prompts: [] } },
+        { success: true as const, data: { org: toOrganizationViewPublic(org), prompts } },
         200,
     );
 });
@@ -210,40 +251,64 @@ app.openapi(listMembersRoute, async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /{orgId}/prompts — the viewer's prompts in an org context
+// Org prompt hydration — shared by the member list and the public profile
 // ---------------------------------------------------------------------------
 //
-// Served NATIVELY. It previously proxied to `/api/v1/organizations/{orgId}/
-// prompts` on core-api; when core-api was deleted (Stream 4 E2) the call was
-// re-pointed at Antiphony along with everything else, but Antiphony has no
-// organizations surface at all — orgs are a Vox Pop app construct. So the proxy
-// could only ever fail, and because apps/web's `getPromptsForOrgContext` reads
-// this without `allowNull`, that failure THREW and took the whole dashboard RSC
-// render down for any user with an active org.
+// An org's prompts are the `org_prompts` index (`specs/organizations.md` § 6,
+// phase 2): Antiphony has no org filter, so the index names the posts and
+// `getAntiphonyPosts` reads them back by id, 25 to a batch, the batches in
+// parallel. Everything Vox Pop holds (app state, authors) is one batched read
+// each too.
 //
-// ## What it returns today, and why it isn't org-wide yet
+// A post Antiphony leaves out is gone (deleted upstream, its author erased, or
+// never ours): it is dropped from the answer and its index row pruned (§ 7).
+// Antiphony answers an error rather than leaving a post out when a read
+// fails, so pruning on `missing` is safe. Any failed batch fails the whole
+// read rather than returning a page with holes, since a short page reads as
+// "the org has fewer prompts", which is untrue.
+
+/** The most prompts one org page or profile render reads: two `getPosts` batches. */
+const ORG_PROMPT_PAGE_MAX = 50;
+
+type HydratedOrgPrompts =
+    | { ok: true; items: (AntiphonyPostView & { postId: string })[] }
+    | { ok: false; status: number };
+
+async function hydrateOrgPrompts(
+    c: Context,
+    postIds: string[],
+    actingActor: string | undefined,
+): Promise<HydratedOrgPrompts> {
+    const result = await getAntiphonyPosts(c, postIds, { actingActor });
+    if (!result.ok || !result.data) {
+        logger.warn(
+            { requestId: c.get('requestId'), upstreamStatus: result.status },
+            '[organizations/prompts] org prompt read failed',
+        );
+        return { ok: false, status: result.status };
+    }
+    const { posts, missing } = result.data;
+    if (missing.length > 0) {
+        // Best effort: a failed prune only means the next read prunes again.
+        await deleteOrgPrompts(missing).catch((err: unknown) =>
+            logger.warn({ requestId: c.get('requestId'), missing, err }, '[organizations/prompts] prune failed'),
+        );
+    }
+    return { ok: true, items: posts.map((p) => ({ ...p, postId: postIdFromUri(p.uri) })) };
+}
+
+// ---------------------------------------------------------------------------
+// GET /{orgId}/prompts — the org's prompts, for its members
+// ---------------------------------------------------------------------------
 //
-// The target model is: a post is always authored BY the individual who recorded
-// it, but may be created UNDER an org, and is then visible to that org's other
-// members. The storage facet for exactly this already exists — `orgId` on
-// `AudioPostRecordSchema` ("Optional org context (facet)"), indexed but not part
-// of the public lexicon.
+// Served natively (orgs are a Vox Pop construct; Antiphony has no organizations
+// surface). Every member sees every prompt the org owns, whoever recorded it —
+// the org is the owner, the recorder is only the author (§ 1). Archived prompts
+// stay in, like the owner's own `GET /api/v1/prompts`: it is the org's
+// inventory, and the dashboard's "show archived" toggle filters client-side.
 //
-// Two things are missing before org-wide listing can work, and BOTH are outside
-// this service:
-//   1. Nothing writes the facet — `CreateAudioPostRequestSchema` has no `orgId`,
-//      so no post carries one.
-//   2. Nothing can query it — Antiphony's `GET /posts` takes only
-//      `kind`/`rootAuthor`/`limit`/`cursor` (verified 2026-07-17; see the note
-//      in `replies.ts`). There is no `?orgId=` filter to call.
-//
-// Until Antiphony grows that filter, this returns the VIEWER'S OWN prompts,
-// behind a real org-membership gate. That is honest and useful (the dashboard
-// shows you your prompts) rather than empty, it keeps the endpoint a live seam
-// instead of a stub, and widening it later is a one-line query change here —
-// swap the `kind=prompt` acting-actor read for an `orgId=<orgId>` read once the
-// upstream supports it. The membership gate below is already the correct gate
-// for that wider result, so it does not need revisiting then.
+// The engagement rollup is the recorder's alone for now: it is AI enrichment of
+// replies addressed to them (§ 7, phase 5 moves replies to the org).
 //
 // Registered before `/{orgId}` so the literal `/prompts` tail wins.
 
@@ -252,30 +317,34 @@ const orgPromptsRoute = createAppRoute({
     path: '/{orgId}/prompts',
     tags: ['Organizations'],
     operationId: 'listOrganizationPrompts',
-    summary: "List the viewer's prompts in an organization context",
+    summary: "List an organization's prompts",
     description:
-        "Requires membership of `{orgId}` (403 otherwise). Returns the viewer's own prompts, composed " +
-        "with the BFF's `replyCount`/`lastReplyAt` app-enrichment — the same wire shape as " +
-        '`GET /api/v1/prompts`. Org-WIDE listing (other members\' posts created under this org) is ' +
-        'pending an `orgId` filter on the platform; see the note above this route.',
+        'Requires membership of `{orgId}` (403 otherwise). Returns every prompt the organization owns, ' +
+        'whoever recorded it, newest first, composed with the same app state as `GET /api/v1/prompts`. ' +
+        '`engagement` is present only on prompts the viewer recorded.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: OrgIdParam,
         query: z.object({
-            limit: z.coerce.number().int().min(1).max(100).optional().openapi({ description: '1–100 (default 20)' }),
-            cursor: z.string().optional().openapi({ description: 'Pagination cursor — the last post id from the prior page' }),
+            limit: z.coerce
+                .number()
+                .int()
+                .min(1)
+                .max(ORG_PROMPT_PAGE_MAX)
+                .optional()
+                .openapi({ description: `1–${ORG_PROMPT_PAGE_MAX} (default 20)` }),
+            cursor: z.string().optional().openapi({ description: 'Pagination cursor — `nextCursor` from the prior page' }),
         }),
     },
     responses: {
         200: jsonResponse(
             z.object({ items: z.array(AntiphonyPromptSummarySchema), nextCursor: z.string().nullable() }),
-            'Composed prompts for the org context',
+            "The organization's prompts",
         ),
         400: errorResponse('Invalid query parameters'),
         401: errorResponse('Not authenticated'),
         403: errorResponse('Not a member of this organization'),
         502: errorResponse('Antiphony upstream error'),
-        503: errorResponse('Antiphony client not configured'),
     },
 });
 
@@ -284,52 +353,52 @@ app.openapi(orgPromptsRoute, async (c) => {
     const { orgId } = c.req.valid('param');
     const { limit, cursor } = c.req.valid('query');
 
-    // Membership gate — the same check `GET /{orgId}/members` uses. core-api ran
-    // this upstream; serving natively means we own it, and it is the gate the
-    // eventual org-wide read needs too.
     const role = await organizationService.getMemberRole(orgId, uid);
     if (!role) {
         return c.json(errorEnvelope(c, 'Not a member of this organization'), 403);
     }
 
-    const effectiveLimit = limit ?? 20;
-    const result = await listAntiphonyPosts(
-        c,
-        { kind: 'prompt', limit: effectiveLimit, cursor },
-        { actingActor: uid },
-    );
-    if (!result.ok || !result.data) {
-        return c.json(
-            result.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),
-            narrowUpstreamStatus(result.status, [400, 401, 503] as const),
-        );
+    const page = await listOrgPrompts(orgId, limit ?? 20, cursor);
+    const hydrated = await hydrateOrgPrompts(c, page.items.map((item) => item.postId), uid);
+    if (!hydrated.ok) {
+        return c.json(errorEnvelope(c, 'Antiphony upstream error'), 502);
     }
 
-    // Same composition as `GET /api/v1/prompts` — one batched app-state read and
-    // one batched author read, no per-item hydration.
-    const { items, nextCursor } = result.data;
-    const [appStates, authors] = await Promise.all([
-        getPromptAppStates(items.map((item) => postIdFromUri(item.uri))),
-        resolvePromptAuthors(items.map((item) => item.authorId)),
+    // One batched read per Vox Pop source, never per item.
+    const postIds = hydrated.items.map((item) => item.postId);
+    const ownPostIds = hydrated.items.filter((item) => item.authorId === uid).map((item) => item.postId);
+    const [appStates, authors, rollups] = await Promise.all([
+        getPromptAppStates(postIds),
+        resolvePromptAuthors(hydrated.items.map((item) => item.authorId)),
+        getPromptEnrichmentRollups(ownPostIds),
     ]);
-    const composed = items.map((item) => {
-        const state = appStates.get(postIdFromUri(item.uri));
+    const composed = hydrated.items.map(({ postId, authorDid, ...item }) => {
+        const state = appStates.get(postId);
+        const author = authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId);
+        const isAuthor = item.authorId === uid;
+        const did = visibleAuthorDid(authorDid, author, isAuthor);
         return {
             ...item,
-            author: authors.get(item.authorId) ?? unknownPromptAuthor(item.authorId),
+            ...(did ? { authorDid: did } : {}),
+            author,
             replyCount: state?.replyCount ?? 0,
             lastReplyAt: state?.lastReplyAt,
             status: state?.status ?? 'live',
+            visibility: state?.unlisted ? ('unlisted' as const) : ('public' as const),
             // Absent stays absent — see `AntiphonyPromptSummarySchema`. A `?? 0`
             // here would report "seen zero times" for every prompt that predates
             // the counters.
             views: state?.viewCount,
             listens: state?.listenCount,
+            engagement: isAuthor ? rollups.get(postId) : undefined,
         };
     });
 
-    return c.json({ success: true as const, data: { items: composed, nextCursor } }, 200);
+    return c.json({ success: true as const, data: { items: composed, nextCursor: page.nextCursor } }, 200);
 });
+
+// The org's shared audience and notes (phases 3 and 4) — `org-people.ts`.
+registerOrgPeopleRoutes(app);
 
 // ---------------------------------------------------------------------------
 // GET /{orgId} — org details

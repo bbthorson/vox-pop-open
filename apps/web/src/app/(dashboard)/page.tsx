@@ -74,16 +74,23 @@ export default async function DashboardPage(props: PageProps) {
   // render error.
   const session = await requireSession();
   const currentUserId = session.uid;
-  const currentOrg = (session.currentOrg as string) || null;
 
-  // Fetch prompts, people, user's orgs, AND (conditionally) the first page
-  // of the replies feed — all in parallel.
-  const [prompts, enrichedRepliers, userOrgs, repliesFeedFirstPage] = await Promise.all([
+  // The org context comes from `?org=`, honoured only for an org the viewer
+  // belongs to (`components/features/dashboard/active-org.tsx`). Not the
+  // session's `currentOrg` claim: switching never re-mints the session, so the
+  // claim does not follow a switch. The memberships are read first because
+  // the prompt and people reads below depend on which context won.
+  const userOrgs = await serverProxy.organizations.getUserOrganizations(currentUserId);
+  const requestedOrg = str(searchParams?.org);
+  const currentOrg = requestedOrg && userOrgs.some((o) => o.record.id === requestedOrg) ? requestedOrg : null;
+
+  // Fetch prompts, people AND (conditionally) the first page of the replies
+  // feed — all in parallel.
+  const [prompts, enrichedRepliers, repliesFeedFirstPage] = await Promise.all([
     currentOrg
       ? serverProxy.prompts.getPromptsForOrgContext(currentOrg)
       : serverProxy.prompts.getPromptsForUser(currentUserId),
     serverProxy.feeds.getPeopleList(currentUserId, currentOrg),
-    serverProxy.organizations.getUserOrganizations(currentUserId),
     shouldHydrateRepliesFeed
       ? serverProxy.replies
           .getFeed(
@@ -153,7 +160,8 @@ export default async function DashboardPage(props: PageProps) {
   // here means all three tabs share one hydration pattern: page.tsx seeds,
   // `<HydrationBoundary>` ships the dehydrated state, client hooks read with
   // `refetchOnMount: false`.
-  queryClient.setQueryData(['prompts', ''], {
+  // In an org context the key carries the org, matching `useDashboardData`.
+  queryClient.setQueryData(currentOrg ? ['prompts', '', currentOrg] : ['prompts', ''], {
     pages: [{ items: prompts, nextCursor: null }],
     pageParams: [undefined],
   });

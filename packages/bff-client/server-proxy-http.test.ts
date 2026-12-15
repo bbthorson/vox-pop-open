@@ -673,7 +673,7 @@ describe('serverProxy httpImpl — BFF reads', () => {
         expect(url).toBe('https://bff.example.com/api/v1/people');
     });
 
-    it('ignores the orgId arg — the projection is viewer-keyed, so it always reads /people', async () => {
+    it('reads the org audience for an orgId, and the viewer\'s own without one', async () => {
         sessionPresent('bff-session');
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
@@ -682,13 +682,11 @@ describe('serverProxy httpImpl — BFF reads', () => {
         });
         vi.stubGlobal('fetch', fetchMock);
 
-        // Orgs are deferred and the write-time rollup is keyed by owner uid only;
-        // `orgId` existed to point core-api's per-request recompute at an org's
-        // prompts, and that path is gone. The arg is accepted and dropped.
         await httpImpl.feeds!.getPeopleList!('ignored-uid', 'org-7');
+        await httpImpl.feeds!.getPeopleList!('ignored-uid', null);
 
-        const [url] = fetchMock.mock.calls[0];
-        expect(url).toBe('https://bff.example.com/api/v1/people');
+        expect(fetchMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/organizations/org-7/people');
+        expect(fetchMock.mock.calls[1][0]).toBe('https://bff.example.com/api/v1/people');
     });
 
     // ---- F5.5: the PUBLIC profile's prompt list moved to the BFF (Antiphony

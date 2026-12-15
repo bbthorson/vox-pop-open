@@ -11,6 +11,7 @@ import { useAuthedQuery } from '@/hooks/use-authed-query';
 import { RELATIONSHIPS_TAB_LABEL, type PeopleSortKey } from 'shared/types/people';
 import type { EnrichedReplier } from 'shared/types/views';
 import type { PersonDrillIn } from '@/lib/person-drill-in';
+import { peopleListPath } from './active-org';
 
 interface PeopleListData {
   enrichedRepliers: EnrichedReplier[];
@@ -56,12 +57,10 @@ export function PeoplePageClient({
   // cache shape stable across hydration and refetch.
   //
   // **The path is `/people`, not `/people/list` (Stream 4 F7 H).** The old path
-  // existed on no service at all — not core-api, not the BFF — so the refetch
-  // 404'd and the tab silently kept showing the SSR seed until it errored out.
-  // The BFF's `GET /people` is viewer-scoped from the token and drops the
-  // `?orgId=` filter entirely: orgs are deferred, and that param existed only to
-  // scope core-api's per-request recompute across an org's prompts. `currentOrgId`
-  // stays in the queryKey so an org switch still busts the cache.
+  // existed on no service at all, so the refetch 404'd and the tab silently kept
+  // showing the SSR seed until it errored out. In an org context it is the org's
+  // shared audience instead (`/organizations/{orgId}/people`), matching the
+  // server seed's `getPeopleList(uid, orgId)`.
   const { data, isLoading, isAuthHydrating, isError, refetch } = useAuthedQuery({
     queryKey: ['people-list', currentOrgId ?? null],
     queryFn: async (): Promise<PeopleListData> => {
@@ -71,7 +70,7 @@ export function PeoplePageClient({
       // into `{ enrichedRepliers }` so the cache shape matches the SSR seed in
       // dashboard/page.tsx (`{ enrichedRepliers }`), keeping hydration + refetch
       // consistent.
-      const enrichedRepliers = await authenticatedApi.getData<EnrichedReplier[]>('/people');
+      const enrichedRepliers = await authenticatedApi.getData<EnrichedReplier[]>(peopleListPath(currentOrgId));
       return { enrichedRepliers: enrichedRepliers ?? [] };
     },
     staleTime: TIMING.STALE_TIME.PEOPLE_LIST,

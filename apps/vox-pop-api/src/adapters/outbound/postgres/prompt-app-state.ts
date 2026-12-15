@@ -23,6 +23,7 @@ const StateRowSchema = z.object({
     view_count: sqlNumber.nullable(),
     listen_count: sqlNumber.nullable(),
     moderation_hidden_at: sqlDate.nullable(),
+    unlisted_at: sqlDate.nullable(),
 });
 type StateRow = z.infer<typeof StateRowSchema>;
 
@@ -44,6 +45,8 @@ function rowToState(row: StateRow): PromptAppState {
         // Only ever `true` or absent, so the many callers that build a state by
         // hand (and every test fixture) keep meaning "not hidden".
         ...(row.moderation_hidden_at ? { moderationHidden: true } : {}),
+        // Same convention: present only when the owner unlisted the prompt.
+        ...(row.unlisted_at ? { unlisted: true } : {}),
     };
 }
 
@@ -72,7 +75,7 @@ export async function getPromptAppStates(postIds: string[]): Promise<Map<string,
     // array parameter the way the test harness does".
     const rows = parseRows(StateRowSchema, await getSql()`
         SELECT post_id, reply_count, last_reply_at, status, view_count, listen_count,
-               moderation_hidden_at
+               moderation_hidden_at, unlisted_at
         FROM prompt_app_state
         WHERE post_id = ANY(${uniqueIds}::text[])
     `);
@@ -127,6 +130,35 @@ export async function setPromptStatuses(postIds: string[], status: PromptStatus)
         ON CONFLICT (post_id) DO UPDATE
             SET status     = EXCLUDED.status,
                 updated_at = now()
+    `;
+}
+
+/**
+ * Keep a prompt off its owner's public profile, or put it back (migration
+ * 0022). The prompt stays readable by anyone with its link; only the public
+ * list leaves it out.
+ *
+ * An upsert for the same reason `setPromptStatus` is one, touching only
+ * `unlisted_at`. Re-unlisting keeps the original timestamp rather than moving
+ * it, since nothing about the prompt changed. Ownership is the CALLER's job.
+ */
+export async function setPromptUnlisted(postId: string, unlisted: boolean): Promise<void> {
+    if (unlisted) {
+        await getSql()`
+            INSERT INTO prompt_app_state (post_id, unlisted_at)
+            VALUES (${postId}, now())
+            ON CONFLICT (post_id) DO UPDATE
+                SET unlisted_at = COALESCE(prompt_app_state.unlisted_at, now()),
+                    updated_at  = now()
+        `;
+        return;
+    }
+    // No row means already listed; nothing to write.
+    await getSql()`
+        UPDATE prompt_app_state
+            SET unlisted_at = NULL,
+                updated_at  = now()
+        WHERE post_id = ${postId}
     `;
 }
 

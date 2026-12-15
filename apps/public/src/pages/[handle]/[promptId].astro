@@ -57,6 +57,8 @@ let description: string;
 let ogImage: string | undefined;
 /** oEmbed discovery — see the `<link>` below. Only for a page that resolves. */
 let oembedHref: string | undefined;
+/** The author unlisted this prompt — see the `noindex` meta below. */
+let noindex = false;
 
 if (notFound || !prompt || !targetUser) {
   Astro.response.status = 404;
@@ -70,6 +72,13 @@ if (notFound || !prompt || !targetUser) {
   ogTitle = prompt.record.title;
   description = prompt.record.description || `Record a voice reply to ${displayName}'s prompt.`;
   ogImage = new URL(`/og/${canonical}/${promptId}.png`, Astro.url).href;
+  // An unlisted prompt is open to whoever has the link, but its author kept it
+  // off their profile and out of the sitemap, so a leaked link must not make it
+  // a search result. The header covers crawlers that never parse the page.
+  if (prompt.visibility === 'unlisted') {
+    noindex = true;
+    Astro.response.headers.set('X-Robots-Tag', 'noindex');
+  }
   oembedHref = new URL(
     `/api/oembed?format=json&url=${encodeURIComponent(pageUrl)}`,
     Astro.url,
@@ -90,6 +99,7 @@ if (notFound || !prompt || !targetUser) {
       title={ogTitle}
     />
   )}
+  {noindex && <meta slot="head" name="robots" content="noindex" />}
   {notFound || !prompt || !targetUser ? (
     <NotFoundNotice client:load />
   ) : (

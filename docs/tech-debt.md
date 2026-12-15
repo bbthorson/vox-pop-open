@@ -193,7 +193,7 @@ if you're looking for one that used to be here.
 | — | **Bulk data export** doesn't exist (per-reply download does) | Step 1 **shipped 2026-08-06**; the privacy-policy risk is closed. **Delivery shape 2026-09-13: API-only (leaning)** | Bulk export (audio-only, decided) — API-only may dissolve the "where does the work run" problem entirely, and promotes Open Design Question #4 to blocking; see § Data export |
 | — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
 | — | **Telephony greeting** plays the owner's recording via Antiphony — never heard on a real call | What is left of Drift #9 ([archived](archive/tech-debt-resolved-2026H2.md#9-appsaudio-rendition-rejects-every-request-it-receives---closed-2026-08-20-the-service-is-deleted--issue)); flag deployed, unobserved | One real inbound call. See § Telephony greeting from Antiphony's rendition |
-| — | Org-scoped prompts return viewer-scoped/empty content | **Unblocked 2026-08-06**; design decided 2026-10-11 (org DIDs, per-prompt reply spaces); **prompts stay public** (stated invariant) | Phases 1–2 of `specs/organizations.md`: write the app-tier org→post index, then read it. Orgs scope the *relationship data*, not the posts. See § Org-scoped prompts |
+| ✅ | ~~Org-scoped prompts return viewer-scoped/empty content~~ | **Built 2026-12-15**: phases 1–4 of `specs/organizations.md` (org→post index, org prompt reads, org audience, org notes) | Done. Open follow-ups (recorder departure/erasure, admin management, org unlisting) are in `specs/organizations.md` § 2. See § Org-scoped prompts |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
 | — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
 | — | **Reply-root backfill** for the prompt `analytics` rollup | Rollup built 2026-10-04 ([archived](archive/tech-debt-resolved-2026H2.md#the-analytics-rollup-is-declared-on-every-prompt-and-written-by-nothing---closed-2026-10-04)); backfill not run | Run `backfill-reply-roots.ts` (or `backfill-reply-followups.ts`) against production, or older replies stay out of the numbers. See § Production backfill of reply roots |
@@ -544,7 +544,14 @@ its audience is developers who can't be served yet; it comes back when the publi
 API and its docs exist. This matters here because it's what promotes data
 portability from a nice-to-have into the load-bearing no-lock-in story.
 
-### Org-scoped prompts — the `orgId` post facet is never written or queryable — `[issue]`
+### Org-scoped prompts — the `orgId` post facet is never written or queryable — `[resolved]`
+
+> ✅ **BUILT 2026-12-15.** Phases 1–4 of `specs/organizations.md`: `POST /prompts`
+> takes `orgId`, the app-tier `org_prompts` index makes the prompt the org's,
+> and the org's prompt list, public profile, audience and notes read from it.
+> No Antiphony facet was needed. One correction to the note below: "a prompt is
+> a public link, always" was narrowed on 2026-12-14 for personal prompts, which
+> can be unlisted; org prompts cannot, yet. What follows is history.
 
 Raised 2026-07-26 during the BFF audit, while repairing the two org routes that
 had been proxying to Antiphony (see below for why they were broken).

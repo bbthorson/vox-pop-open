@@ -329,6 +329,18 @@ from the phone and one shared from the dashboard are identical; only
 `navigator.share`-vs-`Share` and `navigator.clipboard`-vs-`expo-clipboard` live
 in `src/lib/prompt-share.ts`.
 
+**Unlisted prompts: not on mobile yet.** On web a creator can publish a prompt
+unlisted (the composer's *Show on my profile* box, sent as
+`visibility: "unlisted"` on `POST /prompts`) and flip it later
+(`PATCH /prompts/{postId}/visibility`); see
+`docs/decisions/unlisted-prompts.md`. The phone has neither: its composer
+publishes every prompt listed, and the prompt screen has no toggle or badge. The
+wire already carries `visibility` on every prompt read, and nothing here parses
+strictly, so the field is ignored until the UI reads it. To build: the same
+checkbox in `app/prompts/new.tsx` (ticked by default), a toggle and an
+*Unlisted* badge on the prompt screen, and "Unlisted link" in
+`SharePromptSheet`.
+
 **Settings.** The hub and `/settings/{segment}` routing are live, driven by
 `SETTINGS_SECTIONS` in `@vox-pop/shared/types/settings` — the same registry
 apps/web renders, so a deep link written for one platform resolves on the other.

@@ -3,6 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 import { usePromptCreation } from './use-prompt-creation';
 import { ApiError } from '@vox-pop/bff-client/client';
 import { TIER_REQUIRED } from 'shared/types/features';
+import { toast } from 'sonner';
 
 /**
  * Create-prompt, post-Stream-4-F7-H: there is exactly ONE backend. The
@@ -87,6 +88,50 @@ describe('usePromptCreation', () => {
     });
     await submit(second, new Blob(['x'], { type: 'audio/webm' }));
     expect(mockApiPostData.mock.calls[1][1]).toMatchObject({ processing: { denoise: true } });
+  });
+
+  it('publishes listed by default, and unlisted in the create itself when the box is unticked', async () => {
+    const { result } = renderHook(() => usePromptCreation());
+    expect(result.current.state.listed).toBe(true);
+
+    await submit(result, new Blob(['x'], { type: 'audio/webm' }));
+    expect(mockApiPostData.mock.calls[0][1]).not.toHaveProperty('visibility');
+
+    mockApiPostData.mockResolvedValueOnce({ postId: 'antiphony-post-2', visibility: 'unlisted' });
+    const second = renderHook(() => usePromptCreation()).result;
+    await act(async () => {
+      second.current.actions.setListed(false);
+    });
+    await submit(second, new Blob(['x'], { type: 'audio/webm' }));
+    expect(mockApiPostData.mock.calls[1][1]).toMatchObject({ visibility: 'unlisted' });
+  });
+
+  it('posts as an org when one is picked, and never unlisted', async () => {
+    const { result } = renderHook(() => usePromptCreation());
+    await act(async () => {
+      result.current.actions.setListed(false);
+      result.current.actions.setOrgId('org-1');
+    });
+
+    await submit(result, new Blob(['x'], { type: 'audio/webm' }));
+
+    const body = mockApiPostData.mock.calls[0][1];
+    expect(body).toMatchObject({ orgId: 'org-1' });
+    expect(body).not.toHaveProperty('visibility');
+  });
+
+  it('warns, without failing the publish, when the BFF could not unlist it', async () => {
+    const warning = vi.spyOn(toast, 'warning');
+    mockApiPostData.mockResolvedValueOnce({ postId: 'antiphony-post-3', visibility: 'public' });
+    const { result } = renderHook(() => usePromptCreation());
+    await act(async () => {
+      result.current.actions.setListed(false);
+    });
+
+    await submit(result, new Blob(['x'], { type: 'audio/webm' }));
+
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('it is on your profile'), expect.anything());
+    expect(result.current.state.promptSubmitted).toBe(true);
   });
 
   it('turns a TIER_REQUIRED refusal into the upsell state, not an error, and keeps the recording', async () => {

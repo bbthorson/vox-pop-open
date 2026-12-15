@@ -29,6 +29,7 @@ import { maskPhoneNumber } from 'shared/utils/phone-mask';
 import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
 import { PersonPromptsSection, PublicPageLink } from './PersonPrompts';
 import { profilePublicUrl } from '@/lib/prompt-share';
+import { personNotesPath, useActiveOrgId } from '../active-org';
 
 interface ReplyFeedPage {
     items: ReplyView[];
@@ -69,6 +70,10 @@ const noop = () => {};
  */
 export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOpenPrompt = noop }: PersonDetailPanelProps) {
     const authenticatedApi = useAuthenticatedApi();
+    // In an org context, notes and tags are the org's, shared by every member
+    // (`specs/organizations.md` § 6 phase 4). The display label stays the
+    // viewer's own, so it always reads and writes the personal route.
+    const orgId = useActiveOrgId();
     const queryClient = useQueryClient();
     const [newTag, setNewTag] = useState('');
     // Both the activity timeline and per-viewer CRM notes key on the target's
@@ -129,17 +134,16 @@ export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOp
     });
 
     const { data: crmData } = useQuery({
-        queryKey: ['relationship-notes', targetUid],
+        queryKey: ['relationship-notes', targetUid, orgId],
         queryFn: async (): Promise<RelationshipNotesData> => {
-            const data = await authenticatedApi.getData<{
-                notes?: string;
-                tags?: string[];
-                displayName?: string;
-            }>(`/people/${encodeURIComponent(targetUid!)}/notes`);
+            type NotesWire = { notes?: string; tags?: string[]; displayName?: string };
+            const personal = authenticatedApi.getData<NotesWire>(personNotesPath(null, targetUid!));
+            const shared = orgId ? authenticatedApi.getData<NotesWire>(personNotesPath(orgId, targetUid!)) : personal;
+            const [mine, ours] = await Promise.all([personal, shared]);
             return {
-                notes: data.notes || '',
-                tags: data.tags || [],
-                displayName: data.displayName || '',
+                notes: ours.notes || '',
+                tags: ours.tags || [],
+                displayName: mine.displayName || '',
             };
         },
         enabled: !!targetUid,
@@ -155,18 +159,18 @@ export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOp
 
     const handleSaveNotes = useCallback(async (newNotes: string) => {
         if (!targetUid) return;
-        await authenticatedApi.post(`/people/${encodeURIComponent(targetUid)}/notes`, { notes: newNotes });
-        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
+        await authenticatedApi.post(personNotesPath(orgId, targetUid), { notes: newNotes });
+        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid, orgId], prev => ({
             notes: newNotes,
             tags: prev?.tags ?? [],
             displayName: prev?.displayName ?? '',
         }));
-    }, [targetUid, queryClient, authenticatedApi]);
+    }, [targetUid, orgId, queryClient, authenticatedApi]);
 
     const handleSaveDisplayName = useCallback(async (newName: string) => {
         if (!targetUid) return;
-        await authenticatedApi.post(`/people/${encodeURIComponent(targetUid)}/notes`, { displayName: newName });
-        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
+        await authenticatedApi.post(personNotesPath(null, targetUid), { displayName: newName });
+        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid, orgId], prev => ({
             notes: prev?.notes ?? '',
             tags: prev?.tags ?? EMPTY_TAGS,
             displayName: newName,
@@ -186,7 +190,7 @@ export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOp
                     ),
                 },
         );
-    }, [targetUid, queryClient, authenticatedApi]);
+    }, [targetUid, orgId, queryClient, authenticatedApi]);
 
     const handleAddTag = useCallback(async () => {
         const trimmed = newTag.trim();
@@ -198,42 +202,42 @@ export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOp
         }
         // Optimistic write — snapshot first so a failed POST rolls back
         // rather than leaving the UI showing a tag the backend never stored.
-        const previous = queryClient.getQueryData<RelationshipNotesData>(['relationship-notes', targetUid]);
+        const previous = queryClient.getQueryData<RelationshipNotesData>(['relationship-notes', targetUid, orgId]);
         const updatedTags = [...tags, trimmed];
-        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
+        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid, orgId], prev => ({
             notes: prev?.notes ?? '',
             tags: updatedTags,
             displayName: prev?.displayName ?? '',
         }));
         setNewTag('');
         try {
-            await authenticatedApi.post(`/people/${encodeURIComponent(targetUid)}/notes`, { tags: updatedTags });
+            await authenticatedApi.post(personNotesPath(orgId, targetUid), { tags: updatedTags });
         } catch (err) {
             // Roll back to the pre-write snapshot (undefined clears the entry,
             // forcing a refetch of authoritative state on next read).
-            queryClient.setQueryData(['relationship-notes', targetUid], previous);
+            queryClient.setQueryData(['relationship-notes', targetUid, orgId], previous);
             console.error('[PersonDetailPanel] failed to add tag:', err);
         }
-    }, [targetUid, newTag, tags, queryClient, authenticatedApi]);
+    }, [targetUid, orgId, newTag, tags, queryClient, authenticatedApi]);
 
     const handleRemoveTag = useCallback(async (tagToRemove: string) => {
         if (!targetUid) return;
         // Optimistic write — snapshot first so a failed POST rolls back
         // rather than leaving the UI missing a tag still stored in the backend.
-        const previous = queryClient.getQueryData<RelationshipNotesData>(['relationship-notes', targetUid]);
+        const previous = queryClient.getQueryData<RelationshipNotesData>(['relationship-notes', targetUid, orgId]);
         const updatedTags = tags.filter(t => t !== tagToRemove);
-        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid], prev => ({
+        queryClient.setQueryData<RelationshipNotesData>(['relationship-notes', targetUid, orgId], prev => ({
             notes: prev?.notes ?? '',
             tags: updatedTags,
             displayName: prev?.displayName ?? '',
         }));
         try {
-            await authenticatedApi.post(`/people/${encodeURIComponent(targetUid)}/notes`, { tags: updatedTags });
+            await authenticatedApi.post(personNotesPath(orgId, targetUid), { tags: updatedTags });
         } catch (err) {
-            queryClient.setQueryData(['relationship-notes', targetUid], previous);
+            queryClient.setQueryData(['relationship-notes', targetUid, orgId], previous);
             console.error('[PersonDetailPanel] failed to remove tag:', err);
         }
-    }, [targetUid, tags, queryClient, authenticatedApi]);
+    }, [targetUid, orgId, tags, queryClient, authenticatedApi]);
 
     if (!person) {
         return (

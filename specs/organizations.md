@@ -1,14 +1,16 @@
 ---
 status: draft
-last_validated: 2026-12-02
+last_validated: 2026-12-15
 ---
 
 # Organizations
 
 > **Status:** design, decided 2026-10-11 and revised six times since (the log is § 12). The
-> org *container* (CRUD, members, roles, invites, context switching) ships and works; nothing it
-> contains is scoped by it yet. The first slice of phase 5 is built: **reply spaces for personal
-> prompts** (§ 5, § 6).
+> org *container* (CRUD, members, roles, invites, context switching) ships and works. **Phases 1–4
+> are built (2026-12-15):** a member can post a prompt as the org, every member sees the org's
+> prompts, its shared audience and its shared notes and tags, and the public org profile lists its
+> prompts (§ 9). Replies still go to the member who recorded the prompt until phase 5. The first
+> slice of phase 5 is built: **reply spaces for personal prompts** (§ 5, § 6).
 > **Where it stands (2026-11-14):** an org is an **atmospheric group** ([Atmosphere Groups](https://www.atmospheregroups.org/spec/), since 2026-12-02), and a
 > group's host is its PDS, so an org's prompts and reply spaces live on the group host
 > (**opensocial.fyi** for the prototype) and reach Antiphony as **remote posts** (§ 5). Antiphony
@@ -38,6 +40,9 @@ on AT Protocol, owns what it publishes, and decides who on the team hears what.
   answered everywhere, on the web and across AT Protocol. Nothing about org membership makes a
   prompt private, unlisted or team-internal. That would be a new product decision, not an
   extension of this spec.
+  **Narrowed 2026-12-14:** a creator can now unlist a *personal* prompt (off their profile,
+  still open by link): [`../docs/decisions/unlisted-prompts.md`](../docs/decisions/unlisted-prompts.md).
+  Org prompts stay public, because they are public records on the group host.
 - **Replies are private, and the org decides who on the team hears them.** Facts about the
   audience (who replied, how often, notes and tags) are shared across the org; recordings are
   heard per the prompt's setting (§ 3).
@@ -53,8 +58,10 @@ on AT Protocol, owns what it publishes, and decides who on the team hears what.
 | REST routes (`/organizations/*`) | `apps/vox-pop-api/src/adapters/inbound/rest/organizations.ts` |
 | `OrganizationRecord` / `OrganizationMemberRecord` / `OrgInviteRecord` | `packages/shared/types/records.ts` |
 | Membership denormalized onto the user (`UserRecord.orgMemberships`) | same |
-| Active-org claim + membership verification (`POST /api/v1/users/switch-org`) | `apps/vox-pop-api/src/adapters/inbound/rest/users-actions.ts` |
-| Org switcher in the dashboard header (renders at 2+ orgs) | `OrgContextSwitcher.tsx` |
+| Membership verification (`POST /api/v1/users/switch-org`; unused by the dashboard, see below) | `apps/vox-pop-api/src/adapters/inbound/rest/users-actions.ts` |
+| Org switcher in the dashboard (renders at 1+ orgs; sets `?org=`) | `OrgContextSwitcher.tsx`, `apps/web/src/components/features/dashboard/active-org.tsx` |
+| Org prompt index, org people rollup, org notes and tags (migration `0023`) | `apps/vox-pop-api/src/adapters/outbound/postgres/org-content.ts` |
+| Prompt create as an org (`orgId`), the org's prompt list, its audience and notes | `prompts.ts`, `organizations.ts`, `org-people.ts` in `apps/vox-pop-api/src/adapters/inbound/rest/` |
 | A memberships list in personal settings, shown on both hubs (web and mobile) only to members | `/settings/organizations` (registered in `packages/shared/types/settings.ts`); see § 11 |
 | Public org profile route + page | `GET /organizations/slug/{slug}/profile`, `OrgPublicProfile.tsx` |
 | A reply space per prompt; every reply's audio uploaded into it and the reply created there | `apps/vox-pop-api/src/lib/reply-space.ts`, `apps/vox-pop-api/src/lib/reply-creation.ts` |
@@ -62,11 +69,23 @@ on AT Protocol, owns what it publishes, and decides who on the team hears what.
 Roles are `owner` / `admin` / `member`; invites carry `admin` / `member` with a
 `pending` / `accepted` / `expired` / `revoked` lifecycle.
 
-**What's missing is the whole feature: org context changes nothing a user can see.**
-`GET /organizations/{orgId}/prompts` returns the viewer's own prompts; the public org profile
-returns `prompts: []`; `GET /api/v1/people` is viewer-scoped; `CreatePromptRequestSchema`
-accepts `orgId` and drops it. There is no create or manage UI. See
-[`docs/feature-gates.md`](../docs/feature-gates.md) for the gating side.
+**Phases 1–4 (built 2026-12-15).** An org prompt is still an ordinary Antiphony post under Vox
+Pop's DID, authored by the member who recorded it; what makes it the org's is its row in the
+`org_prompts` index. Every org-scoped route is **path-scoped** (`/organizations/{orgId}/…`) and
+membership-gated per request, and the dashboard's org context is the `?org=` URL parameter,
+validated against the viewer's memberships. Not the session's `currentOrg` claim, as § 7 and § 8
+first planned: `switch-org` never re-mints the session, so the claim does not follow a switch, and
+a path parameter re-checked against membership rows on every request gives the same guarantee
+(§ 8). What is still personal: replies (the recorder's inbox and notifications, until phase 5),
+the engagement rollup, phone numbers (left out of the org audience, since no one decided members
+may see each other's repliers' numbers), and each member's display label for a person.
+
+**Not built, decided later:** org prompts cannot be unlisted (the org decides whether its prompts
+may be hidden, and that setting does not exist; the API answers 400); what happens to an org
+prompt when its recorder leaves the org, deactivates or is erased (today it follows the recorder:
+they keep its replies and controls, and erasure deletes it); whether admins may manage other
+members' org prompts (today only the recorder can archive one); and the org create/manage UI.
+See [`docs/feature-gates.md`](../docs/feature-gates.md) for the gating side.
 
 ## 3. Access
 
@@ -554,7 +573,8 @@ host moving to the beta protocol, not on anything in this repo.
 
 ### Prompt create
 
-`POST /api/v1/prompts` already accepts `orgId`. Make it mean something:
+`POST /api/v1/prompts` accepts `orgId` (built 2026-12-15, steps 1 and 4; steps 2 and 3 are phase
+6). Until then:
 
 1. If `orgId` is present, assert the author is a **member** (`getMemberRole`; this is
    membership, not ownership). Non-member → 403.
@@ -590,22 +610,24 @@ thread's root author and updates the personal rollup. Add:
 ## 7. Read paths
 
 - **`GET /organizations/{orgId}/prompts`:** membership gate, page the index by `createdAt`
-  desc, hydrate each post from Antiphony (N point reads, N ≤ page size). Pagination is app-side.
-  A 404 on hydrate means the post was deleted upstream: drop and prune the row. Once an org's
+  desc, hydrate the page's posts from Antiphony with `getPosts` (25 ids a call, batches in
+  parallel; `getAntiphonyPosts`). Pagination is app-side. A post Antiphony leaves out is gone
+  (deleted upstream, erased, or not ours): drop and prune the row. A failed read fails the page. Once an org's
   prompts are remote posts, hydrate by URI with `getRemotePosts` (25 URIs a call; a URI that
   isn't registered is left out, not an error).
 - **`GET /organizations/slug/{slug}/profile`:** the same index, live prompts only.
-- **`GET /api/v1/people`:** the org rollup when the caller has an active org claim and
-  membership verifies; the response gains the per-member breakdown. Scope comes from the
-  verified claim, never a query parameter.
+- **`GET /organizations/{orgId}/people`** (built as a path-scoped route, not as a claim-scoped
+  `GET /api/v1/people`; see § 2): the org rollup, with `memberReplies` as the per-member
+  breakdown. Notes and tags at `/organizations/{orgId}/people/{targetUid}/notes`.
 - **Reply content** (audio URLs, transcripts, detail panels): the prompt's reply access (§ 3).
   Playback URLs come from Antiphony signed and expiring, because the reply is in a space.
 
 ## 8. Authorization
 
-- **Org-scoped reads** (the prompt index, the org rollup, org enrichments): membership, taken
-  from the verified session's claims and re-checked against membership rows. Never from a
-  request parameter. Removal is effective immediately, not at the next token refresh.
+- **Org-scoped reads** (the prompt index, the org rollup, org enrichments): membership, re-checked
+  against membership rows on every request. The org is named in the path (§ 2 says why not the
+  session claim); the path only says which org is asked about, and the membership check decides.
+  Removal is effective immediately, not at the next token refresh.
 - **Reply content:** the prompt's reply access, answered by one function in the BFF, called
   before any signed playback URL or transcript leaves it. Antiphony does not call Vox Pop for
   this and is not planned to (corrected 2026-11-11: there is no `checkUserAccess` callback, so
@@ -625,10 +647,10 @@ thread's root author and updates the personal rollup. Add:
 
 | Phase | What | Visible? |
 |---|---|---|
-| **1** | Write side: `orgId` on prompt create → index + reverse pointer; membership gate | No, but stops discarding the data |
-| **2** | Org prompt reads: the org's prompt list and the public profile | Yes: orgs stop lying |
-| **3** | Org people rollup on the reply path + org-scoped People tab | Yes: the actual feature |
-| **4** | Org-scoped notes and tags | Yes: team CRM |
+| **1** | Write side: `orgId` on prompt create → index + reverse pointer; membership gate. **Built 2026-12-15** | No, but stops discarding the data |
+| **2** | Org prompt reads: the org's prompt list and the public profile. **Built 2026-12-15** | Yes: orgs stop lying |
+| **3** | Org people rollup on the reply path + org-scoped People tab. **Built 2026-12-15** | Yes: the actual feature |
+| **4** | Org-scoped notes and tags. **Built 2026-12-15** | Yes: team CRM |
 | **5** | Reply spaces for every prompt; reply access settings and Request access; the capture-surface line | Yes. Reply spaces for personal prompts are built; the rest is not |
 | **6** | Org DIDs: the group created at the first kept org post, prompts and reply spaces on the group host and registered with Antiphony as remote posts, org URLs and branding. Not blocked on Antiphony since 2026-11-11; needs the OAuth client work in [`docs/roadmap.md`](../docs/roadmap.md) and a first run against opensocial.fyi | Yes |
 | — | Org create/manage UI, as the org's own settings (§ 11). Ordinary CRUD over routes that already work; blocks nothing | Yes |
@@ -835,3 +857,10 @@ The status notes that used to head this spec, kept for the argument behind each 
   refresh; deleting a space loses its replies for good; the space type needn't be published for
   the host; key custody is a steward recovery key. New: open question 13, then decided the
   same day: a `replies-reader` role in every reply space's policy, held by nobody by default.
+- **2026-12-14:** § 1's "the prompt stays public" narrowed for personal prompts, which a creator
+  can now unlist ([decision](../docs/decisions/unlisted-prompts.md)). Org prompts unchanged.
+- **2026-12-15:** phases 1–4 built. Two departures from §§ 7–8: org reads are path-scoped
+  (`/organizations/{orgId}/…`) and the dashboard's context is `?org=`, because `switch-org` never
+  re-mints the session's `currentOrg` claim; and the org audience carries no phone numbers.
+  Org prompts cannot be unlisted until orgs can decide that. Departure, deactivation and erasure
+  of a recorder, and admin management of other members' prompts, are open (§ 2).

@@ -70,6 +70,11 @@ export const PromptSummaryWireSchema = AudioPostViewSchema.extend({
      * "Archive".
      */
     status: z.enum(['live', 'archived']).default('live'),
+    /**
+     * `PATCH /prompts/:id/visibility`. Defaulted so an older BFF still parses,
+     * as a prompt it never had a way to unlist.
+     */
+    visibility: z.enum(['public', 'unlisted']).default('public'),
     // Reach — `specs/prompt-reach-analytics.md` phase 1. Optional, not
     // defaulted: absent means "never observed", not "seen zero times".
     views: z.number().int().min(0).optional(),
@@ -181,7 +186,9 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
         replyCount: v.replyCount,
         likeCount: 0,
         lastReplyAt: v.lastReplyAt,
-        visibility: 'public',
+        // Unlisted = off the author's public profile, still open by link. The
+        // capture page reads it for `noindex`, the dashboard for its toggle.
+        visibility: v.visibility,
         // Transcript is the one enrichment Antiphony lifts into the embed view.
         transcription: v.embed?.transcript?.text,
         // Carried for the prompt OG card's "0:12 voice prompt" line — already

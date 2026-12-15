@@ -5,8 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ProfileView, PromptView, ReplyView } from 'shared/types/views';
 import { PromptDetailPanel } from './PromptDetailPanel';
 
+const { mockPatchData } = vi.hoisted(() => ({ mockPatchData: vi.fn() }));
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
-    useAuthenticatedApi: () => ({ patchData: vi.fn(), getData: vi.fn() }),
+    useAuthenticatedApi: () => ({ patchData: mockPatchData, getData: vi.fn() }),
 }));
 
 const mockToastError = vi.fn();
@@ -312,5 +313,36 @@ describe('PromptDetailPanel — engagement rollup', () => {
 
         expect(screen.getByText('No scored replies yet')).toBeDefined();
         expect(screen.getByText('No sentiment data yet.')).toBeDefined();
+    });
+});
+
+describe('PromptDetailPanel — unlisted', () => {
+    const renderPanel = (prompt: PromptView) =>
+        render(
+            <PromptDetailPanel prompt={prompt} replies={[]} isLoadingReplies={false} onBack={vi.fn()} />,
+            { wrapper: Wrapper },
+        );
+
+    it('unlists a listed prompt through the visibility route', async () => {
+        mockPatchData.mockResolvedValue({ visibility: 'unlisted' });
+        renderPanel(makePrompt());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Unlist prompt' }));
+
+        await waitFor(() =>
+            expect(mockPatchData).toHaveBeenCalledWith('/prompts/p-1/visibility', { visibility: 'unlisted' }),
+        );
+    });
+
+    it('badges an unlisted prompt and offers to put it back on the profile', async () => {
+        mockPatchData.mockResolvedValue({ visibility: 'public' });
+        renderPanel({ ...makePrompt(), visibility: 'unlisted' } as PromptView);
+
+        expect(screen.getByText('Unlisted')).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: 'Show prompt on your profile' }));
+
+        await waitFor(() =>
+            expect(mockPatchData).toHaveBeenCalledWith('/prompts/p-1/visibility', { visibility: 'public' }),
+        );
     });
 });

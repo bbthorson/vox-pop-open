@@ -86,5 +86,10 @@ export const PromptViewPublic = z
         status: z.literal('live').openapi({
             description: 'Always `live`: a closed prompt is a `404` to anyone but its author.',
         }),
+        visibility: z.enum(['public', 'unlisted']).openapi({
+            description:
+                "`unlisted` when the asker keeps this prompt off their public profile. It is still open to anyone " +
+                'with its link, and still takes replies. A page that shows it should ask search engines not to index it.',
+        }),
     })
     .openapi('PromptViewPublic');

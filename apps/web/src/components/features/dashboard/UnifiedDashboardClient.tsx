@@ -12,6 +12,7 @@ import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import type { PersonDrillIn } from '@/lib/person-drill-in';
 
 import { OrgContextSwitcher } from './OrgContextSwitcher';
+import { ActiveOrgProvider } from './active-org';
 
 // Tab order in the UI is Prompts · Inbox · Relationships (see navigation.ts);
 // Inbox is the default landing. Every tab has been renamed at least once:
@@ -69,17 +70,6 @@ interface UnifiedDashboardClientProps {
     orgOptions?: OrgOption[];
 }
 
-/**
- * Off until switching orgs takes effect (`docs/ux-audit-2026-07.md` M3).
- * `POST /users/switch-org` only checks membership: it never stores the choice
- * or re-issues the session with a new `currentOrg` claim, and nothing in the
- * product is scoped by org yet (`specs/organizations.md`). A switcher that
- * changes nothing is worse than none, so it stays hidden. Turn this on in the
- * same change that makes the BFF re-mint the session, and have
- * `OrgContextSwitcher` hard-reload and report failures when it does.
- */
-const ORG_SWITCHER_ENABLED = false;
-
 export function UnifiedDashboardClient({
     userId,
     initialPrompts,
@@ -117,10 +107,13 @@ export function UnifiedDashboardClient({
         // every multi-org user lost the bottom of every tab
         // (`docs/ux-audit-2026-07.md` S3). Panes take what is left with
         // `flex-1 min-h-0`.
+        <ActiveOrgProvider orgId={currentOrgId ?? null}>
         <div className="flex h-full flex-col">
-            {/* Org context switcher — only for users in 2+ orgs, and only once
-                switching does something (ORG_SWITCHER_ENABLED). */}
-            {ORG_SWITCHER_ENABLED && orgOptions.length >= 2 && (
+            {/* Org context switcher — for anyone in at least one org, since
+                "Personal" is always the other choice. Switching sets `?org=`
+                (`active-org.tsx`), and every tab reads the org's prompts,
+                audience and notes from then on. */}
+            {orgOptions.length >= 1 && (
                 <div className="shrink-0 px-4 py-2 border-b border-border/50">
                     <OrgContextSwitcher currentOrgId={currentOrgId ?? null} orgs={orgOptions} />
                 </div>
@@ -159,5 +152,6 @@ export function UnifiedDashboardClient({
                 />
             </div>
         </div>
+        </ActiveOrgProvider>
     );
 }

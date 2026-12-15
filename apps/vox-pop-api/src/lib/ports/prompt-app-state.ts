@@ -54,6 +54,12 @@ export interface PromptAppState {
      * not change what the owner sees: every public read treats it as gone.
      */
     moderationHidden?: true;
+    /**
+     * The owner keeps this prompt off their public profile (migration 0022).
+     * Present only when true. Unlike `moderationHidden` it hides nothing from a
+     * reader who has the link: the prompt is still live and takes replies.
+     */
+    unlisted?: true;
 }
 
 /** The reach events `incrementPromptReach` knows how to record. */

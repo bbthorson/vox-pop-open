@@ -217,6 +217,14 @@
               "live"
             ],
             "description": "Always `live`: a closed prompt is a `404` to anyone but its author."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "description": "`unlisted` when the asker keeps this prompt off their public profile. It is still open to anyone with its link, and still takes replies. A page that shows it should ask search engines not to index it."
           }
         },
         "required": [
@@ -227,7 +235,8 @@
           "record",
           "author",
           "replyCount",
-          "status"
+          "status",
+          "visibility"
         ]
       },
       "PostRecordPublic": {
@@ -763,6 +772,14 @@
                   "archived"
                 ],
                 "default": "live"
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "unlisted"
+                ],
+                "default": "public"
               },
               "views": {
                 "type": "integer",
@@ -3866,7 +3883,7 @@
         ],
         "operationId": "getOrganizationProfileBySlug",
         "summary": "Public organization profile payload",
-        "description": "Public (no auth). Returns the organization plus its public prompts. `prompts` is currently always empty pending the `orgId` post facet — see the note above this route.",
+        "description": "Public (no auth). Returns the organization plus its newest live, public prompts, in the same wire shape as `GET /api/v1/prompts/by-author/{authorId}`.",
         "security": [],
         "x-voxpop-audiences": [
           "anonymous"
@@ -3903,7 +3920,9 @@
                         },
                         "prompts": {
                           "type": "array",
-                          "items": {}
+                          "items": {
+                            "$ref": "#/components/schemas/AntiphonyPromptSummary"
+                          }
                         }
                       },
                       "required": [
@@ -4006,6 +4025,48 @@
           },
           "500": {
             "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Antiphony upstream error",
             "content": {
               "application/json": {
                 "schema": {
@@ -4911,8 +4972,8 @@
           "Organizations"
         ],
         "operationId": "listOrganizationPrompts",
-        "summary": "List the viewer's prompts in an organization context",
-        "description": "Requires membership of `{orgId}` (403 otherwise). Returns the viewer's own prompts, composed with the BFF's `replyCount`/`lastReplyAt` app-enrichment — the same wire shape as `GET /api/v1/prompts`. Org-WIDE listing (other members' posts created under this org) is pending an `orgId` filter on the platform; see the note above this route.",
+        "summary": "List an organization's prompts",
+        "description": "Requires membership of `{orgId}` (403 otherwise). Returns every prompt the organization owns, whoever recorded it, newest first, composed with the same app state as `GET /api/v1/prompts`. `engagement` is present only on prompts the viewer recorded.",
         "security": [
           {
             "bearerAuth": []
@@ -4934,28 +4995,28 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
-              "description": "1–100 (default 20)"
+              "maximum": 50,
+              "description": "1–50 (default 20)"
             },
             "required": false,
-            "description": "1–100 (default 20)",
+            "description": "1–50 (default 20)",
             "name": "limit",
             "in": "query"
           },
           {
             "schema": {
               "type": "string",
-              "description": "Pagination cursor — the last post id from the prior page"
+              "description": "Pagination cursor — `nextCursor` from the prior page"
             },
             "required": false,
-            "description": "Pagination cursor — the last post id from the prior page",
+            "description": "Pagination cursor — `nextCursor` from the prior page",
             "name": "cursor",
             "in": "query"
           }
         ],
         "responses": {
           "200": {
-            "description": "Composed prompts for the org context",
+            "description": "The organization's prompts",
             "content": {
               "application/json": {
                 "schema": {
@@ -5248,9 +5309,882 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/people": {
+      "get": {
+        "tags": [
+          "Organizations"
+        ],
+        "operationId": "listOrganizationPeople",
+        "summary": "List an organization's audience",
+        "description": "Requires membership of `{orgId}`. Everyone who has replied to the organization's prompts, most recently active first, with `memberReplies` breaking the count down by the member who recorded each prompt. Never carries phone numbers; `viewerDisplayName` is the caller's own label.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "orgId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization's audience",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "profile": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "handle": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "displayName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "avatarUrl": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "bio": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "website": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "links": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "url"
+                                  ]
+                                }
+                              },
+                              "bluesky": {
+                                "type": "object",
+                                "properties": {
+                                  "handle": {
+                                    "type": "string"
+                                  },
+                                  "did": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "handle",
+                                  "did"
+                                ]
+                              },
+                              "stats": {
+                                "type": "object",
+                                "properties": {
+                                  "followers": {
+                                    "type": "number",
+                                    "default": 0
+                                  },
+                                  "following": {
+                                    "type": "number",
+                                    "default": 0
+                                  },
+                                  "prompts": {
+                                    "type": "number",
+                                    "default": 0
+                                  }
+                                }
+                              },
+                              "badges": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "isVerified": {
+                                "type": "boolean"
+                              },
+                              "createdAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
+                          },
+                          "totalReplies": {
+                            "type": "number"
+                          },
+                          "lastReplyDate": {
+                            "type": "string"
+                          },
+                          "firstReplyAt": {
+                            "type": "string"
+                          },
+                          "phoneNumber": {
+                            "type": "string"
+                          },
+                          "viewerDisplayName": {
+                            "type": "string"
+                          },
+                          "memberReplies": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "required": [
+                          "profile",
+                          "totalReplies",
+                          "lastReplyDate",
+                          "firstReplyAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
           },
-          "503": {
-            "description": "Antiphony client not configured",
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a member of this organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (60 per 1 min)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{orgId}/people/{targetUid}/notes": {
+      "get": {
+        "tags": [
+          "Organizations"
+        ],
+        "operationId": "getOrganizationPersonNotes",
+        "summary": "Get an organization's notes and tags for a person",
+        "description": "Requires membership. Empty defaults (`{ notes: '', tags: [] }`) when no member has written yet.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "orgId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "targetUid",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization's notes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "notes": {
+                          "type": "string"
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "updatedBy": {
+                          "type": "string"
+                        },
+                        "lastUpdated": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "notes",
+                        "tags"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a member of this organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (60 per 1 min)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Organizations"
+        ],
+        "operationId": "updateOrganizationPersonNotes",
+        "summary": "Update an organization's notes and tags for a person",
+        "description": "Requires membership; any member may write. Merge-write: a field left out keeps its value. Last write wins, and the writer is recorded as `updatedBy`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "orgId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "targetUid",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "maxItems": 50
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a member of this organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (20 per 1 min)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
             "content": {
               "application/json": {
                 "schema": {
@@ -19294,7 +20228,7 @@
         ],
         "operationId": "createPrompt",
         "summary": "Create a prompt (root audio post)",
-        "description": "Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. Use `POST /api/v1/replies` to reply to an existing prompt or reply. Every prompt is opted into Antiphony transcription and silence trimming; `processing.denoise` is the only stage a caller chooses. Supports `Idempotency-Key`.",
+        "description": "Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. Use `POST /api/v1/replies` to reply to an existing prompt or reply. Every prompt is opted into Antiphony transcription and silence trimming; `processing.denoise` is the only stage a caller chooses. `visibility: \"unlisted\"` keeps it off the creator's public profile from the start (see `PATCH /prompts/{postId}/visibility`). Supports `Idempotency-Key`.",
         "security": [
           {
             "bearerAuth": []
@@ -19319,153 +20253,176 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "text": {
-                    "type": "string",
-                    "maxLength": 3000,
-                    "default": ""
-                  },
-                  "title": {
-                    "type": "string",
-                    "maxLength": 3000
-                  },
-                  "embed": {
+                "allOf": [
+                  {
                     "type": "object",
                     "properties": {
-                      "$type": {
+                      "text": {
                         "type": "string",
-                        "enum": [
-                          "dev.antiphony.embed.audio"
-                        ]
+                        "maxLength": 3000,
+                        "default": ""
                       },
-                      "audio": {
+                      "title": {
+                        "type": "string",
+                        "maxLength": 3000
+                      },
+                      "embed": {
                         "type": "object",
                         "properties": {
                           "$type": {
                             "type": "string",
                             "enum": [
-                              "blob"
+                              "dev.antiphony.embed.audio"
                             ]
                           },
-                          "ref": {
+                          "audio": {
                             "type": "object",
                             "properties": {
-                              "$link": {
+                              "$type": {
                                 "type": "string",
-                                "minLength": 1
+                                "enum": [
+                                  "blob"
+                                ]
+                              },
+                              "ref": {
+                                "type": "object",
+                                "properties": {
+                                  "$link": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "$link"
+                                ]
+                              },
+                              "mimeType": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "integer",
+                                "minimum": 0
                               }
                             },
                             "required": [
-                              "$link"
+                              "$type",
+                              "ref",
+                              "mimeType",
+                              "size"
                             ]
                           },
-                          "mimeType": {
-                            "type": "string"
-                          },
-                          "size": {
+                          "durationMs": {
                             "type": "integer",
                             "minimum": 0
+                          },
+                          "alt": {
+                            "type": "string",
+                            "maxLength": 10000
+                          },
+                          "waveform": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "maxItems": 1000
                           }
                         },
                         "required": [
                           "$type",
-                          "ref",
-                          "mimeType",
-                          "size"
+                          "audio"
                         ]
                       },
-                      "durationMs": {
-                        "type": "integer",
-                        "minimum": 0
+                      "reply": {
+                        "type": "object",
+                        "properties": {
+                          "root": {
+                            "type": "object",
+                            "properties": {
+                              "uri": {
+                                "type": "string",
+                                "maxLength": 512,
+                                "pattern": "^at:(\\/\\/|space\\/).+"
+                              },
+                              "cid": {
+                                "type": "string",
+                                "maxLength": 128
+                              }
+                            },
+                            "required": [
+                              "uri",
+                              "cid"
+                            ]
+                          },
+                          "parent": {
+                            "type": "object",
+                            "properties": {
+                              "uri": {
+                                "type": "string",
+                                "maxLength": 512,
+                                "pattern": "^at:(\\/\\/|space\\/).+"
+                              },
+                              "cid": {
+                                "type": "string",
+                                "maxLength": 128
+                              }
+                            },
+                            "required": [
+                              "uri",
+                              "cid"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "root",
+                          "parent"
+                        ]
                       },
-                      "alt": {
-                        "type": "string",
-                        "maxLength": 10000
-                      },
-                      "waveform": {
+                      "langs": {
                         "type": "array",
                         "items": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 100
+                          "type": "string"
                         },
-                        "maxItems": 1000
-                      }
-                    },
-                    "required": [
-                      "$type",
-                      "audio"
-                    ]
-                  },
-                  "reply": {
-                    "type": "object",
-                    "properties": {
-                      "root": {
-                        "type": "object",
-                        "properties": {
-                          "uri": {
-                            "type": "string",
-                            "maxLength": 512,
-                            "pattern": "^at:(\\/\\/|space\\/).+"
-                          },
-                          "cid": {
-                            "type": "string",
-                            "maxLength": 128
-                          }
-                        },
-                        "required": [
-                          "uri",
-                          "cid"
-                        ]
+                        "maxItems": 3
                       },
-                      "parent": {
+                      "selfLabels": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "processing": {
                         "type": "object",
                         "properties": {
-                          "uri": {
-                            "type": "string",
-                            "maxLength": 512,
-                            "pattern": "^at:(\\/\\/|space\\/).+"
-                          },
-                          "cid": {
-                            "type": "string",
-                            "maxLength": 128
+                          "denoise": {
+                            "type": "boolean"
                           }
                         },
-                        "required": [
-                          "uri",
-                          "cid"
-                        ]
+                        "additionalProperties": false
                       }
-                    },
-                    "required": [
-                      "root",
-                      "parent"
-                    ]
-                  },
-                  "langs": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    },
-                    "maxItems": 3
-                  },
-                  "selfLabels": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
                     }
                   },
-                  "processing": {
+                  {
                     "type": "object",
                     "properties": {
-                      "denoise": {
-                        "type": "boolean"
+                      "visibility": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "unlisted"
+                        ],
+                        "description": "`unlisted` keeps the new prompt off your public profile from the moment it exists. Defaults to `public`. Not available on an org prompt."
+                      },
+                      "orgId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "description": "Post from this organization's account: the org owns the prompt, and you are its author. You must be a member. Omit for a personal prompt."
                       }
-                    },
-                    "additionalProperties": false
+                    }
                   }
-                }
+                ]
               }
             }
           }
@@ -19489,10 +20446,21 @@
                       "properties": {
                         "postId": {
                           "type": "string"
+                        },
+                        "orgId": {
+                          "type": "string"
+                        },
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "unlisted"
+                          ]
                         }
                       },
                       "required": [
-                        "postId"
+                        "postId",
+                        "visibility"
                       ]
                     }
                   },
@@ -20315,7 +21283,8 @@
               },
               "replyCount": 12,
               "lastReplyAt": "2026-10-15T18:42:07.000Z",
-              "status": "live"
+              "status": "live",
+              "visibility": "public"
             }
           }
         },
@@ -20382,7 +21351,8 @@
                     },
                     "replyCount": 12,
                     "lastReplyAt": "2026-10-15T18:42:07.000Z",
-                    "status": "live"
+                    "status": "live",
+                    "visibility": "public"
                   }
                 },
                 "schema": {
@@ -21027,6 +21997,348 @@
         }
       }
     },
+    "/api/v1/prompts/{postId}/visibility": {
+      "patch": {
+        "tags": [
+          "Prompts"
+        ],
+        "operationId": "updatePromptVisibility",
+        "summary": "List or unlist the viewer's own prompt",
+        "description": "`unlisted` keeps the prompt off its author's public profile, and out of every list a stranger can read (`GET /prompts/by-author/:authorId`, and the sitemap and profile card built from it). It is NOT private: anyone with the link can still open it, play it and reply, and `GET /prompts/:id` answers as before, with `visibility: \"unlisted\"` so the page can ask search engines not to index it. `public` puts it back. Personal prompts only. The Antiphony post is not mutated.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-voxpop-audiences": [
+          "creator"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The prompt post id"
+            },
+            "required": true,
+            "description": "The prompt post id",
+            "name": "postId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "unlisted"
+                    ]
+                  }
+                },
+                "required": [
+                  "visibility"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Visibility updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "unlisted"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "visibility"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid visibility, the id names a reply, or the prompt is not a personal one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your prompt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Prompt not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (10 per 15 min)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {}
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/prompts/by-author/{authorId}": {
       "get": {
         "tags": [
@@ -21034,7 +22346,7 @@
         ],
         "operationId": "listPromptsByAuthor",
         "summary": "List a user's prompts (public)",
-        "description": "Paginated list of the live root posts (kind=prompt) authored by `authorId`, composed with the BFF's own `replyCount`/`lastReplyAt` app-enrichment. Public — this is what the creator's public profile renders to anonymous visitors. Cursor-paginated by post id.",
+        "description": "Paginated list of the live, listed root posts (kind=prompt) authored by `authorId`, composed with the BFF's own `replyCount`/`lastReplyAt` app-enrichment. Public — this is what the creator's public profile renders to anonymous visitors. Unlisted prompts are left out for every caller, the author included; the author's complete list is `GET /prompts`. Cursor-paginated by post id, so a page can come back short of `limit` while `nextCursor` is still set.",
         "security": [
           {},
           {
@@ -28016,6 +29328,12 @@
                           },
                           "viewerDisplayName": {
                             "type": "string"
+                          },
+                          "memberReplies": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "number"
+                            }
                           }
                         },
                         "required": [

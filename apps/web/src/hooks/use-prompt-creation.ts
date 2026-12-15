@@ -30,6 +30,18 @@ interface PromptCreationState {
    * instead of echoing the server's 403 message.
    */
   denoiseRefused: boolean;
+  /**
+   * Show the prompt on the creator's public profile. On by default; unticking
+   * it publishes the prompt unlisted, so it is never on the profile at all
+   * (`docs/decisions/unlisted-prompts.md`).
+   */
+  listed: boolean;
+  /**
+   * Post as this organization, or as the creator when null. An org prompt is
+   * always listed for now: whether an org's prompts may be hidden is the org's
+   * call, and that setting does not exist yet (`specs/organizations.md`).
+   */
+  orgId: string | null;
 }
 
 /**
@@ -43,6 +55,8 @@ type PromptCreationAction =
   | { type: 'SET_DESCRIPTION'; payload: string }
   | { type: 'SET_AS_GREETING'; payload: boolean }
   | { type: 'SET_DENOISE'; payload: boolean }
+  | { type: 'SET_LISTED'; payload: boolean }
+  | { type: 'SET_ORG'; payload: string | null }
   | { type: 'DENOISE_REFUSED' }
   | { type: 'SUBMIT_PROMPT' }
   | { type: 'PROMPT_SUBMITTED'; payload: string }
@@ -66,6 +80,8 @@ const initialState: PromptCreationState = {
   setAsGreeting: false,
   denoise: false,
   denoiseRefused: false,
+  listed: true,
+  orgId: null,
 };
 
 // 3. Reducer Function
@@ -92,6 +108,10 @@ function promptCreationReducer(state: PromptCreationState, action: PromptCreatio
       return { ...state, setAsGreeting: action.payload };
     case 'SET_DENOISE':
       return { ...state, denoise: action.payload };
+    case 'SET_LISTED':
+      return { ...state, listed: action.payload };
+    case 'SET_ORG':
+      return { ...state, orgId: action.payload };
     case 'DENOISE_REFUSED':
       // Untick it, so the next Publish goes through without it rather than
       // hitting the same refusal. The recording and fields stay put.
@@ -177,6 +197,16 @@ export function usePromptCreation({
     dispatch({ type: 'SET_DENOISE', payload: value });
   }, []);
 
+  // Action: Show the prompt on the public profile, or publish it unlisted.
+  const setListed = useCallback((value: boolean) => {
+    dispatch({ type: 'SET_LISTED', payload: value });
+  }, []);
+
+  // Action: Post as an organization (or, with null, as yourself).
+  const setOrgId = useCallback((value: string | null) => {
+    dispatch({ type: 'SET_ORG', payload: value });
+  }, []);
+
   // Action: Set whether to use as greeting.
   const setAsGreeting = useCallback((value: boolean) => {
     dispatch({ type: 'SET_AS_GREETING', payload: value });
@@ -236,6 +266,9 @@ export function usePromptCreation({
     const title = state.title;
     const description = state.description;
     const denoise = state.denoise;
+    const orgId = state.orgId;
+    // An org prompt is always listed (see `orgId` on the state).
+    const listed = orgId ? true : state.listed;
     // NOTE: `state.setAsGreeting` is captured by the form but not sent — the BFF
     // has no per-prompt greeting flag yet. The checkbox still drives the
     // telephony greeting via voicemail routing, which is configured separately.
@@ -271,16 +304,34 @@ export function usePromptCreation({
       // Typed as optional so a misbehaving response (envelope present, payload
       // malformed) surfaces as an error toast rather than dispatching
       // PROMPT_SUBMITTED with `payload: undefined` and stranding the user.
-      const { postId } = await authenticatedApi.postData<{ postId?: string }>(
+      const { postId, visibility } = await authenticatedApi.postData<{ postId?: string; visibility?: string }>(
         '/prompts',
-        { title, text: description, embed, ...(denoise ? { processing: { denoise: true } } : {}) },
+        {
+          title,
+          text: description,
+          embed,
+          ...(denoise ? { processing: { denoise: true } } : {}),
+          // Sent with the create, not as a PATCH after it, so the prompt is
+          // never on the profile, even for a moment.
+          ...(listed ? {} : { visibility: 'unlisted' }),
+          ...(orgId ? { orgId } : {}),
+        },
       );
       if (!postId) {
         throw new Error('Server response missing postId.');
       }
       const newPromptId = postId;
 
-      toast.success('Prompt created!', { id: toastId });
+      // The BFF answers with the visibility that stuck. Asked for unlisted and
+      // told public means the flag could not be recorded after the post was
+      // made: say so, rather than leave the creator thinking it is hidden.
+      if (!listed && visibility !== 'unlisted') {
+        toast.warning('Prompt created, but it is on your profile. Unlist it from the prompt’s page.', {
+          id: toastId,
+        });
+      } else {
+        toast.success('Prompt created!', { id: toastId });
+      }
 
       // Clear drafts NOW — only after a confirmed save. The previous
       // flow cleared them before the POST, which meant a failed POST
@@ -314,7 +365,9 @@ export function usePromptCreation({
       if (onNavigateAway) {
         onNavigateAway();
       } else {
-        router.push(`/?tab=prompts&promptId=${encodeURIComponent(newPromptId)}&share=1`);
+        // An org prompt lands in the org's dashboard, where it is listed.
+        const org = orgId ? `org=${encodeURIComponent(orgId)}&` : '';
+        router.push(`/?${org}tab=prompts&promptId=${encodeURIComponent(newPromptId)}&share=1`);
       }
 
       // Request notification permission after prompt creation.
@@ -344,7 +397,7 @@ export function usePromptCreation({
     // reads it (the BFF has no per-prompt greeting field — see the notes above),
     // so listing it only rebuilt the callback on a toggle that changes nothing
     // here. Re-add it if the flag ever starts being sent.
-  }, [state.audioBlob, state.title, state.description, state.denoise, router, onNavigateAway, authenticatedApi]);
+  }, [state.audioBlob, state.title, state.description, state.denoise, state.listed, state.orgId, router, onNavigateAway, authenticatedApi]);
 
   // Action: Reset the state to its initial values.
   const reset = useCallback(() => {
@@ -362,6 +415,8 @@ export function usePromptCreation({
       setDescription,
       setAsGreeting,
       setDenoise,
+      setListed,
+      setOrgId,
       handleSubmitPrompt,
       reset,
     },

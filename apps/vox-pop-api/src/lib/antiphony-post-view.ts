@@ -95,6 +95,12 @@ export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
     lastReplyAt: TimestampSchema.optional(),
     status: z.enum(['live', 'archived']).default('live'),
     /**
+     * `unlisted`: the author keeps this prompt off their public profile
+     * (`PATCH /prompts/{postId}/visibility`). Not private: anyone with the link
+     * reads it, which is why it is on every read rather than the author's only.
+     */
+    visibility: z.enum(['public', 'unlisted']).default('public'),
+    /**
      * Reach — `specs/prompt-reach-analytics.md` phase 1. App-layer counts of how
      * an audience behaved toward the post, which is why they compose on HERE
      * rather than arriving from Antiphony: per CLAUDE.md's boundary test, the

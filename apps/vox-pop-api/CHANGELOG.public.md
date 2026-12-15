@@ -18,6 +18,18 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.4.2] — 2026-12-14
+
+Creators can now unlist a personal prompt: it stays off their public profile,
+but anyone with its link can still open it and reply. A patch bump: one field
+added to a response, and nothing that was already there changes.
+
+### Added
+
+- `GET /api/v1/prompts/{postId}` (`getPrompt`): `PromptViewPublic.visibility`,
+  `public` or `unlisted`. An unlisted prompt answers exactly as before; a page
+  that renders one should ask search engines not to index it.
+
 ## [0.4.1] — 2026-12-06
 
 Promoted audio ingestion to the public API so scripts, PBXs, and external phone

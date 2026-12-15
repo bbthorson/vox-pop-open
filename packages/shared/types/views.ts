@@ -678,6 +678,12 @@ export const EnrichedReplierSchema = z.object({
      * `personLabel()` — viewer label first, then the canonical profile.
      */
     viewerDisplayName: z.string().optional(),
+    /**
+     * Org audience only (`GET /organizations/{orgId}/people`): how many of this
+     * person's replies went to each member's prompts, keyed by member uid.
+     * Absent on the personal list.
+     */
+    memberReplies: z.record(z.string(), z.number()).optional(),
 });
 export type EnrichedReplier = z.infer<typeof EnrichedReplierSchema>;
 

@@ -50,6 +50,9 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     getPromptAppStates: vi.fn(),
     getPromptEnrichmentRollups: vi.fn(),
     setPromptStatus: vi.fn(),
+    setPromptUnlisted: vi.fn(),
+    recordOrgPrompt: vi.fn(),
+    getOrgPromptOwnership: vi.fn(),
     // Author hydration reads through here too (`lib/prompt-author.ts`). Mocked
     // at the same seam as the app-state reads rather than at `prompt-author.ts`,
     // so these tests still exercise the real PII-stripping projection.
@@ -92,9 +95,13 @@ const {
     getPromptAppStates,
     getPromptEnrichmentRollups,
     setPromptStatus,
+    setPromptUnlisted,
+    recordOrgPrompt,
+    getOrgPromptOwnership,
     loadUserProfiles,
     loadUserProfile,
 } = await import('../../../lib/ports/bindings.js');
+const { organizationService } = await import('../../../lib/ports/bindings-identity.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 const { getLinkedDid } = await import('../../outbound/postgres/user-profile-read.js');
 
@@ -151,7 +158,8 @@ describe('POST /api/v1/prompts', () => {
 
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body).toEqual({ success: true, data: { postId: 'p1' } });
+        expect(body).toEqual({ success: true, data: { postId: 'p1', visibility: 'public' } });
+        expect(setPromptUnlisted).not.toHaveBeenCalled();
 
         expect(callAntiphonyXrpc).toHaveBeenCalledWith(
             expect.anything(),
@@ -196,6 +204,94 @@ describe('POST /api/v1/prompts', () => {
         expect('space' in createCall.input).toBe(false);
     });
 
+    it('creates an unlisted prompt: records it before answering, and never sends visibility upstream', async () => {
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p-quiet'));
+
+        const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Just for you', visibility: 'unlisted' }));
+
+        expect(res.status).toBe(200);
+        await expect(res.json()).resolves.toEqual({ success: true, data: { postId: 'p-quiet', visibility: 'unlisted' } });
+        expect(setPromptUnlisted).toHaveBeenCalledWith('p-quiet', true);
+        const createCall = vi.mocked(callAntiphonyXrpc).mock.calls[0][1] as { input: object };
+        expect('visibility' in createCall.input).toBe(false);
+    });
+
+    // The post exists either way. Failing the request would invite a retry that
+    // publishes a second copy, so the response tells the truth instead.
+    it('answers public, not an error, when the unlisted write fails after the post exists', async () => {
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p-loud'));
+        vi.mocked(setPromptUnlisted).mockRejectedValueOnce(new Error('db down'));
+
+        const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Oops', visibility: 'unlisted' }));
+
+        expect(res.status).toBe(200);
+        await expect(res.json()).resolves.toEqual({ success: true, data: { postId: 'p-loud', visibility: 'public' } });
+    });
+
+    describe('for an organization', () => {
+        it('records a member\'s prompt as the org\'s, and says so', async () => {
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('member');
+            vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p-org'));
+
+            const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Team question', orgId: 'org-1' }));
+
+            expect(res.status).toBe(200);
+            await expect(res.json()).resolves.toEqual({
+                success: true,
+                data: { postId: 'p-org', visibility: 'public', orgId: 'org-1' },
+            });
+            expect(organizationService.getMemberRole).toHaveBeenCalledWith('org-1', 'u-1');
+            expect(recordOrgPrompt).toHaveBeenCalledWith({ orgId: 'org-1', postId: 'p-org', authorUid: 'u-1' });
+            // The org is a Vox Pop fact: Antiphony never sees it.
+            const createCall = vi.mocked(callAntiphonyXrpc).mock.calls[0][1] as { input: object };
+            expect('orgId' in createCall.input).toBe(false);
+        });
+
+        it('403s a non-member before writing anything', async () => {
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue(null);
+
+            const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Not mine', orgId: 'org-1' }));
+
+            expect(res.status).toBe(403);
+            expect(callAntiphonyXrpc).not.toHaveBeenCalled();
+            expect(recordOrgPrompt).not.toHaveBeenCalled();
+            expect(failIdempotency).toHaveBeenCalled();
+        });
+
+        it('400s an unlisted org prompt: the org has no say over hiding yet', async () => {
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('owner');
+
+            const res = await app().request(
+                '/api/v1/prompts',
+                jsonInit({ text: 'Quiet', orgId: 'org-1', visibility: 'unlisted' }),
+            );
+
+            expect(res.status).toBe(400);
+            expect(callAntiphonyXrpc).not.toHaveBeenCalled();
+            expect(setPromptUnlisted).not.toHaveBeenCalled();
+        });
+
+        it('500s, naming the post, when the org index write fails', async () => {
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('member');
+            vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p-stray'));
+            vi.mocked(recordOrgPrompt).mockRejectedValueOnce(new Error('db down'));
+
+            const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Lost', orgId: 'org-1' }));
+
+            expect(res.status).toBe(500);
+            expect((await res.json()).error.message).toContain('p-stray');
+            expect(failIdempotency).toHaveBeenCalled();
+        });
+    });
+
+    it('400s on a visibility outside the enum, before creating anything', async () => {
+        const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Hm', visibility: 'private' }));
+
+        expect(res.status).toBe(400);
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
+        expect(setPromptUnlisted).not.toHaveBeenCalled();
+    });
+
     it('still creates the prompt when its reply space cannot be made (the first reply retries)', async () => {
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p-nospace'));
         vi.mocked(putAntiphonySpace).mockResolvedValueOnce({
@@ -207,7 +303,7 @@ describe('POST /api/v1/prompts', () => {
         const res = await app().request('/api/v1/prompts', jsonInit({ text: 'Still works?' }));
 
         expect(res.status).toBe(200);
-        await expect(res.json()).resolves.toEqual({ success: true, data: { postId: 'p-nospace' } });
+        await expect(res.json()).resolves.toEqual({ success: true, data: { postId: 'p-nospace', visibility: 'public' } });
     });
 
     /*
@@ -493,7 +589,7 @@ describe('GET /api/v1/prompts', () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.data.items).toEqual([
-            wire({ ...post, author: HYDRATED_AUTHOR, replyCount: 4, status: 'live' }),
+            wire({ ...post, author: HYDRATED_AUTHOR, replyCount: 4, status: 'live', visibility: 'public' }),
         ]);
         expect(body.data.nextCursor).toBeNull();
 
@@ -565,7 +661,9 @@ describe('GET /api/v1/prompts/:postId', () => {
 
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.data).toEqual(wire({ ...post, author: HYDRATED_AUTHOR, replyCount: 0, status: 'live' }));
+        expect(body.data).toEqual(
+            wire({ ...post, author: HYDRATED_AUTHOR, replyCount: 0, status: 'live', visibility: 'public' }),
+        );
         expect(getAntiphonyPost).toHaveBeenCalledWith(
             expect.anything(),
             'p1',
@@ -584,7 +682,7 @@ describe('GET /api/v1/prompts/:postId', () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.data).toEqual(
-            wire({ ...post, author: HYDRATED_AUTHOR, replyCount: 7, lastReplyAt, status: 'live' }),
+            wire({ ...post, author: HYDRATED_AUTHOR, replyCount: 7, lastReplyAt, status: 'live', visibility: 'public' }),
         );
 
         expect(getAntiphonyPost).toHaveBeenCalledWith(
@@ -822,6 +920,7 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
                 author: HYDRATED_AUTHOR,
                 replyCount: 4,
                 status: 'live',
+                visibility: 'public',
             }),
         ]);
         expect(body.data.nextCursor).toBeNull();
@@ -1265,5 +1364,172 @@ describe('prompts an operator hid are gone from the public reads', () => {
         expect(body.data.items).toHaveLength(1);
         expect(body.data.items[0].uri).toBe(live.uri);
         expect(body.data.items[0]).not.toHaveProperty('hidden');
+    });
+});
+
+/**
+ * Unlisted prompts (`docs/decisions/unlisted-prompts.md`): off the author's
+ * public profile, still open to anyone with the link. The owner sets it; the
+ * write never reaches Antiphony.
+ */
+describe('PATCH /api/v1/prompts/:postId/visibility', () => {
+    const patchInit = (body: unknown) => ({
+        method: 'PATCH' as const,
+        headers: { 'content-type': 'application/json', ...asUser('u-1') },
+        body: JSON.stringify(body),
+    });
+    /** A personal prompt of the caller's: its author is the caller. */
+    const ownPrompt = (overrides: Parameters<typeof fakePost>[0] = {}) => fakePost({ authorId: 'u-1', ...overrides });
+
+    it('401s without auth', async () => {
+        const res = await app().request('/api/v1/prompts/p1/visibility', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ visibility: 'unlisted' }),
+        });
+        expect(res.status).toBe(401);
+        expect(setPromptUnlisted).not.toHaveBeenCalled();
+    });
+
+    it("unlists the viewer's own prompt in app-state, never writing to Antiphony", async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: ownPrompt() });
+
+        const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'unlisted' }));
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true, data: { visibility: 'unlisted' } });
+        expect(setPromptUnlisted).toHaveBeenCalledWith('p1', true);
+        expect(getAntiphonyPost).toHaveBeenCalledTimes(1);
+        expect(getAntiphonyPost).toHaveBeenCalledWith(
+            expect.anything(),
+            'p1',
+            expect.objectContaining({ actingActor: 'u-1' }),
+        );
+    });
+
+    it('lists it again', async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: ownPrompt() });
+
+        const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'public' }));
+
+        expect(res.status).toBe(200);
+        expect(setPromptUnlisted).toHaveBeenCalledWith('p1', false);
+    });
+
+    it('403s on a prompt the viewer does not own', async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: ownPrompt({ viewer: { isAuthor: false, canReply: true } }),
+        });
+
+        const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'unlisted' }));
+
+        expect(res.status).toBe(403);
+        expect(setPromptUnlisted).not.toHaveBeenCalled();
+    });
+
+    it('400s on a reply', async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: ownPrompt({ kind: 'reply' }) });
+
+        const res = await app().request('/api/v1/prompts/r1/visibility', patchInit({ visibility: 'unlisted' }));
+
+        expect(res.status).toBe(400);
+        expect(setPromptUnlisted).not.toHaveBeenCalled();
+    });
+
+    // An org prompt is a public record on the group host, listable there, so
+    // the app refuses to promise "unlisted" for it.
+    it('400s on a prompt the viewer authored under another identity (an org prompt)', async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: ownPrompt({ authorId: 'did:plc:org' }) });
+
+        const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'unlisted' }));
+
+        expect(res.status).toBe(400);
+        expect((await res.json()).error.message).toBe('Only a personal prompt can be unlisted');
+        expect(setPromptUnlisted).not.toHaveBeenCalled();
+    });
+
+    it('400s on an org prompt, even one the caller authored', async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: ownPrompt() });
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-1' });
+
+        const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'unlisted' }));
+
+        expect(res.status).toBe(400);
+        expect(setPromptUnlisted).not.toHaveBeenCalled();
+    });
+
+    it('400s on a visibility outside the enum, before asking Antiphony', async () => {
+        const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'private' }));
+
+        expect(res.status).toBe(400);
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
+        expect(setPromptUnlisted).not.toHaveBeenCalled();
+    });
+});
+
+describe('unlisted prompts are off the public list, and open by link', () => {
+    it('drops an unlisted prompt from the by-author list', async () => {
+        const listed = fakePost();
+        const unlisted = fakePost({ uri: 'at://author-1/dev.antiphony.audio.post/p2', cid: 'cid-p2' });
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({ ok: true, status: 200, data: { items: [listed, unlisted], nextCursor: null },
+        });
+        vi.mocked(getPromptAppStates).mockResolvedValue(
+            new Map([['p2', { replyCount: 0, status: 'live' as const, unlisted: true as const }]]),
+        );
+
+        const body = await (await app().request('/api/v1/prompts/by-author/author-1', { method: 'GET' })).json();
+
+        expect(body.data.items.map((i: { uri: string }) => i.uri)).toEqual([listed.uri]);
+        expect(body.data.items[0].visibility).toBe('public');
+    });
+
+    // Its author's own session included: the author's full list is `GET /`.
+    it('drops it for the author too', async () => {
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({ ok: true, status: 200, data: { items: [fakePost({ authorId: 'u-1' })], nextCursor: null },
+        });
+        vi.mocked(getPromptAppStates).mockResolvedValue(
+            new Map([['p1', { replyCount: 0, status: 'live' as const, unlisted: true as const }]]),
+        );
+
+        const body = await (await app().request('/api/v1/prompts/by-author/u-1', getInit())).json();
+
+        expect(body.data.items).toEqual([]);
+    });
+
+    it("keeps it in the owner's own list, marked unlisted", async () => {
+        vi.mocked(listAntiphonyPosts).mockResolvedValue({ ok: true, status: 200, data: { items: [fakePost()], nextCursor: null } });
+        vi.mocked(getPromptAppStates).mockResolvedValue(
+            new Map([['p1', { replyCount: 0, status: 'live' as const, unlisted: true as const }]]),
+        );
+
+        const body = await (await app().request('/api/v1/prompts', getInit())).json();
+
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.items[0].visibility).toBe('unlisted');
+    });
+
+    it('serves it to an anonymous reader with the link, in the published shape, marked unlisted', async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: fakePost({ viewer: { isAuthor: false, canReply: false, replyDisabledReason: 'unauthenticated' } }),
+        });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 2, status: 'live', unlisted: true });
+
+        const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
+
+        expect(res.status).toBe(200);
+        const data = (await res.json()).data;
+        expect(PromptViewPublic.parse(data).visibility).toBe('unlisted');
+    });
+
+    it('marks a listed prompt public on the anonymous read', async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+
+        const data = (await (await app().request('/api/v1/prompts/p1', { method: 'GET' })).json()).data;
+
+        expect(data.visibility).toBe('public');
     });
 });
