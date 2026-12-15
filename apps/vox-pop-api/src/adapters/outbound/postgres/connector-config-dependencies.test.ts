@@ -225,11 +225,11 @@ describe('telephony routing uniqueness', () => {
         await expect(deps.saveConfig(mkRecord({ enabled: false }))).resolves.toBeUndefined();
     });
 
-    it('lets every free-tier account share the one shared VoxPop number', async () => {
-        // `voxpopNumber` is unique only for `tier: 'paid'`. On the free tier it
-        // is the single shared TWILIO_PHONE_NUMBER, so a blanket unique index
-        // would have rejected the second free setup outright.
-        const shared = { voxpopNumber: '+15558880000', tier: 'free' };
+    it('lets every shared-number account share the one shared VoxPop number', async () => {
+        // `voxpopNumber` is unique only for `numberKind: 'dedicated'`. On shared
+        // numbers it is the single TWILIO_PHONE_NUMBER, so a blanket unique index
+        // would have rejected the second shared setup outright.
+        const shared = { voxpopNumber: '+15558880000', numberKind: 'shared' };
         await deps.saveConfig(
             mkRecord({ ownerId: 'u-1', settings: { phoneNumber: '+15550001111', ...shared } }),
         );
@@ -240,8 +240,8 @@ describe('telephony routing uniqueness', () => {
         ).resolves.toBeUndefined();
     });
 
-    it('refuses two paid accounts claiming one dedicated number', async () => {
-        const dedicated = { voxpopNumber: '+15557771111', tier: 'paid' };
+    it('refuses two accounts claiming one dedicated number', async () => {
+        const dedicated = { voxpopNumber: '+15557771111', numberKind: 'dedicated' };
         await deps.saveConfig(
             mkRecord({ ownerId: 'u-1', settings: { phoneNumber: '+15550001111', ...dedicated } }),
         );

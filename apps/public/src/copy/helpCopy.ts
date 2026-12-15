@@ -166,7 +166,7 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'Your data is yours',
                 body: [
-                    'You can download any reply’s audio from your inbox, and delete your account and its data at any time from Settings. Exporting your whole contact list is planned for Creator Pro.',
+                    'You can download any reply’s audio from your inbox, export all reply audio in bulk through the preview API at /developers, and delete your account and its data at any time from Settings. Exporting your whole contact list is planned for Creator Pro.',
                 ],
             },
         ],

@@ -259,21 +259,18 @@ describe('POST /users/me/call-forwarding', () => {
         vi.unstubAllEnvs();
     });
 
-    // `tier` is the old name for `numberKind`. Clients deployed before the
-    // rename still send it, and its 'paid' must still mean a dedicated number —
-    // and so still meet the kill-switch.
-    it('reads a legacy tier: paid body as a dedicated request', async () => {
+    it('rejects a legacy tier-only body without numberKind', async () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },
             body: JSON.stringify({ phoneNumber: '+15551234567', tier: 'paid' }),
         });
 
-        expect(res.status).toBe(503);
+        expect(res.status).toBe(400);
         expect(forwardingMod.setupForwarding).not.toHaveBeenCalled();
     });
 
-    it('rejects a body with neither numberKind nor tier', async () => {
+    it('rejects a body without numberKind', async () => {
         const res = await app().request('/users/me/call-forwarding', {
             method: 'POST',
             headers: { ...bearer, ...json },

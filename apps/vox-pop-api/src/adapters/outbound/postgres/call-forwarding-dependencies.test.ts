@@ -107,15 +107,7 @@ describe('findUidByDedicatedNumber', () => {
         expect(await deps.findUidByDedicatedNumber('   ')).toBeNull();
     });
 
-    it('finds the owner of a verified paid-tier dedicated number', async () => {
-        await seedConfig({
-            ownerId: 'u-1',
-            settings: { voxpopNumber: '+15550002222', tier: 'paid' },
-        });
-        expect(await deps.findUidByDedicatedNumber('+15550002222')).toBe('u-1');
-    });
-
-    it('finds a dedicated number written after the rename (numberKind only)', async () => {
+    it('finds the owner of a verified dedicated number', async () => {
         await seedConfig({
             ownerId: 'u-1',
             settings: { voxpopNumber: '+15550002222', numberKind: 'dedicated' },
@@ -123,7 +115,7 @@ describe('findUidByDedicatedNumber', () => {
         expect(await deps.findUidByDedicatedNumber('+15550002222')).toBe('u-1');
     });
 
-    it('ignores a shared-number config (numberKind only)', async () => {
+    it('ignores a shared-number config', async () => {
         await seedConfig({
             ownerId: 'u-1',
             settings: { voxpopNumber: '+15550002222', numberKind: 'shared' },
@@ -131,10 +123,10 @@ describe('findUidByDedicatedNumber', () => {
         expect(await deps.findUidByDedicatedNumber('+15550002222')).toBeNull();
     });
 
-    it('ignores a free-tier config', async () => {
+    it('ignores a legacy tier-only config without numberKind', async () => {
         await seedConfig({
             ownerId: 'u-1',
-            settings: { voxpopNumber: '+15550002222', tier: 'free' },
+            settings: { voxpopNumber: '+15550002222', tier: 'paid' },
         });
         expect(await deps.findUidByDedicatedNumber('+15550002222')).toBeNull();
     });
@@ -142,13 +134,13 @@ describe('findUidByDedicatedNumber', () => {
     it('ignores an unverified config', async () => {
         await seedConfig({
             ownerId: 'u-1',
-            settings: { voxpopNumber: '+15550002222', tier: 'paid' },
+            settings: { voxpopNumber: '+15550002222', numberKind: 'dedicated' },
             verificationStatus: 'pending',
         });
         expect(await deps.findUidByDedicatedNumber('+15550002222')).toBeNull();
     });
 
-    it('still answers for a DISABLED paid-tier number', async () => {
+    it('still answers for a DISABLED dedicated number', async () => {
         // Deliberate, and inherited from the Firestore binding: Twilio is still
         // routing calls to a dedicated number even when the user has forwarding
         // switched off, so the IVR should answer "you've reached <user>" rather
@@ -156,7 +148,7 @@ describe('findUidByDedicatedNumber', () => {
         // `findUidByPhoneNumber` above looks like an oversight otherwise.
         await seedConfig({
             ownerId: 'u-1',
-            settings: { voxpopNumber: '+15550002222', tier: 'paid' },
+            settings: { voxpopNumber: '+15550002222', numberKind: 'dedicated' },
             enabled: false,
         });
         expect(await deps.findUidByDedicatedNumber('+15550002222')).toBe('u-1');
@@ -165,7 +157,7 @@ describe('findUidByDedicatedNumber', () => {
     it('does not match a phone number against the dedicated-number field', async () => {
         await seedConfig({
             ownerId: 'u-1',
-            settings: { phoneNumber: '+15550001111', voxpopNumber: '+15550002222', tier: 'paid' },
+            settings: { phoneNumber: '+15550001111', voxpopNumber: '+15550002222', numberKind: 'dedicated' },
         });
         expect(await deps.findUidByDedicatedNumber('+15550001111')).toBeNull();
     });
@@ -186,7 +178,7 @@ describe('a deactivated owner', () => {
     });
 
     it('is not found by dedicated number, even though `enabled` is ignored there', async () => {
-        await seedConfig({ ownerId: 'u-1', settings: { voxpopNumber: '+15550002222', tier: 'paid' } });
+        await seedConfig({ ownerId: 'u-1', settings: { voxpopNumber: '+15550002222', numberKind: 'dedicated' } });
         expect(await deps.findUidByDedicatedNumber('+15550002222')).toBeNull();
     });
 });

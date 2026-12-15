@@ -90,9 +90,8 @@ export const postgresCallForwardingDependencies: CallForwardingDependencies = {
      * number; the IVR should answer "you've reached <user>, leave a message"
      * rather than fall through to a 404.
      *
-     * Matches a dedicated number under either name: `numberKind` is the field,
-     * `tier: 'paid'` its old name, which rows written before the rename carry
-     * alone. The `tier` arm goes with the migration that rewrites those rows.
+     * Matches dedicated numbers on `numberKind = 'dedicated'` (migration 0025
+     * backfilled legacy `tier = 'paid'` rows and narrowed the unique index).
      */
     async findUidByDedicatedNumber(voxpopNumber: string): Promise<string | null> {
         if (!voxpopNumber || !voxpopNumber.trim()) return null;
@@ -102,7 +101,7 @@ export const postgresCallForwardingDependencies: CallForwardingDependencies = {
             FROM connector_configs
             WHERE connector_type = 'telephony'
               AND settings ->> 'voxpopNumber' = ${voxpopNumber}
-              AND (settings ->> 'numberKind' = 'dedicated' OR settings ->> 'tier' = 'paid')
+              AND settings ->> 'numberKind' = 'dedicated'
               AND status -> 'data' ->> 'verificationStatus' = 'verified'
               AND NOT EXISTS (
                   SELECT 1 FROM users u

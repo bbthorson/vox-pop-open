@@ -1,4 +1,4 @@
-import { CallForwardingConfigSchema, withNumberKind } from '@vox-pop/shared/types/records';
+import { CallForwardingConfigSchema } from '@vox-pop/shared/types/records';
 import { z } from 'zod';
 
 /**
@@ -19,23 +19,17 @@ import { z } from 'zod';
  * reach it.
  */
 
-// Preprocessed so a response from a telephony deploy that predates the
-// `tier` → `numberKind` rename still parses: `withNumberKind` fills the new
-// field from the old one. Drops with the rename's follow-up migration.
-export const ForwardingConfigSchema = z.preprocess(
-    withNumberKind,
-    CallForwardingConfigSchema.pick({
-        phoneNumber: true,
-        lineType: true,
-        carrier: true,
-        numberKind: true,
-        voxpopNumber: true,
-        verificationStatus: true,
-        verificationAttempts: true,
-        failureReason: true,
-        enabled: true,
-    }),
-);
+export const ForwardingConfigSchema = CallForwardingConfigSchema.pick({
+    phoneNumber: true,
+    lineType: true,
+    carrier: true,
+    numberKind: true,
+    voxpopNumber: true,
+    verificationStatus: true,
+    verificationAttempts: true,
+    failureReason: true,
+    enabled: true,
+});
 export type ForwardingConfig = z.infer<typeof ForwardingConfigSchema>;
 
 /**

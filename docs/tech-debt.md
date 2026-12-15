@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-23
+last_validated: 2026-12-15
 ---
 
 # Tech Debt and Architecture Drift
@@ -190,16 +190,17 @@ if you're looking for one that used to be here.
 
 | # | Item | State | What it actually needs |
 |---|------|-------|------------------------|
-| — | **Bulk data export** doesn't exist (per-reply download does) | Step 1 **shipped 2026-08-06**; the privacy-policy risk is closed. **Delivery shape 2026-09-13: API-only (leaning)** | Bulk export (audio-only, decided) — API-only may dissolve the "where does the work run" problem entirely, and promotes Open Design Question #4 to blocking; see § Data export |
-| — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), not scheduled | The rotary "DJ pad"; 1–2 days on its own. See § Dot playback |
+| — | **Listener-CRM / contact-list bulk export** | Per-reply download (#898) and bulk **audio** export via `GET /api/v1/exports/replies` (#1037) are shipped | Listener-CRM / contact-list export (planned for Creator Pro); see § Data export |
+| — | Dot playback has no seek, speed, or elapsed time | Direction decided (incl. the rotary mapping), parked on clip length | The rotary "DJ pad"; 1–2 days once replies grow past ~1 min. See § Dot playback |
 | — | **Telephony greeting** plays the owner's recording via Antiphony — never heard on a real call | What is left of Drift #9 ([archived](archive/tech-debt-resolved-2026H2.md#9-appsaudio-rendition-rejects-every-request-it-receives---closed-2026-08-20-the-service-is-deleted--issue)); flag deployed, unobserved | One real inbound call. See § Telephony greeting from Antiphony's rendition |
-| ✅ | ~~Org-scoped prompts return viewer-scoped/empty content~~ | **Built 2026-12-15**: phases 1–4 of `specs/organizations.md` (org→post index, org prompt reads, org audience, org notes) | Done. Open follow-ups (recorder departure/erasure, admin management, org unlisting) are in `specs/organizations.md` § 2. See § Org-scoped prompts |
+| ✅ | ~~Org-scoped prompts return viewer-scoped/empty content~~ | **Built 2026-12-15**: phases 1–5 of `specs/organizations.md` | Done. Open follow-ups (org create/manage UI, phase 6 group DIDs, phone IVR disclosure) are in `specs/organizations.md` |
 | — | AT Proto profile import at signup | Optional | One-time seed from the Bluesky profile (3c publish dropped) |
-| — | `apps/mobile` plays audio with its own player, not the **Dot** | Observed 2026-08-10; a known gap, not a regression | Decide whether the Dot is brand-load-bearing on mobile; if so it's a rebuild, not an import. See § Mobile audio player vs. the Dot |
+| ✅ | ~~`apps/mobile` plays audio with its own player, not the **Dot**~~ | **Shipped 2026-11-23** (`apps/mobile/src/components/AudioDot.tsx`, [archived](archive/tech-debt-resolved-2026H2.md)) | Done |
+| ✅ | ~~`CallForwardingConfig.tier` → `numberKind`~~ | **Completed 2026-12-15** (migration `0025` + legacy reads/writes removed) | Apply migration `0025` to production (rehearse on a Neon branch first) |
 | — | **Reply-root backfill** for the prompt `analytics` rollup | Rollup built 2026-10-04 ([archived](archive/tech-debt-resolved-2026H2.md#the-analytics-rollup-is-declared-on-every-prompt-and-written-by-nothing---closed-2026-10-04)); backfill not run | Run `backfill-reply-roots.ts` (or `backfill-reply-followups.ts`) against production, or older replies stay out of the numbers. See § Production backfill of reply roots |
 | — | **Prompt reach phases 2–4** (listens, the Analytics Engine trend, unfurls) | Phase 1 shipped 2026-09-06 | Parked by design, not blocked. See § Prompt reach phases 2–4 |
-| — | **Workers Builds: every branch push builds all five projects** | Opened 2026-09-13 · script landed 2026-09-24 | `scripts/workers-builds-config.mjs` now holds the per-app watch paths and diffs them against Cloudflare (`--apply` writes them); **run it with a token to actually close this row.** Still open by hand: deciding per project whether preview URLs earn a build. Also: `modified_on` is **not** a deploy signal — the version endpoints are. See § Workers Builds |
-| — | **Expo SDK 55 drift — dependabot PAUSED for the whole RN/Expo ecosystem** | Opened 2026-09-15; hold is deliberate, **with a release trigger** | ⏰ **When the mobile build is finalised**: pick an SDK, run `npx expo install --fix`, raise everything in one commit, then DELETE the hold in `.github/dependabot.yml`. Two packages are already off-SDK and need reverting or carrying forward. See § Expo SDK 55 drift |
+| — | **Workers Builds: every branch push builds all five projects** | Opened 2026-09-13 · script landed 2026-09-24 | `scripts/workers-builds-config.mjs` needs a token with **Workers Builds Configuration: Edit** permission (`--apply` writes the watch paths). Still open by hand: deciding per project whether preview URLs earn a build. See § Workers Builds |
+| — | **Expo SDK 55 drift — dependabot PAUSED for the whole RN/Expo ecosystem** | Opened 2026-09-15; hold is deliberate, **with a release trigger** | ⏰ **Trigger is live**: pick an SDK, run `npx expo install --fix`, resolve `react` 19.3 vs 19.2, verify on a device, then DELETE the hold in `.github/dependabot.yml`. See § Expo SDK 55 drift |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
 ### Where to start
@@ -1041,24 +1042,16 @@ a time and a `--backfill` flag on the script would do. The moment Stripe can
 flip the field without a human, this stops being cosmetic. The first paying
 customer is also the first person to notice.
 
-### `CallForwardingConfig.tier` → `numberKind` — `[issue]` — part 1 of 2 done 2026-10-04
+### `CallForwardingConfig.tier` → `numberKind` — `[resolved]` — part 2 completed 2026-12-15
 
-> **Part 1 shipped (code only, no data change).** `numberKind: 'shared' |
-> 'dedicated'` is the field. Telephony writes both names and reads either
-> (`numberKindOf` in `packages/shared/types/records.ts`), its setup route
-> accepts either in the body, the BFF's `findUidByDedicatedNumber` matches
-> either, and web and mobile send and render `numberKind`. Both names are kept
-> because the BFF and telephony Workers deploy as separate jobs.
+> ✅ **Part 2 completed (2026-12-15).** Migration `apps/vox-pop-api/migrations/0025_telephony_number_kind_cleanup.sql`
+> backfills `numberKind` (`paid` → `dedicated`, anything else → `shared`), drops `settings.tier`,
+> and narrows `connector_configs_telephony_voxpop_key` to `numberKind = 'dedicated'` only.
+> Legacy `tier` reads/writes (`legacyTierFor`, `numberKindOf`, `withNumberKind`, `CallForwardingConfigSchema.tier`),
+> `SYSTEM_OWNED_SETTINGS.telephony`'s `'tier'`, `grant-tier.mjs`'s `--tier paid` hint, and the
+> `system-users.test.ts` case have all been removed.
 >
-> **Part 2, still open:** migration `apps/vox-pop-api/migrations/0018_telephony_dedicated_number_kind_uniqueness.sql`
-> already updated `connector_configs_telephony_voxpop_key` to cover `numberKind = 'dedicated'`
-> alongside legacy `tier = 'paid'`. What remains is a migration that rewrites every
-> telephony row's `settings` (`paid` → `dedicated`, anything else → `shared`, `tier` dropped)
-> and narrows the index to `numberKind = 'dedicated'` only, in one transaction; then delete the legacy reads and writes,
-> `grant-tier.mjs`'s `--tier paid` rejection, and the `system-users.test.ts`
-> case. Rehearse it on a Neon branch first: record the per-`tier` row counts,
-> migrate, confirm the counts and that each verified dedicated number still
-> resolves. Merge only after part 1 is live on both Workers.
+> **Ops note:** rehearse migration `0025` on a Neon branch before applying to production.
 
 
 Three unrelated fields are named `tier`:

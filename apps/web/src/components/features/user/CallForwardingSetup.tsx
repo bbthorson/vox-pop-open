@@ -17,7 +17,7 @@ import { toE164US } from '@vox-pop/web-auth/lib/phone-format';
 // one of them. The enforcing half is still TELEPHONY_DEDICATED_NUMBERS_ENABLED
 // on the service; see the constant's doc comment for the gcloud command.
 import { DEDICATED_NUMBERS_ENABLED } from 'shared/types/channels';
-import { legacyTierFor, numberKindOf, type NumberKind } from 'shared/types/records';
+import type { NumberKind } from 'shared/types/records';
 
 type WizardStep = 'idle' | 'phone-input' | 'tier-select' | 'instructions' | 'verifying' | 'verified' | 'failed';
 
@@ -25,10 +25,8 @@ interface ForwardingConfig {
     phoneNumber: string;
     lineType: string | null;
     carrier: string | null;
-    /** Shared vs. dedicated number. Absent from a telephony deploy that predates the rename. */
-    numberKind?: NumberKind;
-    /** The old name for `numberKind`. Read both through `numberKindOf`. */
-    tier?: 'free' | 'paid';
+    /** Shared vs. dedicated number. */
+    numberKind: NumberKind;
     voxpopNumber: string;
     verificationStatus: string;
     verificationAttempts: number;
@@ -218,8 +216,6 @@ export default function CallForwardingSetup() {
             const res = await api.post<{ data: SetupResponse }>('/users/me/call-forwarding', {
                 phoneNumber: e164,
                 numberKind,
-                // The old name, for a telephony deploy that predates the rename.
-                tier: legacyTierFor(numberKind),
             });
             setConfig(res.data.config);
             setInstructions(res.data.instructions);
@@ -504,7 +500,7 @@ export default function CallForwardingSetup() {
                             <p className="text-sm font-medium text-success">Forwarding Active</p>
                             <p className="text-xs text-muted-foreground">
                                 {config.phoneNumber} &rarr; {config.voxpopNumber}
-                                {numberKindOf(config) === 'dedicated' && ' (dedicated)'}
+                                {config.numberKind === 'dedicated' && ' (dedicated)'}
                             </p>
                         </div>
                     </div>
@@ -540,7 +536,7 @@ export default function CallForwardingSetup() {
                         {/* Hidden rather than greyed while provisioning is off: this
                             one deletes the working config before it navigates, so an
                             inert-looking button would still be destructive. */}
-                        {DEDICATED_NUMBERS_ENABLED && config && numberKindOf(config) === 'shared' && (
+                        {DEDICATED_NUMBERS_ENABLED && config && config.numberKind === 'shared' && (
                             <Button size="sm" variant="outline" onClick={async () => {
                                 await handleRemove();
                                 setStep('tier-select');

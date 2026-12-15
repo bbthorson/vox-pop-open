@@ -42,16 +42,33 @@ async function accountExists(uid: string): Promise<boolean> {
     return parseRows(z.object({ uid: z.string() }), rows).length > 0;
 }
 
+/**
+ * Org prompts this user recorded. Until Phase 6 moves org prompts onto the
+ * org's own group DID (`specs/organizations.md` § 3, "Account erasure"),
+ * erasing the recorder deletes these posts on Antiphony too, so we warn in
+ * dry-run and require an explicit override on `APPLY=1`.
+ */
+async function countAuthoredOrgPrompts(uid: string): Promise<number> {
+    const rows: unknown[] = await getSql()`
+        SELECT COUNT(*)::int AS count FROM org_prompts WHERE author_uid = ${uid}
+    `;
+    return parseRows(z.object({ count: z.number().int() }), rows)[0]?.count ?? 0;
+}
+
 function arg(name: string): string | undefined {
     const i = process.argv.indexOf(`--${name}`);
     return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+function hasFlag(name: string): boolean {
+    return process.argv.includes(`--${name}`);
 }
 
 async function main(): Promise<void> {
     const uid = arg('uid');
     const operatorDid = arg('operator');
     if (!uid || !operatorDid?.startsWith('did:')) {
-        console.error('Usage: erase-account --uid <uid> --operator <did:…>');
+        console.error('Usage: erase-account --uid <uid> --operator <did:…> [--allow-org-prompt-erasure]');
         process.exitCode = 1;
         return;
     }
@@ -74,12 +91,27 @@ async function main(): Promise<void> {
         return;
     }
 
+    const orgPromptCount = await countAuthoredOrgPrompts(uid);
+
     if (process.env.APPLY !== '1') {
         const exists = await accountExists(uid);
         const prompts = await listOwnedPromptIds(null, uid);
         console.log(`Account ${uid}: ${exists ? 'exists' : 'no users row (already erased, or a wrong uid)'}.`);
         console.log(prompts.ok ? `${prompts.ids.length} prompts on Antiphony.` : `Could not list prompts (${prompts.status}).`);
+        if (orgPromptCount > 0) {
+            console.warn(
+                `WARNING: ${orgPromptCount} org prompt(s) authored by ${uid} will also be deleted on Antiphony (pre-Phase 6). Pass --allow-org-prompt-erasure with APPLY=1 to proceed.`,
+            );
+        }
         console.log('Dry run. Set APPLY=1 to erase; this cannot be undone.');
+        return;
+    }
+
+    if (orgPromptCount > 0 && !hasFlag('allow-org-prompt-erasure')) {
+        console.error(
+            `Refusing to erase ${uid}: ${orgPromptCount} org prompt(s) in org_prompts were authored by this user and would be deleted on Antiphony (specs/organizations.md § 3). Re-run with --allow-org-prompt-erasure to confirm.`,
+        );
+        process.exitCode = 1;
         return;
     }
 

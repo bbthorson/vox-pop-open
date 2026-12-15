@@ -67,9 +67,7 @@ describe('getForwardingConfig', () => {
         });
         expect(config).toMatchObject({
             phoneNumber: '+15551234567',
-            // The fixture row predates the rename and carries only `tier`.
             numberKind: 'shared',
-            tier: 'free',
             voxpopNumber: '+15558881234',
             verificationStatus: 'pending',
             verificationAttempts: 0,
@@ -77,14 +75,14 @@ describe('getForwardingConfig', () => {
         });
     });
 
-    it('reads numberKind from a row written after the rename', async () => {
+    it('reads numberKind from a dedicated config row', async () => {
         const rec = mkRecord();
-        rec.settings = { ...rec.settings, numberKind: 'dedicated', tier: undefined } as never;
+        rec.settings = { ...rec.settings, numberKind: 'dedicated' } as never;
         vi.mocked(apiRequest).mockResolvedValue({ success: true, data: rec });
 
         const config = await getForwardingConfig({ mode: 'user', bearer: 'tok' });
 
-        expect(config).toMatchObject({ numberKind: 'dedicated', tier: 'paid' });
+        expect(config).toMatchObject({ numberKind: 'dedicated' });
     });
 
     it('system mode reads via the system ingestion endpoint with ownerId', async () => {
@@ -128,12 +126,9 @@ describe('setupForwarding (shared number)', () => {
                 auth: { mode: 'system' },
                 body: expect.objectContaining({
                     ownerId: 'u-1',
-                    // Both names, until the follow-up migration: the BFF's unique index on
-                    // dedicated numbers is still scoped on `tier`.
                     settings: expect.objectContaining({
                         phoneNumber: '+15551234567',
                         numberKind: 'shared',
-                        tier: 'free',
                     }),
                 }),
             }),

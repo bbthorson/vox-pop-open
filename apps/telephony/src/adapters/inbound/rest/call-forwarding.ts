@@ -15,7 +15,7 @@ import { destinationForLog, isAllowedDestination } from '../../../lib/geo-permis
 import { getTelephonyBaseUrl } from '../../../lib/config.js';
 import { logger } from '../../../lib/logger.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
-import { NumberKindSchema, numberKindOf } from 'shared/types/records';
+import { NumberKindSchema } from 'shared/types/records';
 
 /**
  * User-facing call-forwarding routes mounted at
@@ -66,20 +66,10 @@ import { NumberKindSchema, numberKindOf } from 'shared/types/records';
 
 const MAX_VERIFICATION_ATTEMPTS = 5;
 
-// `numberKind` is the field; `tier` is its old name, still accepted from clients
-// deployed before the rename. One of the two is required, and `numberKind` wins
-// when both arrive. The legacy branch goes with the follow-up migration.
-const SetupSchema = z
-    .object({
-        phoneNumber: z.string().regex(/^\+[1-9]\d{6,14}$/, 'Must be a valid E.164 phone number'),
-        numberKind: NumberKindSchema.optional(),
-        tier: z.enum(['free', 'paid']).optional(),
-    })
-    .refine((body) => body.numberKind !== undefined || body.tier !== undefined, {
-        message: 'numberKind is required',
-        path: ['numberKind'],
-    })
-    .transform(({ phoneNumber, ...kind }) => ({ phoneNumber, numberKind: numberKindOf(kind) }));
+const SetupSchema = z.object({
+    phoneNumber: z.string().regex(/^\+[1-9]\d{6,14}$/, 'Must be a valid E.164 phone number'),
+    numberKind: NumberKindSchema,
+});
 
 /**
  * Kill-switch for paid-tier provisioning, default OFF.

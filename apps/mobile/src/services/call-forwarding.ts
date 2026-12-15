@@ -1,4 +1,4 @@
-import { legacyTierFor, type NumberKind } from '@vox-pop/shared/types/records';
+import type { NumberKind } from '@vox-pop/shared/types/records';
 import { ApiError } from '@/lib/api-error';
 import { telephonyClient } from '@/lib/telephony-client';
 import {
@@ -91,8 +91,6 @@ export async function setupForwarding(
     const data = await telephonyClient.postData<unknown>('/users/me/call-forwarding', {
         phoneNumber: e164,
         numberKind,
-        // The old name, for a telephony deploy that predates the rename.
-        tier: legacyTierFor(numberKind),
     });
     return ForwardingSetupSchema.parse(data);
 }

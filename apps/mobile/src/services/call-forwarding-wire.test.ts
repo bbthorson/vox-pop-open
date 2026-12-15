@@ -28,14 +28,9 @@ function configFixture(overrides: Partial<ForwardingConfig> = {}): ForwardingCon
 }
 
 describe('ForwardingConfigSchema', () => {
-    it('reads a response from a telephony deploy that predates the rename', () => {
+    it('rejects a legacy tier-only payload without numberKind', () => {
         const { numberKind: _omit, ...rest } = configFixture();
-        expect(ForwardingConfigSchema.parse({ ...rest, tier: 'paid' })).toMatchObject({
-            numberKind: 'dedicated',
-        });
-        expect(ForwardingConfigSchema.parse({ ...rest, tier: 'free' })).toMatchObject({
-            numberKind: 'shared',
-        });
+        expect(() => ForwardingConfigSchema.parse({ ...rest, tier: 'paid' })).toThrow();
     });
 
     it('parses the telephony config payload', () => {

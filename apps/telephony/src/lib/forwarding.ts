@@ -3,7 +3,7 @@ import { getForwardingInstructions, type ForwardingInstructions } from './carrie
 import { provisionDedicatedNumber, releaseDedicatedNumber } from './twilio-numbers.js';
 import { apiRequest, ApiClientError, withQuery } from './api-client.js';
 import { logger } from './logger.js';
-import { legacyTierFor, numberKindOf, type CallForwardingConfig, type ConnectorConfigRecord, type NumberKind } from 'shared/types/records';
+import { NumberKindSchema, type CallForwardingConfig, type ConnectorConfigRecord, type NumberKind } from 'shared/types/records';
 
 /**
  * Call-forwarding orchestration for the telephony tier. Persists canonical
@@ -71,10 +71,7 @@ function toCallForwardingConfig(rec: ConnectorConfigRecord): CallForwardingConfi
         phoneNumber: s.phoneNumber as string,
         lineType: (s.lineType as string | null) ?? null,
         carrier: (s.carrier as string | null) ?? null,
-        // Rows written before the rename carry only `tier`; `numberKindOf` reads
-        // either. `tier` is still returned for clients that predate the rename.
-        numberKind: numberKindOf(s),
-        tier: legacyTierFor(numberKindOf(s)),
+        numberKind: NumberKindSchema.catch('shared').parse(s.numberKind),
         voxpopNumber: s.voxpopNumber as string,
         twilioNumberSid: (s.twilioNumberSid as string | null) ?? null,
         verificationStatus: (d.verificationStatus as CallForwardingConfig['verificationStatus']) ?? 'pending',
@@ -213,10 +210,6 @@ export async function setupForwarding(
                     lineType: lineInfo.lineType,
                     carrier: lineInfo.carrier,
                     numberKind,
-                    // Written alongside `numberKind` until the follow-up migration:
-                    // the BFF's unique index on dedicated numbers is still scoped on
-                    // `tier`, and a BFF that predates the rename reads only `tier`.
-                    tier: legacyTierFor(numberKind),
                     voxpopNumber,
                     twilioNumberSid,
                 },

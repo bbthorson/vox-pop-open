@@ -72,11 +72,10 @@ function matches(row: UserRow, entry: string): boolean {
 
 async function listUsers(): Promise<UserRow[]> {
     // The dedicated-number predicate is `findUidByDedicatedNumber`'s, kept in
-    // step by migration 0018: `numberKind = 'dedicated'`, or the older
-    // `tier = 'paid'` spelling of the same thing.
+    // step by migration 0025: `numberKind = 'dedicated'`.
     const rows: unknown[] = await getSql()`
         SELECT u.uid, u.handle, u.bluesky_handle, u.bluesky_did, u.tier, u.created_at,
-               CASE WHEN cc.settings ->> 'numberKind' = 'dedicated' OR cc.settings ->> 'tier' = 'paid'
+               CASE WHEN cc.settings ->> 'numberKind' = 'dedicated'
                     THEN cc.settings ->> 'voxpopNumber' END AS dedicated_number
         FROM users u
         LEFT JOIN connector_configs cc ON cc.owner_id = u.uid AND cc.connector_type = 'telephony'

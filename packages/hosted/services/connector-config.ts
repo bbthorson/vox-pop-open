@@ -58,12 +58,9 @@ export type ConnectorConfigInput = Omit<
  * stops being read as a security boundary.
  */
 export const SYSTEM_OWNED_SETTINGS: Partial<Record<ConnectorType, readonly string[]>> = {
-    // `numberKind` is `tier` under its current name. Both are listed for as long
-    // as the dedicated lookup matches both: the rename shipped without it, which
-    // let a user PATCH `numberKind: 'dedicated'` onto a shared-number config and
-    // take delivery of every call to the shared number. A key either routing
-    // lookup reads belongs here — `connector-config.test.ts` pins that.
-    telephony: ['phoneNumber', 'voxpopNumber', 'numberKind', 'tier', 'twilioNumberSid'],
+    // Every key either routing lookup reads belongs here —
+    // `call-forwarding-routing-keys.test.ts` pins that.
+    telephony: ['phoneNumber', 'voxpopNumber', 'numberKind', 'twilioNumberSid'],
 };
 
 /** The system-owned keys a caller tried to write, if any. */

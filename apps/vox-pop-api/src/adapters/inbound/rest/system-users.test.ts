@@ -167,15 +167,4 @@ describe('PUT /system/users/:uid/tier', () => {
         expect(res.status).toBe(400);
         expect(setUserTier).not.toHaveBeenCalled();
     });
-
-    it('rejects a tier outside the UserRecord vocabulary', async () => {
-        vi.mocked(loadUserProfile).mockResolvedValue(existingUser);
-
-        // 'paid' is CallForwardingConfig.tier's vocabulary, not UserRecord's —
-        // the exact conflation that produced the bad August 2026 PR.
-        const res = await setTier('uid1', { tier: 'paid', grantedBy: 'brad' });
-
-        expect(res.status).toBe(400);
-        expect(setUserTier).not.toHaveBeenCalled();
-    });
 });

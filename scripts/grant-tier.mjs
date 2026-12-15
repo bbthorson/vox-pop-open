@@ -139,14 +139,7 @@ if (args.uid.length > 128 || args.uid.includes('/')) {
 }
 
 if (!TIERS.includes(args.tier)) {
-    // `paid` is called out specifically because it is a real tier on a
-    // DIFFERENT record (`CallForwardingConfig.tier`), so it looks right and is
-    // the documented likely-wrong value. See docs/feature-gates.md.
-    const hint =
-        args.tier === 'paid'
-            ? "`paid` is CallForwardingConfig's vocabulary, not UserRecord's — you want `creator_pro`."
-            : `Expected one of: ${TIERS.join(', ')}`;
-    fail(`Invalid --tier: ${JSON.stringify(args.tier)}`, hint);
+    fail(`Invalid --tier: ${JSON.stringify(args.tier)}`, `Expected one of: ${TIERS.join(', ')}`);
 }
 
 const token = process.env.SYSTEM_AUTH_TOKEN_OPS?.trim();

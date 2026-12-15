@@ -29,7 +29,7 @@ describe('telephony routing lookups', () => {
     it('reads at least the keys this test was written against', () => {
         // Guards the regex: if the queries move or change shape and this stops
         // matching, the assertion below would pass on an empty list.
-        expect(keysRead).toEqual(expect.arrayContaining(['phoneNumber', 'voxpopNumber', 'numberKind', 'tier']));
+        expect(keysRead).toEqual(expect.arrayContaining(['phoneNumber', 'voxpopNumber', 'numberKind']));
     });
 
     it('read only settings keys that are system-owned', () => {

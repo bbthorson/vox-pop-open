@@ -136,9 +136,9 @@ const DedicatedNumberRowSchema = z.object({ voxpop_number: z.string() });
  * account that holds one: the number is a Twilio purchase that outlives the
  * row, so it must be released first or it keeps ringing into nothing.
  *
- * The predicate is `findUidByDedicatedNumber`'s (`numberKind = 'dedicated'`,
- * or the older `tier = 'paid'`), minus its verification and deactivation
- * filters: a number that is bought but unverified still costs money.
+ * The predicate is `findUidByDedicatedNumber`'s (`numberKind = 'dedicated'`),
+ * minus its verification and deactivation filters: a number that is bought
+ * but unverified still costs money.
  */
 export async function getDedicatedNumber(uid: string): Promise<string | null> {
     const rows = parseRows(DedicatedNumberRowSchema, await getSql()`
@@ -146,7 +146,7 @@ export async function getDedicatedNumber(uid: string): Promise<string | null> {
         FROM connector_configs
         WHERE owner_id = ${uid}
           AND connector_type = 'telephony'
-          AND (settings ->> 'numberKind' = 'dedicated' OR settings ->> 'tier' = 'paid')
+          AND settings ->> 'numberKind' = 'dedicated'
           AND settings ->> 'voxpopNumber' IS NOT NULL
         LIMIT 1
     `);
