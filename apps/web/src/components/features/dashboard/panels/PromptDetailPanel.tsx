@@ -5,7 +5,7 @@ import type { PromptView, ReplyView } from 'shared/types/views';
 import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
 import { Skeleton } from '@vox-pop/ui/components/ui/skeleton';
-import { Archive, ArrowLeft, BarChart3, Eye, EyeOff, Frown, Globe, Meh, Share2, Smile } from 'lucide-react';
+import { Archive, ArrowLeft, BarChart3, Bell, BellOff, Eye, EyeOff, Frown, Globe, Meh, Share2, Smile } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateReplyCaches } from '@/hooks/reply-cache';
@@ -22,6 +22,8 @@ import { useAudioPlayback } from '@/hooks/use-audio-playback';
 import { preferredAudioUrl } from '@/lib/reply-audio';
 import { describePromptPerformance, type PromptPerformance } from 'shared/types/prompt-performance';
 import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
+import { useOrgSettings } from '@/hooks/use-org-settings';
+import { promptFollowPath, useActiveOrgId, useIsActiveOrgAdmin } from '../active-org';
 
 interface PromptDetailPanelProps {
     prompt: PromptView | null;
@@ -68,6 +70,13 @@ export function PromptDetailPanel({
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
     const [isUpdatingVisibility, setIsUpdatingVisibility] = useState(false);
     const [shareOpen, setShareOpen] = useState(false);
+    const [isUpdatingFollow, setIsUpdatingFollow] = useState(false);
+    // Org context (`specs/organizations.md` § 3): the org owns its prompts, so
+    // its owners and admins manage any of them; the org decides whether they
+    // may be unlisted. Display only — the BFF checks both on every write.
+    const orgId = useActiveOrgId();
+    const isOrgAdmin = useIsActiveOrgAdmin();
+    const { data: orgSettings } = useOrgSettings(orgId);
 
     // Shared with the inbox — see `useAudioPlayback` for the single-element
     // rationale and the staleness guard.
@@ -127,6 +136,33 @@ export function PromptDetailPanel({
     };
 
     const isUnlisted = prompt.visibility === 'unlisted';
+    // In the personal context every prompt is the viewer's own. In an org a
+    // teammate's prompt is heard, followed and shared, not managed — unless the
+    // viewer is an owner or admin.
+    const isOwnPrompt = orgId === null || prompt.viewerIsAuthor !== false;
+    const canManage = isOwnPrompt || isOrgAdmin;
+    // Unlisting an org prompt is the org's call; listing one again never is.
+    const canToggleVisibility =
+        canManage && (orgId === null || isUnlisted || orgSettings?.allowMemberUnlisting === true);
+    const isFollowing = prompt.following === true;
+
+    // Follow a teammate's prompt: it joins "Mine and followed" and its new
+    // replies notify the follower (`PUT`/`DELETE …/follow`).
+    const handleToggleFollow = async () => {
+        if (!orgId) return;
+        setIsUpdatingFollow(true);
+        try {
+            const path = promptFollowPath(orgId, prompt.record.id);
+            if (isFollowing) await authenticatedApi.deleteData(path);
+            else await authenticatedApi.putData(path);
+            queryClient.invalidateQueries({ queryKey: ['prompts'] });
+            toast.success(isFollowing ? 'Unfollowed' : 'Following: new replies will notify you');
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'An error occurred');
+        } finally {
+            setIsUpdatingFollow(false);
+        }
+    };
 
     // Unlisted keeps the prompt off the creator's public profile; the link,
     // embed and replies all keep working (`PATCH /prompts/:id/visibility`).
@@ -164,6 +200,19 @@ export function PromptDetailPanel({
                 }
                 right={
                     <>
+                        {!isOwnPrompt && (
+                            <IconButton
+                                onClick={handleToggleFollow}
+                                disabled={isUpdatingFollow}
+                                aria-pressed={isFollowing}
+                                aria-label={isFollowing ? 'Unfollow prompt' : 'Follow prompt'}
+                                title={isFollowing ? 'Unfollow' : 'Follow (get notified of new replies)'}
+                                data-testid="prompt-follow-toggle"
+                            >
+                                {isFollowing ? <BellOff /> : <Bell />}
+                            </IconButton>
+                        )}
+                        {canToggleVisibility && (
                         <IconButton
                             onClick={handleToggleVisibility}
                             disabled={isUpdatingVisibility}
@@ -172,6 +221,8 @@ export function PromptDetailPanel({
                         >
                             {isUnlisted ? <Globe /> : <EyeOff />}
                         </IconButton>
+                        )}
+                        {canManage && (
                         <IconButton
                             onClick={handleToggleStatus}
                             disabled={isUpdatingStatus}
@@ -180,6 +231,7 @@ export function PromptDetailPanel({
                         >
                             {isActive ? <Archive /> : <Eye />}
                         </IconButton>
+                        )}
                         {/* Drives the pane's own SharePromptDialog rather than
                             `PromptActionMenu` (which carries its own instance) —
                             the header action and the post-publish callout must
@@ -243,6 +295,9 @@ export function PromptDetailPanel({
                     </div>
                 </PaneSection>
 
+                {/* Sentiment is the recorder's enrichment (§ 3, "What a
+                    teammate hears"), so a teammate's prompt has none to show. */}
+                {isOwnPrompt && (
                 <PaneSection title="Sentiment">
                     {performance.sentiment.kind === 'chart' ? (
                         <div className="space-y-2">
@@ -257,6 +312,7 @@ export function PromptDetailPanel({
                         <p className="text-sm text-muted-foreground">{performance.sentiment.message}</p>
                     )}
                 </PaneSection>
+                )}
 
                 {/* The prompt's replies. Deliberately NOT captioned with a count:
                     this lists the prompt's DIRECT replies (Antiphony's thread read

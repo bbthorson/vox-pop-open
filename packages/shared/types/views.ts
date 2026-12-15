@@ -184,6 +184,18 @@ export const PromptViewSchema = z.object({
     lastReplyAt: TimestampSchema.optional(),
     tags: z.array(z.string()).optional(),
     visibility: z.enum(["public", "private", "unlisted", "archived"]).default("public"),
+    /**
+     * The organization an org prompt belongs to (`specs/organizations.md` § 3).
+     * Every member of it hears the prompt's replies, so the reply page says
+     * whose team the reply goes to.
+     */
+    organization: z.object({ id: z.string(), name: z.string(), slug: z.string() }).optional(),
+    /**
+     * The viewer follows this org prompt: it shows under their "Mine and
+     * followed" and its new replies notify them. Only the org's prompt list
+     * carries it.
+     */
+    following: z.boolean().optional(),
     analytics: z.object({
         /**
          * Audience reach — `specs/prompt-reach-analytics.md`. Composed by the

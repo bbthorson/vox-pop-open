@@ -1,7 +1,8 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { CreateReplyRequestSchema } from 'shared/api-codecs';
 import { httpsUrl } from 'shared/types/records';
-import { postIdFromUri } from '../../../lib/antiphony-post-view.js';
+import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
+import { canHearReplies, resolveReplyAccess } from '../../../lib/reply-access.js';
 import { deleteOwnReply } from '../../../lib/reply-deletion.js';
 import {
     ReplyFilterQuerySchema,
@@ -429,8 +430,8 @@ const getByIdRoute = createAppRoute({
         'a reply the viewer may not see comes back 404) and returns a `ComposedReplyView`: the post + hydrated ' +
         'replier identity + the viewer\'s app-enrichment. The owner-tier private cluster (notes/sentiment/AI, ' +
         'author PII) is populated ONLY when the viewer owns the thread root (the prompt). A reply is readable by ' +
-        "the prompt's owner and by the person who recorded it, who gets the PII-stripped basic shape with no " +
-        'private cluster; anyone else gets 404.',
+        "the prompt's owner, by a member of the prompt's organization, and by the person who recorded it; the " +
+        'last two get the PII-stripped basic shape with no private cluster. Anyone else gets 404.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: { params: ReplyByIdParamSchema },
     responses: {
@@ -468,6 +469,7 @@ app.openapi(getByIdRoute, async (c) => {
     // Check root ownership so the prompt author gets the owner-tier view and
     // non-participants are refused below.
     let isRootAuthor: boolean;
+    let rootView: AntiphonyPostView | null = null;
     const rootUri = target.data.record.reply?.root?.uri;
     if (!rootUri) {
         return c.json(
@@ -489,16 +491,22 @@ app.openapi(getByIdRoute, async (c) => {
             );
         }
         isRootAuthor = root.data.viewer?.isAuthor === true;
+        rootView = root.data;
     }
 
     // Hearing a reply is the permission (`specs/organizations.md` § Who hears
-    // replies): the prompt's author, and the person who recorded it. Reply
+    // replies): the prompt's author, every member of the prompt's org
+    // (`lib/reply-access.ts`; the non-owner view), and the person who recorded it. Reply
     // spaces are `managing-app`, so Antiphony answers the BFF's tenant read for
     // any reply and this is the only place the rule is applied. Before this
     // check a non-owner got the "stripped" view, which still carried the signed
     // playback URL and the transcript — i.e. the reply. 404, not 403: a reply
     // the viewer may not hear is indistinguishable from one that is gone.
-    if (target.data.kind === 'reply' && !isRootAuthor && target.data.viewer?.isAuthor !== true) {
+    const hears =
+        isRootAuthor ||
+        target.data.viewer?.isAuthor === true ||
+        (rootView !== null && canHearReplies(await resolveReplyAccess(rootView, uid)));
+    if (!hears) {
         return c.json(errorEnvelope(c, 'Reply not found'), 404);
     }
 

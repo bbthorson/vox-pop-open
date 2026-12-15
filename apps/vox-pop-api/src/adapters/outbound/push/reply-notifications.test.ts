@@ -90,6 +90,21 @@ describe('notifyNewReply', () => {
         expect(sendWebPush).not.toHaveBeenCalled();
     });
 
+    it("tells a follower why, and leaves their unread badge alone: the reply isn't in their inbox", async () => {
+        listPushDevices.mockResolvedValue([expoDevice('a')]);
+        sendExpoPush.mockResolvedValue([ok]);
+
+        await notifyNewReply('u-follower', { ...opts, reason: 'follower' });
+
+        expect(incrementUnreadReplyCount).not.toHaveBeenCalled();
+        expect(sendExpoPush).toHaveBeenCalledWith(['ExponentPushToken[a]'], {
+            title: 'New reply from Alice',
+            body: 'Reply to a prompt you follow',
+            data: { url: 'https://x/y', postId: 'p1' },
+            badge: undefined,
+        });
+    });
+
     it('sends web devices through Web Push with the click url and post id', async () => {
         listPushDevices.mockResolvedValue([webDevice('w')]);
         sendWebPush.mockResolvedValue([ok]);

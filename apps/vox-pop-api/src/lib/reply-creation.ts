@@ -15,6 +15,7 @@ import {
     getPromptAppState,
     incrementPromptReplyCount,
     recordOrgPersonReply,
+    listOrgPromptFollowers,
     setReplyRootPostId,
 } from '../lib/ports/bindings.js';
 import {
@@ -224,6 +225,16 @@ export async function createReplyOrchestrated(
         );
     }
 
+    // Followers of an org prompt hear about every reply in its thread
+    // (`specs/organizations.md` § 3). Not the replier, and not whoever was just
+    // notified as the recipient.
+    runAfterResponse(
+        c,
+        notifyFollowersBestEffort(postIdFromUri(reply.root.uri), authorUid, recipientUid, postId).catch((err) => {
+            logger.error({ err, requestId, postId }, '[reply-creation] follower notification failed');
+        }),
+    );
+
     runAfterResponse(
         c,
         enqueueReplyEnrichment({ postId, parentUri: parentView.uri, authorId: authorUid }).catch((err) => {
@@ -303,14 +314,46 @@ async function recordAudienceReplyBestEffort(
 
     // An org's prompt also counts toward the org's shared audience
     // (`specs/organizations.md` § 6, phase 3), with the recorder kept in the
-    // per-member breakdown. The personal row above stays: until phase 5 moves
-    // replies to the org, the recorder's own People list is still where the
-    // reply lands. Replying as another member of the same org is not skipped —
-    // only answering your own prompt is.
+    // per-member breakdown. The personal row above stays: the recorder's own
+    // People list and inbox still receive the reply (§ 3: the inbox is theirs,
+    // hearing is the org's). Replying as another member of the same org is not
+    // skipped — only answering your own prompt is.
     const org = await getOrgPromptOwnership(postIdFromUri(reply.root.uri));
     if (org) {
         await recordOrgPersonReply({ orgId: org.orgId, personUid: authorUid, memberUid: ownerUid, at });
     }
+}
+
+/**
+ * Notify the followers of the reply's root prompt, if it is an org prompt
+ * (`specs/organizations.md` § 3). Followers who have left the org are already
+ * filtered out by `listOrgPromptFollowers`. One profile read for the sender,
+ * shared by every follower.
+ */
+async function notifyFollowersBestEffort(
+    rootPostId: string,
+    authorUid: string,
+    recipientUid: string | undefined,
+    postId: string,
+): Promise<void> {
+    const org = await getOrgPromptOwnership(rootPostId);
+    if (!org) return;
+    const followers = (await listOrgPromptFollowers(rootPostId)).filter(
+        (uid) => uid !== authorUid && uid !== recipientUid,
+    );
+    if (followers.length === 0) return;
+
+    const authorProfile = await loadUserProfile(authorUid);
+    const authorLabel = authorProfile?.handle || authorProfile?.displayName || 'Someone';
+    const baseUrl = (process.env.APP_BASE_URL || 'https://inbox.voxpop.audio').replace(/\/+$/, '');
+    const clickUrl = `${baseUrl}/dashboard?org=${encodeURIComponent(org.orgId)}`;
+
+    // Each follower independently: one failed send must not cost the rest theirs.
+    const results = await Promise.allSettled(
+        followers.map((uid) => notifyNewReply(uid, { authorLabel, clickUrl, postId, reason: 'follower' })),
+    );
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    if (failed > 0) logger.warn({ postId, failed, total: followers.length }, '[reply-creation] some follower notifications failed');
 }
 
 /**

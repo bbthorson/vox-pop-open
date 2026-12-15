@@ -4,6 +4,7 @@ import React from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { usePromptCreation } from "@/hooks/use-prompt-creation";
 import { useViewerTier } from "@/hooks/use-viewer-tier";
+import { useOrgSettings } from "@/hooks/use-org-settings";
 import { FeatureUpsell } from "@/components/features/billing/FeatureUpsell";
 import { Button } from "@vox-pop/ui/components/ui/button";
 import { Input } from "@vox-pop/ui/components/ui/input";
@@ -95,6 +96,10 @@ export default function CreatePromptForm({
   // free account server-side. This only decides whether to offer the toggle
   // or the upsell, so nobody ticks a box that turns into a 403 at Publish.
   const { isCreatorPro, isLoading: tierLoading } = useViewerTier();
+  // Whether the chosen org lets its prompts be unlisted. Until it answers the
+  // choice is not offered, so nobody unticks a box the BFF will refuse.
+  const { data: orgSettings } = useOrgSettings(orgId);
+  const orgAllowsUnlisting = orgSettings?.allowMemberUnlisting === true;
 
   // --- Draft Persistence ---
   React.useEffect(() => {
@@ -479,12 +484,11 @@ export default function CreatePromptForm({
 
             {/* Profile listing. Ticked by default: a prompt is meant to be
                 seen. Unticked publishes it unlisted (off the profile, open
-                by link). Free, so no tier check. An org prompt is always
-                listed until orgs can decide otherwise, so the choice is not
-                offered for one. */}
-            {orgId ? (
+                by link). Free, so no tier check. For an org prompt the
+                choice is the org's: offered only when the org allows it. */}
+            {orgId && !orgAllowsUnlisting ? (
               <p className="text-xs text-muted-foreground" data-testid="prompt-org-listed-note">
-                Listed on the organization&apos;s profile. Organization prompts can&apos;t be unlisted yet.
+                Listed on the organization&apos;s profile. This organization doesn&apos;t allow unlisting prompts.
               </p>
             ) : (
             <label className="flex cursor-pointer items-start gap-3">
@@ -496,11 +500,13 @@ export default function CreatePromptForm({
                 data-testid="prompt-listed-input"
               />
               <div>
-                <p className="text-sm font-medium text-foreground">Show on my profile</p>
+                <p className="text-sm font-medium text-foreground">
+                  {orgId ? "Show on the organization's profile" : "Show on my profile"}
+                </p>
                 <p className="text-xs text-muted-foreground">
                   {listed
-                    ? "Listed on your public profile. Untick to keep it off your profile and share it only by link."
-                    : "Unlisted: off your profile, but anyone you send the link to can open it and reply."}
+                    ? `Listed on ${orgId ? "the organization's" : "your"} public profile. Untick to keep it off the profile and share it only by link.`
+                    : `Unlisted: off ${orgId ? "the organization's" : "your"} profile, but anyone you send the link to can open it and reply.`}
                 </p>
               </div>
             </label>

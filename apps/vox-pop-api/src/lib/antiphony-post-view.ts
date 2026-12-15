@@ -73,6 +73,21 @@ const PromptEngagementSchema = z
     })
     .openapi('PromptEngagement');
 
+/**
+ * The organization a prompt belongs to (`specs/organizations.md` § 3). Sent on
+ * every read of an org prompt, the anonymous one included: the reply page must
+ * say "Your reply goes to Acme's team", because every member of the org hears
+ * it. Name and slug only: what a replier is told, and where the org's public
+ * profile is.
+ */
+export const PromptOrganizationSchema = z
+    .object({
+        id: z.string(),
+        name: z.string(),
+        slug: z.string(),
+    })
+    .openapi('PromptOrganization');
+
 export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
     /**
      * The flat `authorId` hydrated to a Vox Pop identity — always the basic,
@@ -124,4 +139,11 @@ export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
      * yet", which a prompt with no replies genuinely is.
      */
     engagement: PromptEngagementSchema.optional(),
+    /**
+     * Present exactly when the prompt is an organization's. Every member of the
+     * org hears its replies, so a page that takes a reply says so. Composed on
+     * `GET /prompts/{postId}`; the org's own list leaves it out (its reader
+     * knows the org).
+     */
+    organization: PromptOrganizationSchema.optional(),
 }).openapi('AntiphonyPromptSummary');

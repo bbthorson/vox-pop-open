@@ -686,6 +686,26 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                                 }
                             />
                         </div>
+                        {/* Who hears the reply (`specs/organizations.md` § 3).
+                            Every member of an org hears its prompts' replies,
+                            so a replier is told before they record, not after.
+                            A personal prompt needs no line: the byline above
+                            already names the one person who hears it. */}
+                        {prompt.organization && (
+                            <p
+                                data-testid="org-reply-line"
+                                className="mt-4 text-center text-xs text-ink-muted max-w-prose"
+                            >
+                                Your reply goes to{' '}
+                                <a
+                                    href={`/@${prompt.organization.slug}`}
+                                    className="font-medium text-ink-strong hover:underline"
+                                >
+                                    {prompt.organization.name}
+                                </a>
+                                &rsquo;s team.
+                            </p>
+                        )}
                         {replyError && (
                             <p
                                 role="alert"

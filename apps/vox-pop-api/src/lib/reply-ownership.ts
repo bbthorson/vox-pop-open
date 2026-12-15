@@ -3,6 +3,7 @@ import { getAntiphonyPost } from './antiphony-client.js';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { postIdFromUri } from './space-uri.js';
 import { errorEnvelope } from './error-envelope.js';
+import { canHearReplies, resolveReplyAccess } from './reply-access.js';
 
 /**
  * Author-tier guard for the reply app-action writers (Stream 4 F4). A reply's
@@ -57,6 +58,30 @@ export async function loadOwnedThreadContext(
     postId: string,
     viewerUid: string,
 ): Promise<ThreadContextResult> {
+    return loadThreadContext(c, postId, viewerUid, { allowOrgMembers: false });
+}
+
+/**
+ * {@link loadOwnedThreadContext} for a READ of the reply's audio rather than a
+ * write to the prompt owner's state: also lets in a member of the prompt's org,
+ * who hears every org prompt's replies (`specs/organizations.md` § 3,
+ * `reply-access.ts`). The reply download and the download-token redemption use
+ * it; the app-action writers (notes, read state, inbox status) stay owner-only.
+ */
+export async function loadHearableThreadContext(
+    c: Context,
+    postId: string,
+    viewerUid: string,
+): Promise<ThreadContextResult> {
+    return loadThreadContext(c, postId, viewerUid, { allowOrgMembers: true });
+}
+
+async function loadThreadContext(
+    c: Context,
+    postId: string,
+    viewerUid: string,
+    opts: { allowOrgMembers: boolean },
+): Promise<ThreadContextResult> {
     const target = await getAntiphonyPost(c, postId, { actingActor: viewerUid });
     if (!target.ok || !target.data) {
         return {
@@ -93,7 +118,10 @@ export async function loadOwnedThreadContext(
         rootView = root.data;
     }
 
-    if (rootView.viewer?.isAuthor !== true) {
+    const allowed =
+        rootView.viewer?.isAuthor === true ||
+        (opts.allowOrgMembers && canHearReplies(await resolveReplyAccess(rootView, viewerUid)));
+    if (!allowed) {
         return { ok: false, status: 403, errorBody: errorEnvelope(c, 'Only the prompt owner can modify this reply') };
     }
     return { ok: true, target: target.data, root: rootView };

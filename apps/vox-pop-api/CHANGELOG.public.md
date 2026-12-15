@@ -18,6 +18,18 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.4.3] — 2026-12-15
+
+An organization's prompt now says whose it is. Every member of the organization
+hears its replies, so a page that takes a reply should tell the person replying.
+A patch bump: one optional field added to a response.
+
+### Added
+
+- `GET /api/v1/prompts/{postId}` (`getPrompt`): `PromptViewPublic.organization`,
+  `{ id, name, slug }`, present only when the prompt belongs to an organization.
+  Show it before the reply is recorded, e.g. "Your reply goes to Acme's team."
+
 ## [0.4.2] — 2026-12-14
 
 Creators can now unlist a personal prompt: it stays off their public profile,

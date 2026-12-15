@@ -355,7 +355,7 @@ export const recordPersonReply = (input: {
 export const listPeople = (ownerUid: string, limit?: number): Promise<PersonRollup[]> =>
     postgresPeople.listPeople(ownerUid, limit);
 
-// --- organizations' own content (`specs/organizations.md` § 4, migration 0023) ---
+// --- organizations' own content (`specs/organizations.md` § 4, migrations 0023 and 0024) ---
 //
 // The org → prompt index and its reverse pointer, the org's audience rollup,
 // and its shared notes and tags. Functions, like the people projection above.
@@ -365,6 +365,7 @@ export type {
     OrgPromptPage,
     OrgPersonRollup,
     OrgPersonNotes,
+    OrgSettings,
 } from '../../adapters/outbound/postgres/org-content.js';
 export const recordOrgPrompt = postgresOrgContent.recordOrgPrompt;
 export const getOrgPromptOwnership = postgresOrgContent.getOrgPromptOwnership;
@@ -375,3 +376,8 @@ export const recordOrgPersonReply = postgresOrgContent.recordOrgPersonReply;
 export const listOrgPeople = postgresOrgContent.listOrgPeople;
 export const getOrgPersonNotes = postgresOrgContent.getOrgPersonNotes;
 export const setOrgPersonNotes = postgresOrgContent.setOrgPersonNotes;
+export const setOrgPromptFollow = postgresOrgContent.setOrgPromptFollow;
+export const getFollowedOrgPromptIds = postgresOrgContent.getFollowedOrgPromptIds;
+export const listOrgPromptFollowers = postgresOrgContent.listOrgPromptFollowers;
+export const getOrgSettings = postgresOrgContent.getOrgSettings;
+export const setOrgSettings = postgresOrgContent.setOrgSettings;

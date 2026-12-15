@@ -75,6 +75,11 @@ export const PromptSummaryWireSchema = AudioPostViewSchema.extend({
      * as a prompt it never had a way to unlist.
      */
     visibility: z.enum(['public', 'unlisted']).default('public'),
+    /**
+     * The organization an org prompt belongs to (`specs/organizations.md` § 3).
+     * Every member of it hears the replies, so the reply page names it.
+     */
+    organization: z.object({ id: z.string(), name: z.string(), slug: z.string() }).optional(),
     // Reach — `specs/prompt-reach-analytics.md` phase 1. Optional, not
     // defaulted: absent means "never observed", not "seen zero times".
     views: z.number().int().min(0).optional(),
@@ -98,7 +103,20 @@ export const PromptSummaryWireSchema = AudioPostViewSchema.extend({
         })
         .optional(),
 });
-type PromptSummaryWire = z.infer<typeof PromptSummaryWireSchema>;
+
+/**
+ * An item of an org's prompt list (`GET /organizations/{orgId}/prompts`): the
+ * summary plus the viewer's relation to it, which the dashboard's "Mine and
+ * followed" filter reads (`specs/organizations.md` § 3). Optional, so it also
+ * parses every other prompt read; checked against the org list alone.
+ */
+export const OrgPromptSummaryWireSchema = PromptSummaryWireSchema.extend({
+    /** The viewer follows this org prompt. */
+    following: z.boolean().optional(),
+    /** The viewer recorded this org prompt, decided by the BFF from the session. */
+    viewerIsAuthor: z.boolean().optional(),
+});
+type PromptSummaryWire = z.infer<typeof OrgPromptSummaryWireSchema>;
 
 /**
  * The BFF's composed reply view (Stream 4 F4) — Antiphony post + hydrated
@@ -189,6 +207,8 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
         // Unlisted = off the author's public profile, still open by link. The
         // capture page reads it for `noindex`, the dashboard for its toggle.
         visibility: v.visibility,
+        ...(v.organization ? { organization: v.organization } : {}),
+        ...(v.following !== undefined ? { following: v.following } : {}),
         // Transcript is the one enrichment Antiphony lifts into the embed view.
         transcription: v.embed?.transcript?.text,
         // Carried for the prompt OG card's "0:12 voice prompt" line — already
@@ -199,11 +219,12 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
         transcriptSegments: v.embed?.transcript?.segments,
         // Whether those captions are still coming — the share video waits on it.
         transcriptStatus: v.embed?.processing?.transcribe,
-        viewerIsAuthor: v.viewer?.isAuthor,
+        // The org list says it outright; elsewhere Antiphony's viewer state does.
+        viewerIsAuthor: v.viewerIsAuthor ?? v.viewer?.isAuthor,
         record: {
             id: postId,
             authorId: v.authorId,
-            orgId: null,
+            orgId: v.organization?.id ?? null,
             // An untitled prompt promotes its body to the headline, and then
             // has no separate body: carrying `text` as the description too
             // printed the same words twice, as the h1 and again as the lede

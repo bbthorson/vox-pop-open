@@ -5,12 +5,13 @@ last_validated: 2026-12-15
 
 # Organizations
 
-> **Status:** design, decided 2026-10-11 and revised six times since (the log is § 12). The
-> org *container* (CRUD, members, roles, invites, context switching) ships and works. **Phases 1–4
+> **Status:** design, decided 2026-10-11 and revised seven times since (the log is § 12). The
+> org *container* (CRUD, members, roles, invites, context switching) ships and works. **Phases 1–5
 > are built (2026-12-15):** a member can post a prompt as the org, every member sees the org's
-> prompts, its shared audience and its shared notes and tags, and the public org profile lists its
-> prompts (§ 9). Replies still go to the member who recorded the prompt until phase 5. The first
-> slice of phase 5 is built: **reply spaces for personal prompts** (§ 5, § 6).
+> prompts, hears their replies, and shares the org's audience, notes and tags, and the public org
+> profile lists its prompts (§ 9). Reply access is the org's, like a Slack public channel: every
+> member hears every org prompt's replies, and the inbox shows a member their own prompts and the
+> ones they follow (§ 3, decided 2026-12-15). Phase 6, the org as a group, is not built.
 > **Where it stands (2026-11-14):** an org is an **atmospheric group** ([Atmosphere Groups](https://www.atmospheregroups.org/spec/), since 2026-12-02), and a
 > group's host is its PDS, so an org's prompts and reply spaces live on the group host
 > (**opensocial.fyi** for the prototype) and reach Antiphony as **remote posts** (§ 5). Antiphony
@@ -76,15 +77,15 @@ membership-gated per request, and the dashboard's org context is the `?org=` URL
 validated against the viewer's memberships. Not the session's `currentOrg` claim, as § 7 and § 8
 first planned: `switch-org` never re-mints the session, so the claim does not follow a switch, and
 a path parameter re-checked against membership rows on every request gives the same guarantee
-(§ 8). What is still personal: replies (the recorder's inbox and notifications, until phase 5),
-the engagement rollup, phone numbers (left out of the org audience, since no one decided members
+(§ 8). What is still personal: the recorder's inbox (followers aside, § 3), the engagement rollup, phone numbers (left out of the org audience, since no one decided members
 may see each other's repliers' numbers), and each member's display label for a person.
 
-**Not built, decided later:** org prompts cannot be unlisted (the org decides whether its prompts
-may be hidden, and that setting does not exist; the API answers 400); what happens to an org
-prompt when its recorder leaves the org, deactivates or is erased (today it follows the recorder:
-they keep its replies and controls, and erasure deletes it); whether admins may manage other
-members' org prompts (today only the recorder can archive one); and the org create/manage UI.
+**Phase 5 (built 2026-12-15).** Every member hears every org prompt's replies, can follow one,
+and is notified of a followed prompt's new replies; admins and owners manage any org prompt; the
+org's `allowMemberUnlisting` setting gates unlisting; and the reply page says the org's team
+hears the reply (§ 3). The access check is `apps/vox-pop-api/src/lib/reply-access.ts`; follows
+and the setting are in `org-content.ts` (migration `0024`). **Not built:** keeping an org prompt
+when its recorder is erased (it needs phase 6, § 3), and the org create/manage UI.
 See [`docs/feature-gates.md`](../docs/feature-gates.md) for the gating side.
 
 ## 3. Access
@@ -96,14 +97,16 @@ See [`docs/feature-gates.md`](../docs/feature-gates.md) for the gating side.
 | See the org's people list + rollups | ✅ | ✅ | ✅ |
 | Read/write org-scoped notes + tags | ✅ | ✅ | ✅ |
 | See the org's prompt list | ✅ | ✅ | ✅ |
-| Hear replies to a teammate's prompt | per the prompt's setting | per the prompt's setting | per the prompt's setting |
+| Hear replies to a teammate's prompt | ✅ | ✅ | ✅ |
+| Follow a teammate's prompt | ✅ | ✅ | ✅ |
 | Create a prompt from the org account | ✅ | ✅ | ✅ |
-| Set the org's default reply access | ❌ | ✅ | ✅ |
+| Archive, re-activate, list or unlist an org prompt | their own | any | any |
+| Allow members to unlist org prompts | ❌ | ✅ | ✅ |
 | Invite / remove members, change roles | ❌ | ✅ | ✅ |
 | Edit the org profile | ❌ | ✅ | ✅ |
 | Delete the org, transfer ownership | ❌ | ❌ | ✅ |
 
-The bottom three rows are implemented and enforced today.
+Every row is implemented and enforced today (2026-12-15).
 
 ### Shared audience
 
@@ -116,33 +119,63 @@ personal notes; the two don't merge.
 
 ### Who hears replies
 
-Two different things:
+*Decided 2026-12-15, replacing the per-prompt model decided 2026-10-11 (private to the author by
+default, open by choice, Request access for the rest; § 12 has it).* An org prompt is like a
+Slack **public channel**: anyone in the workspace can find it, join it and read its history, and
+your sidebar shows only what you joined. Seeing and hearing are the org's; the inbox is yours.
 
-- **Seeing prompts is a display filter.** The inbox shows *My prompts* by default and *All org
-  prompts* one click away.
-- **Hearing replies is the permission**, set per prompt:
-  - **The org sets a default** (owner or admin): its prompts' replies are open to every member,
-    or private to the author. A newsroom might open them; an agency with separate clients might
-    not.
-  - **The author can change it on any prompt.**
-  - **Private is the default**, because a replier answered a person and nothing told them
-    otherwise.
-  - **"Private" means private from the org's other members, not from its admins** (decided
-    2026-12-02, open question 12). Once org replies live on the group host (phase 6), an admin
-    holding `group.configure` can read every reply space by moving the group to a host they
-    control (§ 5, "Reply spaces"); on group-host no other path works, but other hosts may
-    differ. Vox Pop's own access check doesn't widen to match:
-    in Vox Pop, an admin hears a private reply only through Request access, like anyone else.
-    What changes is what Vox Pop promises, which never claims more than the host enforces.
-  - **A locked reply still shows in the CRM**: who replied, when, and to which prompt, with
-    **Request access**. The author approves. Never a transcript snippet or audio without access.
+- **Every member hears every org prompt's replies.** Hearing is membership in the prompt's org,
+  checked on every request, the same check the org's prompt list makes (§ 8). There is no
+  per-prompt setting, no org default and no Request access.
+- **The inbox is a filter, not a permission.** The *Inbox* tab is replies to your own prompts.
+  In an org's dashboard the *Prompts* tab shows **Mine and followed** by default and **All org
+  prompts** one click away; any prompt in either view opens its replies.
+- **Follow** (Slack's *join*). Any member can follow a teammate's org prompt: it appears under
+  *Mine and followed*, and its new replies notify the follower as they notify the prompter. The
+  prompter needs no follow. Followed prompts' replies do not join the *Inbox* tab yet: the inbox
+  is Antiphony's root-author list, and merging a second source into its cursor is a later change.
+- **What a teammate hears is the reply, not the prompter's workspace.** The audio, the
+  transcript and the replier's public profile. The prompter's own layer stays the prompter's:
+  their notes, read state, inbox status and AI scores, and a handle-less replier's contact
+  details. What the team shares about a person is the org's notes and tags (§ 3, "Shared
+  audience").
+- **Leaving ends hearing at once.** Membership is re-checked on every read, so a removed member's
+  next request is refused. What they already played is not recalled.
+- **Restricted prompts are not built.** An agency that keeps clients apart uses one org per
+  client. If they come back, it is as Slack's private channels: an exception an admin setting
+  allows, never the default, and on a group host a reply-space policy of its own (possible,
+  because there is one space per prompt; § 5).
 - **No guests.** Access to a prompt's replies never extends outside the org. The only
   outsiders are repliers, and they never see a prompt's replies or metadata.
-- **The capture surface says who will hear the reply** whenever more than the author can
-  ("Your reply goes to Acme's team"). This gates opening any org's replies to its members.
-  On an org prompt that is always, since the org's admins can: even a private org prompt says
-  so ("Your reply goes to Jane at Acme. Acme's admins can also access it."). This gates the
-  first org reply in phase 6. Personal prompts are unaffected.
+- **The capture surface says the org hears the reply.** Every org prompt's reply page says
+  "Your reply goes to Acme's team." (built 2026-12-15, open question 7). Personal prompts are
+  unaffected. **Gap:** the phone line says nothing of the kind. A caller who reaches an org
+  prompt's recorder through voicemail routing is not told that the recorder's team hears the
+  reply; the IVR greeting is the recorder's own recording. Closing it needs a spoken line the
+  telephony adapter plays before the beep, decided with the IVR work.
+
+### Who controls an org prompt
+
+*Decided 2026-12-15.* **The org owns it.**
+
+- The member who recorded it manages it like a personal prompt. The org's admins and owners can
+  archive, re-activate, list and unlist any org prompt. Built.
+- **Departure:** the prompt and its replies stay with the org, and the leaver loses access to
+  them (above). Their contribution to `memberCounts` stays (open question 2).
+- **Account erasure removes the recorder's name, not the org's prompt.** *Not yet true.* Until
+  phase 6 an org prompt is a post its recorder authored under Vox Pop's DID, and erasing an
+  account deletes every post it authored on Antiphony, org prompts included. Once the group
+  authors its prompts (§ 5) erasure leaves them alone; until then this is a known gap.
+
+### Unlisting org prompts
+
+*Decided 2026-12-15.* **An org setting, off by default:** `allowMemberUnlisting`, changed by the
+org's owners and admins (`PATCH /organizations/{orgId}/settings`). While it is off, nobody can
+unlist an org prompt: `orgId` with `visibility: 'unlisted'` on create is a 400, and so is
+`PATCH /prompts/{postId}/visibility` to `unlisted`. While it is on, the recorder can unlist their
+own org prompt and an admin any. Listing is never refused, and turning the setting off relists
+nothing. An unlisted org prompt is left off the org's public profile only; every member still
+sees it in the org's prompt list. Built 2026-12-15.
 
 ## 4. Data model (app tier, Neon Postgres)
 
@@ -158,8 +191,12 @@ All additive; nothing existing changes shape.
 - **Scoped person enrichments:** the enrichment key's first half generalizes from a viewer uid
   to a scope: `{viewerUid}_{targetUid}` (personal, unchanged) or `org:{orgId}_{targetUid}`
   (org-shared). `PersonEnrichmentRecord` gains `updatedBy`.
-- **Prompt reply access:** per prompt, `open to org` or `private`, defaulting from the org's
-  setting; plus the people the author approved through Request access.
+- **Follows:** `(orgId, postId, uid)`, a member following an org prompt (§ 3). Dropped with the
+  prompt's index row; a follow by someone no longer a member is ignored, not deleted.
+- **Org settings:** per org, `allowMemberUnlisting` (§ 3, "Unlisting org prompts"). A table of its
+  own rather than a column on `organizations`, so the org record and its codecs keep their shape.
+  *Superseded 2026-12-15:* per-prompt reply access and Request access approvals, which are not
+  built (§ 3).
 - **Org identity:** the org's DID, once minted (§ 5).
 
 ## 5. On AT Protocol
@@ -217,11 +254,12 @@ PDS, PLC directory and test accounts.
 - **The members space becomes the source of truth for membership.** The Postgres org tables and
   `UserRecord.orgMemberships` become an index built from it, so another app's view of the team
   can't drift from Vox Pop's.
-- **Reply access stays Vox Pop's.** Flat roles can't say "private to the author", "open on this
-  prompt" or "people the author approved". Atmosphere Groups is flat RBAC with "no deny rules or
-  caveats" (spec § 5), so the rule lives entirely in Vox Pop's own access check (§ 8), with the
-  space on the host readable by no role. That is a rule, not a detail; see "No member reads a
-  reply space on the host" under "Reply spaces", and its limit: the org's admins.
+- **Reply access maps onto the group's roles** (*2026-12-15*, replacing "Reply access stays
+  Vox Pop's"). Flat roles couldn't say "private to the author" or "people the author approved",
+  which is why the rule used to live only in Vox Pop with the host's reply spaces readable by no
+  role. Org-wide access (§ 3) is exactly what flat RBAC says well: a reply space's policy grants
+  `read` to the `member` role, and what Vox Pop enforces matches what the host enforces. See
+  "Reply spaces" below.
 - **Not in the group:** the people database, notes, tags, rollups and billing. They're about
   phone-number people and covered by Vox Pop's privacy promises, so they stay in Postgres. A group
   space would expose them to every app the group uses.
@@ -385,6 +423,12 @@ reply:        at:space/{authority}/audio.voxpop.space.replies/{promptRkey}/{auth
 - **The NSID root is `audio.voxpop`**, the reverse of `voxpop.audio`. It replaces the legacy
   `com.voxpop` root, which names a domain Vox Pop doesn't control.
 - Spaces are access control, not encryption: Antiphony can read replies, as it can today.
+- *Superseded 2026-12-15 by org-wide reply access (§ 3); kept for the reasoning.* Under it a
+  reply space's policy grants `read` to `member` (and to `admin`, for an org whose admins don't
+  also hold `member`), in place of `replies-reader`; the `permissions` grant for the approving
+  role stays as below. What that accepts: a space credential names no user, so any app the group
+  uses can play the org's replies, and a member who leaves keeps what they synced. Both fit "the
+  org owns it". The text that follows was the rule until then.
 - **No member reads a reply space on the host** (decided 2026-12-01). On a group host, an org
   reply space grants read to no role: never the org's members, never `publicRead`. Three
   protocol facts force it (field guide, ch. 1, 6 and 8): read is all-or-nothing per space, a
@@ -619,8 +663,13 @@ thread's root author and updates the personal rollup. Add:
 - **`GET /organizations/{orgId}/people`** (built as a path-scoped route, not as a claim-scoped
   `GET /api/v1/people`; see § 2): the org rollup, with `memberReplies` as the per-member
   breakdown. Notes and tags at `/organizations/{orgId}/people/{targetUid}/notes`.
-- **Reply content** (audio URLs, transcripts, detail panels): the prompt's reply access (§ 3).
-  Playback URLs come from Antiphony signed and expiring, because the reply is in a space.
+- **Reply content** (audio URLs, transcripts, detail panels): the prompt's author, or a member
+  of the prompt's org (§ 3). `GET /prompts/{postId}/replies`, `GET /replies/{postId}` and the
+  download and media routes all ask `resolveReplyAccess`. A member who isn't the author gets
+  the non-owner view: no private cluster, no contact details. Playback URLs come from Antiphony
+  signed and expiring, because the reply is in a space.
+- **`GET /organizations/{orgId}/prompts`** carries `following` per item, and
+  `PUT`/`DELETE /organizations/{orgId}/prompts/{postId}/follow` set it.
 
 ## 8. Authorization
 
@@ -628,8 +677,10 @@ thread's root author and updates the personal rollup. Add:
   against membership rows on every request. The org is named in the path (§ 2 says why not the
   session claim); the path only says which org is asked about, and the membership check decides.
   Removal is effective immediately, not at the next token refresh.
-- **Reply content:** the prompt's reply access, answered by one function in the BFF, called
-  before any signed playback URL or transcript leaves it. Antiphony does not call Vox Pop for
+- **Reply content:** the prompt's author or a member of its org, answered by one function in
+  the BFF (`resolveReplyAccess`, `apps/vox-pop-api/src/lib/reply-access.ts`), called before any
+  signed playback URL or transcript leaves it. Writes to a reply's app state (notes, read state,
+  inbox status) stay the author's. Antiphony does not call Vox Pop for
   this and is not planned to (corrected 2026-11-11: there is no `checkUserAccess` callback, so
   Vox Pop serves no Antiphony-facing access endpoint). opensocial.fyi offers flat roles only
   (§ 5, "Spaces public beta"), so no host calls Vox Pop either.
@@ -651,7 +702,7 @@ thread's root author and updates the personal rollup. Add:
 | **2** | Org prompt reads: the org's prompt list and the public profile. **Built 2026-12-15** | Yes: orgs stop lying |
 | **3** | Org people rollup on the reply path + org-scoped People tab. **Built 2026-12-15** | Yes: the actual feature |
 | **4** | Org-scoped notes and tags. **Built 2026-12-15** | Yes: team CRM |
-| **5** | Reply spaces for every prompt; reply access settings and Request access; the capture-surface line | Yes. Reply spaces for personal prompts are built; the rest is not |
+| **5** | Reply spaces for every prompt; org-wide reply access, follows and the org's unlisting setting; the capture-surface line. **Built 2026-12-15** (reply spaces for personal prompts 2026-10-11; the org's reply spaces are phase 6's) | Yes |
 | **6** | Org DIDs: the group created at the first kept org post, prompts and reply spaces on the group host and registered with Antiphony as remote posts, org URLs and branding. Not blocked on Antiphony since 2026-11-11; needs the OAuth client work in [`docs/roadmap.md`](../docs/roadmap.md) and a first run against opensocial.fyi | Yes |
 | — | Org create/manage UI, as the org's own settings (§ 11). Ordinary CRUD over routes that already work; blocks nothing | Yes |
 
@@ -665,7 +716,13 @@ deliberate fallbacks to a flat reply, both logged: when the space can't be had (
 without a playback secret answers 503), and when a spaced create is refused with audio uploaded
 flat (a client from before this change). Antiphony refuses spaced audio on a flat post, so the
 fallback never publishes private audio. Reply playback URLs are signed and expiring and are
-never stored. Not built: org DIDs, per-prompt reply access and Request access, the consent line.
+never stored. Not built then: org DIDs, per-prompt reply access and Request access, the consent line.
+
+**Phase 5 as built (2026-12-15), org prompts.** Org-wide reply access, follows, admin control of
+org prompts, the unlisting setting and the capture-surface line, all in the BFF and Postgres
+(migration `0024_org_follows_settings.sql`), per § 3 as decided that day. Per-prompt reply
+access and Request access were dropped, not deferred. An org prompt's replies sit in a reply
+space under Vox Pop's DID like a personal prompt's until phase 6 moves them to the group host.
 The exact `@antiphony/shared` pin moved to 0.9.0 with it (API contract 0.9.x), the first
 release exporting the space shapes; Vox Pop re-exports them from `packages/shared/types/spaces.ts`.
 
@@ -686,9 +743,9 @@ deployed.
   rollup, org-scoped notes and tags. All app-tier Postgres. An org prompt is posted under Vox
   Pop's DID until phase 6, and the index points at it wherever it lives.
 - The org create/manage UI and org settings (§ 11), with invites by handle or DID.
-- Per-prompt reply access and Request access for personal prompts, and the access check
-  behind them (§ 8). It is the BFF's own function; nothing calls it from outside.
-- The capture-surface consent line (open question 7).
+- The reply access check (§ 8). It is the BFF's own function; nothing calls it from outside.
+  Built 2026-12-15, for org-wide access.
+- The capture-surface consent line (open question 7). Built 2026-12-15.
 - **AT Protocol sign-in for repliers** (§ 5, "Reply spaces"). It fills `authorDid` and doesn't
   move any record. Built 2026-11-02.
 
@@ -726,8 +783,9 @@ opensocial.fyi.
 
 1. **Shared-note concurrency.** Org-shared `notes` is multi-author last-write-wins. Show
    `updatedBy` and accept it, or move to attributed entries if a team actually collides.
-2. **Departure.** A leaving member's contribution stays in `memberCounts`, and their org-scoped
-   notes stay with the org (they were written to it). Confirm.
+2. **Departure.** *Decided 2026-12-15:* a leaving member's contribution stays in
+   `memberCounts`, their org-scoped notes stay with the org (they were written to it), and their
+   org prompts and replies stay with the org (§ 3, "Who controls an org prompt").
 3. **Billing.** Org creation is ungated (`organizations.create` in
    [`docs/features.yaml`](../docs/features.yaml) is `planned`). Orgs written before 2026-08-13
    still carry `tier: 'business'` and need the backfill in
@@ -736,14 +794,13 @@ opensocial.fyi.
 4. **Identity merge across the org.** Person merge-maps are per-viewer; if two members merged
    the same phone ↔ uid pair differently, the org view has to pick one.
 5. **Export.** An org leaving with its prompts and replies gets opaque reply ids. Whether Vox Pop
-   also hands over the id map is a product and privacy decision. On a group host the org reads
-   its reply spaces by holding `replies-reader` (question 13).
+   also hands over the id map is a product and privacy decision. On a group host every member
+   reads the org's reply spaces (§ 5, "Reply spaces", 2026-12-15).
 6. **Can a replier hear their own reply** through Vox Pop? Possible: Vox Pop decides access
    itself (§ 8).
-7. **The consent line** on the capture surface ("your reply goes to Acme's team") is required
-   before any org opens its replies to members (§ 3), and isn't written yet. Since 2026-12-02 it
-   is also required before the first org reply at all, because every org prompt's replies
-   reach the org's admins (question 12).
+7. **The consent line** on the capture surface ("your reply goes to Acme's team"). *Built
+   2026-12-15:* every org prompt's reply page says it, because every org prompt's replies reach
+   the whole org (§ 3).
 8. **Moving to XRPC.** *Decided 2026-11-11:* every new Antiphony call goes over XRPC now
    (remote posts and stats to begin with); existing REST calls stay until Antiphony 1.0. Upload,
    spaces, DIDs, deletion and the hosted post list are REST only upstream, and there is no
@@ -769,14 +826,17 @@ opensocial.fyi.
     with it (§ 5, "Reply spaces"). Either refuse or defer org space deletion while a listener
     has kept a reply, matching decision 2 for personal prompts, or accept that erasing an org
     prompt erases its kept replies and say so where a listener keeps one.
-12. **Admins and private replies.** *Decided 2026-12-02: accepted.* On a group host the org's
+12. **Admins and private replies.** *Moot since 2026-12-15:* no org prompt is private to its
+    author (§ 3). *Decided 2026-12-02: accepted.* On a group host the org's
     admins can read every reply space through another app (§ 5, "Reply spaces"). § 3's
     "private to the author" means private from the org's other members, and the
     capture-surface line (question 7) names the org's admins. The alternative, keeping org
     reply spaces in Antiphony under Vox Pop's DID, was rejected: the org would not hold its own
     replies, which is the point of making an org a group. *2026-12-02:* the spike narrowed the
     risk to moving the group (§ 5, "Reply spaces"); the decision and the disclosure stand.
-13. **Can the org ever read its replies?** *Decided 2026-12-02: yes, through a reader role.*
+13. **Can the org ever read its replies?** *Superseded 2026-12-15:* every member reads them, so
+    the policy grants `read` to `member` and `replies-reader` is not needed (§ 5, "Reply
+    spaces"). *Decided 2026-12-02: yes, through a reader role.*
     Every reply space's policy grants `read` to `replies-reader`, a role nobody holds by default.
     An admin who assigns it to themselves (or anyone) can read every reply: the risk question 12
     accepts, made a visible act on the roster instead of a host move. Rejected: leaving replies
@@ -788,7 +848,7 @@ opensocial.fyi.
 Decided 2026-10-28.
 
 - **Org settings are the org's, not a person's.** Creating an org, its members and invites,
-  its profile, and its default reply access (§ 3) live in a settings surface that belongs to the
+  its profile, and whether members may unlist org prompts (§ 3) live in a settings surface that belongs to the
   org: reached from the org, gated on the role table in § 3, and keyed by the org rather than
   the viewer. They are not rows inside a person's `/settings`. Where exactly that surface sits
   (under the org switcher, or an `/orgs/{slug}/settings` route) is decided when it is built.
@@ -864,3 +924,11 @@ The status notes that used to head this spec, kept for the argument behind each 
   re-mints the session's `currentOrg` claim; and the org audience carries no phone numbers.
   Org prompts cannot be unlisted until orgs can decide that. Departure, deactivation and erasure
   of a recorder, and admin management of other members' prompts, are open (§ 2).
+- **2026-12-15 (phase 5):** reply access redecided as Slack's public channel: every member hears
+  every org prompt's replies, and the inbox is a filter (mine and followed) rather than a
+  permission (§ 3). Dropped: the per-prompt setting, the org default, Request access and
+  "private is the default". Decided with it: the org owns its prompts (admins and owners manage
+  any of them; a leaver loses access; erasure should remove only the recorder's name, which
+  needs phase 6), and unlisting org prompts is an admin setting, off by default. On a group host
+  this lets a reply space's policy grant `read` to `member` (§ 5), which retires `replies-reader`
+  and the admins-move-the-group caveat (open questions 12 and 13). Built the same day.

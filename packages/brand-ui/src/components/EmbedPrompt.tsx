@@ -33,6 +33,12 @@ export interface EmbedPromptProps {
     /** Creator display name (falls back to handle for the reply host label). */
     displayName?: string;
     /**
+     * The organization an org prompt belongs to. Every member of it hears the
+     * reply (`specs/organizations.md` § 3), so the embed says whose team the
+     * reply goes to before anyone records. Omit for a personal prompt.
+     */
+    organizationName?: string;
+    /**
      * Origin of the Vox Pop BFF, where `POST /api/v1/audio/upload-pending`
      * lives. The embed calls it cross-origin — `promptId` is an Antiphony post
      * id, so the upload has to land somewhere that can resolve one. See
@@ -81,6 +87,7 @@ export function EmbedPrompt({
     waveformPeaks,
     handle,
     displayName,
+    organizationName,
     voxPopApiBaseUrl,
     hostAppBaseUrl,
     maxDurationMs,
@@ -163,6 +170,11 @@ export function EmbedPrompt({
                         </div>
                     }
                 />
+                {organizationName && (
+                    <p data-testid="org-reply-line" className="mt-2 text-center text-xs text-ink-muted">
+                        Your reply goes to {organizationName}&rsquo;s team.
+                    </p>
+                )}
                 {replyError && (
                     <p role="alert" className="mt-3 text-center text-sm text-destructive">
                         {replyError}

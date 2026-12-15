@@ -21,7 +21,7 @@ import { asUser } from '../../../testing/requests.js';
 
 vi.mock('../../../lib/reply-ownership.js', () => ({
     assertViewerOwnsThreadRoot: vi.fn(),
-    loadOwnedThreadContext: vi.fn(),
+    loadHearableThreadContext: vi.fn(),
 }));
 // The byte read is mocked at its boundary (`fetchAntiphonyAudio`, covered in
 // `lib/antiphony-client.test.ts`); parsing the source URL stays real.
@@ -49,7 +49,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 process.env.ANTIPHONY_RENDITIONS = 'true';
 
 const { app } = await import('../../../app.js');
-const { loadOwnedThreadContext } = await import('../../../lib/reply-ownership.js');
+const { loadHearableThreadContext } = await import('../../../lib/reply-ownership.js');
 const { mintMediaToken } = await import('../../../lib/media-token.js');
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
 
@@ -97,8 +97,8 @@ const validToken = () => mintMediaToken({ postId: 'r1', uid: 'owner-uid', filena
 const fetchMedia = async (token: string) => app().request(`/api/v1/media/${encodeURIComponent(token)}`);
 
 beforeEach(() => {
-    vi.mocked(loadOwnedThreadContext).mockReset();
-    vi.mocked(loadOwnedThreadContext).mockResolvedValue(ownedReply());
+    vi.mocked(loadHearableThreadContext).mockReset();
+    vi.mocked(loadHearableThreadContext).mockResolvedValue(ownedReply());
     fetchAntiphonyAudio.mockImplementation(async () => audioRead());
 });
 
@@ -154,7 +154,7 @@ describe('GET /api/v1/media/{token}', () => {
         // The property that makes a leaked URL survivable: access is re-evaluated
         // per fetch, so revoking it takes effect immediately rather than at the
         // token's expiry.
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: false,
             status: 403,
             errorBody: { success: false, error: { message: 'Only the prompt owner can modify this reply' }, requestId: 'r' },
@@ -168,7 +168,7 @@ describe('GET /api/v1/media/{token}', () => {
     it('404s a forged or expired token before touching Antiphony', async () => {
         const res = await fetchMedia('not.a.token');
         expect(res.status).toBe(404);
-        expect(loadOwnedThreadContext).not.toHaveBeenCalled();
+        expect(loadHearableThreadContext).not.toHaveBeenCalled();
         expect(fetchAntiphonyAudio).not.toHaveBeenCalled();
     });
 
@@ -179,14 +179,14 @@ describe('GET /api/v1/media/{token}', () => {
 
         bodies.push(await (await fetchMedia('garbage')).json());
 
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: false,
             status: 404,
             errorBody: { success: false, error: { message: 'Post not found' }, requestId: 'r' },
         });
         bodies.push(await (await fetchMedia(await validToken())).json());
 
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: false,
             status: 403,
             errorBody: { success: false, error: { message: 'Only the prompt owner can modify this reply' }, requestId: 'r' },
@@ -200,7 +200,7 @@ describe('GET /api/v1/media/{token}', () => {
     });
 
     it('404s when the reply no longer carries audio', async () => {
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue(ownedReply(null));
+        vi.mocked(loadHearableThreadContext).mockResolvedValue(ownedReply(null));
         const res = await fetchMedia(await validToken());
         expect(res.status).toBe(404);
         expect(fetchAntiphonyAudio).not.toHaveBeenCalled();
@@ -287,14 +287,14 @@ describe('GET /api/v1/media/{token} — original format', () => {
     });
 
     it('refuses a source that is not an Antiphony blob', async () => {
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue(ownedReply('https://example.com/a.webm'));
+        vi.mocked(loadHearableThreadContext).mockResolvedValue(ownedReply('https://example.com/a.webm'));
         const res = await fetchMedia(await originalToken());
         expect(res.status).toBe(404);
         expect(fetchAntiphonyAudio).not.toHaveBeenCalled();
     });
 
     it('re-checks ownership, exactly as the mp3 path does', async () => {
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: false,
             status: 403,
             errorBody: { success: false, error: { message: 'Only the prompt owner can modify this reply' }, requestId: 'r' },

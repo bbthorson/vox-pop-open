@@ -8,7 +8,8 @@ import {
     type PromptSortKey,
     type PromptStatusFilter,
 } from 'shared/types/prompts';
-import { PromptListPanel } from './PromptListPanel';
+import { PromptListPanel, isMineOrFollowed } from './PromptListPanel';
+import { ActiveOrgProvider } from '../active-org';
 
 function makePrompt(opts: {
     id: string;
@@ -57,6 +58,7 @@ function renderPanel(
         sortKey?: PromptSortKey;
         statusFilter?: PromptStatusFilter;
         query?: string;
+        orgId?: string | null;
     } = {},
 ) {
     function Host() {
@@ -79,7 +81,11 @@ function renderPanel(
             />
         );
     }
-    return render(<Host />);
+    return render(
+        <ActiveOrgProvider orgId={opts.orgId ?? null}>
+            <Host />
+        </ActiveOrgProvider>,
+    );
 }
 
 describe('PromptListPanel', () => {
@@ -311,6 +317,41 @@ describe('PromptListPanel', () => {
             expect(rows[0]).toContain('High scorer');
             expect(rows[1]).toContain('Low scorer');
             expect(rows[2]).toContain('Unscored one');
+        });
+    });
+
+    describe('org prompts (specs/organizations.md § 3)', () => {
+        const orgPrompts = () => [
+            { ...makePrompt({ id: 'a', title: 'My own' }), viewerIsAuthor: true, following: false },
+            { ...makePrompt({ id: 'b', title: 'Followed one' }), viewerIsAuthor: false, following: true },
+            { ...makePrompt({ id: 'c', title: 'Teammate unfollowed' }), viewerIsAuthor: false, following: false },
+        ];
+
+        it('shows the viewer\'s own and followed prompts by default', () => {
+            renderPanel(orgPrompts(), { orgId: 'org-1' });
+
+            expect(screen.getByLabelText('Show')).toBeDefined();
+            expect(screen.getByText('My own')).toBeDefined();
+            expect(screen.getByText('Followed one')).toBeDefined();
+            expect(screen.queryByText('Teammate unfollowed')).toBeNull();
+        });
+
+        it('points at the whole org when nothing is the viewer\'s own or followed', () => {
+            renderPanel([orgPrompts()[2]], { orgId: 'org-1' });
+
+            expect(screen.getByText(/Switch to All org prompts/)).toBeDefined();
+        });
+
+        it('offers no scope and filters nothing in the personal context', () => {
+            renderPanel(orgPrompts());
+
+            expect(screen.queryByLabelText('Show')).toBeNull();
+            expect(screen.getByText('Teammate unfollowed')).toBeDefined();
+        });
+
+        it('counts a prompt as mine only when the viewer recorded or follows it', () => {
+            const [mine, followed, other] = orgPrompts();
+            expect([mine, followed, other].map(isMineOrFollowed)).toEqual([true, true, false]);
         });
     });
 });

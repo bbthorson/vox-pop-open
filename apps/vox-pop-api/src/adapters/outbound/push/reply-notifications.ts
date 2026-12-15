@@ -33,6 +33,14 @@ interface NotifyNewReplyOptions {
     clickUrl: string;
     /** The reply's post id — included in the push payload for client routing. */
     postId: string;
+    /**
+     * Why this person hears about it. `recipient` (the default) is the person
+     * the reply answers: it lands in their inbox, so it counts toward their
+     * unread badge. `follower` follows the reply's org prompt
+     * (`specs/organizations.md` § 3): the reply is not in their inbox, so the
+     * badge is left alone, and the body says why they were told.
+     */
+    reason?: 'recipient' | 'follower';
 }
 
 /**
@@ -51,8 +59,9 @@ function isGone(kind: 'expo' | 'web', result: PushSendResult): boolean {
 }
 
 export async function notifyNewReply(recipientUid: string, opts: NotifyNewReplyOptions): Promise<void> {
+    const isFollower = opts.reason === 'follower';
     const [newUnreadCount, devices] = await Promise.all([
-        incrementUnreadReplyCount(recipientUid),
+        isFollower ? Promise.resolve(undefined) : incrementUnreadReplyCount(recipientUid),
         listPushDevices(recipientUid),
     ]);
 
@@ -62,7 +71,7 @@ export async function notifyNewReply(recipientUid: string, opts: NotifyNewReplyO
     }
 
     const title = `New reply from ${opts.authorLabel}`;
-    const body = 'Reply to your prompt';
+    const body = isFollower ? 'Reply to a prompt you follow' : 'Reply to your prompt';
 
     const expo = devices.flatMap((d) => (d.kind === 'expo' ? [d.token] : []));
     const web = devices.flatMap((d) => (d.kind === 'web' ? [{ endpoint: d.token, keys: d.keys }] : []));

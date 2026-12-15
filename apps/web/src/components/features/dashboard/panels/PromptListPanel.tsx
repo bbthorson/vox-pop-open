@@ -18,6 +18,24 @@ import { comparePromptsBy, matchesPromptQuery, matchesPromptStatus } from 'share
 import { DashboardListRow } from '@/components/layout/DashboardListRow';
 import { tsMs, formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
 import { PromptActionMenu } from '../PromptActionMenu';
+import { useActiveOrgId } from '../active-org';
+
+/**
+ * Which of an org's prompts the list shows (`specs/organizations.md` § 3, "Who
+ * hears replies"). Every member hears every org prompt, so this is a filter,
+ * not a permission: by default the viewer's own prompts and the ones they
+ * follow, with the whole org one pick away.
+ */
+type OrgPromptScope = 'mine' | 'all';
+const ORG_PROMPT_SCOPE_OPTIONS: readonly { value: OrgPromptScope; label: string }[] = [
+    { value: 'mine', label: 'Mine and followed' },
+    { value: 'all', label: 'All org prompts' },
+];
+
+/** In the org's "Mine and followed" view: recorded by the viewer, or followed. */
+export function isMineOrFollowed(prompt: PromptView): boolean {
+    return prompt.viewerIsAuthor === true || prompt.following === true;
+}
 
 interface PromptListPanelProps {
     /** The scrolling list body, so the tab can reset it to the top on a tab tap. */
@@ -73,10 +91,17 @@ export function PromptListPanel({
     // Seeded open when the tab was deep-linked with a query already applied,
     // matching ReplyFeedPanel: the field has to show what is filtering the list.
     const [searchOpen, setSearchOpen] = useState(() => query.length > 0);
+    // Org context only. Local rather than mirrored to the URL: it resets with
+    // the context switch (a hard navigation), and "Mine and followed" is the
+    // view a member lands on every time.
+    const orgId = useActiveOrgId();
+    const [scope, setScope] = useState<OrgPromptScope>('mine');
+    const scoped = orgId !== null && scope === 'mine';
 
     const sortedFiltered = useMemo(() => {
         const filtered = prompts.filter(
             (p) =>
+                (!scoped || isMineOrFollowed(p)) &&
                 matchesPromptStatus(statusFilter, p.record.status) &&
                 matchesPromptQuery(query, {
                     title: p.record.title,
@@ -100,7 +125,7 @@ export function PromptListPanel({
                 },
             ),
         );
-    }, [prompts, query, sortKey, statusFilter]);
+    }, [prompts, query, sortKey, statusFilter, scoped]);
 
     // No prompts at all → a clean empty state with no search/sort affordances
     // (nothing to search or order). Mirrors PeopleListPanel's no-data branch.
@@ -149,7 +174,19 @@ export function PromptListPanel({
                         <>
                             {/* Status leads, then sort — "what is shown" before
                                 "how it is ordered", the slot order the Inbox's
-                                header already reads in. */}
+                                header already reads in. In an org, whose
+                                prompts comes first of all. */}
+                            {orgId !== null && (
+                                <PanelFilter
+                                    control={{
+                                        id: 'prompt-scope-select',
+                                        label: 'Show',
+                                        value: scope,
+                                        onChange: (v) => setScope(v as OrgPromptScope),
+                                        options: ORG_PROMPT_SCOPE_OPTIONS,
+                                    }}
+                                />
+                            )}
                             <PanelFilter
                                 control={{
                                     id: 'prompt-status-select',
@@ -188,7 +225,9 @@ export function PromptListPanel({
                             description={
                                 query
                                     ? 'Try a different search.'
-                                    : statusFilter === 'archived'
+                                    : scoped
+                                        ? 'No prompts of yours or that you follow here. Switch to All org prompts to see your teammates’ prompts and follow them.'
+                                        : statusFilter === 'archived'
                                         ? 'You have not archived any prompts.'
                                         : 'No live prompts — switch the view to Archived or All to see the rest.'
                             }

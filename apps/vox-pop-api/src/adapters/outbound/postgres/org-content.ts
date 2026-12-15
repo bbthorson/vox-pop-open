@@ -256,3 +256,93 @@ export async function setOrgPersonNotes(
             last_updated = now()
     `;
 }
+
+// ---------------------------------------------------------------------------
+// org_prompt_follows — who follows which org prompt (migration 0024)
+// ---------------------------------------------------------------------------
+
+/**
+ * Follow or unfollow an org prompt. Idempotent both ways. Following grants
+ * nothing (hearing is membership, `specs/organizations.md` § 3); the caller
+ * has checked the member belongs to the prompt's org.
+ */
+export async function setOrgPromptFollow(postId: string, uid: string, following: boolean): Promise<void> {
+    if (following) {
+        await getSql()`
+            INSERT INTO org_prompt_follows (post_id, uid) VALUES (${postId}, ${uid})
+            ON CONFLICT (post_id, uid) DO NOTHING
+        `;
+    } else {
+        await getSql()`DELETE FROM org_prompt_follows WHERE post_id = ${postId} AND uid = ${uid}`;
+    }
+}
+
+const FollowedRowSchema = z.object({ post_id: z.string() });
+
+/** Which of `postIds` this member follows: one read for a page of the org's prompts. */
+export async function getFollowedOrgPromptIds(uid: string, postIds: string[]): Promise<Set<string>> {
+    const uniqueIds = [...new Set(postIds)];
+    if (uniqueIds.length === 0) return new Set();
+    const rows = parseRows(FollowedRowSchema, await getSql()`
+        SELECT post_id FROM org_prompt_follows
+        WHERE uid = ${uid} AND post_id = ANY(${uniqueIds}::text[])
+    `);
+    return new Set(rows.map((r) => r.post_id));
+}
+
+const FollowerRowSchema = z.object({ uid: z.string() });
+
+/**
+ * A prompt's followers who are still members of its org. The join is the
+ * filter: a follow left behind by someone who has left is ignored, not
+ * deleted (migration 0024).
+ */
+export async function listOrgPromptFollowers(postId: string): Promise<string[]> {
+    const rows = parseRows(FollowerRowSchema, await getSql()`
+        SELECT f.uid
+        FROM org_prompt_follows f
+        JOIN org_prompts p ON p.post_id = f.post_id
+        JOIN organization_members m ON m.org_id = p.org_id AND m.uid = f.uid
+        WHERE f.post_id = ${postId}
+        ORDER BY f.created_at
+    `);
+    return rows.map((r) => r.uid);
+}
+
+// ---------------------------------------------------------------------------
+// org_settings — the org's own switches (migration 0024)
+// ---------------------------------------------------------------------------
+
+export interface OrgSettings {
+    /** Whether an org prompt may be unlisted (§ 3, "Unlisting org prompts"). Off by default. */
+    allowMemberUnlisting: boolean;
+}
+
+const DEFAULT_ORG_SETTINGS: OrgSettings = { allowMemberUnlisting: false };
+
+const OrgSettingsRowSchema = z.object({ allow_member_unlisting: z.boolean() });
+
+/** The org's settings, every default when it has never written any. */
+export async function getOrgSettings(orgId: string): Promise<OrgSettings> {
+    const [row] = parseRows(OrgSettingsRowSchema, await getSql()`
+        SELECT allow_member_unlisting FROM org_settings WHERE org_id = ${orgId}
+    `);
+    return row ? { allowMemberUnlisting: row.allow_member_unlisting } : { ...DEFAULT_ORG_SETTINGS };
+}
+
+/** Merge-write: a field left out keeps its value. Returns the settings as stored. */
+export async function setOrgSettings(orgId: string, update: Partial<OrgSettings>, by: string): Promise<OrgSettings> {
+    const hasUnlisting = update.allowMemberUnlisting !== undefined;
+    const [row] = parseRows(OrgSettingsRowSchema, await getSql()`
+        INSERT INTO org_settings (org_id, allow_member_unlisting, updated_by, updated_at)
+        VALUES (${orgId}, ${update.allowMemberUnlisting ?? DEFAULT_ORG_SETTINGS.allowMemberUnlisting}, ${by}, now())
+        ON CONFLICT (org_id) DO UPDATE SET
+            allow_member_unlisting = CASE WHEN ${hasUnlisting} THEN EXCLUDED.allow_member_unlisting
+                                          ELSE org_settings.allow_member_unlisting END,
+            updated_by = EXCLUDED.updated_by,
+            updated_at = now()
+        RETURNING allow_member_unlisting
+    `);
+    if (!row) throw new Error('org_settings upsert returned no row');
+    return { allowMemberUnlisting: row.allow_member_unlisting };
+}

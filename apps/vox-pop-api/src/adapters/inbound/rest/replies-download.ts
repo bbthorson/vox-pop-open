@@ -2,7 +2,7 @@ import { type OpenAPIHono, z } from '@hono/zod-openapi';
 import { httpsUrl } from 'shared/types/records';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { loadOwnedThreadContext } from '../../../lib/reply-ownership.js';
+import { loadHearableThreadContext } from '../../../lib/reply-ownership.js';
 import { resolveReplierIdentities } from '../../../lib/reply-identity.js';
 import { replyDownloadFilename, resolveReplyDownload } from '../../../lib/reply-download.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
@@ -53,7 +53,8 @@ const downloadRoute = createAppRoute({
         '**Two steps because the fetch cannot carry a bearer.** This call is bearer-authenticated; the URL it ' +
         'returns is not, and does not need to be — it carries a short-lived token scoped to this one reply. That ' +
         'is what lets an `<a href>` (web) or an OS download manager (mobile) fetch the bytes at all.\n\n' +
-        'Author-tier: only the PROMPT owner may download, same actor as the notes/status/read writers. Degrades ' +
+        "Whoever hears the reply may download it: the PROMPT owner, and a member of the prompt's organization. " +
+        'Degrades ' +
         "rather than fails — if no rendition is configured or ready, the response has `format: 'original'`: the " +
         'same kind of `/api/v1/media/{token}` URL, streaming the stored upload instead, named with its real ' +
         'extension (usually `.webm`).',
@@ -63,7 +64,7 @@ const downloadRoute = createAppRoute({
         200: jsonResponse(DownloadResponseSchema, 'The resolved download'),
         400: errorResponse('Validation failed'),
         401: errorResponse('Not authenticated'),
-        403: errorResponse('Not the prompt owner'),
+        403: errorResponse("Neither the prompt owner nor a member of the prompt's organization"),
         404: errorResponse('Reply not found, or it carries no audio'),
         502: errorResponse('Antiphony upstream error'),
         503: errorResponse('Antiphony client not configured'),
@@ -75,9 +76,10 @@ export function registerReplyDownloadRoute(app: OpenAPIHono): void {
         const uid = c.get('viewerUid')!;
         const { postId } = c.req.valid('param');
 
-        // Same author-tier gate as the app-action writers, but keeping the posts it
-        // fetched: the reply carries the audio, the root carries the prompt title.
-        const ctx = await loadOwnedThreadContext(c, postId, uid);
+        // Who hears the reply may download it (`lib/reply-access.ts`): the prompt
+        // owner and the prompt's org. Keeps the posts it read on the way: the
+        // reply carries the audio, the root carries the prompt title.
+        const ctx = await loadHearableThreadContext(c, postId, uid);
         if (!ctx.ok) {
             return c.json(ctx.errorBody, narrowUpstreamStatus(ctx.status, [400, 401, 403, 404, 503] as const));
         }

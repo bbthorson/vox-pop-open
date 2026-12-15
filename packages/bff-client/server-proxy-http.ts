@@ -26,6 +26,7 @@ import {
 } from 'shared/types/views';
 import type { PromptView, UserProfileData } from 'shared/types/views';
 import {
+    OrgPromptSummaryWireSchema,
     PromptSummaryWireSchema,
     ComposedReplyViewWireSchema,
     promptSummaryToPromptView,
@@ -92,7 +93,7 @@ function adaptReply(raw: unknown, viewerUid: string, where: string) {
 }
 
 function adaptPrompt(raw: unknown, where: string) {
-    const parsed = PromptSummaryWireSchema.safeParse(raw);
+    const parsed = OrgPromptSummaryWireSchema.safeParse(raw);
     if (parsed.success) return promptSummaryToPromptView(parsed.data);
     const recordId = (raw as { record?: { id?: unknown } })?.record?.id;
     console.warn(

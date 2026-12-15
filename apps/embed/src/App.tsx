@@ -122,6 +122,7 @@ function EmbedView({ user, prompt }: { user: ProfileView; prompt: PromptView }) 
             waveformPeaks={prompt.embed?.waveform?.map((n) => n / 100)}
             handle={user.handle || undefined}
             displayName={user.displayName || undefined}
+            organizationName={prompt.organization?.name}
             voxPopApiBaseUrl={VOXPOP_API_BASE_URL}
             hostAppBaseUrl={HOST_APP_BASE_URL}
             // The same reply ceiling the public page and the phone line

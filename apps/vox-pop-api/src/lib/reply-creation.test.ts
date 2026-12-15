@@ -35,6 +35,7 @@ vi.mock('./ports/bindings.js', async (orig) => ({
     getPromptAppState: vi.fn(),
     getOrgPromptOwnership: vi.fn(async () => null),
     recordOrgPersonReply: vi.fn(),
+    listOrgPromptFollowers: vi.fn(async () => []),
 }));
 
 vi.mock('./enrichment-queue.js', () => ({
@@ -64,6 +65,7 @@ const {
     getPromptAppState,
     getOrgPromptOwnership,
     recordOrgPersonReply,
+    listOrgPromptFollowers,
 } = await import('./ports/bindings.js');
 const { enqueueReplyEnrichment } = await import('./enrichment-queue.js');
 const { ensureReplySpace } = await import('./reply-space.js');
@@ -483,8 +485,33 @@ describe('createReplyOrchestrated', () => {
                 expect.objectContaining({ orgId: 'org-1', personUid: 'responder-uid', memberUid: parent.authorId }),
             ),
         );
-        // The personal row is still written: replies route to the recorder until phase 5.
+        // The personal row is still written: the recorder's inbox and People
+        // list are theirs (`specs/organizations.md` § 3).
         expect(recordPersonReply).toHaveBeenCalled();
+    });
+
+    it("notifies an org prompt's followers, but not the replier or the recipient twice", async () => {
+        const parent = promptView();
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce({ ok: true, status: 200, data: parent });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-org'));
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: parent.authorId });
+        vi.mocked(listOrgPromptFollowers).mockResolvedValue(['u-follower', 'responder-uid', parent.authorId]);
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'for the team',
+        });
+
+        await vi.waitFor(() =>
+            expect(notifyNewReply).toHaveBeenCalledWith(
+                'u-follower',
+                expect.objectContaining({ reason: 'follower', postId: 'r-org', clickUrl: expect.stringContaining('org=org-1') }),
+            ),
+        );
+        expect(listOrgPromptFollowers).toHaveBeenCalledWith('p1');
+        // The recipient once, as the recipient; the follower once; nobody else.
+        expect(vi.mocked(notifyNewReply).mock.calls.map(([uid]) => uid).sort()).toEqual([parent.authorId, 'u-follower']);
     });
 
     it('writes no org row for a personal prompt', async () => {
@@ -500,6 +527,8 @@ describe('createReplyOrchestrated', () => {
 
         await vi.waitFor(() => expect(getOrgPromptOwnership).toHaveBeenCalled());
         expect(recordOrgPersonReply).not.toHaveBeenCalled();
+        // A personal prompt has no followers to ask about.
+        expect(listOrgPromptFollowers).not.toHaveBeenCalled();
     });
 
     it('does NOT add a self-reply to your own audience', async () => {

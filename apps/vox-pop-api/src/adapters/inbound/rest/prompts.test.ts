@@ -53,6 +53,7 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     setPromptUnlisted: vi.fn(),
     recordOrgPrompt: vi.fn(),
     getOrgPromptOwnership: vi.fn(),
+    getOrgSettings: vi.fn(),
     // Author hydration reads through here too (`lib/prompt-author.ts`). Mocked
     // at the same seam as the app-state reads rather than at `prompt-author.ts`,
     // so these tests still exercise the real PII-stripping projection.
@@ -98,6 +99,7 @@ const {
     setPromptUnlisted,
     recordOrgPrompt,
     getOrgPromptOwnership,
+    getOrgSettings,
     loadUserProfiles,
     loadUserProfile,
 } = await import('../../../lib/ports/bindings.js');
@@ -258,8 +260,9 @@ describe('POST /api/v1/prompts', () => {
             expect(failIdempotency).toHaveBeenCalled();
         });
 
-        it('400s an unlisted org prompt: the org has no say over hiding yet', async () => {
+        it("400s an unlisted org prompt while the org doesn't allow unlisting", async () => {
             vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('owner');
+            vi.mocked(getOrgSettings).mockResolvedValue({ allowMemberUnlisting: false });
 
             const res = await app().request(
                 '/api/v1/prompts',
@@ -267,8 +270,25 @@ describe('POST /api/v1/prompts', () => {
             );
 
             expect(res.status).toBe(400);
+            expect(getOrgSettings).toHaveBeenCalledWith('org-1');
             expect(callAntiphonyXrpc).not.toHaveBeenCalled();
             expect(setPromptUnlisted).not.toHaveBeenCalled();
+            expect(failIdempotency).toHaveBeenCalled();
+        });
+
+        it('creates an unlisted org prompt once the org allows it', async () => {
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('member');
+            vi.mocked(getOrgSettings).mockResolvedValue({ allowMemberUnlisting: true });
+            vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p-quiet'));
+
+            const res = await app().request(
+                '/api/v1/prompts',
+                jsonInit({ text: 'Quiet', orgId: 'org-1', visibility: 'unlisted' }),
+            );
+
+            expect(res.status).toBe(200);
+            expect(recordOrgPrompt).toHaveBeenCalledWith({ orgId: 'org-1', postId: 'p-quiet', authorUid: 'u-1' });
+            expect(setPromptUnlisted).toHaveBeenCalledWith('p-quiet', true);
         });
 
         it('500s, naming the post, when the org index write fails', async () => {
@@ -669,6 +689,35 @@ describe('GET /api/v1/prompts/:postId', () => {
             'p1',
             expect.objectContaining({ actingActor: undefined }),
         );
+    });
+
+    // The capture-surface line (`specs/organizations.md` § 3): every member of
+    // an org hears its prompts' replies, so the reply page has to name the org,
+    // and an anonymous visitor is exactly who reads it.
+    it("names an org prompt's organization, to an anonymous reader too", async () => {
+        const post = fakePost();
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: post });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, lastReplyAt: undefined, status: 'live' });
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'author-1' });
+        vi.spyOn(organizationService, 'getOrganization').mockResolvedValue({
+            record: { id: 'org-1', name: 'Acme Radio', slug: 'acme', ownerId: 'o', createdAt: new Date(), domainVerified: false, tier: 'free' },
+            memberCount: 1,
+        });
+
+        const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data.organization).toEqual({ id: 'org-1', name: 'Acme Radio', slug: 'acme' });
+    });
+
+    it('fails the read rather than render an org prompt without its line', async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: fakePost() });
+        vi.mocked(getPromptAppState).mockResolvedValue({ replyCount: 0, lastReplyAt: undefined, status: 'live' });
+        vi.mocked(getOrgPromptOwnership).mockRejectedValue(new Error('db down'));
+
+        const res = await app().request('/api/v1/prompts/p1', { method: 'GET' });
+
+        expect(res.status).toBe(500);
     });
 
     it('composes the post with its app-state reply count', async () => {
@@ -1077,6 +1126,64 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
         expect(body.data.items).toHaveLength(1);
     });
 
+    // An org prompt is a Slack public channel (`specs/organizations.md` § 3):
+    // every member of its org hears every reply, without the prompter's own
+    // layer (notes, scores, contact details).
+    describe("on an org prompt, for a teammate who didn't record it", () => {
+        const threadRef = {
+            root: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+            parent: { uri: 'at://author-1/dev.antiphony.audio.post/p1', cid: 'cid-p1' },
+        };
+        const listenerReply = (id: string) =>
+            fakePost({
+                uri: `at://responder/dev.antiphony.audio.post/${id}`,
+                cid: `cid-${id}`,
+                kind: 'reply',
+                record: { text: id, createdAt: '2026-06-26T01:00:00.000Z', reply: threadRef },
+                viewer: { isAuthor: false, canReply: true },
+            });
+        const thread = () => {
+            vi.mocked(getAntiphonyThread).mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                data: {
+                    parent: fakePost({ viewer: { isAuthor: false, canReply: true } }),
+                    replies: [listenerReply('r1'), listenerReply('r2')],
+                    cursor: null,
+                },
+            });
+        };
+
+        it('hears every reply, with the non-owner view', async () => {
+            thread();
+            vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'author-1' });
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('member');
+
+            const res = await app().request('/api/v1/prompts/p1/replies', getInit());
+
+            expect(res.status).toBe(200);
+            expect((await res.json()).data.items).toHaveLength(2);
+            expect(getOrgPromptOwnership).toHaveBeenCalledWith('p1');
+            expect(organizationService.getMemberRole).toHaveBeenCalledWith('org-1', 'u-1');
+            expect(composeRepliesForView).toHaveBeenCalledWith(
+                [expect.objectContaining({ cid: 'cid-r1' }), expect.objectContaining({ cid: 'cid-r2' })],
+                { isRootAuthor: false },
+            );
+        });
+
+        it('hears none of them once out of the org', async () => {
+            thread();
+            vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'author-1' });
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue(null);
+
+            const res = await app().request('/api/v1/prompts/p1/replies', getInit());
+
+            expect(res.status).toBe(200);
+            expect((await res.json()).data.items).toHaveLength(0);
+            expect(composeRepliesForView).toHaveBeenCalledWith([], { isRootAuthor: false });
+        });
+    });
+
     it('withholds every reply from a non-owner when the owner probe fails', async () => {
         // Parent is a reply (sub-thread), so ownership falls back to getAntiphonyPost on the root.
         const parentReply = fakePost({
@@ -1186,6 +1293,37 @@ describe('PATCH /api/v1/prompts/:postId/status', () => {
             'p1',
             expect.objectContaining({ actingActor: 'u-1' }),
         );
+    });
+
+    // "The org owns it" (`specs/organizations.md` § 3, "Who controls an org prompt").
+    it("lets an org admin archive a teammate's org prompt", async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: fakePost({ authorId: 'u-teammate', viewer: { isAuthor: false, canReply: true } }),
+        });
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-teammate' });
+        vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('admin');
+
+        const res = await app().request('/api/v1/prompts/p1/status', patchInit({ status: 'archived' }));
+
+        expect(res.status).toBe(200);
+        expect(setPromptStatus).toHaveBeenCalledWith('p1', 'archived');
+    });
+
+    it("403s a plain member on a teammate's org prompt, and a former member", async () => {
+        vi.mocked(getAntiphonyPost).mockResolvedValue({
+            ok: true,
+            status: 200,
+            data: fakePost({ authorId: 'u-teammate', viewer: { isAuthor: false, canReply: true } }),
+        });
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-teammate' });
+        const role = vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('member');
+
+        expect((await app().request('/api/v1/prompts/p1/status', patchInit({ status: 'archived' }))).status).toBe(403);
+        role.mockResolvedValue(null);
+        expect((await app().request('/api/v1/prompts/p1/status', patchInit({ status: 'archived' }))).status).toBe(403);
+        expect(setPromptStatus).not.toHaveBeenCalled();
     });
 
     it('re-activates an archived prompt', async () => {
@@ -1450,14 +1588,70 @@ describe('PATCH /api/v1/prompts/:postId/visibility', () => {
         expect(setPromptUnlisted).not.toHaveBeenCalled();
     });
 
-    it('400s on an org prompt, even one the caller authored', async () => {
-        vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: ownPrompt() });
-        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-1' });
+    describe('on an org prompt (`specs/organizations.md` § 3, "Unlisting org prompts")', () => {
+        const teammatePrompt = () => ownPrompt({ authorId: 'u-teammate', viewer: { isAuthor: false, canReply: true } });
 
-        const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'unlisted' }));
+        it("400s while the org doesn't allow unlisting, even for the prompt's author", async () => {
+            vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: ownPrompt() });
+            vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-1' });
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('member');
+            vi.mocked(getOrgSettings).mockResolvedValue({ allowMemberUnlisting: false });
 
-        expect(res.status).toBe(400);
-        expect(setPromptUnlisted).not.toHaveBeenCalled();
+            const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'unlisted' }));
+
+            expect(res.status).toBe(400);
+            expect((await res.json()).error.message).toBe("This organization's prompts cannot be unlisted");
+            expect(setPromptUnlisted).not.toHaveBeenCalled();
+        });
+
+        it('lets the author unlist it once the org allows it', async () => {
+            vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: ownPrompt() });
+            vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-1' });
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('member');
+            vi.mocked(getOrgSettings).mockResolvedValue({ allowMemberUnlisting: true });
+
+            const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'unlisted' }));
+
+            expect(res.status).toBe(200);
+            expect(setPromptUnlisted).toHaveBeenCalledWith('p1', true);
+        });
+
+        it("lets an admin unlist a teammate's prompt once the org allows it", async () => {
+            vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: teammatePrompt() });
+            vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-teammate' });
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('admin');
+            vi.mocked(getOrgSettings).mockResolvedValue({ allowMemberUnlisting: true });
+
+            const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'unlisted' }));
+
+            expect(res.status).toBe(200);
+            expect(organizationService.getMemberRole).toHaveBeenCalledWith('org-1', 'u-1');
+            expect(setPromptUnlisted).toHaveBeenCalledWith('p1', true);
+        });
+
+        it("403s a plain member on a teammate's prompt", async () => {
+            vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: teammatePrompt() });
+            vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-teammate' });
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('member');
+            vi.mocked(getOrgSettings).mockResolvedValue({ allowMemberUnlisting: true });
+
+            const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'unlisted' }));
+
+            expect(res.status).toBe(403);
+            expect(setPromptUnlisted).not.toHaveBeenCalled();
+        });
+
+        it('always lets it be listed again, whatever the setting', async () => {
+            vi.mocked(getAntiphonyPost).mockResolvedValue({ ok: true, status: 200, data: teammatePrompt() });
+            vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-teammate' });
+            vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('owner');
+            vi.mocked(getOrgSettings).mockResolvedValue({ allowMemberUnlisting: false });
+
+            const res = await app().request('/api/v1/prompts/p1/visibility', patchInit({ visibility: 'public' }));
+
+            expect(res.status).toBe(200);
+            expect(setPromptUnlisted).toHaveBeenCalledWith('p1', false);
+        });
     });
 
     it('400s on a visibility outside the enum, before asking Antiphony', async () => {

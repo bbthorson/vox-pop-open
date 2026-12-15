@@ -2,8 +2,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPgHarness } from './testing/harness.js';
 
 /**
- * An organization's own content (migration 0023): the prompt index and its
- * reverse pointer, the shared audience rollup, and shared notes and tags.
+ * An organization's own content (migrations 0023 and 0024): the prompt index
+ * and its reverse pointer, the shared audience rollup, shared notes and tags,
+ * follows, and the org's settings.
  */
 
 const harness = await createPgHarness();
@@ -19,6 +20,11 @@ const {
     listOrgPeople,
     getOrgPersonNotes,
     setOrgPersonNotes,
+    setOrgPromptFollow,
+    getFollowedOrgPromptIds,
+    listOrgPromptFollowers,
+    getOrgSettings,
+    setOrgSettings,
 } = await import('./org-content.js');
 
 async function seedOrg(id: string): Promise<void> {
@@ -162,5 +168,64 @@ describe('org notes and tags', () => {
         await harness.db.query(`DELETE FROM organizations WHERE id = 'org-a'`);
         expect(await getOrgPersonNotes('org-a', 'fan')).toEqual({ notes: '', tags: [] });
         expect(await getOrgPromptOwnership('p1')).toBeNull();
+    });
+});
+
+describe('org prompt follows', () => {
+    async function seedMember(orgId: string, uid: string): Promise<void> {
+        await harness.db.query(`INSERT INTO users (uid, status) VALUES ($1, 'active') ON CONFLICT DO NOTHING`, [uid]);
+        await harness.db.query(
+            `INSERT INTO organization_members (org_id, uid, role, joined_at) VALUES ($1, $2, 'member', now())`,
+            [orgId, uid],
+        );
+    }
+
+    it('follows and unfollows idempotently', async () => {
+        await recordOrgPrompt({ orgId: 'org-a', postId: 'p1', authorUid: 'u-author' });
+        await seedMember('org-a', 'u-1');
+        await setOrgPromptFollow('p1', 'u-1', true);
+        await setOrgPromptFollow('p1', 'u-1', true);
+        expect(await getFollowedOrgPromptIds('u-1', ['p1', 'p2'])).toEqual(new Set(['p1']));
+        expect(await listOrgPromptFollowers('p1')).toEqual(['u-1']);
+
+        await setOrgPromptFollow('p1', 'u-1', false);
+        await setOrgPromptFollow('p1', 'u-1', false);
+        expect(await getFollowedOrgPromptIds('u-1', ['p1'])).toEqual(new Set());
+        expect(await listOrgPromptFollowers('p1')).toEqual([]);
+    });
+
+    it('lists only followers who are still members, and keeps the follow for a rejoin', async () => {
+        await recordOrgPrompt({ orgId: 'org-a', postId: 'p1', authorUid: 'u-author' });
+        await seedMember('org-a', 'u-stays');
+        await seedMember('org-a', 'u-leaves');
+        await setOrgPromptFollow('p1', 'u-stays', true);
+        await setOrgPromptFollow('p1', 'u-leaves', true);
+        await harness.db.query(`DELETE FROM organization_members WHERE uid = 'u-leaves'`);
+
+        expect(await listOrgPromptFollowers('p1')).toEqual(['u-stays']);
+        expect(await getFollowedOrgPromptIds('u-leaves', ['p1'])).toEqual(new Set(['p1']));
+    });
+
+    it('goes with the prompt when its index row is pruned', async () => {
+        await recordOrgPrompt({ orgId: 'org-a', postId: 'p1', authorUid: 'u-author' });
+        await seedMember('org-a', 'u-1');
+        await setOrgPromptFollow('p1', 'u-1', true);
+        await deleteOrgPrompts(['p1']);
+        expect(await getFollowedOrgPromptIds('u-1', ['p1'])).toEqual(new Set());
+    });
+});
+
+describe('org settings', () => {
+    it('defaults to unlisting off when the org has written nothing', async () => {
+        expect(await getOrgSettings('org-a')).toEqual({ allowMemberUnlisting: false });
+    });
+
+    it('writes, reads back, and keeps a field the update leaves out', async () => {
+        expect(await setOrgSettings('org-a', { allowMemberUnlisting: true }, 'u-admin')).toEqual({
+            allowMemberUnlisting: true,
+        });
+        expect(await setOrgSettings('org-a', {}, 'u-admin')).toEqual({ allowMemberUnlisting: true });
+        expect(await getOrgSettings('org-a')).toEqual({ allowMemberUnlisting: true });
+        expect(await getOrgSettings('org-b')).toEqual({ allowMemberUnlisting: false });
     });
 });

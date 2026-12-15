@@ -438,9 +438,10 @@
   paid: false
   ties_into: [inbox.replies, capture.web-recording, telephony.ivr-door, organizations.create]
   note: >-
-    Phase 5's first slice (specs/organizations.md § 9): personal prompts only. Who on a team may
-    hear an org prompt's replies, Request access, and the capture-surface consent line come later,
-    with org DIDs. Replies fall back to flat when Antiphony can't make the space.
+    Phase 5's first slice (specs/organizations.md § 9) made a space per personal prompt. An org
+    prompt's replies are heard by every member of the org, checked by the BFF on each read
+    (reply-access.ts), with the capture-surface line saying so. The spaces themselves move to the
+    group host with phase 6. Replies fall back to flat when Antiphony can't make the space.
 
 - id: inbox.bulk-export
   name: Bulk audio export
@@ -739,6 +740,9 @@
     - apps/vox-pop-api/src/adapters/inbound/rest/org-people.ts
     - apps/vox-pop-api/src/adapters/outbound/postgres/org-content.ts
     - apps/web/src/components/features/dashboard/active-org.tsx
+    - apps/vox-pop-api/src/adapters/inbound/rest/org-follows-settings.ts
+    - apps/vox-pop-api/src/lib/reply-access.ts
+    - apps/web/src/hooks/use-org-settings.ts
     - packages/hosted/services/organizations.ts
   status: building
   paid: true
@@ -751,7 +755,12 @@
     org, the org's prompt list and public profile, its shared audience, and
     shared notes and tags, behind the dashboard's org switcher. The spend is
     gated where it starts, at POST /organizations (requireCreatorPro); every
-    org-scoped route is membership-gated. Org prompts cannot be unlisted yet.
+    org-scoped route is membership-gated. Phase 5 built the same day: every
+    member hears every org prompt's replies; the dashboard filters to "Mine and
+    followed" with the whole org one pick away; members follow teammates'
+    prompts and are notified of their replies; owners and admins manage any org
+    prompt; unlisting is an org setting, off by default; the capture surface
+    says the org's team hears the reply.
     Still blocked on UI for create/manage — there is no create/manage surface. The record default is FIXED (2026-08-13): createOrganization
     minted every org at tier 'business', the entry PAID tier, with no
     subscription behind it, so an org-tier gate would have admitted all of them.

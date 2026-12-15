@@ -86,6 +86,14 @@ export const PromptViewPublic = z
         status: z.literal('live').openapi({
             description: 'Always `live`: a closed prompt is a `404` to anyone but its author.',
         }),
+        organization: z
+            .object({ id: z.string(), name: z.string(), slug: z.string() })
+            .optional()
+            .openapi({
+                description:
+                    "Present when the prompt belongs to an organization. Every member of that organization hears this " +
+                    "prompt's replies, so a page that takes a reply should say so (\"Your reply goes to <name>'s team\").",
+            }),
         visibility: z.enum(['public', 'unlisted']).openapi({
             description:
                 "`unlisted` when the asker keeps this prompt off their public profile. It is still open to anyone " +

@@ -6,6 +6,7 @@ import { requireAuth } from '../../../middleware/auth.js';
 import { getAntiphonyPost, getAntiphonyThread } from '../../../lib/antiphony-client.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
+import { canHearReplies, orgMemberAccess } from '../../../lib/reply-access.js';
 import { jsonResponse, errorResponse } from '../../../lib/openapi-envelopes.js';
 
 // ---------------------------------------------------------------------------
@@ -29,7 +30,8 @@ const repliesRoute = createAppRoute({
         "same as Antiphony's own thread endpoint. Each item is a `ComposedReplyView` (Antiphony post + " +
         'hydrated replier identity + app-enrichment + read-state); the owner-tier private cluster (notes, ' +
         'sentiment/AI, PII, read-state, inbox status) is populated only when the viewer owns the thread root. ' +
-        'A viewer who does not own the thread root gets only the replies they recorded themselves.',
+        "A member of the root prompt's organization gets every reply without that cluster; any other viewer " +
+        'gets only the replies they recorded themselves.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: z.object({
@@ -78,26 +80,32 @@ export function registerPromptRepliesRoute(app: OpenAPIHono): void {
         // root prompt, its `viewer.isAuthor` is authoritative without a second hop;
         // otherwise read the root via `getAntiphonyPost`.
         let isRootAuthor = false;
+        let rootPromptId: string | null = null;
         const rootUri = replies[0]?.record.reply?.root?.uri;
         if (parent?.kind === 'prompt' && (!rootUri || postIdFromUri(rootUri) === postIdFromUri(parent.uri))) {
             isRootAuthor = parent.viewer?.isAuthor === true;
+            rootPromptId = postIdFromUri(parent.uri);
         } else if (rootUri) {
             const rootPostId = postIdFromUri(rootUri);
             const rootResult = await getAntiphonyPost(c, rootPostId, { actingActor: uid });
             isRootAuthor = rootResult.ok && rootResult.data?.viewer?.isAuthor === true;
+            if (rootResult.ok && rootResult.data?.kind === 'prompt') rootPromptId = rootPostId;
         }
 
-        // Hearing replies is the prompt author's (`specs/organizations.md` § Who
-        // hears replies). Reply spaces are `managing-app`, so Antiphony returns the
-        // whole thread to the BFF's tenant read whoever the viewer is, and this is
-        // the only place the rule is applied. A non-owner keeps the replies they
-        // recorded themselves and nothing else — filtered rather than refused, so a
-        // replier's own thread view still works and an outsider learns only that
-        // the page was empty. Each reply's `viewer.isAuthor` is Antiphony's answer
-        // for the acting actor; a reply without one is withheld.
-        const visible = isRootAuthor
-            ? replies
-            : replies.filter((reply) => reply.viewer?.isAuthor === true);
+        // Who hears replies (`specs/organizations.md` § 3, `lib/reply-access.ts`):
+        // the prompt's author, and every member of the prompt's org. Reply spaces
+        // are `managing-app`, so Antiphony returns the whole thread to the BFF's
+        // tenant read whoever the viewer is, and this is the only place the rule
+        // is applied. Anyone else keeps the replies they recorded themselves and
+        // nothing else — filtered rather than refused, so a replier's own thread
+        // view still works and an outsider learns only that the page was empty.
+        // Each reply's `viewer.isAuthor` is Antiphony's answer for the acting
+        // actor; a reply without one is withheld. A teammate gets the non-owner
+        // view: the replies, not the prompter's notes, scores or contact details.
+        const hearsAll =
+            isRootAuthor ||
+            (rootPromptId !== null && canHearReplies(await orgMemberAccess(rootPromptId, uid)));
+        const visible = hearsAll ? replies : replies.filter((reply) => reply.viewer?.isAuthor === true);
 
         const items = await composeRepliesForView(visible, { isRootAuthor });
         return c.json({ success: true as const, data: { items, nextCursor: result.data.cursor ?? null } }, 200);

@@ -4,10 +4,26 @@ import { describe, it, expect, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ProfileView, PromptView, ReplyView } from 'shared/types/views';
 import { PromptDetailPanel } from './PromptDetailPanel';
+import { ActiveOrgProvider } from '../active-org';
 
-const { mockPatchData } = vi.hoisted(() => ({ mockPatchData: vi.fn() }));
+const { mockPatchData, mockPutData, mockDeleteData } = vi.hoisted(() => ({
+    mockPatchData: vi.fn(),
+    mockPutData: vi.fn(),
+    mockDeleteData: vi.fn(),
+}));
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
-    useAuthenticatedApi: () => ({ patchData: mockPatchData, getData: vi.fn() }),
+    useAuthenticatedApi: () => ({
+        patchData: mockPatchData,
+        putData: mockPutData,
+        deleteData: mockDeleteData,
+        getData: vi.fn(),
+    }),
+}));
+
+// The active org's settings. Unlisting is off unless a test turns it on.
+const mockOrgSettings = vi.hoisted(() => vi.fn((): { allowMemberUnlisting: boolean } | undefined => undefined));
+vi.mock('@/hooks/use-org-settings', () => ({
+    useOrgSettings: () => ({ data: mockOrgSettings() }),
 }));
 
 const mockToastError = vi.fn();
@@ -344,5 +360,62 @@ describe('PromptDetailPanel — unlisted', () => {
         await waitFor(() =>
             expect(mockPatchData).toHaveBeenCalledWith('/prompts/p-1/visibility', { visibility: 'public' }),
         );
+    });
+});
+
+describe('PromptDetailPanel — org prompts (specs/organizations.md § 3)', () => {
+    const renderInOrg = (prompt: PromptView, role: string) =>
+        render(
+            <ActiveOrgProvider orgId="org-1" role={role}>
+                <PromptDetailPanel prompt={prompt} replies={[]} isLoadingReplies={false} onBack={vi.fn()} />
+            </ActiveOrgProvider>,
+            { wrapper: Wrapper },
+        );
+    const teammates = (extra: Partial<PromptView> = {}) =>
+        ({ ...makePrompt(), viewerIsAuthor: false, following: false, ...extra }) as PromptView;
+
+    it('lets a member follow a teammate\'s prompt, and offers no management', async () => {
+        mockOrgSettings.mockReturnValue({ allowMemberUnlisting: true });
+        mockPutData.mockResolvedValue({ following: true });
+        renderInOrg(teammates(), 'member');
+
+        expect(screen.queryByRole('button', { name: 'Archive prompt' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Unlist prompt' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Sentiment' })).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Follow prompt' }));
+        await waitFor(() => expect(mockPutData).toHaveBeenCalledWith('/organizations/org-1/prompts/p-1/follow'));
+    });
+
+    it('unfollows a followed prompt', async () => {
+        mockDeleteData.mockResolvedValue({ following: false });
+        renderInOrg(teammates({ following: true }), 'member');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Unfollow prompt' }));
+        await waitFor(() => expect(mockDeleteData).toHaveBeenCalledWith('/organizations/org-1/prompts/p-1/follow'));
+    });
+
+    it('lets an admin archive a teammate\'s prompt', () => {
+        mockOrgSettings.mockReturnValue({ allowMemberUnlisting: false });
+        renderInOrg(teammates(), 'admin');
+
+        expect(screen.getByRole('button', { name: 'Archive prompt' })).toBeDefined();
+        // The org does not allow unlisting, so nobody is offered it.
+        expect(screen.queryByRole('button', { name: 'Unlist prompt' })).toBeNull();
+    });
+
+    it('offers the author unlisting only when the org allows it', () => {
+        mockOrgSettings.mockReturnValue({ allowMemberUnlisting: true });
+        renderInOrg({ ...makePrompt(), viewerIsAuthor: true } as PromptView, 'member');
+
+        expect(screen.getByRole('button', { name: 'Unlist prompt' })).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Follow prompt' })).toBeNull();
+    });
+
+    it('always lets an unlisted org prompt be listed again', () => {
+        mockOrgSettings.mockReturnValue({ allowMemberUnlisting: false });
+        renderInOrg({ ...makePrompt(), viewerIsAuthor: true, visibility: 'unlisted' } as PromptView, 'member');
+
+        expect(screen.getByRole('button', { name: 'Show prompt on your profile' })).toBeDefined();
     });
 });

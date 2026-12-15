@@ -37,9 +37,10 @@ interface PromptCreationState {
    */
   listed: boolean;
   /**
-   * Post as this organization, or as the creator when null. An org prompt is
-   * always listed for now: whether an org's prompts may be hidden is the org's
-   * call, and that setting does not exist yet (`specs/organizations.md`).
+   * Post as this organization, or as the creator when null. Whether an org
+   * prompt may be unlisted is the org's call (`allowMemberUnlisting`,
+   * `specs/organizations.md` § 3): the form offers `listed` only when the org
+   * allows it, and the BFF refuses an unlisted create when it does not.
    */
   orgId: string | null;
 }
@@ -111,7 +112,9 @@ function promptCreationReducer(state: PromptCreationState, action: PromptCreatio
     case 'SET_LISTED':
       return { ...state, listed: action.payload };
     case 'SET_ORG':
-      return { ...state, orgId: action.payload };
+      // Back to listed on every switch: a choice made for one context must not
+      // carry into another whose rules differ.
+      return { ...state, orgId: action.payload, listed: true };
     case 'DENOISE_REFUSED':
       // Untick it, so the next Publish goes through without it rather than
       // hitting the same refusal. The recording and fields stay put.
@@ -267,8 +270,7 @@ export function usePromptCreation({
     const description = state.description;
     const denoise = state.denoise;
     const orgId = state.orgId;
-    // An org prompt is always listed (see `orgId` on the state).
-    const listed = orgId ? true : state.listed;
+    const listed = state.listed;
     // NOTE: `state.setAsGreeting` is captured by the form but not sent — the BFF
     // has no per-prompt greeting flag yet. The checkbox still drives the
     // telephony greeting via voicemail routing, which is configured separately.

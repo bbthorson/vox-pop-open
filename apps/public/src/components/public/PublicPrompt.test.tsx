@@ -299,6 +299,25 @@ describe('PublicPrompt', () => {
     });
   });
 
+  // `specs/organizations.md` § 3: every member of an org hears its prompts'
+  // replies, so the replier is told whose team before recording.
+  it("says whose team hears the reply on an org prompt, and links the org", () => {
+    render(
+      <PublicPrompt
+        user={mockUser}
+        prompt={{ ...mockPrompt, organization: { id: 'org-1', name: 'Acme Radio', slug: 'acme' } }}
+      />,
+    );
+    const line = screen.getByTestId('org-reply-line');
+    expect(line).toHaveTextContent("Your reply goes to Acme Radio’s team.");
+    expect(screen.getByRole('link', { name: 'Acme Radio' })).toHaveAttribute('href', '/@acme');
+  });
+
+  it('shows no team line on a personal prompt', () => {
+    render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+    expect(screen.queryByTestId('org-reply-line')).not.toBeInTheDocument();
+  });
+
   it('plays the audio URL as-is, with no proxy hop', () => {
     // Stream 4 F7 B: the read path hands back Antiphony's signed playback URL,
     // so the page plays it directly. It used to be wrapped through core-api's

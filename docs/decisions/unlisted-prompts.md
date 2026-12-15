@@ -94,6 +94,13 @@ cannot keep the promise for them. The route refuses a prompt whose author is
 not the caller's own uid. Org prompts are not scoped yet anyway; revisit when
 they are, likely by moving an unlisted org prompt into a space.
 
+**Revisited 2026-12-15.** Org prompts can be unlisted now, but only when the org
+allows it: an org setting, `allowMemberUnlisting`, off by default and changed by
+the org's owners and admins (`specs/organizations.md` § 3, "Unlisting org
+prompts"). The limit above still holds and is the reason the default is off:
+until the group host authors its prompts in a space, an unlisted org prompt is
+off Vox Pop's profiles but not hidden from someone enumerating the host.
+
 ## Limits, known and accepted
 
 - **A link is not a secret.** Post ids are timestamp-based TIDs: impractical to

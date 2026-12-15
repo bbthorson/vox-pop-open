@@ -57,6 +57,11 @@ const mockOrgs = vi.hoisted(() => vi.fn((): { record: { id: string; name: string
 vi.mock('@/hooks/use-authed-query', () => ({
   useAuthedQuery: () => ({ data: mockOrgs() }),
 }));
+// The picked org's settings. Unlisting is off unless a test turns it on.
+const mockOrgSettings = vi.hoisted(() => vi.fn((): { allowMemberUnlisting: boolean } | undefined => undefined));
+vi.mock('@/hooks/use-org-settings', () => ({
+  useOrgSettings: () => ({ data: mockOrgSettings() }),
+}));
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
   useAuthenticatedApi: () => ({ getData: vi.fn() }),
 }));
@@ -156,8 +161,21 @@ describe('CreatePromptForm', () => {
       expect(baseMockActions.setOrgId).toHaveBeenCalledWith('org-1');
     });
 
-    it('does not offer unlisting for an org prompt', async () => {
+    it('offers unlisting for an org prompt when the org allows it', async () => {
       mockOrgs.mockReturnValue([{ record: { id: 'org-1', name: 'Acme Radio' } }]);
+      mockOrgSettings.mockReturnValue({ allowMemberUnlisting: true });
+      withRecording({ orgId: 'org-1' });
+      await act(async () => {
+        render(<CreatePromptForm />);
+      });
+      expect(screen.getByTestId('prompt-listed-input')).toBeInTheDocument();
+      expect(screen.getByText("Show on the organization's profile")).toBeInTheDocument();
+      expect(screen.queryByTestId('prompt-org-listed-note')).not.toBeInTheDocument();
+    });
+
+    it('does not offer unlisting for an org prompt when the org does not allow it', async () => {
+      mockOrgs.mockReturnValue([{ record: { id: 'org-1', name: 'Acme Radio' } }]);
+      mockOrgSettings.mockReturnValue({ allowMemberUnlisting: false });
       withRecording({ orgId: 'org-1' });
       await act(async () => {
         render(<CreatePromptForm />);

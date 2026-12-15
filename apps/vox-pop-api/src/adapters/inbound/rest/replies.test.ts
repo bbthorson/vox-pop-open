@@ -51,6 +51,9 @@ vi.mock('../../../lib/pending-uploads.js', () => ({
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     replyAppEnrichmentService: { update: vi.fn(async () => undefined), getForThread: vi.fn(async () => new Map()) },
+    // Not an org prompt: the org half of the reply access check
+    // (`lib/reply-access.ts`) finds nothing and falls through.
+    getOrgPromptOwnership: vi.fn(async () => null),
 }));
 
 vi.mock('../../../lib/idempotency.js', () => ({
@@ -71,7 +74,8 @@ const { resolvePendingEmbed, consumePendingUpload } = await import('../../../lib
 const { getAntiphonyPost, listAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
 const { composeRepliesForView } = await import('../../../lib/composed-reply-view.js');
 const { assertViewerOwnsThreadRoot } = await import('../../../lib/reply-ownership.js');
-const { replyAppEnrichmentService } = await import('../../../lib/ports/bindings.js');
+const { replyAppEnrichmentService, getOrgPromptOwnership } = await import('../../../lib/ports/bindings.js');
+const { organizationService } = await import('../../../lib/ports/bindings-identity.js');
 const { checkIdempotency, failIdempotency } = await import('../../../lib/idempotency.js');
 
 const jsonInit = (body: unknown, extra: Record<string, string> = {}) => ({
@@ -518,6 +522,42 @@ describe('GET /api/v1/replies/:replyId', () => {
         expect(res.status).toBe(404);
         const body = await res.json();
         expect(body.success).toBe(false);
+        expect(composeRepliesForView).not.toHaveBeenCalled();
+    });
+
+    it("lets a member of the prompt's org read it, as the non-owner view", async () => {
+        // `specs/organizations.md` § 3: every member hears every org prompt's replies.
+        const foreignRoot = { ...rootPrompt, viewer: { isAuthor: false, canReply: true } };
+        const foreignReply = { ...reply, viewer: { isAuthor: false, canReply: true } };
+        vi.mocked(getAntiphonyPost).mockImplementation(async (_c, id) => {
+            if (id === 'r1') return antiphonyOk(foreignReply);
+            return antiphonyOk(foreignRoot);
+        });
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-recorder' });
+        vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue('member');
+        vi.mocked(composeRepliesForView).mockImplementation(composeWithoutAppState);
+
+        const res = await app().request('/api/v1/replies/r1', { headers: asUser('u-1') });
+
+        expect(res.status).toBe(200);
+        expect(getOrgPromptOwnership).toHaveBeenCalledWith('p1');
+        expect(organizationService.getMemberRole).toHaveBeenCalledWith('org-1', 'u-1');
+        expect(composeRepliesForView).toHaveBeenCalledWith([foreignReply], { isRootAuthor: false });
+    });
+
+    it("404s someone who has left the prompt's org", async () => {
+        const foreignRoot = { ...rootPrompt, viewer: { isAuthor: false, canReply: true } };
+        const foreignReply = { ...reply, viewer: { isAuthor: false, canReply: true } };
+        vi.mocked(getAntiphonyPost).mockImplementation(async (_c, id) => {
+            if (id === 'r1') return antiphonyOk(foreignReply);
+            return antiphonyOk(foreignRoot);
+        });
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-recorder' });
+        vi.spyOn(organizationService, 'getMemberRole').mockResolvedValue(null);
+
+        const res = await app().request('/api/v1/replies/r1', { headers: asUser('u-1') });
+
+        expect(res.status).toBe(404);
         expect(composeRepliesForView).not.toHaveBeenCalled();
     });
 

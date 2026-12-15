@@ -1,6 +1,6 @@
 import type { PromptView, ReplyView } from 'shared/types/views';
 import {
-    PromptSummaryWireSchema,
+    OrgPromptSummaryWireSchema,
     ComposedReplyViewWireSchema,
     promptSummaryToPromptView,
     antiphonyReplyToReplyView,
@@ -72,7 +72,7 @@ function adaptPage<T>(page: WirePage | undefined, adapt: (item: unknown) => T | 
 }
 
 export function adaptPrompt(raw: unknown): PromptView | null {
-    const parsed = PromptSummaryWireSchema.safeParse(raw);
+    const parsed = OrgPromptSummaryWireSchema.safeParse(raw);
     return parsed.success ? promptSummaryToPromptView(parsed.data) : null;
 }
 

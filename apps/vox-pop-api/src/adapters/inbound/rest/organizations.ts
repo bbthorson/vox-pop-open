@@ -19,6 +19,7 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { OrganizationView, OrganizationViewPublic } from '../../../lib/openapi-components.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { registerOrgPeopleRoutes } from './org-people.js';
+import { registerOrgFollowSettingsRoutes } from './org-follows-settings.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { getAntiphonyPosts } from '../../../lib/antiphony-client.js';
 import type { Context } from 'hono';
@@ -33,6 +34,7 @@ import {
     deleteOrgPrompts,
     getPromptAppStates,
     getPromptEnrichmentRollups,
+    getFollowedOrgPromptIds,
     listOrgPrompts,
     organizationService,
 } from '../../../lib/ports/bindings.js';
@@ -307,10 +309,22 @@ async function hydrateOrgPrompts(
 // stay in, like the owner's own `GET /api/v1/prompts`: it is the org's
 // inventory, and the dashboard's "show archived" toggle filters client-side.
 //
-// The engagement rollup is the recorder's alone for now: it is AI enrichment of
-// replies addressed to them (§ 7, phase 5 moves replies to the org).
+// The engagement rollup stays the recorder's: it is AI enrichment of replies
+// addressed to them, part of the prompter's own layer (§ 3, "What a teammate
+// hears"). `following` is the viewer's follow (phase 5): with "did I record
+// it", it is the dashboard's "Mine and followed" filter.
 //
 // Registered before `/{orgId}` so the literal `/prompts` tail wins.
+
+/** An org prompt as its members' list carries it: the summary plus the viewer's relation to it. */
+const OrgPromptSummarySchema = AntiphonyPromptSummarySchema.extend({
+    viewerIsAuthor: z.boolean().openapi({
+        description: 'Whether the viewer recorded this prompt. Decided by the BFF from the session, not by Antiphony.',
+    }),
+    following: z.boolean().openapi({
+        description: 'Whether the viewer follows this prompt. Always false on a prompt the viewer recorded.',
+    }),
+}).openapi('OrganizationPromptSummary');
 
 const orgPromptsRoute = createAppRoute({
     method: 'get',
@@ -321,7 +335,7 @@ const orgPromptsRoute = createAppRoute({
     description:
         'Requires membership of `{orgId}` (403 otherwise). Returns every prompt the organization owns, ' +
         'whoever recorded it, newest first, composed with the same app state as `GET /api/v1/prompts`. ' +
-        '`engagement` is present only on prompts the viewer recorded.',
+        '`engagement` is present only on prompts the viewer recorded; `following` says whether the viewer follows it.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.read)] as const,
     request: {
         params: OrgIdParam,
@@ -338,7 +352,7 @@ const orgPromptsRoute = createAppRoute({
     },
     responses: {
         200: jsonResponse(
-            z.object({ items: z.array(AntiphonyPromptSummarySchema), nextCursor: z.string().nullable() }),
+            z.object({ items: z.array(OrgPromptSummarySchema), nextCursor: z.string().nullable() }),
             "The organization's prompts",
         ),
         400: errorResponse('Invalid query parameters'),
@@ -367,10 +381,11 @@ app.openapi(orgPromptsRoute, async (c) => {
     // One batched read per Vox Pop source, never per item.
     const postIds = hydrated.items.map((item) => item.postId);
     const ownPostIds = hydrated.items.filter((item) => item.authorId === uid).map((item) => item.postId);
-    const [appStates, authors, rollups] = await Promise.all([
+    const [appStates, authors, rollups, followed] = await Promise.all([
         getPromptAppStates(postIds),
         resolvePromptAuthors(hydrated.items.map((item) => item.authorId)),
         getPromptEnrichmentRollups(ownPostIds),
+        getFollowedOrgPromptIds(uid, postIds),
     ]);
     const composed = hydrated.items.map(({ postId, authorDid, ...item }) => {
         const state = appStates.get(postId);
@@ -391,6 +406,8 @@ app.openapi(orgPromptsRoute, async (c) => {
             views: state?.viewCount,
             listens: state?.listenCount,
             engagement: isAuthor ? rollups.get(postId) : undefined,
+            viewerIsAuthor: isAuthor,
+            following: !isAuthor && followed.has(postId),
         };
     });
 
@@ -399,6 +416,8 @@ app.openapi(orgPromptsRoute, async (c) => {
 
 // The org's shared audience and notes (phases 3 and 4) — `org-people.ts`.
 registerOrgPeopleRoutes(app);
+// Follows and the org's settings (phase 5) — `org-follows-settings.ts`.
+registerOrgFollowSettingsRoutes(app);
 
 // ---------------------------------------------------------------------------
 // GET /{orgId} — org details

@@ -21,7 +21,7 @@ import { asUser } from '../../../testing/requests.js';
 
 vi.mock('../../../lib/reply-ownership.js', () => ({
     assertViewerOwnsThreadRoot: vi.fn(),
-    loadOwnedThreadContext: vi.fn(),
+    loadHearableThreadContext: vi.fn(),
 }));
 vi.mock('../../../lib/reply-identity.js', () => ({ resolveReplierIdentities: vi.fn() }));
 vi.mock('../../../lib/audio-rendition.js', async (importOriginal) => {
@@ -55,7 +55,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 process.env.ANTIPHONY_RENDITIONS = 'true';
 
 const { app } = await import('../../../app.js');
-const { loadOwnedThreadContext } = await import('../../../lib/reply-ownership.js');
+const { loadHearableThreadContext } = await import('../../../lib/reply-ownership.js');
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
 const { isRenditionReady } = await import('../../../lib/audio-rendition.js');
 const { verifyMediaToken } = await import('../../../lib/media-token.js');
@@ -119,7 +119,7 @@ beforeEach(() => {
 
 describe('GET /api/v1/replies/{postId}/download', () => {
     it('points the prompt owner at the media route with a scoped token', async () => {
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(),
             root: promptPost('Best Concert Ever?'),
@@ -153,7 +153,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
     it('does not leak the upstream rendition URL to the client', async () => {
         // The source URL may carry a playback signature with a longer life than
         // the media token. Handing it to a browser would undo the scoping above.
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(),
             root: promptPost('Best Concert Ever?'),
@@ -170,7 +170,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
         // Deleting `apps/audio-rendition` removed the second provider. A record
         // predating Antiphony's contract 0.5.0 therefore gets the honest raw
         // blob rather than an mp3 — and, critically, not a link that 400s.
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(LEGACY_GCS_URL),
             root: promptPost('Best Concert Ever?'),
@@ -189,7 +189,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
         // The single most important behaviour here: the transcode failing, or
         // the source sitting outside the pinned bucket, must not hand the user
         // a Download link that 400s after the click.
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(),
             root: promptPost('Best Concert Ever?'),
@@ -227,7 +227,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
     });
 
     it('names an original from its own Content-Type', async () => {
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(),
             root: promptPost('Best Concert Ever?'),
@@ -242,7 +242,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
     it('still offers the original when its type cannot be learned, named .webm', async () => {
         // The probe only decides the extension. The media route tries the real
         // fetch either way, and webm is what the web recorder produces.
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(),
             root: promptPost('Best Concert Ever?'),
@@ -258,7 +258,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
     });
 
     it('uses the prompt text when the prompt has no title', async () => {
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(),
             root: promptPost(undefined, 'What did you think?'),
@@ -269,7 +269,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
     });
 
     it('names a phone replier by the last four digits of their number, never the full number', async () => {
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(),
             root: promptPost('Voicemail'),
@@ -288,7 +288,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
     });
 
     it('404s a reply that carries no audio', async () => {
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: true,
             target: replyPost(null),
             root: promptPost('Best Concert Ever?'),
@@ -300,7 +300,7 @@ describe('GET /api/v1/replies/{postId}/download', () => {
     });
 
     it('403s a viewer who does not own the thread root', async () => {
-        vi.mocked(loadOwnedThreadContext).mockResolvedValue({
+        vi.mocked(loadHearableThreadContext).mockResolvedValue({
             ok: false,
             status: 403,
             errorBody: { success: false, error: { message: 'Only the prompt owner can modify this reply' }, requestId: 'r' },
@@ -316,6 +316,6 @@ describe('GET /api/v1/replies/{postId}/download', () => {
     it('401s without a bearer', async () => {
         const res = await app().request('/api/v1/replies/r1/download');
         expect(res.status).toBe(401);
-        expect(loadOwnedThreadContext).not.toHaveBeenCalled();
+        expect(loadHearableThreadContext).not.toHaveBeenCalled();
     });
 });

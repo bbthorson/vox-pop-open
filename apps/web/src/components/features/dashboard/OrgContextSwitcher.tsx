@@ -1,12 +1,19 @@
 'use client';
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
+import { orgSettingsKey, useOrgSettings } from '@/hooks/use-org-settings';
 import { Building2, ChevronDown, User } from 'lucide-react';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import {
     DropdownMenu,
+    DropdownMenuCheckboxItem,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@vox-pop/ui/components/ui/dropdown-menu';
 import { cn } from '@vox-pop/ui/lib/utils';
@@ -49,6 +56,7 @@ export function OrgContextSwitcher({ currentOrgId, orgs }: OrgContextSwitcherPro
 
     const currentOrg = currentOrgId ? orgs.find(o => o.id === currentOrgId) : null;
     const label = currentOrg ? currentOrg.name : 'Personal';
+    const isAdmin = currentOrg?.role === 'owner' || currentOrg?.role === 'admin';
 
     return (
         <DropdownMenu>
@@ -85,7 +93,54 @@ export function OrgContextSwitcher({ currentOrgId, orgs }: OrgContextSwitcherPro
                         {org.name}
                     </DropdownMenuItem>
                 ))}
+                {currentOrg && isAdmin && <OrgSettingsItems orgId={currentOrg.id} />}
             </DropdownMenuContent>
         </DropdownMenu>
+    );
+}
+
+/**
+ * The active org's own settings, for its owners and admins. They are keyed by
+ * the org and reached from it, not from a person's `/settings`
+ * (`specs/organizations.md` § 11). One switch today: whether org prompts may be
+ * unlisted (§ 3, "Unlisting org prompts").
+ */
+function OrgSettingsItems({ orgId }: { orgId: string }) {
+    const authenticatedApi = useAuthenticatedApi();
+    const queryClient = useQueryClient();
+    const { data: settings } = useOrgSettings(orgId);
+    const [saving, setSaving] = useState(false);
+
+    const toggleUnlisting = async (allowMemberUnlisting: boolean) => {
+        setSaving(true);
+        try {
+            const stored = await authenticatedApi.patchData(`/organizations/${encodeURIComponent(orgId)}/settings`, {
+                allowMemberUnlisting,
+            });
+            queryClient.setQueryData(orgSettingsKey(orgId), stored);
+            toast.success(
+                allowMemberUnlisting ? 'Members can now unlist prompts' : 'Prompts in this organization stay listed',
+            );
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Could not save the setting');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Organization settings</DropdownMenuLabel>
+            <DropdownMenuCheckboxItem
+                data-testid="org-allow-unlisting"
+                checked={settings?.allowMemberUnlisting ?? false}
+                disabled={!settings || saving}
+                onCheckedChange={(checked) => void toggleUnlisting(checked === true)}
+                onSelect={(e) => e.preventDefault()}
+            >
+                Allow unlisting prompts
+            </DropdownMenuCheckboxItem>
+        </>
     );
 }

@@ -28,6 +28,9 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     replyAppEnrichmentService: { update: vi.fn(async () => undefined), getForThread: vi.fn(async () => new Map()) },
+    // Not an org prompt: the org half of the reply access check
+    // (`lib/reply-access.ts`) finds nothing and falls through.
+    getOrgPromptOwnership: vi.fn(async () => null),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>

@@ -91,6 +91,8 @@ export const PromptViewSchema = z.object({
         title: z.string().nullish(),
     }),
     embed: AudioEmbedViewSchema.nullish(),
+    /** Present on an org prompt: every member of the org hears the reply (`specs/organizations.md` § 3). */
+    organization: z.object({ name: z.string() }).nullish(),
 });
 export type PromptView = z.infer<typeof PromptViewSchema>;
 

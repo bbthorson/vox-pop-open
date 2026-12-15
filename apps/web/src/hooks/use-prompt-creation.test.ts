@@ -106,7 +106,21 @@ describe('usePromptCreation', () => {
     expect(mockApiPostData.mock.calls[1][1]).toMatchObject({ visibility: 'unlisted' });
   });
 
-  it('posts as an org when one is picked, and never unlisted', async () => {
+  it('posts as an org unlisted when the box is unticked for it', async () => {
+    const { result } = renderHook(() => usePromptCreation());
+    await act(async () => {
+      result.current.actions.setOrgId('org-1');
+    });
+    await act(async () => {
+      result.current.actions.setListed(false);
+    });
+
+    await submit(result, new Blob(['x'], { type: 'audio/webm' }));
+
+    expect(mockApiPostData.mock.calls[0][1]).toMatchObject({ orgId: 'org-1', visibility: 'unlisted' });
+  });
+
+  it('posts as an org listed: switching context resets the box', async () => {
     const { result } = renderHook(() => usePromptCreation());
     await act(async () => {
       result.current.actions.setListed(false);

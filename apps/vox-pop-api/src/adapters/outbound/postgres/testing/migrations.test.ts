@@ -125,6 +125,7 @@ describe('the DDL', () => {
             // sign-in for repliers (0017): atproto_responder_handoffs. Inbound
             // audio webhooks (0021): inbound_webhooks.
             // org content (0023): org_prompts, org_people, org_person_enrichments.
+            // Org phase 5 (0024): org_prompt_follows, org_settings.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
                 'api_keys',
@@ -137,7 +138,9 @@ describe('the DDL', () => {
                 'inbound_webhooks',
                 'org_people',
                 'org_person_enrichments',
+                'org_prompt_follows',
                 'org_prompts',
+                'org_settings',
                 'organization_invites',
                 'organization_members',
                 'organizations',

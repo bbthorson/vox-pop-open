@@ -107,7 +107,10 @@ export function UnifiedDashboardClient({
         // every multi-org user lost the bottom of every tab
         // (`docs/ux-audit-2026-07.md` S3). Panes take what is left with
         // `flex-1 min-h-0`.
-        <ActiveOrgProvider orgId={currentOrgId ?? null}>
+        <ActiveOrgProvider
+            orgId={currentOrgId ?? null}
+            role={orgOptions.find((o) => o.id === currentOrgId)?.role ?? null}
+        >
         <div className="flex h-full flex-col">
             {/* Org context switcher — for anyone in at least one org, since
                 "Personal" is always the other choice. Switching sets `?org=`

@@ -2,7 +2,7 @@ import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { buildContentDisposition } from 'shared/utils';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { verifyMediaToken } from '../../../lib/media-token.js';
-import { loadOwnedThreadContext } from '../../../lib/reply-ownership.js';
+import { loadHearableThreadContext } from '../../../lib/reply-ownership.js';
 import { antiphonyServesRenditions } from '../../../lib/audio-rendition.js';
 import { antiphonyAudioSource, fetchAntiphonyAudio } from '../../../lib/antiphony-client.js';
 import { originalContentType } from '../../../lib/reply-download.js';
@@ -152,9 +152,9 @@ app.openapi(streamRoute, async (c) => {
     // by anyone who saw the link and would outlive the token's TTL, and running
     // the ownership gate again means revoked access takes effect immediately
     // instead of at expiry.
-    const ctx = await loadOwnedThreadContext(c, claims.postId, claims.uid);
+    const ctx = await loadHearableThreadContext(c, claims.postId, claims.uid);
     if (!ctx.ok) {
-        logger.warn({ postId: claims.postId, status: ctx.status }, '[media] token no longer resolves to an owned reply');
+        logger.warn({ postId: claims.postId, status: ctx.status }, '[media] token no longer resolves to a reply the holder may hear');
         return notFound();
     }
 

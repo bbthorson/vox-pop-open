@@ -16,7 +16,7 @@ import { getAntiphonyPost, listAntiphonyPosts } from '../../../lib/antiphony-cli
 import { callAntiphonyXrpc } from '../../../lib/antiphony-xrpc.js';
 import { ensureReplySpace } from '../../../lib/reply-space.js';
 import { actingIdentity } from '../../../lib/acting-identity.js';
-import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
+import { checkPromptManagement } from '../../../lib/reply-access.js';
 import { isPromptGoneToPublic } from '../../../lib/public-prompt.js';
 import {
     getPromptAppState,
@@ -26,6 +26,7 @@ import {
     setPromptUnlisted,
     recordOrgPrompt,
     getOrgPromptOwnership,
+    getOrgSettings,
 } from '../../../lib/ports/bindings.js';
 import { organizationService } from '../../../lib/ports/bindings-identity.js';
 import {
@@ -217,11 +218,12 @@ app.openapi(createRouteDef, async (c) => {
             await failIdempotency(c, uid);
             return c.json(errorEnvelope(c, 'Not a member of this organization'), 403);
         }
-        // Whether an org's prompts can be hidden is the org's call, and there is
-        // no org setting for it yet (`docs/decisions/unlisted-prompts.md`).
-        if (options.data.visibility === 'unlisted') {
+        // Whether an org's prompts can be hidden is the org's call: its
+        // `allowMemberUnlisting` setting, off by default (`specs/organizations.md`
+        // § 3, "Unlisting org prompts").
+        if (options.data.visibility === 'unlisted' && !(await getOrgSettings(orgId)).allowMemberUnlisting) {
             await failIdempotency(c, uid);
-            return c.json(errorEnvelope(c, 'An organization\'s prompts cannot be unlisted yet'), 400);
+            return c.json(errorEnvelope(c, "This organization's prompts cannot be unlisted"), 400);
         }
     }
 
@@ -576,6 +578,20 @@ const getByIdRoute = createAppRoute({
 });
 
 /**
+ * The org a prompt belongs to, as the reply page names it
+ * (`specs/organizations.md` § 3): one point read, and a second only for an org
+ * prompt. Not caught: a failure fails the read, as the app-state read beside it
+ * does, rather than render a reply page that takes a reply for a whole team
+ * without saying so.
+ */
+async function promptOrganization(postId: string): Promise<{ id: string; name: string; slug: string } | null> {
+    const ownership = await getOrgPromptOwnership(postId);
+    if (!ownership) return null;
+    const org = await organizationService.getOrganization(ownership.orgId);
+    return org ? { id: org.record.id, name: org.record.name, slug: org.record.slug } : null;
+}
+
+/**
  * Our answer for each upstream status this read can relay: the registry code
  * (`lib/error-codes.ts`) and our own message.
  *
@@ -629,10 +645,11 @@ app.openapi(getByIdRoute, async (c) => {
     // The author is a one-post batch. This read is what the public capture
     // page, the OG card renderer and the oEmbed route all resolve, so it is the
     // one that most needs a real handle on the author.
-    const [state, rollups, authors] = await Promise.all([
+    const [state, rollups, authors, organization] = await Promise.all([
         getPromptAppState(postId),
         isAuthor ? getPromptEnrichmentRollups([postId]) : Promise.resolve(undefined),
         resolvePromptAuthors([result.data.authorId]),
+        promptOrganization(postId),
     ]);
 
     // An archived prompt is gone for everyone but its author. This read is what
@@ -664,6 +681,9 @@ app.openapi(getByIdRoute, async (c) => {
                 // Sent to everyone, the anonymous reader included: the capture
                 // page reads it to ask search engines not to index the prompt.
                 visibility: promptVisibility(state),
+                // Every member of an org hears its prompts' replies, so the
+                // reply page must say whose team that is (§ 3).
+                ...(organization ? { organization } : {}),
                 // Reach is the author's, like the rollup. The beacon that feeds
                 // it is public, so the counts are advisory and inflatable
                 // (`specs/prompt-reach-analytics.md`): publishing them to every
@@ -689,11 +709,12 @@ const patchStatusRoute = createAppRoute({
     path: '/{postId}/status',
     tags: ['Prompts'],
     operationId: 'updatePromptStatus',
-    summary: "Archive or re-activate the viewer's own prompt",
+    summary: "Archive or re-activate the viewer's own prompt, or any of their org's as its admin",
     description:
         'Sets the app-layer lifecycle status. `archived` hides the prompt from the public read (`GET /prompts/:id` ' +
         "404s for everyone but the author, which is what closes it to new replies) while leaving it in the owner's " +
-        'own list. The Antiphony post is NOT mutated — archiving is Vox Pop policy, not a protocol fact.',
+        'own list. The Antiphony post is NOT mutated — archiving is Vox Pop policy, not a protocol fact. An org ' +
+        "prompt belongs to the org, so the org's owners and admins may change it as well as its author.",
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: {
         params: z.object({ postId: z.string().openapi({ description: 'The prompt post id' }) }),
@@ -703,7 +724,7 @@ const patchStatusRoute = createAppRoute({
         200: jsonResponse(z.object({ status: z.enum(['live', 'archived']) }), 'Status updated'),
         400: errorResponse('Invalid status, or the id names a reply rather than a prompt'),
         401: errorResponse('Not authenticated'),
-        403: errorResponse('Not your prompt'),
+        403: errorResponse("Not your prompt, and not an admin of its organization"),
         404: errorResponse('Prompt not found'),
     },
 });
@@ -713,7 +734,9 @@ app.openapi(patchStatusRoute, async (c) => {
     const { postId } = c.req.valid('param');
     const { status } = c.req.valid('json');
 
-    const owned = await checkPromptOwnership(c, postId, uid);
+    // "The org owns it" (`specs/organizations.md` § 3): the recorder, or an
+    // owner or admin of the prompt's org.
+    const owned = await checkPromptManagement(c, postId, uid);
     if (!owned.ok) {
         const message = {
             not_found: 'Prompt not found',
@@ -743,13 +766,15 @@ const patchVisibilityRoute = createAppRoute({
     path: '/{postId}/visibility',
     tags: ['Prompts'],
     operationId: 'updatePromptVisibility',
-    summary: "List or unlist the viewer's own prompt",
+    summary: "List or unlist the viewer's own prompt, or any of their org's as its admin",
     description:
         '`unlisted` keeps the prompt off its author\'s public profile, and out of every list a stranger can read ' +
         '(`GET /prompts/by-author/:authorId`, and the sitemap and profile card built from it). It is NOT private: ' +
         'anyone with the link can still open it, play it and reply, and `GET /prompts/:id` answers as before, ' +
         'with `visibility: "unlisted"` so the page can ask search engines not to index it. `public` puts it back. ' +
-        'Personal prompts only. The Antiphony post is not mutated.',
+        'The Antiphony post is not mutated. An org prompt can be unlisted only while its org allows it ' +
+        '(`allowMemberUnlisting`, off by default), by its author or an owner or admin of the org; it then stays off ' +
+        "the org's public profile, and every member still sees it. Listing is never refused.",
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: {
         params: z.object({ postId: z.string().openapi({ description: 'The prompt post id' }) }),
@@ -757,9 +782,9 @@ const patchVisibilityRoute = createAppRoute({
     },
     responses: {
         200: jsonResponse(VisibilityUpdateSchema, 'Visibility updated'),
-        400: errorResponse('Invalid visibility, the id names a reply, or the prompt is not a personal one'),
+        400: errorResponse("Invalid visibility, the id names a reply, or the prompt's org does not allow unlisting"),
         401: errorResponse('Not authenticated'),
-        403: errorResponse('Not your prompt'),
+        403: errorResponse("Not your prompt, and not an admin of its organization"),
         404: errorResponse('Prompt not found'),
     },
 });
@@ -769,7 +794,7 @@ app.openapi(patchVisibilityRoute, async (c) => {
     const { postId } = c.req.valid('param');
     const { visibility } = c.req.valid('json');
 
-    const owned = await checkPromptOwnership(c, postId, uid);
+    const owned = await checkPromptManagement(c, postId, uid);
     if (!owned.ok) {
         const message = {
             not_found: 'Prompt not found',
@@ -778,13 +803,24 @@ app.openapi(patchVisibilityRoute, async (c) => {
         }[owned.reason];
         return c.json(errorEnvelope(c, message), owned.status);
     }
-    // Personal prompts only. Until phase 6 an org prompt is authored by its
-    // creator like a personal one, so the org index is what tells them apart,
-    // not the post. Whether an org's prompts can be hidden is the org's call,
-    // and there is no org setting for it yet. (After phase 6 an org prompt is a
-    // public record on the group's host, which anyone can list there.)
-    if (owned.post.authorId !== uid || (await getOrgPromptOwnership(postId))) {
-        return c.json(errorEnvelope(c, 'Only a personal prompt can be unlisted'), 400);
+    // Whether an org's prompts can be hidden is the org's call
+    // (`specs/organizations.md` § 3, "Unlisting org prompts"). Until phase 6 an
+    // org prompt is authored by its recorder like a personal one, so the org
+    // index (read by `checkPromptManagement`) is what tells them apart. An org
+    // prompt whose viewer is no longer a member reads as `org: null` there; the
+    // index row still exists, so ask it again rather than treat it as personal.
+    if (visibility === 'unlisted') {
+        const orgId = owned.org?.orgId ?? (await getOrgPromptOwnership(postId))?.orgId;
+        if (orgId) {
+            if (!(await getOrgSettings(orgId)).allowMemberUnlisting) {
+                return c.json(errorEnvelope(c, "This organization's prompts cannot be unlisted"), 400);
+            }
+        } else if (owned.post.authorId !== uid) {
+            // Authored under an identity other than the caller's, and in no org's
+            // index (a group-authored prompt, after phase 6): a public record on
+            // its host, listable there, so the app won't promise "unlisted".
+            return c.json(errorEnvelope(c, 'Only a personal prompt can be unlisted'), 400);
+        }
     }
 
     await setPromptUnlisted(postId, visibility === 'unlisted');

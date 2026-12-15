@@ -58,6 +58,11 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     getPromptEnrichmentRollups: vi.fn(async () => new Map()),
     listOrgPrompts: vi.fn(),
     deleteOrgPrompts: vi.fn(async () => undefined),
+    getFollowedOrgPromptIds: vi.fn(async () => new Set<string>()),
+    setOrgPromptFollow: vi.fn(async () => undefined),
+    getOrgPromptOwnership: vi.fn(async () => null),
+    getOrgSettings: vi.fn(),
+    setOrgSettings: vi.fn(),
     organizationService: {
         getOrganization: vi.fn(),
         getOrganizationBySlug: vi.fn(),
@@ -86,9 +91,17 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 const { app } = await import('../../../app.js');
 const { organizationService } = await import('../../../lib/ports/bindings.js');
 const { getAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
-const { getPromptAppStates, getPromptEnrichmentRollups, listOrgPrompts, deleteOrgPrompts } = await import(
-    '../../../lib/ports/bindings.js'
-);
+const {
+    getPromptAppStates,
+    getPromptEnrichmentRollups,
+    listOrgPrompts,
+    deleteOrgPrompts,
+    getFollowedOrgPromptIds,
+    setOrgPromptFollow,
+    getOrgPromptOwnership,
+    getOrgSettings,
+    setOrgSettings,
+} = await import('../../../lib/ports/bindings.js');
 
 /** An `org_prompts` page naming these posts, newest first. */
 const indexPage = (postIds: string[], nextCursor: string | null = null) => ({
@@ -461,6 +474,7 @@ describe('GET /api/v1/organizations/:orgId/prompts (native)', () => {
         vi.mocked(getPromptAppStates).mockResolvedValue(new Map());
         vi.mocked(getPromptEnrichmentRollups).mockResolvedValue(new Map());
         vi.mocked(listOrgPrompts).mockResolvedValue(indexPage([]));
+        vi.mocked(getFollowedOrgPromptIds).mockResolvedValue(new Set());
         // An empty index page still asks, and gets nothing back.
         vi.mocked(getAntiphonyPosts).mockResolvedValue({ ok: true, status: 200, data: { posts: [], missing: [] } });
     });
@@ -487,6 +501,26 @@ describe('GET /api/v1/organizations/:orgId/prompts (native)', () => {
         });
         // The engagement rollup is the recorder's alone.
         expect(getPromptEnrichmentRollups).toHaveBeenCalledWith(['p1']);
+    });
+
+    it("says which of a page's prompts the viewer follows, in one read", async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
+        vi.mocked(listOrgPrompts).mockResolvedValue(indexPage(['p3', 'p2', 'p1']));
+        antiphonyPosts({
+            p1: promptPost('p1', 'u-member'),
+            p2: promptPost('p2', 'u-colleague'),
+            p3: promptPost('p3', 'u-colleague'),
+        });
+        vi.mocked(getFollowedOrgPromptIds).mockResolvedValue(new Set(['p2']));
+
+        const res = await app().request('/api/v1/organizations/org-1/prompts', { headers: asUser('u-member') });
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.items.map((p: { following: boolean }) => p.following)).toEqual([false, true, false]);
+        expect(body.data.items.map((p: { viewerIsAuthor: boolean }) => p.viewerIsAuthor)).toEqual([false, false, true]);
+        expect(getFollowedOrgPromptIds).toHaveBeenCalledTimes(1);
+        expect(getFollowedOrgPromptIds).toHaveBeenCalledWith('u-member', ['p3', 'p2', 'p1']);
     });
 
     it('drops a post Antiphony leaves out, and prunes its index row', async () => {
@@ -928,5 +962,110 @@ describe('POST /api/v1/organizations/:orgId/invites/:inviteId', () => {
             method: 'POST',
         });
         expect(res.status).toBe(401);
+    });
+});
+
+describe('PUT/DELETE /api/v1/organizations/:orgId/prompts/:postId/follow', () => {
+    const followInit = (method: 'PUT' | 'DELETE', uid = 'u-member') => ({ method, headers: asUser(uid) });
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'u-colleague' });
+    });
+
+    it("follows a teammate's prompt, and unfollows it", async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
+
+        const put = await app().request('/api/v1/organizations/org-1/prompts/p1/follow', followInit('PUT'));
+        expect(put.status).toBe(200);
+        expect(await put.json()).toEqual({ success: true, data: { following: true } });
+        expect(setOrgPromptFollow).toHaveBeenLastCalledWith('p1', 'u-member', true);
+
+        const del = await app().request('/api/v1/organizations/org-1/prompts/p1/follow', followInit('DELETE'));
+        expect(del.status).toBe(200);
+        expect(await del.json()).toEqual({ success: true, data: { following: false } });
+        expect(setOrgPromptFollow).toHaveBeenLastCalledWith('p1', 'u-member', false);
+    });
+
+    it('403s a non-member, and writes nothing', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue(null);
+
+        const res = await app().request('/api/v1/organizations/org-1/prompts/p1/follow', followInit('PUT', 'u-stranger'));
+
+        expect(res.status).toBe(403);
+        expect(setOrgPromptFollow).not.toHaveBeenCalled();
+    });
+
+    it("404s a prompt that is another org's, or no org's", async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
+
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-2', authorUid: 'u-other' });
+        expect((await app().request('/api/v1/organizations/org-1/prompts/p1/follow', followInit('PUT'))).status).toBe(404);
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue(null);
+        expect((await app().request('/api/v1/organizations/org-1/prompts/p1/follow', followInit('PUT'))).status).toBe(404);
+        expect(setOrgPromptFollow).not.toHaveBeenCalled();
+    });
+});
+
+describe('GET/PATCH /api/v1/organizations/:orgId/settings', () => {
+    const patchInit = (body: unknown, uid = 'u-admin') => ({
+        method: 'PATCH' as const,
+        headers: { 'content-type': 'application/json', ...asUser(uid) },
+        body: JSON.stringify(body),
+    });
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    it('lets any member read the settings', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
+        vi.mocked(getOrgSettings).mockResolvedValue({ allowMemberUnlisting: false });
+
+        const res = await app().request('/api/v1/organizations/org-1/settings', { headers: asUser('u-member') });
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true, data: { allowMemberUnlisting: false } });
+    });
+
+    it('403s a non-member reading them', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue(null);
+
+        const res = await app().request('/api/v1/organizations/org-1/settings', { headers: asUser('u-stranger') });
+
+        expect(res.status).toBe(403);
+        expect(getOrgSettings).not.toHaveBeenCalled();
+    });
+
+    it('lets an owner or admin change them', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
+        vi.mocked(setOrgSettings).mockResolvedValue({ allowMemberUnlisting: true });
+
+        const res = await app().request('/api/v1/organizations/org-1/settings', patchInit({ allowMemberUnlisting: true }));
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true, data: { allowMemberUnlisting: true } });
+        expect(setOrgSettings).toHaveBeenCalledWith('org-1', { allowMemberUnlisting: true }, 'u-admin');
+    });
+
+    it('403s a plain member changing them, and writes nothing', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
+
+        const res = await app().request(
+            '/api/v1/organizations/org-1/settings',
+            patchInit({ allowMemberUnlisting: true }, 'u-member'),
+        );
+
+        expect(res.status).toBe(403);
+        expect(setOrgSettings).not.toHaveBeenCalled();
+    });
+
+    it('400s a value of the wrong type', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('owner');
+
+        const res = await app().request('/api/v1/organizations/org-1/settings', patchInit({ allowMemberUnlisting: 'yes' }));
+
+        expect(res.status).toBe(400);
+        expect(setOrgSettings).not.toHaveBeenCalled();
     });
 });

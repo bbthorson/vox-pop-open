@@ -9,9 +9,16 @@ import { Hono, type Context } from 'hono';
  */
 
 vi.mock('./antiphony-client.js', () => ({ getAntiphonyPost: vi.fn() }));
+// The org half of the reply access check (`reply-access.ts`).
+vi.mock('./ports/bindings.js', () => ({ getOrgPromptOwnership: vi.fn() }));
+vi.mock('./ports/bindings-identity.js', () => ({ organizationService: { getMemberRole: vi.fn() } }));
 
-const { assertViewerOwnsThreadRoot, loadOwnedThreadContext } = await import('./reply-ownership.js');
+const { assertViewerOwnsThreadRoot, loadOwnedThreadContext, loadHearableThreadContext } = await import(
+    './reply-ownership.js'
+);
 const { getAntiphonyPost } = await import('./antiphony-client.js');
+const { getOrgPromptOwnership } = await import('./ports/bindings.js');
+const { organizationService } = await import('./ports/bindings-identity.js');
 
 // A real Hono Context, captured from a throwaway app. Only `get('requestId')`
 // is read (by errorEnvelope).
@@ -168,5 +175,53 @@ describe('loadOwnedThreadContext', () => {
         expect(result.ok).toBe(false);
         if (!result.ok) expect(result.status).toBe(403);
         expect(result).not.toHaveProperty('target');
+    });
+});
+
+describe('loadHearableThreadContext', () => {
+    const teammateReads = () =>
+        vi.mocked(getAntiphonyPost)
+            .mockResolvedValueOnce({ ok: true, status: 200, data: replyPost('p1') })
+            .mockResolvedValueOnce({ ok: true, status: 200, data: rootPost({ isAuthor: false, canReply: true }) });
+
+    it("lets a member of the prompt's org in", async () => {
+        teammateReads();
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'owner' });
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
+
+        const result = await loadHearableThreadContext(c, 'r1', 'teammate');
+
+        expect(result.ok).toBe(true);
+        expect(organizationService.getMemberRole).toHaveBeenCalledWith('org-1', 'teammate');
+    });
+
+    it('403s someone outside the org, as the owner-only variant does', async () => {
+        teammateReads();
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue({ orgId: 'org-1', authorUid: 'owner' });
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue(null);
+
+        const result = await loadHearableThreadContext(c, 'r1', 'stranger');
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.status).toBe(403);
+    });
+
+    it('403s on a personal prompt that is not the viewer\'s', async () => {
+        teammateReads();
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue(null);
+
+        const result = await loadHearableThreadContext(c, 'r1', 'stranger');
+
+        expect(result.ok).toBe(false);
+        expect(organizationService.getMemberRole).not.toHaveBeenCalled();
+    });
+
+    it('never asks the org on the owner-only variant', async () => {
+        teammateReads();
+
+        const result = await loadOwnedThreadContext(c, 'r1', 'teammate');
+
+        expect(result.ok).toBe(false);
+        expect(getOrgPromptOwnership).not.toHaveBeenCalled();
     });
 });
