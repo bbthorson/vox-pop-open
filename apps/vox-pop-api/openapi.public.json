@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Vox Pop API",
-    "version": "0.4.5",
+    "version": "0.4.6",
     "description": "Programmatic access to your Vox Pop account, and the public reads and upload\nthe embed widget makes.\n\nCreate a personal API key in Settings, exchange it at `POST /api/v1/auth/token`\nfor a short-lived access token, and send that token as `Authorization: Bearer <token>`.\nOperations marked with no security requirement take no credential at all.\n\nEvery response uses the envelope `{ success, data }` on success and\n`{ success, error, requestId }` on failure.\n\n**Preview.** This surface is pre-1.0 and may change between minor versions."
   },
   "servers": [
@@ -66,8 +66,62 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Per-webhook bearer token (`vpwh_…`). Alternative to sending `Authorization: Bearer <token>`."
+            },
+            "required": false,
+            "description": "Per-webhook bearer token (`vpwh_…`). Alternative to sending `Authorization: Bearer <token>`.",
+            "name": "X-VoxPop-Webhook-Token",
+            "in": "header"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Optional caller-supplied key to safely retry the upload without creating duplicate replies."
+            },
+            "required": false,
+            "description": "Optional caller-supplied key to safely retry the upload without creating duplicate replies.",
+            "name": "Idempotency-Key",
+            "in": "header"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Audio recording up to 25 MB: audio/webm, audio/ogg, audio/mp4, audio/m4a, audio/mpeg, or audio/wav."
+                  },
+                  "promptId": {
+                    "type": "string",
+                    "description": "Optional prompt id to target, overriding the webhook default."
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 3000,
+                    "description": "Optional note or transcript accompanying the recording (up to 3000 characters)."
+                  },
+                  "durationSec": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Optional recording duration in seconds."
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Audio uploaded and reply created",
@@ -1163,6 +1217,30 @@
             "bearerAuth": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Audio recording up to 25 MB: audio/webm, audio/ogg, audio/mp4, audio/m4a, audio/mpeg, or audio/wav."
+                  },
+                  "parentPostId": {
+                    "type": "string",
+                    "description": "Optional post id being replied to. When set, the audio is stored privately in the prompt's reply space."
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Stored audio blob ref",

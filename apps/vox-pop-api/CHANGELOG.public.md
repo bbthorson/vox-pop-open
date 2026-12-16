@@ -18,6 +18,20 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.4.6] — 2026-12-16
+
+Documented `multipart/form-data` request body schemas on audio upload and inbound webhook
+ingestion endpoints, plus optional webhook authentication and idempotency headers. A patch
+bump: clarifies existing runtime request contracts with no wire-level behavior change.
+
+### Changed
+
+- `POST /api/v1/audio/upload` (`uploadAudio`): documented `multipart/form-data` request body
+  (`file`, optional `parentPostId`).
+- `POST /api/v1/ingest/{id}` (`ingestInboundWebhookAudio`): documented `multipart/form-data`
+  request body (`file`, optional `promptId`, `text`, `durationSec`) and optional
+  `X-VoxPop-Webhook-Token` / `Idempotency-Key` headers.
+
 ## [0.4.5] — 2026-12-16
 
 Added explicit upper length bounds on `POST /api/v1/replies` request fields

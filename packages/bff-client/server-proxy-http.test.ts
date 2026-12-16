@@ -394,12 +394,17 @@ describe('serverProxy httpImpl — BFF reads', () => {
         const okMock = vi.fn().mockResolvedValue({
             ok: true,
             status: 200,
-            json: async () => ({ success: true, data: { id: 'u1', handle: 'brad', displayName: 'Brad' } }),
+            json: async () => ({
+                success: true,
+                data: { id: 'u1', handle: 'brad', displayName: 'Brad', email: 'brad@example.com' },
+            }),
         });
         vi.stubGlobal('fetch', okMock);
         const found = await httpImpl.users!.getCachedUserData!('brad');
         expect(okMock.mock.calls[0][0]).toBe('https://bff.example.com/api/v1/users/brad');
         expect(found!.id).toBe('u1');
+        // Public projection strips viewer-only PII fields even if unexpectedly returned.
+        expect('email' in found!).toBe(false);
 
         const missMock = vi.fn().mockResolvedValue({
             ok: false,

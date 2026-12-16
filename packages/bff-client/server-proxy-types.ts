@@ -19,6 +19,7 @@ import type {
     OrganizationView,
     OrganizationViewPublic,
     ProfileView,
+    ProfileViewBasic,
 } from 'shared/types/views';
 
 /**
@@ -94,7 +95,7 @@ export interface InprocessImpl {
     };
     users: {
         getCachedUserByUid: (uid: string) => Promise<ProfileView | null>;
-        getCachedUserData: (handle: string) => Promise<ProfileView | null>;
+        getCachedUserData: (handle: string) => Promise<ProfileViewBasic | null>;
         getUserDataByUid: (uid: string) => Promise<ProfileView | null>;
         getAllPublicHandles: () => Promise<string[]>;
     };

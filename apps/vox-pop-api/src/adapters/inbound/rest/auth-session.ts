@@ -1,9 +1,10 @@
-import { Hono } from 'hono';
-import { z } from 'zod';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { revokeRefreshTokenFamily } from '../../../lib/ports/bindings.js';
 import { renewSession } from '../../../lib/identity/issue-session.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { createAppRoute } from '../../../lib/openapi-route.js';
+import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -51,10 +52,43 @@ import { logger } from '../../../lib/logger.js';
  * behaves the way it is meant to.
  */
 
-const app = new Hono();
+const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
 const RefreshRequestSchema = z.object({
     refreshToken: z.string().min(1),
+});
+
+const RefreshResponseSchema = z
+    .object({
+        accessToken: z.string(),
+        accessExpiresAt: z.string(),
+        refreshToken: z.string().optional(),
+        refreshExpiresAt: z.string().optional(),
+    })
+    .openapi('RefreshSessionResult');
+
+const refreshRoute = createAppRoute({
+    method: 'post',
+    path: '/refresh',
+    tags: ['Auth'],
+    operationId: 'refreshSession',
+    security: [],
+    summary: 'Refresh a native client session',
+    description:
+        'Spend a refresh token to receive a fresh access token and rotated refresh token. ' +
+        'The refresh token itself is the credential; callers must single-flight concurrent refreshes.',
+    middleware: [rateLimit(RATE_LIMITS.burst)] as const,
+    request: {
+        body: {
+            required: true,
+            content: { 'application/json': { schema: RefreshRequestSchema } },
+        },
+    },
+    responses: {
+        200: jsonResponse(RefreshResponseSchema, 'Rotated session token pair'),
+        400: errorResponse('Invalid JSON or missing refreshToken'),
+        401: errorResponse('Refresh token unknown, expired, or reused (family revoked)'),
+    },
 });
 
 /**
@@ -72,23 +106,10 @@ const RefreshRequestSchema = z.object({
  * grace window in `refresh-tokens.ts` absorbs honest races; it is a backstop,
  * not a licence to skip the mutex.
  */
-app.post('/refresh', rateLimit(RATE_LIMITS.burst), async (c) => {
-    let body: unknown;
-    try {
-        body = await c.req.json();
-    } catch {
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
+app.openapi(refreshRoute, async (c) => {
+    const { refreshToken } = c.req.valid('json');
 
-    const validation = RefreshRequestSchema.safeParse(body);
-    if (!validation.success) {
-        return c.json(
-            errorEnvelope(c, 'Invalid request body', { issues: validation.error.issues }),
-            400,
-        );
-    }
-
-    const result = await renewSession(validation.data.refreshToken);
+    const result = await renewSession(refreshToken);
     if (!result.ok) {
         if (result.reason === 'reused') {
             logger.warn('[auth] refresh rejected: token replay, family revoked');
@@ -105,19 +126,45 @@ app.post('/refresh', rateLimit(RATE_LIMITS.burst), async (c) => {
     }
 
     const { session } = result;
-    return c.json({
-        success: true,
-        data: {
-            accessToken: session.accessToken,
-            accessExpiresAt: session.accessExpiresAt.toISOString(),
-            refreshToken: session.refreshToken,
-            refreshExpiresAt: session.refreshExpiresAt?.toISOString(),
+    return c.json(
+        {
+            success: true as const,
+            data: {
+                accessToken: session.accessToken,
+                accessExpiresAt: session.accessExpiresAt.toISOString(),
+                refreshToken: session.refreshToken,
+                refreshExpiresAt: session.refreshExpiresAt?.toISOString(),
+            },
         },
-    });
+        200,
+    );
 });
 
 const RevokeRequestSchema = z.object({
     refreshToken: z.string().min(1),
+});
+
+const revokeRoute = createAppRoute({
+    method: 'post',
+    path: '/revoke',
+    tags: ['Auth'],
+    operationId: 'revokeSession',
+    security: [],
+    summary: 'Revoke a refresh token family (sign out)',
+    description:
+        'Revokes the entire rotation family for the presented refresh token. ' +
+        'Always answers 200, even for an unknown token, so sign-out cannot fail or act as an oracle.',
+    middleware: [rateLimit(RATE_LIMITS.burst)] as const,
+    request: {
+        body: {
+            required: true,
+            content: { 'application/json': { schema: RevokeRequestSchema } },
+        },
+    },
+    responses: {
+        200: jsonResponse(z.null(), 'Session family revoked'),
+        400: errorResponse('Invalid JSON or missing refreshToken'),
+    },
 });
 
 /**
@@ -137,24 +184,10 @@ const RevokeRequestSchema = z.object({
  * it destroyed; a refresh token is not an API credential, so revocation could
  * not work that way and gets its own route.
  */
-app.post('/revoke', rateLimit(RATE_LIMITS.burst), async (c) => {
-    let body: unknown;
-    try {
-        body = await c.req.json();
-    } catch {
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
-
-    const validation = RevokeRequestSchema.safeParse(body);
-    if (!validation.success) {
-        return c.json(
-            errorEnvelope(c, 'Invalid request body', { issues: validation.error.issues }),
-            400,
-        );
-    }
-
-    await revokeRefreshTokenFamily(validation.data.refreshToken);
-    return c.json({ success: true, data: null });
+app.openapi(revokeRoute, async (c) => {
+    const { refreshToken } = c.req.valid('json');
+    await revokeRefreshTokenFamily(refreshToken);
+    return c.json({ success: true as const, data: null }, 200);
 });
 
 export { app as authSessionRoute };

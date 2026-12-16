@@ -170,12 +170,14 @@ describe('OpenAPI contract', () => {
             'GET /api/v1/users/{handle}',
             // the off-site embed has no actor yet
             'POST /api/v1/audio/upload-pending',
-            // Sign-in and key exchange: the caller has no session yet. The
-            // phone code, the AT Protocol handoff code and its verifier, or the
-            // API key in the body, is the credential.
+            // Sign-in, session refresh/revoke, and key exchange: the caller has
+            // no bearer session (or presents the refresh token / phone code /
+            // AT Protocol handoff code / API key in the body as its credential).
             'POST /api/v1/auth/atproto/responder',
             'POST /api/v1/auth/otp/send',
             'POST /api/v1/auth/otp/verify',
+            'POST /api/v1/auth/session/refresh',
+            'POST /api/v1/auth/session/revoke',
             'POST /api/v1/auth/token',
             // Per-webhook bearer token (`vpwh_…`), not a user session JWT.
             'POST /api/v1/ingest/{id}',
@@ -301,12 +303,14 @@ describe('OpenAPI contract', () => {
             'GET /api/v1/users/handles',
             'GET /api/v1/users/{handle}',
             'POST /api/v1/audio/upload-pending',
-            // Sign-in and key exchange: the caller has no session yet. The
-            // phone code, the AT Protocol handoff code and its verifier, or the
-            // API key in the body, is the credential.
+            // Sign-in, session refresh/revoke, and key exchange: the caller has
+            // no bearer session (or presents the refresh token / phone code /
+            // AT Protocol handoff code / API key in the body as its credential).
             'POST /api/v1/auth/atproto/responder',
             'POST /api/v1/auth/otp/send',
             'POST /api/v1/auth/otp/verify',
+            'POST /api/v1/auth/session/refresh',
+            'POST /api/v1/auth/session/revoke',
             'POST /api/v1/auth/token',
             'POST /api/v1/ingest/{id}',
             'POST /api/v1/reach',

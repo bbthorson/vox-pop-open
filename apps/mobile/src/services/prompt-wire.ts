@@ -1,4 +1,5 @@
 import { promptAnalyticsFromWire } from '@vox-pop/shared/types/prompt-performance';
+import { httpsUrl } from '@vox-pop/shared/types/records';
 import type { PromptView } from '@vox-pop/shared/types/views';
 import { newestLivePrompt } from '@vox-pop/shared/types/voicemail';
 import { z } from 'zod';
@@ -40,7 +41,7 @@ export const PromptWireSchema = z.object({
     }),
     embed: z
         .object({
-            url: z.string(),
+            url: httpsUrl(),
             durationMs: z.number().int().min(0).optional(),
             processing: z.object({ transcribe: TranscriptStatusSchema.optional() }).optional(),
         })

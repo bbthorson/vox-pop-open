@@ -115,6 +115,40 @@ const IngestResultSchema = z
     })
     .openapi('InboundWebhookIngestResult');
 
+/**
+ * The multipart body, for the DOCUMENT only. A plain JSON Schema object rather
+ * than a Zod schema on purpose: `@hono/zod-openapi` attaches a form validator
+ * only when the body schema is a `ZodType`, so this documents the fields
+ * without putting a validator in front of the handler's own parsing and its
+ * specific size/MIME error messages. Runtime behaviour is unchanged.
+ */
+const INGEST_WEBHOOK_BODY = {
+    type: 'object' as const,
+    required: ['file'],
+    properties: {
+        file: {
+            type: 'string' as const,
+            format: 'binary',
+            description:
+                'Audio recording up to 25 MB: audio/webm, audio/ogg, audio/mp4, audio/m4a, audio/mpeg, or audio/wav.',
+        },
+        promptId: {
+            type: 'string' as const,
+            description: 'Optional prompt id to target, overriding the webhook default.',
+        },
+        text: {
+            type: 'string' as const,
+            maxLength: 3000,
+            description: 'Optional note or transcript accompanying the recording (up to 3000 characters).',
+        },
+        durationSec: {
+            type: 'number' as const,
+            minimum: 0,
+            description: 'Optional recording duration in seconds.',
+        },
+    },
+};
+
 const ingestRoute = createAppRoute({
     method: 'post',
     path: '/{id}',
@@ -146,6 +180,25 @@ const ingestRoute = createAppRoute({
     'x-voxpop-public': true,
     request: {
         params: z.object({ id: z.string().min(1).max(64) }),
+        headers: z.object({
+            'X-VoxPop-Webhook-Token': z
+                .string()
+                .optional()
+                .openapi({
+                    description:
+                        'Per-webhook bearer token (`vpwh_…`). Alternative to sending `Authorization: Bearer <token>`.',
+                }),
+            'Idempotency-Key': z
+                .string()
+                .optional()
+                .openapi({
+                    description: 'Optional caller-supplied key to safely retry the upload without creating duplicate replies.',
+                }),
+        }),
+        body: {
+            required: true,
+            content: { 'multipart/form-data': { schema: INGEST_WEBHOOK_BODY } },
+        },
     },
     responses: {
         201: jsonResponse(IngestResultSchema, 'Audio uploaded and reply created', {

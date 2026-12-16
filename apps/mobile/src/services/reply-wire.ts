@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { httpsUrl } from '@vox-pop/shared/types/records';
 import { isSignedPlaybackUrl } from '@vox-pop/shared/utils/playback-url';
 import type { InboxRow } from '@/db';
 
@@ -65,7 +66,7 @@ const ReplyAuthorSchema = z.object({
 
 /** Hydrated audio embed — `dev.antiphony.embed.audio#view`. */
 const ReplyEmbedSchema = z.object({
-    url: z.string(),
+    url: httpsUrl(),
     durationMs: z.number().int().min(0).optional(),
 });
 
@@ -123,7 +124,7 @@ export type ReplyWire = z.infer<typeof ReplyWireSchema>;
  * wire shape the app reads.
  */
 export const ReplyDownloadSchema = z.object({
-    url: z.string(),
+    url: httpsUrl(),
     filename: z.string(),
     format: z.enum(['mp3', 'original']),
 });

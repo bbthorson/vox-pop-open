@@ -20,6 +20,7 @@ import {
     HandleResolutionSchema,
     OrganizationViewSchema,
     OrgProfileDataSchema,
+    ProfileViewBasicSchema,
     ProfileViewSchema,
     PromptViewPublicSchema,
     ReplyViewPublicSchema,
@@ -438,7 +439,7 @@ export const httpImpl = {
         getCachedUserData: cache(async (handle: string): Promise<UserDataResult> => {
             return getJson(
                 `/api/v1/users/${encodeURIComponent(handle)}`,
-                ProfileViewSchema.nullable(),
+                ProfileViewBasicSchema.nullable(),
                 { allowNull: true },
             );
         }),

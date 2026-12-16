@@ -50,10 +50,31 @@ const UploadResponseSchema = z.object({
     }),
 });
 
-// The body is multipart/form-data, parsed manually in the handler (Web `File`)
-// rather than via a Zod body schema: binary form fields don't round-trip
-// cleanly through zod-openapi, and the handler keeps its specific size/MIME
-// error messages. The field contract lives in the description instead.
+/**
+ * The multipart body, for the DOCUMENT only. A plain JSON Schema object rather
+ * than a Zod schema on purpose: `@hono/zod-openapi` attaches a form validator
+ * only when the body schema is a `ZodType`, so this documents the fields
+ * without putting a validator in front of the handler's own parsing and its
+ * specific size/MIME error messages. Runtime behaviour is unchanged.
+ */
+const UPLOAD_AUDIO_BODY = {
+    type: 'object' as const,
+    required: ['file'],
+    properties: {
+        file: {
+            type: 'string' as const,
+            format: 'binary',
+            description:
+                'Audio recording up to 25 MB: audio/webm, audio/ogg, audio/mp4, audio/m4a, audio/mpeg, or audio/wav.',
+        },
+        parentPostId: {
+            type: 'string' as const,
+            description:
+                "Optional post id being replied to. When set, the audio is stored privately in the prompt's reply space.",
+        },
+    },
+};
+
 const uploadRoute = createAppRoute({
     method: 'post',
     path: '/',
@@ -78,6 +99,12 @@ const uploadRoute = createAppRoute({
         requireAuth({ audiences: ['creator', 'responder', 'api'] }),
         rateLimit(RATE_LIMITS.hourly),
     ] as const,
+    request: {
+        body: {
+            required: true,
+            content: { 'multipart/form-data': { schema: UPLOAD_AUDIO_BODY } },
+        },
+    },
     responses: {
         200: jsonResponse(UploadResponseSchema, 'Stored audio blob ref', {
             example: {
