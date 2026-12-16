@@ -137,7 +137,7 @@ export const ComposedReplyViewWireSchema = AudioPostViewSchema.extend({
     notes: z.string().optional(),
     sentiment: z.enum(['Positive', 'Negative', 'Neutral']).optional(),
     energyLevel: z.enum(['High', 'Low', 'Neutral']).optional(),
-    engagementScore: z.number().optional(),
+    engagementScore: z.number().min(1).max(10).optional(),
     aiSummary: z.string().optional(),
     aiLabels: z.array(z.string()).optional(),
     // `gated` (owner not on Creator Pro) was missing, so every gated reply failed

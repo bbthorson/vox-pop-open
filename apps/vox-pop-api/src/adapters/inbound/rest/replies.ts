@@ -59,7 +59,15 @@ const createRouteDef = createAppRoute({
         'Create a reply to a prompt, optionally carrying an audio `embed` referencing a `blob` returned by ' +
         '`POST /api/v1/audio/upload` (or a `pendingUploadId` from `POST /api/v1/audio/upload-pending`).\n\n' +
         'Authenticate with the `accessToken` from `POST /api/v1/auth/token` as a Bearer token. Supports `Idempotency-Key`.',
-    'x-voxpop-error-codes': ['validation_failed', 'forbidden', 'not_found', 'conflict', 'service_unavailable'],
+    'x-voxpop-error-codes': [
+        'validation_failed',
+        'forbidden',
+        'reply_to_reply_not_supported',
+        'not_found',
+        'pending_upload_expired',
+        'conflict',
+        'service_unavailable',
+    ],
     // Responders and API scripts reach this.
     middleware: [
         requireAuth({ audiences: ['creator', 'responder', 'api'] }),
@@ -106,7 +114,7 @@ app.openapi(createRouteDef, async (c) => {
         }
     } catch (err) {
         if (err instanceof IdempotencyInProgressError) {
-            return c.json(errorEnvelope(c, err.message), 409);
+            return c.json(errorEnvelope(c, err.message, { code: 'conflict' }), 409);
         }
         throw err;
     }
@@ -133,29 +141,35 @@ app.openapi(createRouteDef, async (c) => {
     // reply write lands, so a failure leaves the recording recoverable.
     let audioEmbed = embed;
     let pendingStoragePath: string | undefined;
-    if (pendingUploadId) {
-        const bound = await resolvePendingEmbed(c, {
-            pendingUploadId,
-            parentPostId,
-            actingActor: uid,
-        });
-        if (!bound.ok) {
-            await failIdempotency(c, uid);
-            return c.json(errorEnvelope(c, bound.message, { code: bound.code }), bound.status);
+    let result: Awaited<ReturnType<typeof createReplyOrchestrated>>;
+    try {
+        if (pendingUploadId) {
+            const bound = await resolvePendingEmbed(c, {
+                pendingUploadId,
+                parentPostId,
+                actingActor: uid,
+            });
+            if (!bound.ok) {
+                await failIdempotency(c, uid);
+                return c.json(errorEnvelope(c, bound.message, { code: bound.code }), bound.status);
+            }
+            audioEmbed = bound.embed;
+            pendingStoragePath = bound.storagePath;
         }
-        audioEmbed = bound.embed;
-        pendingStoragePath = bound.storagePath;
-    }
 
-    const result = await createReplyOrchestrated(c, {
-        authorUid: uid,
-        parentPostId,
-        text,
-        embed: audioEmbed,
-        langs,
-        selfLabels,
-        idempotencyKey: c.req.header('idempotency-key'),
-    });
+        result = await createReplyOrchestrated(c, {
+            authorUid: uid,
+            parentPostId,
+            text,
+            embed: audioEmbed,
+            langs,
+            selfLabels,
+            idempotencyKey: c.req.header('idempotency-key'),
+        });
+    } catch (err) {
+        await failIdempotency(c, uid);
+        throw err;
+    }
 
     if (!result.ok) {
         await failIdempotency(c, uid);

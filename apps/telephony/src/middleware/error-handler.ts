@@ -35,26 +35,40 @@ export const errorHandler: ErrorHandler = (error, c) => {
     };
 
     if (error instanceof ServiceError) {
-        logger.warn({ ...meta, status: error.status, message: error.message }, 'service error');
+        logger.warn({ ...meta, status: error.status, code: error.code, message: error.message }, 'service error');
         return c.json(
-            errorEnvelope(c, error.message, error.details !== undefined ? { details: error.details } : {}),
+            errorEnvelope(c, error.message, {
+                ...(error.code !== undefined ? { code: error.code } : {}),
+                ...(error.details !== undefined ? { details: error.details } : {}),
+            }),
             error.status as ContentfulStatusCode,
         );
     }
 
+    // Uncaught ZodError is an internal/upstream schema mismatch, not a client
+    // 400 (routes validate inputs via .safeParse()). Log issues internally and
+    // never leak them to callers.
     if (error instanceof z.ZodError) {
-        logger.warn({ ...meta, issues: error.issues }, 'validation error');
-        return c.json(
-            errorEnvelope(c, 'Validation Error', { issues: error.issues }),
-            400,
-        );
+        logger.error({ ...meta, issues: error.issues }, 'internal schema mismatch (ZodError outside request validation)');
+        return c.json(errorEnvelope(c, 'Internal Server Error', { code: 'internal_error' }), 500);
+    }
+
+    if (
+        error instanceof SyntaxError ||
+        (error instanceof Error && error.message === 'Malformed JSON in request body')
+    ) {
+        logger.warn({ ...meta, message: error.message }, 'invalid json body');
+        return c.json(errorEnvelope(c, 'Invalid JSON body', { code: 'validation_failed' }), 400);
     }
 
     const isDev = process.env.NODE_ENV === 'development';
     const err = error instanceof Error ? error : new Error(String(error));
     logger.error({ ...meta, error: err.message, stack: err.stack }, 'unhandled api error');
     return c.json(
-        errorEnvelope(c, 'Internal Server Error', isDev ? { details: err.message } : {}),
+        errorEnvelope(c, 'Internal Server Error', {
+            code: 'internal_error',
+            ...(isDev ? { details: err.message } : {}),
+        }),
         500,
     );
 };

@@ -98,6 +98,16 @@ function derivedResponses(middleware: unknown): Record<number, ReturnType<typeof
         }
     }
 
+    const tier = effects.find((e) => e.kind === 'tier-required');
+    if (tier && tier.kind === 'tier-required') {
+        const tierMsg = `Requires ${tier.tier} tier (code: TIER_REQUIRED, feature: ${tier.feature})`;
+        if (out[403]) {
+            out[403] = errorResponse(`${out[403].description}; or ${tierMsg}`);
+        } else {
+            out[403] = errorResponse(tierMsg);
+        }
+    }
+
     const rl = effects.find((e) => e.kind === 'rate-limited');
     if (rl && rl.kind === 'rate-limited') {
         // Spell out the actual budget — "429" alone doesn't tell a client
@@ -127,8 +137,10 @@ function derivedErrorCodes(middleware: unknown): ErrorCode[] {
     if (auth && auth.kind === 'auth-required') {
         out.push('unauthenticated');
         if (auth.audiences.length < ALL_AUDIENCE_NAMES.length) out.push('audience_not_permitted');
-        // `requireAuth` re-checks the disabled flag only for responder sessions.
-        if (auth.audiences.includes('responder')) out.push('account_disabled');
+        // `requireAuth` re-checks the account block (disabled or deactivated) for responder sessions.
+        if (auth.audiences.includes('responder')) {
+            out.push('account_disabled', 'account_deactivated');
+        }
     }
     if (effects.some((e) => e.kind === 'rate-limited')) out.push('rate_limited');
     out.push('internal_error');

@@ -30,8 +30,8 @@ export default async function OrgSettingsPage({
                     name: matched.record.name,
                     slug: matched.record.slug,
                     description: matched.record.description,
-                    websiteUrl: matched.record.websiteUrl,
-                    avatarUrl: matched.record.avatarUrl,
+                    websiteUrl: matched.record.websiteUrl ?? undefined,
+                    avatarUrl: matched.record.avatarUrl ?? undefined,
                     role: (matched.currentUserRole as 'owner' | 'admin' | 'member') || 'member',
                 }}
             />

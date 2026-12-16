@@ -7,6 +7,7 @@ import * as antiphonyDeletion from '@antiphony/shared/types/deletion';
 import * as antiphonyRemotePosts from '@antiphony/shared/types/remote-posts';
 import * as antiphonyStats from '@antiphony/shared/types/stats';
 import * as antiphonyProcessingHealth from '@antiphony/shared/types/processing-health';
+import * as antiphonySpaces from '@antiphony/shared/types/spaces';
 import * as antiphonyWebhooks from '@antiphony/shared/types/webhooks';
 import * as antiphonyNsid from '@antiphony/shared/nsid';
 import * as localAudio from './audio';
@@ -15,6 +16,7 @@ import * as localDeletion from './deletion';
 import * as localRemotePosts from './remote-posts';
 import * as localStats from './stats';
 import * as localProcessingHealth from './processing-health';
+import * as localSpaces from './spaces';
 import * as localWebhooks from './webhooks';
 import * as localNsid from '../nsid';
 
@@ -75,6 +77,7 @@ const PURE_REEXPORTS: Array<[file: string, pkg: string]> = [
     ['types/remote-posts.ts', '@antiphony/shared/types/remote-posts'],
     ['types/stats.ts', '@antiphony/shared/types/stats'],
     ['types/processing-health.ts', '@antiphony/shared/types/processing-health'],
+    ['types/spaces.ts', '@antiphony/shared/types/spaces'],
     ['types/webhooks.ts', '@antiphony/shared/types/webhooks'],
 ];
 
@@ -112,6 +115,7 @@ describe('the types/* modules sourced from @antiphony/shared are re-exports, not
         ['remote-posts', antiphonyRemotePosts, localRemotePosts],
         ['stats', antiphonyStats, localStats],
         ['processing-health', antiphonyProcessingHealth, localProcessingHealth],
+        ['spaces', antiphonySpaces, localSpaces],
         ['webhooks', antiphonyWebhooks, localWebhooks],
     ])('leaves nothing upstream publishes unreachable (%s)', (_name, upstream, local) => {
         const missing = Object.keys(upstream).filter((k) => !(k in local));

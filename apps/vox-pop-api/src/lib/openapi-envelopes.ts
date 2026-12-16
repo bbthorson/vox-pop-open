@@ -40,6 +40,8 @@ const errorEnvelopeSchema = z.object({
         code: z.string().optional(),
         issues: z.unknown().optional(),
         details: z.unknown().optional(),
+        feature: z.string().optional(),
+        requiredTier: z.string().optional(),
     }),
     requestId: z.string(),
 });

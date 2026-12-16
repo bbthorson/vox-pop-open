@@ -102,27 +102,27 @@ export function createAuthenticatedApi(tokenProvider: TokenProvider) {
         // instead of the raw verbs above. The raw verbs stay for
         // intentional-raw endpoints and during the migration window.
 
-        getData: <T = unknown>(path: string, init?: RequestInit) =>
+        getData: <T = unknown>(path: string, init?: RequestInit & { schema?: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } } }) =>
             withAuth<T>((headers) =>
                 api.getData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
             ),
 
-        postData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+        postData: <T = unknown>(path: string, body?: unknown, init?: RequestInit & { schema?: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } } }) =>
             withAuth<T>((headers) =>
                 api.postData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
             ),
 
-        patchData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+        patchData: <T = unknown>(path: string, body?: unknown, init?: RequestInit & { schema?: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } } }) =>
             withAuth<T>((headers) =>
                 api.patchData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
             ),
 
-        putData: <T = unknown>(path: string, body?: unknown, init?: RequestInit) =>
+        putData: <T = unknown>(path: string, body?: unknown, init?: RequestInit & { schema?: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } } }) =>
             withAuth<T>((headers) =>
                 api.putData<T>(path, body, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
             ),
 
-        deleteData: <T = unknown>(path: string, init?: RequestInit) =>
+        deleteData: <T = unknown>(path: string, init?: RequestInit & { schema?: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } } }) =>
             withAuth<T>((headers) =>
                 api.deleteData<T>(path, { ...init, headers: { ...init?.headers as Record<string, string>, ...headers } }),
             ),

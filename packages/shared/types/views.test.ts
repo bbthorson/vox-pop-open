@@ -24,6 +24,7 @@ function fullReplyView(): ReplyView {
             id: 'u1',
             handle: 'replier',
             displayName: 'Replier',
+            phoneNumber: '+15559998888',
         } as ReplyView['author'],
         recipient: {
             id: 'u-self',
@@ -51,10 +52,14 @@ function fullReplyView(): ReplyView {
 }
 
 describe('toReplyViewPublic', () => {
-    it('strips listenerPhoneNumber and notes (PII + CRM)', () => {
+    it('strips listenerPhoneNumber, author.phoneNumber, and notes (PII + CRM)', () => {
         const out = toReplyViewPublic(fullReplyView()) as Record<string, unknown>;
         expect(out.listenerPhoneNumber).toBeUndefined();
         expect(out.notes).toBeUndefined();
+        expect((out.author as Record<string, unknown>).phoneNumber).toBeUndefined();
+
+        const parsed = ReplyViewPublicSchema.parse(fullReplyView());
+        expect((parsed.author as Record<string, unknown>).phoneNumber).toBeUndefined();
     });
 
     it('strips the entire private AI cluster (everything except transcription)', () => {
@@ -110,9 +115,9 @@ describe('toReplyViewPublic', () => {
             readBy: [],
         };
         const out = toReplyViewPublic(sparse);
-        // No fields to strip — nothing throws, output looks like input shape-wise.
+        // No fields to strip — nothing throws, author is narrowed to ProfileViewBasic.
         expect(out.record).toBe(sparse.record);
-        expect(out.author).toBe(sparse.author);
+        expect(out.author).toEqual(toProfileViewBasic(sparse.author));
         expect((out as Record<string, unknown>).aiSummary).toBeUndefined();
     });
 });

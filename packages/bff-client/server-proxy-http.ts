@@ -24,7 +24,7 @@ import {
     PromptViewPublicSchema,
     ReplyViewPublicSchema,
 } from 'shared/types/views';
-import type { PromptView, UserProfileData } from 'shared/types/views';
+import type { OrgProfileData, PromptView, UserProfileData } from 'shared/types/views';
 import {
     OrgPromptSummaryWireSchema,
     PromptSummaryWireSchema,
@@ -402,10 +402,19 @@ export const httpImpl = {
                 { allowNull: true },
             );
             if (!data) return null;
-            const prompts: PromptView[] = [];
+            const prompts: OrgProfileData['prompts'] = [];
             for (const raw of data.prompts) {
                 const view = adaptPrompt(raw, 'org-profile');
-                if (view) prompts.push(view);
+                if (!view) continue;
+                const parsed = PromptViewPublicSchema.safeParse(view);
+                if (parsed.success) {
+                    prompts.push(parsed.data);
+                } else {
+                    console.warn(
+                        `[server-proxy] org profile prompt failed public-shape validation (recordId=${view.record.id}):`,
+                        parsed.error.flatten(),
+                    );
+                }
             }
             return { org: data.org, prompts };
         }),

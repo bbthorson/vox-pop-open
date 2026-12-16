@@ -42,13 +42,25 @@ export const ERROR_CODES = {
         statuses: [403],
         description: 'The account has been disabled.',
     },
+    account_deactivated: {
+        statuses: [403],
+        description: 'The account has been deactivated.',
+    },
     forbidden: {
         statuses: [403],
         description: 'The operation is not permitted for the target resource.',
     },
+    reply_to_reply_not_supported: {
+        statuses: [403],
+        description: 'Replying to a reply is not supported; replies must target a prompt.',
+    },
     not_found: {
         statuses: [404],
         description: 'The resource does not exist, or the link to it has expired.',
+    },
+    pending_upload_expired: {
+        statuses: [404],
+        description: 'The staged pending upload has expired or was staged for a different prompt.',
     },
     conflict: {
         statuses: [409],

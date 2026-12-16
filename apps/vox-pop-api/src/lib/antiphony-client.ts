@@ -11,12 +11,12 @@ import {
 import { XRPC_NSID } from 'shared/nsid';
 import { MAX_POSTS_BATCH } from 'shared/types/audio';
 import { BlobRefSchema, type BlobRef } from 'shared/types/blob';
-import { SpaceKeySchema, type SpaceKey } from 'shared/types/spaces';
+import { SpaceKeySchema, SpaceViewSchema, type SpaceKey } from 'shared/types/spaces';
 import { logger } from './logger.js';
 import { signAntiphonyServiceAuth } from './antiphony-service-auth.js';
 import { errorEnvelope } from './error-envelope.js';
 import { antiphonyStubEnabled, stubAudioBytes, stubUpstream } from './antiphony-stub.js';
-import type { AntiphonyPostView } from './antiphony-post-view.js';
+import { AntiphonyPostViewSchema, type AntiphonyPostView } from './antiphony-post-view.js';
 import { postIdFromUri } from './space-uri.js';
 
 /**
@@ -386,6 +386,7 @@ async function fetchUpstreamInternal(
             method,
             headers,
             body: requestBody,
+            redirect: 'manual',
             signal: AbortSignal.timeout(opts.timeoutMs ?? ANTIPHONY_TIMEOUT_MS),
         });
     } catch (err) {
@@ -592,18 +593,52 @@ function mapClientError<T>(c: Context | null, err: unknown, path: string): Antip
 }
 
 /** Fetch a single post over XRPC (`dev.antiphony.audio.getPost`) via `@antiphony/client`. */
+const ThreadPageSchema = z.object({
+    parent: AntiphonyPostViewSchema,
+    replies: z.array(AntiphonyPostViewSchema),
+    cursor: z.string().nullable().optional(),
+});
+
+const DeleteSpaceResultSchema = z.object({
+    deleted: z.boolean(),
+});
+
+function parseAntiphonyPayload<T>(
+    c: Context | null,
+    schema: z.ZodType<T>,
+    raw: unknown,
+    path: string,
+): AntiphonyResult<T> {
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) {
+        logger.error(
+            { path, requestId: c?.get('requestId') ?? 'no-request-context', issues: parsed.error.issues },
+            '[antiphony-client] upstream response failed schema validation',
+        );
+        return {
+            ok: false,
+            status: 502,
+            errorBody: c
+                ? errorEnvelope(c, 'Unexpected response from audio service', { code: 'service_unavailable' })
+                : undefined,
+        };
+    }
+    return { ok: true, status: 200, data: parsed.data };
+}
+
 export async function getAntiphonyPost(
     c: Context | null,
     id: string,
     opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
 ): Promise<AntiphonyResult<AntiphonyPostView>> {
     const requestId = c?.get('requestId');
+    const path = `/xrpc/${XRPC_NSID.GetPost}`;
     try {
         const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
         const data = await client.getPost(id, { actor: opts.actingActor, requestId });
-        return { ok: true, status: 200, data: data as unknown as AntiphonyPostView };
+        return parseAntiphonyPayload(c, AntiphonyPostViewSchema, data, path);
     } catch (err) {
-        return mapClientError(c, err, `/xrpc/${XRPC_NSID.GetPost}`);
+        return mapClientError(c, err, path);
     }
 }
 
@@ -628,6 +663,7 @@ export async function getAntiphonyPosts(
     const wanted = [...new Set(ids)];
     if (wanted.length === 0) return { ok: true, status: 200, data: { posts: [], missing: [] } };
     const requestId = c?.get('requestId');
+    const path = `/xrpc/${XRPC_NSID.GetPosts}`;
     const batches: string[][] = [];
     for (let i = 0; i < wanted.length; i += MAX_POSTS_BATCH) batches.push(wanted.slice(i, i + MAX_POSTS_BATCH));
     try {
@@ -637,8 +673,10 @@ export async function getAntiphonyPosts(
         );
         const byId = new Map<string, AntiphonyPostView>();
         for (const page of pages) {
-            for (const post of page.posts) {
-                byId.set(postIdFromUri(post.uri), post as unknown as AntiphonyPostView);
+            const parsed = parseAntiphonyPayload(c, z.object({ posts: z.array(AntiphonyPostViewSchema) }), page, path);
+            if (!parsed.ok) return { ok: false, status: parsed.status, errorBody: parsed.errorBody };
+            for (const post of parsed.data!.posts) {
+                byId.set(postIdFromUri(post.uri), post);
             }
         }
         const posts: AntiphonyPostView[] = [];
@@ -650,7 +688,7 @@ export async function getAntiphonyPosts(
         }
         return { ok: true, status: 200, data: { posts, missing } };
     } catch (err) {
-        return mapClientError(c, err, `/xrpc/${XRPC_NSID.GetPosts}`);
+        return mapClientError(c, err, path);
     }
 }
 
@@ -661,19 +699,30 @@ export async function listAntiphonyPosts(
     opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
 ): Promise<AntiphonyResult<{ items: AntiphonyPostView[]; nextCursor: string | null }>> {
     const requestId = c?.get('requestId');
+    const path = `/xrpc/${XRPC_NSID.ListPosts}`;
     try {
         const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
         const data = await client.listPosts(params, { actor: opts.actingActor, requestId });
+        const parsed = parseAntiphonyPayload(
+            c,
+            z.object({
+                posts: z.array(AntiphonyPostViewSchema).default([]),
+                cursor: z.string().nullable().optional(),
+            }),
+            data,
+            path,
+        );
+        if (!parsed.ok) return { ok: false, status: parsed.status, errorBody: parsed.errorBody };
         return {
             ok: true,
             status: 200,
             data: {
-                items: (data.posts ?? []) as unknown as AntiphonyPostView[],
-                nextCursor: data.cursor ?? null,
+                items: parsed.data!.posts,
+                nextCursor: parsed.data!.cursor ?? null,
             },
         };
     } catch (err) {
-        return mapClientError(c, err, `/xrpc/${XRPC_NSID.ListPosts}`);
+        return mapClientError(c, err, path);
     }
 }
 
@@ -684,12 +733,15 @@ export async function getAntiphonyThread(
     opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
 ): Promise<AntiphonyResult<ThreadPage>> {
     const requestId = c?.get('requestId');
+    const path = `/xrpc/${XRPC_NSID.GetThread}`;
     try {
         const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
         const data = await client.getThread(params, { actor: opts.actingActor, requestId });
-        return { ok: true, status: 200, data };
+        const parsed = parseAntiphonyPayload(c, ThreadPageSchema, data, path);
+        if (!parsed.ok) return { ok: false, status: parsed.status, errorBody: parsed.errorBody };
+        return { ok: true, status: 200, data: parsed.data as unknown as ThreadPage };
     } catch (err) {
-        return mapClientError(c, err, `/xrpc/${XRPC_NSID.GetThread}`);
+        return mapClientError(c, err, path);
     }
 }
 
@@ -700,12 +752,13 @@ export async function getAntiphonySpace(
     opts: Pick<CallOptions, 'timeoutMs'> = {},
 ): Promise<AntiphonyResult<unknown>> {
     const requestId = c?.get('requestId');
+    const path = `/xrpc/${XRPC_NSID.GetSpace}`;
     try {
         const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
         const data = await client.getSpace(params, { requestId });
-        return { ok: true, status: 200, data };
+        return parseAntiphonyPayload(c, SpaceViewSchema, data, path);
     } catch (err) {
-        return mapClientError(c, err, `/xrpc/${XRPC_NSID.GetSpace}`);
+        return mapClientError(c, err, path);
     }
 }
 
@@ -716,12 +769,13 @@ export async function putAntiphonySpace(
     opts: Pick<CallOptions, 'timeoutMs'> = {},
 ): Promise<AntiphonyResult<unknown>> {
     const requestId = c?.get('requestId');
+    const path = `/xrpc/${XRPC_NSID.PutSpace}`;
     try {
         const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
         const data = await client.putSpace(input, { requestId });
-        return { ok: true, status: 200, data };
+        return parseAntiphonyPayload(c, SpaceViewSchema, data, path);
     } catch (err) {
-        return mapClientError(c, err, `/xrpc/${XRPC_NSID.PutSpace}`);
+        return mapClientError(c, err, path);
     }
 }
 
@@ -732,12 +786,13 @@ export async function deleteAntiphonySpace(
     opts: Pick<CallOptions, 'timeoutMs'> = {},
 ): Promise<AntiphonyResult<{ deleted: boolean }>> {
     const requestId = c?.get('requestId');
+    const path = `/xrpc/${XRPC_NSID.DeleteSpace}`;
     try {
         const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
         const data = await client.deleteSpace(input, { requestId });
-        return { ok: true, status: 200, data };
+        return parseAntiphonyPayload(c, DeleteSpaceResultSchema, data, path);
     } catch (err) {
-        return mapClientError(c, err, `/xrpc/${XRPC_NSID.DeleteSpace}`);
+        return mapClientError(c, err, path);
     }
 }
 

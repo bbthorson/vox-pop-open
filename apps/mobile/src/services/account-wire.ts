@@ -34,7 +34,7 @@ export const OrganizationWireSchema = z.object({
         id: z.string(),
         name: z.string(),
         slug: z.string(),
-        avatarUrl: z.string().optional(),
+        avatarUrl: z.string().nullable().optional(),
     }),
     /**
      * Absent when the BFF could not resolve the viewer's membership row. Web

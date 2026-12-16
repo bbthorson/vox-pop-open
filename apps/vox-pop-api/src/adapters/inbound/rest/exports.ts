@@ -4,7 +4,7 @@ import { httpsUrl } from 'shared/types/records';
 import { slugifyFilenamePart } from 'shared/utils';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { getAntiphonyPost } from '../../../lib/antiphony-client.js';
+import { getAntiphonyPosts } from '../../../lib/antiphony-client.js';
 import { postIdFromUri } from '../../../lib/antiphony-post-view.js';
 import type { ComposedReplyView } from '../../../lib/composed-reply-view.js';
 import { ReplyFilterQuerySchema, readInboxPage, toReplyFilterParams } from '../../../lib/reply-feed.js';
@@ -235,20 +235,20 @@ function promptIdOf(r: ComposedReplyView): string {
 }
 
 /**
- * Titles for the prompts on this page, one read per DISTINCT prompt (a page of
- * 25 replies usually spans one or two). Antiphony has no batch get, so this is
- * the batch. A failed read degrades to an untitled filename rather than failing
- * the page: the audio is what the caller came for.
+ * Titles for the prompts on this page via one batched `getAntiphonyPosts` call.
+ * A failed read degrades to an untitled filename rather than failing the page:
+ * the audio is what the caller came for.
  */
 async function readPromptTitles(c: Context, uid: string, promptIds: string[]): Promise<Map<string, string>> {
-    const results = await Promise.all(
-        promptIds.map(async (id) => {
-            const res = await getAntiphonyPost(c, id, { actingActor: uid });
-            const title = res.ok ? (res.data?.record.title ?? res.data?.record.text) : undefined;
-            return [id, title] as const;
-        }),
-    );
-    return new Map(results.filter((e): e is readonly [string, string] => !!e[1]));
+    if (promptIds.length === 0) return new Map();
+    const res = await getAntiphonyPosts(c, promptIds, { actingActor: uid });
+    if (!res.ok || !res.data) return new Map();
+    const titles = new Map<string, string>();
+    for (const post of res.data.posts) {
+        const title = post.record.title ?? post.record.text;
+        if (title) titles.set(postIdFromUri(post.uri), title);
+    }
+    return titles;
 }
 
 /**

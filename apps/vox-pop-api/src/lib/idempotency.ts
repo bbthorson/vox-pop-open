@@ -93,8 +93,12 @@ function readKey(c: Context): string | null {
  * two halves are combined into an id is the store's business — Firestore
  * concatenates them, Postgres would make them a composite PK.
  */
-function storeKey(uid: string, key: string): IdempotencyKey {
-    return { uid, keyHash: createHash('sha256').update(key).digest('hex') };
+function storeKey(c: Context, uid: string, key: string): IdempotencyKey {
+    // Scope by method + path as well as uid so reusing the same client key
+    // across different endpoints (e.g. POST /api/v1/prompts vs POST /api/v1/replies)
+    // cannot replay a cached response from the wrong route.
+    const scoped = `${c.req.method}:${c.req.path}:${key}`;
+    return { uid, keyHash: createHash('sha256').update(scoped).digest('hex') };
 }
 
 export async function checkIdempotency(
@@ -104,7 +108,7 @@ export async function checkIdempotency(
     const key = readKey(c);
     if (!key) return null;
 
-    const claim = await idempotencyStore.claim(storeKey(uid, key), POLICY);
+    const claim = await idempotencyStore.claim(storeKey(c, uid, key), POLICY);
 
     // Another live attempt holds the key — the handler must not do the work
     // twice. Routes turn this into a 409.
@@ -122,7 +126,7 @@ export async function saveIdempotencyResult(c: Context, uid: string, body: unkno
     const key = readKey(c);
     if (!key) return;
 
-    await idempotencyStore.complete(storeKey(uid, key), body, POLICY);
+    await idempotencyStore.complete(storeKey(c, uid, key), body, POLICY);
 }
 
 /**
@@ -141,5 +145,5 @@ export async function failIdempotency(c: Context, uid: string): Promise<void> {
     const key = readKey(c);
     if (!key) return;
 
-    await idempotencyStore.release(storeKey(uid, key));
+    await idempotencyStore.release(storeKey(c, uid, key));
 }

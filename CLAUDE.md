@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-14
+last_validated: 2026-12-16
 ---
 
 # CLAUDE.md

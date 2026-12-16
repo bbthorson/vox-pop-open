@@ -18,6 +18,29 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.4.4] — 2026-12-16
+
+Aligned public error-code declarations with runtime responses and surfaced the
+existing `http://`/`https://` URL scheme constraint in generated JSON Schemas.
+A patch bump: additive error-code/envelope fields and schema clarifications only.
+
+### Added
+
+- `ERROR_CODES`: registered `account_deactivated` (403), `reply_to_reply_not_supported`
+  (403), and `pending_upload_expired` (404), which handlers and auth middleware
+  already emit at runtime.
+- `ErrorEnvelope.error`: documented optional `feature` and `requiredTier` fields
+  returned on tier-gated 403 responses.
+
+### Changed
+
+- `POST /api/v1/ingest/{id}` (`ingestInboundWebhookAudio`): aligned runtime
+  `error.code` values with the declared public error-code enum (`unauthenticated`,
+  `account_disabled`, `account_deactivated`, `validation_failed`, `not_found`,
+  `conflict`, `unprocessable_entity`, `service_unavailable`).
+- `httpsUrl()` fields across public schemas now emit an OpenAPI `pattern`
+  matching the existing `http://`/`https://` runtime validation.
+
 ## [0.4.3] — 2026-12-15
 
 An organization's prompt now says whose it is. Every member of the organization

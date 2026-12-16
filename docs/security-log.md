@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-19
+last_validated: 2026-12-16
 ---
 
 # Security Incident Log
@@ -210,4 +210,10 @@ Where it lives: **(a)** ships in a deployed Worker bundle, **(b)** build/dev too
 | `decode-uri-component` | Tolerable risk | The cost is a slow decode of a malformed, percent-encoded deep link, on the device of the person who opened it. There is no data exposure and no server involved. Clears with the Expo SDK upgrade that brings `expo-router` 58. |
 
 **Still not addressed:** the rest of the audit is dev tooling (`typescript-eslint`, `minimatch`, `glob`, the Expo CLI tree, `undici` and wrangler/miniflare), zod 3 under `@atproto/*` (no patched 3.x, see the 2026-10-27 entry), and `@opennextjs/cloudflare`'s own `glob` (2026-11-19 Next.js entry). Leave these to Dependabot.
+
+## 2026-12-16 - Schema & API Audit Hardening (Public Projections, Idempotency Scoping, Error Handling)
+**Vulnerability:** A cross-repo Zod schema and API audit surfaced four security/boundary issues: (1) `ReplyViewPublicSchema` and `toReplyViewPublic()` did not narrow `author` from `ReplierForOwnerSchema` to `ProfileViewBasicSchema`, allowing `author.phoneNumber` to survive public projection, and `OrgProfileDataSchema` / `getCachedOrgProfileData()` typed anonymous `/@slug` org prompts with full `PromptViewSchema` instead of `PromptViewPublicSchema`; (2) `apps/vox-pop-api/src/lib/idempotency.ts` hashed only the raw `Idempotency-Key` without HTTP method or route path, so reusing a key across different write endpoints could replay a cached response from the wrong route, and unexpected throws in `replies.ts` / `ingest-webhook.ts` left claims stuck in `processing`; (3) `apps/telephony/src/middleware/error-handler.ts` returned HTTP 400 with raw `error.issues` on uncaught `z.ZodError`, leaking internal schema fields; (4) `apps/vox-pop-api/src/lib/antiphony-client.ts` lacked `redirect: 'manual'` on `fetchUpstreamInternal` and cast `@antiphony/client` XRPC responses without Zod validation.
+**Learning:** Public projection schemas need explicit narrowing of nested sub-objects (not just top-level `.omit()`), idempotency keys must be scoped to `(uid, method, path, key)`, and uncaught `ZodError` in services whose routes use `.safeParse()` is always an internal fault (500), never a client 400.
+**Prevention:** Narrowed `ReplyViewPublicSchema.author` to `ProfileViewBasicSchema` (`toProfileViewBasic()` in `toReplyViewPublic()`), narrowed `OrgProfileDataSchema.prompts` to `PromptViewPublicSchema`, scoped `storeKey()` by `${method}:${path}:${key}` with `try/catch` → `failIdempotency()` cleanup, aligned telephony's `errorHandler` with `vox-pop-api` (500 `internal_error` on uncaught `ZodError`), added Zod validation + `redirect: 'manual'` to `antiphony-client.ts`, upgraded `httpsUrl()` to emit OpenAPI-safe `pattern` + `format: "uri"`, and added regression tests in `packages/shared/types/views.test.ts`, `packages/shared/types/audio.contract.test.ts`, `apps/mobile/src/services/wire.contract.test.ts`, `apps/telephony/src/middleware/error-handler.test.ts`, `apps/vox-pop-api/src/lib/idempotency.test.ts`, and `apps/vox-pop-api/src/lib/antiphony-client.test.ts`.
+
 

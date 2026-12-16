@@ -22,8 +22,8 @@ import { createHash } from 'node:crypto';
  */
 
 /** Mirror of the (private) key derivation in idempotency.ts. */
-function expectedKey(uid: string, key: string) {
-    return { uid, keyHash: createHash('sha256').update(key).digest('hex') };
+function expectedKey(uid: string, key: string, method = 'POST', path = '/api/v1/prompts') {
+    return { uid, keyHash: createHash('sha256').update(`${method}:${path}:${key}`).digest('hex') };
 }
 
 const claim = vi.fn();
@@ -39,9 +39,11 @@ const { checkIdempotency, saveIdempotencyResult, failIdempotency, IdempotencyInP
     await import('./idempotency.js');
 
 /** A minimal Hono-compatible context carrying a given idempotency header. */
-function makeCtx(idempotencyKey: string | null) {
+function makeCtx(idempotencyKey: string | null, method = 'POST', path = '/api/v1/prompts') {
     return {
         req: {
+            method,
+            path,
             header: (name: string) => (name === 'idempotency-key' ? idempotencyKey : null),
         },
         get: (key: string) => (key === 'requestId' ? 'test-req' : undefined),
@@ -80,9 +82,21 @@ describe('checkIdempotency — per-user namespacing (M5)', () => {
         expect(keyA).not.toEqual(keyB);
         expect(keyA).toEqual(expectedKey('user-A', 'shared-key'));
         expect(keyB).toEqual(expectedKey('user-B', 'shared-key'));
-        // Same raw key, so the hash halves match — the uid is what separates
+        // Same raw key + route, so the hash halves match — the uid is what separates
         // them, and it comes from the verified session rather than the header.
         expect(keyA.keyHash).toBe(keyB.keyHash);
+    });
+
+    it('derives DIFFERENT keys when the same user reuses a key across different endpoints', async () => {
+        await checkIdempotency(makeCtx('reused-key', 'POST', '/api/v1/prompts'), 'user-A');
+        await checkIdempotency(makeCtx('reused-key', 'POST', '/api/v1/replies'), 'user-A');
+
+        const [promptKey] = claim.mock.calls[0]!;
+        const [replyKey] = claim.mock.calls[1]!;
+
+        expect(promptKey.keyHash).not.toBe(replyKey.keyHash);
+        expect(promptKey).toEqual(expectedKey('user-A', 'reused-key', 'POST', '/api/v1/prompts'));
+        expect(replyKey).toEqual(expectedKey('user-A', 'reused-key', 'POST', '/api/v1/replies'));
     });
 
     it('produces a key with no separators, whatever the caller sent', async () => {

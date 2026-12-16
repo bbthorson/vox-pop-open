@@ -98,25 +98,22 @@ export async function POST(req: NextRequest) {
         return jsonError('Invalid or expired code', 400);
     }
 
-    const json = (await res.json().catch(() => ({}))) as {
-        data?: {
-            uid?: string;
-            accessToken?: string;
-            accessExpiresAt?: string;
-            refreshToken?: string;
-            refreshExpiresAt?: string;
-        };
-    };
-    const { uid, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt } = json.data ?? {};
+    const HandoffConsumeSchema = z.object({
+        data: z.object({
+            uid: z.string().min(1),
+            accessToken: z.string().min(1),
+            accessExpiresAt: z.string().min(1),
+            refreshToken: z.string().min(1),
+            refreshExpiresAt: z.string().min(1),
+        }),
+    });
 
-    // All or nothing. A partial set is a sign-in the device cannot complete:
-    // an access token with no refresh token gives it fifteen minutes and no way
-    // to renew, which would present as the app logging itself out shortly after
-    // a successful login.
-    if (!uid || !accessToken || !accessExpiresAt || !refreshToken || !refreshExpiresAt) {
-        logger.error('[AT Proto] handoff consume returned an incomplete session');
+    const parsed = HandoffConsumeSchema.safeParse(await res.json().catch(() => null));
+    if (!parsed.success) {
+        logger.error({ issues: parsed.error.issues }, '[AT Proto] handoff consume returned an incomplete session');
         return jsonError('Could not complete sign-in', 502);
     }
+    const { uid, accessToken, accessExpiresAt, refreshToken, refreshExpiresAt } = parsed.data.data;
 
     // The session JWT pair, which is the whole credential set since collapse
     // phase 3c. The opaque `sessionToken` that used to lead this response is

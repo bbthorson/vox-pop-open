@@ -2,6 +2,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { TIER_REQUIRED, type FeatureId } from 'shared/types/features';
 import { errorEnvelope } from '../lib/error-envelope.js';
 import { logger } from '../lib/logger.js';
+import { tagEffect } from '../lib/route-effects.js';
 import {
     loadUserProfile,
 } from '../lib/ports/bindings.js';
@@ -128,9 +129,9 @@ export const checkCreatorPro = async (
 };
 
 export const requireCreatorPro = (feature: FeatureId): MiddlewareHandler => {
-    return async (c, next) => {
+    return tagEffect(async (c, next) => {
         const refusal = await checkCreatorPro(c, feature);
         if (refusal) return c.json(refusal.body, refusal.status);
         return next();
-    };
+    }, { kind: 'tier-required', tier: 'creator_pro', feature });
 };

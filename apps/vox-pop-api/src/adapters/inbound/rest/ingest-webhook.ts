@@ -76,7 +76,7 @@ async function resolveTargetPromptId(
                 ok: false,
                 status: 404,
                 message: 'Target prompt not found',
-                code: 'prompt_not_found',
+                code: 'not_found',
             };
         }
         return { ok: true, promptId: postIdFromUri(owned.post.uri) };
@@ -104,7 +104,7 @@ async function resolveTargetPromptId(
         ok: false,
         status: 422,
         message: 'No live prompt available to receive this recording. Create a prompt first or specify promptId.',
-        code: 'no_target_prompt',
+        code: 'unprocessable_entity',
     };
 }
 
@@ -135,6 +135,7 @@ const ingestRoute = createAppRoute({
         'validation_failed',
         'unauthenticated',
         'account_disabled',
+        'account_deactivated',
         'not_found',
         'conflict',
         'unprocessable_entity',
@@ -170,12 +171,12 @@ app.openapi(ingestRoute, async (c) => {
     const { id } = c.req.valid('param');
     const token = extractWebhookToken(c);
     if (!token) {
-        return c.json(errorEnvelope(c, 'Missing webhook token', { code: 'unauthorized' }), 401);
+        return c.json(errorEnvelope(c, 'Missing webhook token', { code: 'unauthenticated' }), 401);
     }
 
     const webhook = await verifyInboundWebhook(id, token);
     if (!webhook) {
-        return c.json(errorEnvelope(c, 'Invalid or revoked webhook token', { code: 'unauthorized' }), 401);
+        return c.json(errorEnvelope(c, 'Invalid or revoked webhook token', { code: 'unauthenticated' }), 401);
     }
 
     const block = await getAccountBlock(webhook.uid);
@@ -196,17 +197,17 @@ app.openapi(ingestRoute, async (c) => {
     try {
         formData = await c.req.formData();
     } catch {
-        return c.json(errorEnvelope(c, 'Expected multipart/form-data', { code: 'invalid_multipart' }), 400);
+        return c.json(errorEnvelope(c, 'Expected multipart/form-data', { code: 'validation_failed' }), 400);
     }
 
     const file = formData.get('file');
     if (!file || !(file instanceof File)) {
-        return c.json(errorEnvelope(c, 'Missing "file" field', { code: 'missing_file' }), 400);
+        return c.json(errorEnvelope(c, 'Missing "file" field', { code: 'validation_failed' }), 400);
     }
 
     const validAudio = validateAudioFile(file);
     if (!validAudio.ok) {
-        return c.json(errorEnvelope(c, validAudio.message, { code: 'invalid_audio' }), 400);
+        return c.json(errorEnvelope(c, validAudio.message, { code: 'validation_failed' }), 400);
     }
 
     const rawPromptId = formData.get('promptId');
@@ -214,7 +215,7 @@ app.openapi(ingestRoute, async (c) => {
     if (typeof rawPromptId === 'string' && rawPromptId.trim().length > 0) {
         const parsedPromptId = PromptIdSchema.safeParse(rawPromptId);
         if (!parsedPromptId.success) {
-            return c.json(errorEnvelope(c, 'Invalid "promptId" field', { code: 'invalid_prompt_id' }), 400);
+            return c.json(errorEnvelope(c, 'Invalid "promptId" field', { code: 'validation_failed' }), 400);
         }
         explicitPromptId = parsedPromptId.data;
     }
@@ -223,7 +224,7 @@ app.openapi(ingestRoute, async (c) => {
     let text = '';
     if (typeof rawText === 'string') {
         if (rawText.length > 3000) {
-            return c.json(errorEnvelope(c, '"text" must be 3000 characters or fewer', { code: 'text_too_long' }), 400);
+            return c.json(errorEnvelope(c, '"text" must be 3000 characters or fewer', { code: 'validation_failed' }), 400);
         }
         text = rawText;
     }
@@ -233,7 +234,7 @@ app.openapi(ingestRoute, async (c) => {
     if (typeof rawDuration === 'string' && rawDuration.trim().length > 0) {
         const n = Number(rawDuration);
         if (!Number.isFinite(n) || n <= 0) {
-            return c.json(errorEnvelope(c, 'Invalid "durationSec" field', { code: 'invalid_duration' }), 400);
+            return c.json(errorEnvelope(c, 'Invalid "durationSec" field', { code: 'validation_failed' }), 400);
         }
         duration = Math.round(n);
     }
@@ -249,40 +250,41 @@ app.openapi(ingestRoute, async (c) => {
         }
     } catch (err) {
         if (err instanceof IdempotencyInProgressError) {
-            return c.json(errorEnvelope(c, err.message), 409);
+            return c.json(errorEnvelope(c, err.message, { code: 'conflict' }), 409);
         }
         throw err;
     }
 
-    const target = await resolveTargetPromptId(c, webhook.uid, explicitPromptId, webhook.promptId);
-    if (!target.ok) {
-        await failIdempotency(c, idemScope);
-        return c.json(errorEnvelope(c, target.message, { code: target.code }), target.status);
-    }
-
-    const space = await replySpaceForParent(c, target.promptId, authorUid);
-    if (!space) {
-        await failIdempotency(c, idemScope);
-        return c.json(errorEnvelope(c, 'Reply space unavailable'), 502);
-    }
-
-    const upload = await uploadBlobToAntiphony(c, {
-        file,
-        filename: file.name || 'recording',
-        actingActor: authorUid,
-        contentType: validAudio.mimeType,
-        space,
-    });
-    if (!upload.ok || !upload.data) {
-        await failIdempotency(c, idemScope);
-        return c.json(
-            upload.errorBody ?? errorEnvelope(c, 'Audio upload failed'),
-            narrowUpstreamStatus(upload.status, [400, 401, 502] as const),
-        );
-    }
-
+    let target: Awaited<ReturnType<typeof resolveTargetPromptId>>;
     let created: Awaited<ReturnType<typeof createReplyOrchestrated>>;
     try {
+        target = await resolveTargetPromptId(c, webhook.uid, explicitPromptId, webhook.promptId);
+        if (!target.ok) {
+            await failIdempotency(c, idemScope);
+            return c.json(errorEnvelope(c, target.message, { code: target.code }), target.status);
+        }
+
+        const space = await replySpaceForParent(c, target.promptId, authorUid);
+        if (!space) {
+            await failIdempotency(c, idemScope);
+            return c.json(errorEnvelope(c, 'Reply space unavailable', { code: 'service_unavailable' }), 502);
+        }
+
+        const upload = await uploadBlobToAntiphony(c, {
+            file,
+            filename: file.name || 'recording',
+            actingActor: authorUid,
+            contentType: validAudio.mimeType,
+            space,
+        });
+        if (!upload.ok || !upload.data) {
+            await failIdempotency(c, idemScope);
+            return c.json(
+                upload.errorBody ?? errorEnvelope(c, 'Audio upload failed', { code: 'service_unavailable' }),
+                narrowUpstreamStatus(upload.status, [400, 401, 502] as const),
+            );
+        }
+
         created = await createReplyOrchestrated(c, {
             authorUid,
             parentPostId: target.promptId,
@@ -302,7 +304,7 @@ app.openapi(ingestRoute, async (c) => {
     if (!created.ok || !created.data) {
         await failIdempotency(c, idemScope);
         return c.json(
-            created.errorBody ?? errorEnvelope(c, 'Failed to create reply'),
+            created.errorBody ?? errorEnvelope(c, 'Failed to create reply', { code: 'service_unavailable' }),
             narrowUpstreamStatus(created.status, [400, 401, 403, 404, 409, 502] as const),
         );
     }

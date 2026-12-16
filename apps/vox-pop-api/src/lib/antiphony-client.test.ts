@@ -90,8 +90,31 @@ describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, 
         await stubSigningKey();
     });
 
+    const samplePostView = (id: string) => ({
+        uri: `at://did:plc:x/dev.antiphony.audio.post/${id}`,
+        cid: `cid-${id}`,
+        kind: 'prompt' as const,
+        authorId: 'u-author',
+        record: {
+            text: 'Hello',
+            createdAt: '2026-12-01T00:00:00.000Z',
+        },
+        viewer: { isAuthor: true },
+    });
+
+    const sampleSpaceView = (skey: string) => ({
+        uri: `at:space/did:web:voxpop.audio/audio.voxpop.space.replies/${skey}`,
+        authority: 'did:web:voxpop.audio',
+        type: 'audio.voxpop.space.replies',
+        skey,
+        readPolicy: 'managing-app' as const,
+        writePolicy: 'managing-app' as const,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+    });
+
     it('calls /xrpc/dev.antiphony.audio.getPost with ATProto service JWT and acting actor', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ uri: 'at://did:plc:x/dev.antiphony.audio.post/p1' }));
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream(samplePostView('p1')));
         vi.stubGlobal('fetch', fetchMock);
 
         const a = new Hono();
@@ -115,18 +138,25 @@ describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, 
         expect(headers.get('x-request-id')).toBeTruthy();
     });
 
+    it('returns 502 when upstream XRPC response fails Zod schema validation', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonUpstream({ uri: 'at://did:plc:x/dev.antiphony.audio.post/p1' })));
+
+        const res = await getAntiphonyPost(null, 'p1');
+        expect(res.ok).toBe(false);
+        expect(res.status).toBe(502);
+    });
+
     it('calls /xrpc/dev.antiphony.audio.listPosts with query params and maps PostListView', async () => {
         const fetchMock = vi.fn().mockResolvedValue(
-            jsonUpstream({ posts: [{ uri: 'at://did:plc:x/dev.antiphony.audio.post/p1' }], cursor: 'c1' }),
+            jsonUpstream({ posts: [samplePostView('p1')], cursor: 'c1' }),
         );
         vi.stubGlobal('fetch', fetchMock);
 
         const res = await listAntiphonyPosts(null, { kind: 'prompt', limit: 10 }, { actingActor: 'u1' });
         expect(res.ok).toBe(true);
-        expect(res.data).toEqual({
-            items: [{ uri: 'at://did:plc:x/dev.antiphony.audio.post/p1' }],
-            nextCursor: 'c1',
-        });
+        expect(res.data?.items).toHaveLength(1);
+        expect(res.data?.items[0]?.uri).toBe('at://did:plc:x/dev.antiphony.audio.post/p1');
+        expect(res.data?.nextCursor).toBe('c1');
         const [url] = fetchMock.mock.calls[0];
         const parsed = new URL(url as string);
         expect(parsed.pathname).toBe('/xrpc/dev.antiphony.audio.listPosts');
@@ -135,7 +165,7 @@ describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, 
     });
 
     it('calls /xrpc/dev.antiphony.audio.getThread and maps replies', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ parent: { uri: 'at://p1' }, replies: [], cursor: null }));
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream({ parent: samplePostView('p1'), replies: [], cursor: null }));
         vi.stubGlobal('fetch', fetchMock);
 
         const res = await getAntiphonyThread(null, { id: 'p1', limit: 25 }, { actingActor: 'u1' });
@@ -167,15 +197,7 @@ describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, 
     });
 
     it('calls /xrpc/dev.antiphony.space.getSpace with type and skey', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(
-            jsonUpstream({
-                uri: 'at:space/did:web:voxpop.audio/audio.voxpop.space.replies/p1',
-                type: 'audio.voxpop.space.replies',
-                skey: 'p1',
-                readPolicy: 'managing-app',
-                writePolicy: 'managing-app',
-            }),
-        );
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream(sampleSpaceView('p1')));
         vi.stubGlobal('fetch', fetchMock);
 
         const res = await getAntiphonySpace(null, { type: 'audio.voxpop.space.replies', skey: 'p1' });
@@ -188,15 +210,7 @@ describe('@antiphony/client XRPC queries (getAntiphonyPost, listAntiphonyPosts, 
     });
 
     it('calls /xrpc/dev.antiphony.space.putSpace with JSON body', async () => {
-        const fetchMock = vi.fn().mockResolvedValue(
-            jsonUpstream({
-                uri: 'at:space/did:web:voxpop.audio/audio.voxpop.space.replies/p1',
-                type: 'audio.voxpop.space.replies',
-                skey: 'p1',
-                readPolicy: 'managing-app',
-                writePolicy: 'managing-app',
-            }),
-        );
+        const fetchMock = vi.fn().mockResolvedValue(jsonUpstream(sampleSpaceView('p1')));
         vi.stubGlobal('fetch', fetchMock);
 
         const res = await putAntiphonySpace(null, {
@@ -509,7 +523,19 @@ describe('getAntiphonyPosts (dev.antiphony.audio.getPosts)', () => {
     function upstream(gone: string[] = []) {
         return vi.fn().mockImplementation(async (url: string) => {
             const ids = new URL(url).searchParams.getAll('ids');
-            return jsonUpstream({ posts: ids.filter((id) => !gone.includes(id)).reverse().map((id) => ({ uri: uri(id) })) });
+            return jsonUpstream({
+                posts: ids
+                    .filter((id) => !gone.includes(id))
+                    .reverse()
+                    .map((id) => ({
+                        uri: uri(id),
+                        cid: `cid-${id}`,
+                        kind: 'prompt' as const,
+                        authorId: 'u-author',
+                        record: { text: 'Hello', createdAt: '2026-12-01T00:00:00.000Z' },
+                        viewer: { isAuthor: true },
+                    })),
+            });
         });
     }
 
@@ -747,7 +773,16 @@ describe('registerWithAntiphony', () => {
                     updatedAt: '2026-12-01T00:00:00.000Z',
                 }),
             )
-            .mockResolvedValueOnce(jsonUpstream({ uri: 'at://did:plc:x/dev.antiphony.audio.post/p1' }));
+            .mockResolvedValueOnce(
+                jsonUpstream({
+                    uri: 'at://did:plc:x/dev.antiphony.audio.post/p1',
+                    cid: 'cid-p1',
+                    kind: 'prompt',
+                    authorId: 'u-author',
+                    record: { text: 'Hello', createdAt: '2026-12-01T00:00:00.000Z' },
+                    viewer: { isAuthor: true },
+                }),
+            );
         vi.stubGlobal('fetch', fetchMock);
 
         const res = await getAntiphonyPost(null, 'p1', { actingActor: 'u-1' });

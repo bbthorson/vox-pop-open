@@ -538,7 +538,7 @@ const createOrgRoute = createAppRoute({
     operationId: 'createOrganization',
     summary: 'Create an organization',
     description: 'Creator Pro users can create an org and become its owner. The slug is reserved transactionally; a collision returns 409.',
-    middleware: [requireAuth(), requireCreatorPro('organizations.create'), rateLimit(RATE_LIMITS.sensitive)] as const,
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive), requireCreatorPro('organizations.create')] as const,
     request: jsonBody(CreateOrgRequestSchema),
     responses: {
         200: jsonResponse(OrganizationView, 'The created organization'),

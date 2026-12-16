@@ -18,13 +18,14 @@ import { BlobRefSchema } from './blob';
  * Audit ref: M7 — javascript: URLs in profile links.
  */
 export function httpsUrl() {
+    // `.regex()` BEFORE `.url()` with no `/i` flag so Zod 4 preserves both
+    // `format: "uri"` and a valid JSON Schema `pattern` in OpenAPI output
+    // (mirrors `@antiphony/shared/types/url`).
     return z
         .string()
         .trim() // normalize accidental copy/paste whitespace before validating
-        .url()
-        .refine((u) => /^https?:\/\//i.test(u), {
-            message: 'URL must use the http or https scheme',
-        });
+        .regex(/^[Hh][Tt][Tt][Pp][Ss]?:\/\//, 'URL must use the http or https scheme')
+        .url();
 }
 
 // #endregion
@@ -624,9 +625,9 @@ export const OrganizationRecordSchema = z.object({
      */
     slug: z.string().min(3).max(30).regex(/^[a-z0-9-]+$/),
     /** URL to avatar/logo */
-    avatarUrl: httpsUrl().optional(),
+    avatarUrl: httpsUrl().nullable().optional(),
     /** External website URL */
-    websiteUrl: httpsUrl().optional(),
+    websiteUrl: httpsUrl().nullable().optional(),
     /** Description or tagline */
     description: z.string().optional(),
     /** Owner ID (User ID) */

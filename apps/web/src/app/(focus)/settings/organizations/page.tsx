@@ -27,7 +27,7 @@ export default async function OrganizationSettingsPage() {
     name: o.record.name,
     slug: o.record.slug,
     role: o.currentUserRole || 'member',
-    avatarUrl: o.record.avatarUrl,
+    avatarUrl: o.record.avatarUrl ?? undefined,
   }));
 
   const section = getSettingsSection('organizations');

@@ -9,7 +9,7 @@ import logger from '@vox-pop/bff-client/logger';
 export const dynamic = 'force-dynamic';
 
 const BodySchema = z.object({
-    handle: z.string().min(3, 'Handle is required'),
+    handle: z.string().trim().min(3, 'Handle is required').max(256),
     /** Present only for apps/mobile — see the `login-mobile` note below. */
     client: z.literal('mobile').optional(),
     /**

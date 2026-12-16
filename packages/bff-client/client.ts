@@ -324,43 +324,68 @@ export const api = {
     //
     // Type parameter `T` is the SHAPE OF .data, not the full envelope.
 
-    getData: async <T>(path: string, init?: RequestInit): Promise<T> => {
-        const body = await request<unknown>(path, { ...init, method: 'GET' });
-        return unwrapEnvelope<T>(body);
+    getData: async <T>(path: string, init?: RequestInit & { schema?: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } } }): Promise<T> => {
+        const { schema, ...reqInit } = init ?? {};
+        const body = await request<unknown>(path, { ...reqInit, method: 'GET' });
+        const data = unwrapEnvelope<T>(body);
+        if (!schema) return data;
+        const parsed = schema.safeParse(data);
+        if (!parsed.success) throw new ApiError(502, 'Unexpected response shape');
+        return parsed.data;
     },
 
-    postData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
+    postData: async <T>(path: string, body?: unknown, init?: RequestInit & { schema?: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } } }): Promise<T> => {
+        const { schema, ...reqInit } = init ?? {};
         const raw = await request<unknown>(path, {
-            ...init,
+            ...reqInit,
             method: 'POST',
             body: body != null ? JSON.stringify(body) : undefined,
         });
-        return unwrapEnvelope<T>(raw);
+        const data = unwrapEnvelope<T>(raw);
+        if (!schema) return data;
+        const parsed = schema.safeParse(data);
+        if (!parsed.success) throw new ApiError(502, 'Unexpected response shape');
+        return parsed.data;
     },
 
-    patchData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
+    patchData: async <T>(path: string, body?: unknown, init?: RequestInit & { schema?: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } } }): Promise<T> => {
+        const { schema, ...reqInit } = init ?? {};
         const raw = await request<unknown>(path, {
-            ...init,
+            ...reqInit,
             method: 'PATCH',
             body: body != null ? JSON.stringify(body) : undefined,
         });
-        return unwrapEnvelope<T>(raw);
+        const data = unwrapEnvelope<T>(raw);
+        if (!schema) return data;
+        const parsed = schema.safeParse(data);
+        if (!parsed.success) throw new ApiError(502, 'Unexpected response shape');
+        return parsed.data;
     },
 
-    putData: async <T>(path: string, body?: unknown, init?: RequestInit): Promise<T> => {
+    putData: async <T>(path: string, body?: unknown, init?: RequestInit & { schema?: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } } }): Promise<T> => {
+        const { schema, ...reqInit } = init ?? {};
         const raw = await request<unknown>(path, {
-            ...init,
+            ...reqInit,
             method: 'PUT',
             // `!= null`, not truthiness: `{ promptId: null }` is a meaningful
             // body (it CLEARS the voicemail pin) and must not be dropped.
             body: body != null ? JSON.stringify(body) : undefined,
         });
-        return unwrapEnvelope<T>(raw);
+        const data = unwrapEnvelope<T>(raw);
+        if (!schema) return data;
+        const parsed = schema.safeParse(data);
+        if (!parsed.success) throw new ApiError(502, 'Unexpected response shape');
+        return parsed.data;
     },
 
-    deleteData: async <T>(path: string, init?: RequestInit): Promise<T> => {
-        const body = await request<unknown>(path, { ...init, method: 'DELETE' });
-        return unwrapEnvelope<T>(body);
+    deleteData: async <T>(path: string, init?: RequestInit & { schema?: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } } }): Promise<T> => {
+        const { schema, ...reqInit } = init ?? {};
+        const body = await request<unknown>(path, { ...reqInit, method: 'DELETE' });
+        const data = unwrapEnvelope<T>(body);
+        if (!schema) return data;
+        const parsed = schema.safeParse(data);
+        if (!parsed.success) throw new ApiError(502, 'Unexpected response shape');
+        return parsed.data;
     },
 
     /**

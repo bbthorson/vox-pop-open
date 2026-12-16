@@ -433,6 +433,10 @@ export const ReplyViewPublicSchema = ReplyViewSchema.omit({
     engagementScore: true,
     // Voice isolation — keep enhancedAudioUrl, strip the path.
     enhancedStoragePath: true,
+}).extend({
+    // Narrow `ReplierForOwnerSchema` (which carries `phoneNumber`) to the
+    // public basic profile so phone-only repliers' numbers never leak.
+    author: ProfileViewBasicSchema,
 });
 export type ReplyViewPublic = z.infer<typeof ReplyViewPublicSchema>;
 
@@ -459,10 +463,14 @@ export function toReplyViewPublic(reply: ReplyView): ReplyViewPublic {
         engagementScore,
         // Voice isolation (only enhancedAudioUrl stays public)
         enhancedStoragePath,
+        author,
         ...publicReply
     } = reply;
     /* eslint-enable @typescript-eslint/no-unused-vars */
-    return publicReply as ReplyViewPublic;
+    return {
+        ...publicReply,
+        author: toProfileViewBasic(author),
+    } as ReplyViewPublic;
 }
 
 
@@ -665,9 +673,10 @@ export type UserProfileData = z.infer<typeof UserProfileDataSchema>;
  */
 export const OrgProfileDataSchema = z.object({
     // The PUBLIC projection: this payload backs the anonymous `/@slug` page.
-    // See `OrganizationViewPublicSchema` for what it drops and why.
+    // See `OrganizationViewPublicSchema` and `PromptViewPublicSchema` for what
+    // they drop and why.
     org: OrganizationViewPublicSchema,
-    prompts: z.array(PromptViewSchema),
+    prompts: z.array(PromptViewPublicSchema),
 });
 export type OrgProfileData = z.infer<typeof OrgProfileDataSchema>;
 

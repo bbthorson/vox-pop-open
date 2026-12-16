@@ -44,7 +44,9 @@ export type RouteEffect =
      */
     | { kind: 'auth-optional'; audiences: readonly SessionAudience[] }
     /** Can reject with 429 once the caller exceeds `limit` per `windowMs`. */
-    | { kind: 'rate-limited'; limit?: number; windowMs?: number };
+    | { kind: 'rate-limited'; limit?: number; windowMs?: number }
+    /** Can reject with 403 TIER_REQUIRED when the caller lacks the required tier. */
+    | { kind: 'tier-required'; tier: string; feature: string };
 
 type Tagged = MiddlewareHandler & { [ROUTE_EFFECT]?: RouteEffect };
 

@@ -13,11 +13,15 @@
  * the space type Vox Pop names is `SPACE_NSID` in `nsid.ts`.
  */
 export {
+    ScopedSpaceKeySchema,
+    SpaceAuthorSchema,
     SpaceKeySchema,
     SpacePlacementSchema,
     SpacePolicySchema,
     SpaceRecordSchema,
     SpaceViewSchema,
+    type ScopedSpaceKey,
+    type SpaceAuthor,
     type SpaceKey,
     type SpacePlacement,
     type SpacePolicy,

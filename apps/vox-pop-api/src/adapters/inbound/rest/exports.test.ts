@@ -25,7 +25,7 @@ vi.mock('../../../lib/audio-rendition.js', async (importOriginal) => {
 });
 vi.mock('../../../lib/antiphony-client.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/antiphony-client.js')>()),
-    getAntiphonyPost: vi.fn(),
+    getAntiphonyPosts: vi.fn(),
     fetchAntiphonyAudio: vi.fn(),
 }));
 vi.mock('../../../lib/auth/session-verifier.js', () =>
@@ -38,7 +38,7 @@ const { app } = await import('../../../app.js');
 const { readInboxPage } = await import('../../../lib/reply-feed.js');
 const { resolveReplierIdentities } = await import('../../../lib/reply-identity.js');
 const { isRenditionReady } = await import('../../../lib/audio-rendition.js');
-const { getAntiphonyPost, fetchAntiphonyAudio } = await import('../../../lib/antiphony-client.js');
+const { getAntiphonyPosts, fetchAntiphonyAudio } = await import('../../../lib/antiphony-client.js');
 const { verifyMediaToken, MEDIA_TOKEN_TTL_SECONDS } = await import('../../../lib/media-token.js');
 
 const SOURCE_URL = 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fvoxpop%2Fbafkreiaizikxqimn4f6c2zc6ei65u5fhqgagtjsxt42i6iyzyit5vd6obm';
@@ -82,13 +82,16 @@ beforeEach(() => {
         profileMap({ id: 'owner-uid', handle: 'my.show' }),
     );
     vi.mocked(isRenditionReady).mockResolvedValue(true);
-    vi.mocked(getAntiphonyPost).mockImplementation(async (_c, id) => {
-        return antiphonyOk(
-            makeAntiphonyPost({
-                id,
-                record: { title: id === 'p1' ? 'Best Concert Ever?' : 'Second Prompt', text: '', createdAt: '2026-09-01T00:00:00.000Z' },
-            }),
-        );
+    vi.mocked(getAntiphonyPosts).mockImplementation(async (_c, ids) => {
+        return antiphonyOk({
+            posts: ids.map((id) =>
+                makeAntiphonyPost({
+                    id,
+                    record: { title: id === 'p1' ? 'Best Concert Ever?' : 'Second Prompt', text: '', createdAt: '2026-09-01T00:00:00.000Z' },
+                }),
+            ),
+            missing: [],
+        });
     });
 });
 
@@ -143,7 +146,7 @@ describe('GET /api/v1/exports/replies', () => {
         });
     });
 
-    it('reads each distinct prompt title once', async () => {
+    it('reads all distinct prompt titles in one batched getAntiphonyPosts call', async () => {
         vi.mocked(readInboxPage).mockResolvedValue({
             ok: true,
             items: [reply('r1', { prompt: 'p1' }), reply('r2', { prompt: 'p1' }), reply('r3', { prompt: 'p2' })],
@@ -151,7 +154,8 @@ describe('GET /api/v1/exports/replies', () => {
         });
 
         const body = await (await get()).json();
-        expect(getAntiphonyPost).toHaveBeenCalledTimes(2);
+        expect(getAntiphonyPosts).toHaveBeenCalledTimes(1);
+        expect(getAntiphonyPosts).toHaveBeenCalledWith(expect.anything(), ['p1', 'p2'], { actingActor: 'owner-uid' });
         expect(body.data.items.map((i: { promptTitle: string }) => i.promptTitle)).toEqual([
             'Best Concert Ever?',
             'Best Concert Ever?',
