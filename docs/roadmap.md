@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-02
+last_validated: 2026-12-15
 ---
 
 # Vox Pop Roadmap
@@ -27,32 +27,21 @@ subprocessor list and DPA, dedicated numbers, and widget branding. Phased plan:
 
 ### OAuth client for orgs as groups
 
-Not started. It is now the first dependency of org prompts: Antiphony's side is deployed
-(2026-11-11), and the group host for the prototype is opensocial.fyi
-([`specs/organizations.md`](../specs/organizations.md) § 5, "Remote posts" and § 9). Vox Pop's
-AT Protocol sign-in runs on `@bbthorson/atproto-cf-auth` (`apps/web/src/lib/atproto/auth.ts`,
-since 2026-11-22) in identity mode: `scope: 'atproto'`, a public client, and no session kept
-past the callback. Acting for a group needs what the library added in 0.3.0:
+**Milestone 1 shipped (#1209, 2026-12-15):** confidential AT Protocol group-account OAuth
+(`org.atgrp` dialect, ES256 `private_key_jwt`, 90-day refresh window) is live on `vox-pop-api`
+(`/api/v1/group-oauth/*`, backed by `atproto_group_oauth` + `organization_groups` in migration
+`0027`) with the Atmosphere Group settings card on `/orgs/[slug]/settings` and production secrets
+configured.
 
-- **Scopes requested per PDS.** Space scopes fail sign-in on a PDS without spaces, so the scope
-  set has to follow what the user's PDS supports instead of being one constant. Write them in
-  the Spaces beta form (from 2026-12-01): the named parameter is `spaceType`, not `type`
-  (`space?spaceType=audio.voxpop.space.replies&authority=*`), and a replier who only hears their
-  own reply needs `read_self`, not `read`. `@atproto/oauth-scopes` cannot parse them yet: its
-0.5.16 (2026-11-20) has no `space:` permission. See
-  [`specs/organizations.md`](../specs/organizations.md) § 5, "Spaces public beta".
-- **`rpc:fyi.opensocial.*?aud=*` scopes**, to call the opensocial group XRPC methods on a group
-  host.
-- **Accepting a session a group host hands over** (`obtainSession`), so Vox Pop can write as the
-  org into its repo on the group host.
-- **A confidential client**, which the handed-over sessions and longer-lived grants need.
-
-The library is adopted, so what is left is using these four, which identity mode does not:
-acting for an org means keeping its session, so it needs the library's session mode (or
-`obtainSession` and `restore`) alongside sign-in's identity mode. The group host is chosen for
-the prototype (opensocial.fyi, 2026-11-11). Which scopes opensocial.fyi actually asks for is unverified until a first run against it,
-and the host still runs the spaces alpha (`describeServer` reports `spacesAlpha: true`,
-2026-11-14), so that run waits until it moves to the beta protocol.
+**TODO (deferred):**
+- **Host a group host (`orgs.voxpop.audio`):** deploy `bluesky-social/group-host` (Rust + SQLite,
+  wildcard `*.orgs.voxpop.audio`, Litestream backups to R2 — needs a small VPS/Fly.io box, not a
+  Cloudflare Worker) and set `ATPROTO_GROUP_HOST_URL` in `apps/vox-pop-api/wrangler.jsonc`, or
+  adopt a public `org.atgrp` host once one supports `prompt=create`. (`opensocial.fyi` still serves
+  `fyi.opensocial.*` with `spacesAlpha: true` and `prompt_values_supported: ["consent"]` only.)
+- **Phase 6 Milestone 2:** write org prompts and `audio.voxpop.space.replies` spaces onto the
+  connected group host via `restoreGroupSession` and register them with Antiphony as remote posts
+  (push path).
 
 ### AI Enrichment
 > **Status (2026-10):** Scoring shipped in the BFF on Cloudflare Workers AI; transcription

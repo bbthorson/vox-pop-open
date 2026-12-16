@@ -11,10 +11,16 @@ last_validated: 2026-12-15
 > prompts, hears their replies, and shares the org's audience, notes and tags, and the public org
 > profile lists its prompts (§ 9). Reply access is the org's, like a Slack public channel: every
 > member hears every org prompt's replies, and the inbox shows a member their own prompts and the
-> ones they follow (§ 3, decided 2026-12-15). Phase 6, the org as a group, is not built.
-> **Where it stands (2026-11-14):** an org is an **atmospheric group** ([Atmosphere Groups](https://www.atmospheregroups.org/spec/), since 2026-12-02), and a
-> group's host is its PDS, so an org's prompts and reply spaces live on the group host
-> (**opensocial.fyi** for the prototype) and reach Antiphony as **remote posts** (§ 5). Antiphony
+> ones they follow (§ 3, decided 2026-12-15). Org create/manage UI, AT-Proto invites, owner
+> lifecycle, and IVR org disclosure shipped (#1207, #1208). **Phase 6 Milestone 1 shipped (#1209):**
+> confidential group OAuth (`org.atgrp`) is live on `vox-pop-api` (`/api/v1/group-oauth/*`) with
+> the Atmosphere Group card in `/orgs/[slug]/settings`. **TODO:** deploy a group host (e.g.
+> `orgs.voxpop.audio` running `bluesky-social/group-host` on a VPS/Fly.io box with SQLite backups
+> to R2, then set `ATPROTO_GROUP_HOST_URL`) and build Phase 6 Milestone 2 (org prompts & reply
+> spaces on the group host + Antiphony remote-post push).
+> **Where it stands (2026-12-15):** an org is an **atmospheric group** ([Atmosphere Groups](https://www.atmospheregroups.org/spec/), since 2026-12-02), and a
+> group's host is its PDS, so an org's prompts and reply spaces will live on the group host
+> and reach Antiphony as **remote posts** (§ 5). Antiphony
 > never calls Vox Pop to ask who may read a space; Vox Pop decides before it hands out a playback
 > URL (§ 8). The **Spaces public beta went live 2026-12-01**; what it changes here is § 5, "Spaces
 > public beta". What is unblocked and what is blocked: § 9.
@@ -808,13 +814,16 @@ opensocial.fyi.
    cross-repo open items are listed in Antiphony's
    [`xrpc-surface.md`](https://github.com/bbthorson/antiphony/blob/master/specs/xrpc-surface.md) §§ 6–7.
 
-9. **Which group host runs org groups.** *Decided 2026-11-11 for the prototype:*
-   opensocial.fyi, with the group's rotation key kept by whoever creates it. Which host runs
-   production orgs, and whether Vox Pop ever self-hosts, stay open. *2026-12-02:* under
-   Atmosphere Groups the host creates the group's DID, so "whoever creates it keeps the key"
-   needs the host to offer that; check opensocial.fyi. Self-hosting is now concrete: Bluesky's
-   open-source `group-host` (Rust over SQLite). A group can migrate only to a host that
-   implements `org.atgrp.policy`, and its OAuth sessions, join requests and moderation queue
+9. **Which group host runs org groups.** *TODO (2026-12-15, deferred):* host
+   `orgs.voxpop.audio` running Bluesky's open-source `group-host` (Rust over SQLite) on a small
+   always-on VPS or Fly.io machine with persistent disk, wildcard TLS (`*.orgs.voxpop.audio`),
+   and automated SQLite backups to R2 (Litestream), then set `ATPROTO_GROUP_HOST_URL` in
+   `apps/vox-pop-api/wrangler.jsonc` — or wait for a public `org.atgrp` host supporting
+   `prompt=create`. (`opensocial.fyi` was checked 2026-12-15 and only advertises
+   `prompt_values_supported: ["consent"]`, serves `fyi.opensocial.*`, and still reports
+   `spacesAlpha: true`.) `group-host` cannot run on a plain Cloudflare Worker because it needs
+   persistent SQLite + firehose WebSocket + PLC rotation keys. A group can migrate only to a host
+   that implements `org.atgrp.policy`, and its OAuth sessions, join requests and moderation queue
    stay behind.
 10. **Push or delegation.** Push first (decided 2026-11-11). Delegation removes the
     unregister-on-delete duty for records Antiphony can read itself, but needs a member with a
