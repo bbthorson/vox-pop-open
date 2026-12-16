@@ -12017,7 +12017,8 @@
                 "properties": {
                   "newOwnerUserId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 512
                   }
                 },
                 "required": [
@@ -22434,7 +22435,9 @@
                     "type": [
                       "string",
                       "null"
-                    ]
+                    ],
+                    "minLength": 1,
+                    "maxLength": 512
                   }
                 },
                 "required": [
@@ -26925,15 +26928,18 @@
                       "langs": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "string",
+                          "maxLength": 35
                         },
                         "maxItems": 3
                       },
                       "selfLabels": {
                         "type": "array",
                         "items": {
-                          "type": "string"
-                        }
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "maxItems": 10
                       },
                       "processing": {
                         "type": "object",
@@ -30844,7 +30850,8 @@
                 "properties": {
                   "parentPostId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 512
                   },
                   "text": {
                     "type": "string",
@@ -30921,20 +30928,24 @@
                   },
                   "pendingUploadId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 512
                   },
                   "langs": {
                     "type": "array",
                     "items": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 35
                     },
                     "maxItems": 3
                   },
                   "selfLabels": {
                     "type": "array",
                     "items": {
-                      "type": "string"
-                    }
+                      "type": "string",
+                      "maxLength": 128
+                    },
+                    "maxItems": 10
                   }
                 },
                 "required": [
@@ -37918,7 +37929,8 @@
                 "properties": {
                   "alternateUid": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 512
                   }
                 },
                 "required": [

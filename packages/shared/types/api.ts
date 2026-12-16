@@ -1,37 +1,8 @@
 import { z } from 'zod';
-import { TimestampSchema, httpsUrl } from './records';
-import { ProfileViewBasicSchema, ProfileViewSelfSchema } from './views';
+import { ProfileViewSelfSchema } from './views';
 
 // #region DTOs (Public API Contracts)
 // =================================================================================================
-
-/**
- * Public Profile DTO — the public-facing profile shape.
- * Equivalent to ProfileViewBasicSchema plus a few enrichment fields.
- */
-export const PublicProfileDtoSchema = ProfileViewBasicSchema.extend({
-    bluesky: z.object({
-        handle: z.string(),
-        did: z.string(),
-    }).optional(),
-});
-export type PublicProfileDto = z.infer<typeof PublicProfileDtoSchema>;
-
-/**
- * Public Reply DTO
- * Excludes internal fields or sensitive metadata if any.
- */
-export const PublicReplyDtoSchema = z.object({
-    id: z.string(),
-    audioUrl: httpsUrl(),
-    duration: z.number().optional(),
-    createdAt: TimestampSchema,
-    transcription: z.string().optional(),
-    sentiment: z.enum(['Positive', 'Negative', 'Neutral']).optional(),
-    aiSummary: z.string().optional(),
-    author: PublicProfileDtoSchema,
-});
-export type PublicReplyDto = z.infer<typeof PublicReplyDtoSchema>;
 
 /**
  * Actor View — the full view returned to the authenticated user about themselves.

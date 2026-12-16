@@ -19,12 +19,18 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     body = await request.json();
   } catch {
-    return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400 });
+    return new Response(
+      JSON.stringify({ success: false, error: { message: 'Invalid JSON', code: 'validation_failed' } }),
+      { status: 400, headers: { 'Content-Type': 'application/json' } },
+    );
   }
 
   const parsed = ClientErrorSchema.safeParse(body);
   if (!parsed.success) {
-    return new Response(JSON.stringify({ error: 'Invalid body' }), { status: 400 });
+    return new Response(
+      JSON.stringify({ success: false, error: { message: 'Invalid body', code: 'validation_failed' } }),
+      { status: 400, headers: { 'Content-Type': 'application/json' } },
+    );
   }
 
   const { message, stack, digest, url } = parsed.data;

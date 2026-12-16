@@ -20,9 +20,9 @@ export const CreateAudioPostRequestSchema = z.object({
   /** Present ⇒ this is a reply (StrongRef root + parent). */
   reply: ReplyRefSchema.optional(),
   /** BCP-47 language tags. */
-  langs: z.array(z.string()).max(3).optional(),
+  langs: z.array(z.string().max(35)).max(3).optional(),
   /** Author self-label values (content warnings). */
-  selfLabels: z.array(z.string()).optional(),
+  selfLabels: z.array(z.string().max(128)).max(10).optional(),
   /**
    * Opt-in audio processing, forwarded to Antiphony's create as-is.
    *
@@ -62,7 +62,7 @@ export type CreateAudioPostRequest = z.infer<typeof CreateAudioPostRequestSchema
 export const CreateReplyRequestSchema = z
   .object({
     /** The post id being replied to — a prompt OR another reply. */
-    parentPostId: z.string().min(1),
+    parentPostId: z.string().min(1).max(512),
     text: z.string().max(3000).default(''),
     embed: AudioEmbedSchema.optional(),
     /**
@@ -72,9 +72,9 @@ export const CreateReplyRequestSchema = z
      * builds the `embed` itself — so this is an ALTERNATIVE audio source to
      * `embed`, never a companion to it.
      */
-    pendingUploadId: z.string().min(1).optional(),
-    langs: z.array(z.string()).max(3).optional(),
-    selfLabels: z.array(z.string()).optional(),
+    pendingUploadId: z.string().min(1).max(512).optional(),
+    langs: z.array(z.string().max(35)).max(3).optional(),
+    selfLabels: z.array(z.string().max(128)).max(10).optional(),
   })
   .refine((d) => !(d.embed && d.pendingUploadId), {
     message: 'Provide at most one audio source: embed or pendingUploadId',
@@ -250,12 +250,12 @@ export const UpdateMemberRoleRequestSchema = z.object({
 });
 
 export const TransferOrgOwnershipRequestSchema = z.object({
-  newOwnerUserId: z.string().min(1),
+  newOwnerUserId: z.string().min(1).max(512),
 });
 
 export const SwitchOrgRequestSchema = z.object({
   /** orgId to switch to, or null to switch to personal context */
-  orgId: z.string().nullable(),
+  orgId: z.string().min(1).max(512).nullable(),
 });
 
 export const StartOrgGroupOAuthRequestSchema = z.discriminatedUnion('mode', [
@@ -323,7 +323,7 @@ export const PersonNotesUpdateSchema = z.object({
 // uid in the path. Viewer-scoped; collapses the alternate into the primary in
 // the People read-path.
 export const PersonMergeRequestSchema = z.object({
-  alternateUid: z.string().min(1),
+  alternateUid: z.string().min(1).max(512),
 });
 
 // Screening allowlist (consumer-call-app § 5). Server stamps id/ownerId/

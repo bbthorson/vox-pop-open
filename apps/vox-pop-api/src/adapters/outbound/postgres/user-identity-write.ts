@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { ConflictError, NotFoundError } from 'shared/errors';
 import { getPool, getSql } from '../../../lib/neon.js';
 import { parseRows, UidRowSchema } from '../../../lib/sql-rows.js';
@@ -230,7 +231,7 @@ export async function claimHandle(uid: string, handle: string): Promise<void> {
             'SELECT handle FROM users WHERE uid = $1 FOR UPDATE',
             [uid],
         );
-        const oldHandle = current.rows[0]?.handle as string | undefined;
+        const oldHandle = parseRows(z.object({ handle: z.string().nullable().optional() }), current.rows)[0]?.handle ?? undefined;
 
         if (held.rows.length > 0) {
             if (held.rows[0]!.uid !== uid) throw new ConflictError('Handle is already taken');
@@ -504,7 +505,7 @@ export async function updateUserProfile(uid: string, updates: ProfileWriteDto): 
             'SELECT handle FROM users WHERE uid = $1 FOR UPDATE',
             [uid],
         );
-        const currentHandle = current.rows[0]?.handle as string | undefined;
+        const currentHandle = parseRows(z.object({ handle: z.string().nullable().optional() }), current.rows)[0]?.handle ?? undefined;
 
         if (updates.handle && updates.handle !== currentHandle) {
             const org = await client.query('SELECT 1 FROM organizations WHERE slug = $1 LIMIT 1', [

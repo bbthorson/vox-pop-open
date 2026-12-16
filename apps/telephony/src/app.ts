@@ -52,6 +52,12 @@ export function app(): Hono {
     const a = new Hono();
 
     a.use('*', requestId());
+    a.use('*', async (c, next) => {
+        await next();
+        c.header('X-Content-Type-Options', 'nosniff');
+        c.header('Referrer-Policy', 'no-referrer');
+        c.header('X-Frame-Options', 'DENY');
+    });
 
     // CORS — scoped to user-facing routes only. Identity-shape matches
     // the BFF: allow Bearer + cookies + request-id pass-through. SIP

@@ -18,6 +18,18 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.4.5] — 2026-12-16
+
+Added explicit upper length bounds on `POST /api/v1/replies` request fields
+matching Antiphony's platform limits. A patch bump: documents existing
+practical limits (`parentPostId`/`pendingUploadId` ≤ 512, `langs` items ≤ 35,
+`selfLabels` ≤ 10 items × 128 chars).
+
+### Changed
+
+- `POST /api/v1/replies` (`createReply`): added `maxLength` / `maxItems` bounds
+  on `parentPostId`, `pendingUploadId`, `langs[]`, and `selfLabels`.
+
 ## [0.4.4] — 2026-12-16
 
 Aligned public error-code declarations with runtime responses and surfaced the

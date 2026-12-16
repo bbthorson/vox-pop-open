@@ -375,7 +375,7 @@ describe('POST /api/v1/prompts', () => {
         const body = await res.json();
         expect(body.error.message).toMatch(/reply reference/);
         expect(callAntiphonyXrpc).not.toHaveBeenCalled();
-        expect(failIdempotency).toHaveBeenCalled();
+        expect(checkIdempotency).not.toHaveBeenCalled();
     });
 
     it('400s on an empty body (no text, no embed) — CreateAudioPostRequestSchema validation', async () => {

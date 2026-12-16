@@ -386,7 +386,7 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
                 'SELECT slug FROM organizations WHERE id = $1 FOR UPDATE',
                 [orgId],
             );
-            const currentSlug = current.rows[0]?.slug as string | undefined;
+            const currentSlug = parseRows(z.object({ slug: z.string().nullable().optional() }), current.rows)[0]?.slug ?? undefined;
 
             // A no-op rename must not release its own reservation.
             if (nextSlug !== currentSlug) {
@@ -432,7 +432,7 @@ export const postgresOrganizationDependencies: OrganizationDependencies = {
         try {
             await client.query('BEGIN');
             const current = await client.query('SELECT slug FROM organizations WHERE id = $1 FOR UPDATE', [orgId]);
-            const slug = current.rows[0]?.slug as string | undefined;
+            const slug = parseRows(z.object({ slug: z.string().nullable().optional() }), current.rows)[0]?.slug ?? undefined;
             await client.query('DELETE FROM organizations WHERE id = $1', [orgId]);
             if (slug) {
                 await client.query(

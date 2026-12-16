@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Vox Pop API",
-    "version": "0.4.4",
+    "version": "0.4.5",
     "description": "Programmatic access to your Vox Pop account, and the public reads and upload\nthe embed widget makes.\n\nCreate a personal API key in Settings, exchange it at `POST /api/v1/auth/token`\nfor a short-lived access token, and send that token as `Authorization: Bearer <token>`.\nOperations marked with no security requirement take no credential at all.\n\nEvery response uses the envelope `{ success, data }` on success and\n`{ success, error, requestId }` on failure.\n\n**Preview.** This surface is pre-1.0 and may change between minor versions."
   },
   "servers": [
@@ -2421,7 +2421,8 @@
                 "properties": {
                   "parentPostId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 512
                   },
                   "text": {
                     "type": "string",
@@ -2498,20 +2499,24 @@
                   },
                   "pendingUploadId": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 512
                   },
                   "langs": {
                     "type": "array",
                     "items": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 35
                     },
                     "maxItems": 3
                   },
                   "selfLabels": {
                     "type": "array",
                     "items": {
-                      "type": "string"
-                    }
+                      "type": "string",
+                      "maxLength": 128
+                    },
+                    "maxItems": 10
                   }
                 },
                 "required": [

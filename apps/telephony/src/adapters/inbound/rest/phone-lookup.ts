@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { requireUserBearer } from '../../../middleware/user-bearer.js';
 import { requireVerifiedUser } from '../../../middleware/verified-user.js';
 import { byViewerUid, rateLimit, TELEPHONY_RATE_LIMITS } from '../../../middleware/rate-limit.js';
@@ -28,8 +29,14 @@ import { errorEnvelope } from '../../../lib/error-envelope.js';
  * becomes a billed Twilio call.
  */
 
-/** Matches the setup form's own normalisation (`+` then 10–15 digits). */
-const E164 = /^\+?\d{10,15}$/;
+const PhoneLookupQuerySchema = z.object({
+    phone: z
+        .string()
+        .trim()
+        .min(1, 'Missing `phone` query parameter')
+        .max(20, 'Invalid phone number')
+        .regex(/^\+?\d{10,15}$/, 'Invalid phone number'),
+});
 
 const app = new Hono();
 
@@ -37,15 +44,15 @@ const app = new Hono();
 // the "reachable with `Bearer anything`" hole; the limit closes the one after
 // it, which is a *real* session running the lookup in a loop.
 app.get('/', requireUserBearer(), requireVerifiedUser(), rateLimit(TELEPHONY_RATE_LIMITS.lookup, byViewerUid), async (c) => {
-    const phone = c.req.query('phone');
-    if (!phone || phone.trim().length === 0) {
-        return c.json(errorEnvelope(c, 'Missing `phone` query parameter'), 400);
-    }
-    if (!E164.test(phone.trim())) {
-        return c.json(errorEnvelope(c, 'Invalid phone number'), 400);
+    const parsed = PhoneLookupQuerySchema.safeParse({ phone: c.req.query('phone') ?? '' });
+    if (!parsed.success) {
+        return c.json(
+            errorEnvelope(c, parsed.error.issues[0]?.message ?? 'Invalid phone number', { code: 'validation_failed' }),
+            400,
+        );
     }
 
-    const result = await lookupLineType(phone);
+    const result = await lookupLineType(parsed.data.phone);
     return c.json({ success: true, data: result });
 });
 

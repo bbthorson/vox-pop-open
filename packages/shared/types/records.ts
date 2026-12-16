@@ -265,65 +265,9 @@ export const ReplyRecordSchema = z.object({
 export type ReplyRecord = z.infer<typeof ReplyRecordSchema>;
 
 /**
- * Reply Enrichment Record. Per-reply CRM data owned by the prompt-author
- * (the "viewer" with read/write access). Stored at
- * `enrichments/replies/{replyId}` — a separate namespace from the canonical
- * `replies/{replyId}` so a self-hoster running only the canonical platform
- * sees clean records without phantom CRM fields. See specs/data-separation.md § 3.
- *
- * `id` matches the parent reply's id by convention (same doc id, sibling
- * collection space).
- */
-export const ReplyEnrichmentRecordSchema = z.object({
-    id: z.string(),
-    /** Private notes by the prompt author about this reply. */
-    notes: z.string().optional(),
-
-    // === AI-enrichment fields (sole source of truth post Stage 4) ===
-    //
-    // These lifted off canonical in Stage 4 of `specs/ai-enrichment-split.md`.
-    // `functions/` no longer writes them at all: its only writer was the
-    // social-video callable, deleted 2026-08-14 along with the
-    // `replyEnrichmentRef` helper it addressed this doc through (and, on
-    // 2026-08-06, the `replyEnrichmentDualWrite.ts` field-router before that).
-    // The live writer is the BFF —
-    // `apps/vox-pop-api/src/adapters/outbound/postgres/reply-app-enrichment.ts`.
-
-    // --- AI core (Gemini-generated) ---
-    aiStatus: z.enum(['pending', 'complete', 'error', 'skipped_too_short', 'gated']).optional(),
-    aiError: z.string().optional(),
-    aiSummary: z.string().optional(),
-    aiLabels: z.array(z.string()).optional(),
-    transcription: z.string().optional(),
-    sentiment: z.enum(['Positive', 'Negative', 'Neutral']).optional(),
-    /** Must match the widened enum in `ReplyRecordSchema.energyLevel`. */
-    energyLevel: z.enum(['High', 'Low', 'Neutral']).optional(),
-    engagementScore: z.number().min(1).max(10).optional(),
-
-    // --- Voice isolation (ElevenLabs, paid tier) ---
-    /** Noise-reduced audio URL — replaces `audioUrl` for downstream players when present. PUBLIC. */
-    enhancedAudioUrl: httpsUrl().optional(),
-    /** Storage path companion to `enhancedAudioUrl` — private. */
-    enhancedStoragePath: z.string().optional(),
-});
-export type ReplyEnrichmentRecord = z.infer<typeof ReplyEnrichmentRecordSchema>;
-
-/**
- * Stream 4 F4 ("app-enrichment home") — the successor to
- * `ReplyEnrichmentRecordSchema` above for Antiphony-backed replies. Same
- * tier-2 namespace (`enrichments/replies/items/{id}`), but `id` is now an
- * Antiphony **post id** (the `at://` uri's last path segment — see
- * `postIdFromUri` in `apps/vox-pop-api/src/lib/reply-creation.ts`), not the
- * legacy `replyId`.
- *
- * ⚠️ **The reason these two coexisted no longer holds.** This comment used to
- * say the legacy schema "keeps serving the still-live core-api pipeline
- * (`functions/src/triggers/replies.ts::transcribeAndScore`)". Both are gone —
- * core-api in Stream 4 E2, `functions/` on 2026-08-15 — and as of 2026-08-22
- * `ReplyEnrichmentRecordSchema` has no importer anywhere in the workspace
- * outside its own definition. It is a deletion candidate, left in place here
- * because removing an exported schema from a shared package is a decision to
- * take deliberately rather than as a side effect of a docs pass.
+ * Stream 4 F4 ("app-enrichment home") — tier-2 app enrichment for Antiphony-
+ * backed replies, keyed by Antiphony **post id** (the `at://` uri's last path
+ * segment — see `postIdFromUri` in `apps/vox-pop-api/src/lib/reply-creation.ts`).
  *
  * **Deliberately narrower than the legacy record — reshaped, not folded
  * verbatim.** Carries only the core AI cluster (the actual Gemini output)

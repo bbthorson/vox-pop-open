@@ -106,6 +106,7 @@ const createRouteDef = createAppRoute({
 
 app.openapi(createRouteDef, async (c) => {
     const uid = c.get('viewerUid')!;
+    const { parentPostId, embed, pendingUploadId, text, langs, selfLabels } = c.req.valid('json');
 
     try {
         const idem = await checkIdempotency(c, uid);
@@ -118,22 +119,6 @@ app.openapi(createRouteDef, async (c) => {
         }
         throw err;
     }
-
-    let rawBody: unknown;
-    try {
-        rawBody = await c.req.json();
-    } catch {
-        await failIdempotency(c, uid);
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
-
-    const validation = CreateReplyRequestSchema.safeParse(rawBody);
-    if (!validation.success) {
-        await failIdempotency(c, uid);
-        return c.json(errorEnvelope(c, 'Validation failed', { issues: validation.error.issues }), 400);
-    }
-
-    const { parentPostId, embed, pendingUploadId, text, langs, selfLabels } = validation.data;
 
     // Embed-redirect flow: the audio was staged anonymously before this user
     // authenticated. Bind it now — the upload to Antiphony needs an acting

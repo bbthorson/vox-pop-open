@@ -6,6 +6,7 @@ import {
     type MergedPerson,
     type PeopleSortKey,
 } from '@vox-pop/shared/types/people';
+import { PersonNotesUpdateSchema } from '@vox-pop/shared/api-codecs';
 import { EnrichedReplierSchema } from '@vox-pop/shared/types/views';
 import { z } from 'zod';
 import { parseTags, serializeTags } from '@/lib/tags';
@@ -108,12 +109,7 @@ export type PersonNotes = z.infer<typeof PersonNotesSchema>;
  * *out* of the outbox too: by then it has been through `JSON.stringify` and a
  * SQLite column, which is a boundary like any other.
  */
-export const PersonNotesPatchSchema = z
-    .object({
-        notes: z.string().max(10_000).optional(),
-        tags: z.array(z.string().max(64)).max(50).optional(),
-        displayName: z.string().max(120).optional(),
-    })
+export const PersonNotesPatchSchema = PersonNotesUpdateSchema
     // An empty patch would be a request that changes nothing; queueing one
     // means something upstream lost the edit.
     .refine((patch) => Object.keys(patch).length > 0, {

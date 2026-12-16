@@ -52,15 +52,18 @@ export const requireVerifiedUser = (): MiddlewareHandler => {
         try {
             viewer = await resolveViewer(bearer);
         } catch (err) {
-            if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
-                return c.json(errorEnvelope(c, 'Authentication required'), 401);
+            if (err instanceof ApiClientError && err.status === 401) {
+                return c.json(errorEnvelope(c, 'Authentication required', { code: 'unauthenticated' }), 401);
+            }
+            if (err instanceof ApiClientError && err.status === 403) {
+                return c.json(errorEnvelope(c, 'Access denied', { code: 'forbidden' }), 403);
             }
             throw err;
         }
 
         if (!viewer) {
             // Valid token, no profile yet — signed in but not onboarded.
-            return c.json(errorEnvelope(c, 'Finish setting up your account first'), 403);
+            return c.json(errorEnvelope(c, 'Finish setting up your account first', { code: 'forbidden' }), 403);
         }
 
         c.set('viewerUid', viewer.uid);

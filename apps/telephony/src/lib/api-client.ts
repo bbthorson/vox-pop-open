@@ -160,6 +160,7 @@ export async function apiRequest<T = unknown>(path: string, options: ApiRequestO
             method: options.method ?? 'GET',
             headers,
             body: options.formData ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
+            redirect: 'manual',
             signal: controller.signal,
         });
     } catch (err) {

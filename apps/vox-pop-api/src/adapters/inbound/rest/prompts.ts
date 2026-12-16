@@ -165,6 +165,15 @@ const createRouteDef = createAppRoute({
 
 app.openapi(createRouteDef, async (c) => {
     const uid = c.get('viewerUid')!;
+    const input = c.req.valid('json');
+    const { orgId, visibility: requestedVisibility, ...postInput } = input;
+
+    if (postInput.reply) {
+        return c.json(
+            errorEnvelope(c, 'Prompts must not include a reply reference — use POST /api/v1/replies'),
+            400,
+        );
+    }
 
     // Idempotency: a retry with the same key returns the cached response
     // (completed) or 409 (still processing). Doc id is per-user.
@@ -175,43 +184,14 @@ app.openapi(createRouteDef, async (c) => {
         }
     } catch (err) {
         if (err instanceof IdempotencyInProgressError) {
-            return c.json(errorEnvelope(c, err.message), 409);
+            return c.json(errorEnvelope(c, err.message, { code: 'conflict' }), 409);
         }
         throw err;
-    }
-
-    let rawBody: unknown;
-    try {
-        rawBody = await c.req.json();
-    } catch {
-        await failIdempotency(c, uid);
-        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
-    }
-
-    const validation = CreateAudioPostRequestSchema.safeParse(rawBody);
-    if (!validation.success) {
-        await failIdempotency(c, uid);
-        return c.json(errorEnvelope(c, 'Validation failed', { issues: validation.error.issues }), 400);
-    }
-
-    const options = CreatePromptOptionsSchema.safeParse(rawBody);
-    if (!options.success) {
-        await failIdempotency(c, uid);
-        return c.json(errorEnvelope(c, 'Validation failed', { issues: options.error.issues }), 400);
-    }
-
-    if (validation.data.reply) {
-        await failIdempotency(c, uid);
-        return c.json(
-            errorEnvelope(c, 'Prompts must not include a reply reference — use POST /api/v1/replies'),
-            400,
-        );
     }
 
     // Org prompts (`specs/organizations.md` § 6, phase 1). Membership, not
     // ownership: any member may post from the org's account. Checked before the
     // Antiphony write, so a refused request leaves nothing behind.
-    const orgId = options.data.orgId;
     if (orgId) {
         const role = await organizationService.getMemberRole(orgId, uid);
         if (!role) {
@@ -221,7 +201,7 @@ app.openapi(createRouteDef, async (c) => {
         // Whether an org's prompts can be hidden is the org's call: its
         // `allowMemberUnlisting` setting, off by default (`specs/organizations.md`
         // § 3, "Unlisting org prompts").
-        if (options.data.visibility === 'unlisted' && !(await getOrgSettings(orgId)).allowMemberUnlisting) {
+        if (requestedVisibility === 'unlisted' && !(await getOrgSettings(orgId)).allowMemberUnlisting) {
             await failIdempotency(c, uid);
             return c.json(errorEnvelope(c, "This organization's prompts cannot be unlisted"), 400);
         }
@@ -238,7 +218,7 @@ app.openapi(createRouteDef, async (c) => {
     // into denoise regardless of tier. A reply's author is the audience member
     // (often a phone caller), who can never be the one paying, and telephony
     // audio is what needs denoise most.
-    if (validation.data.processing?.denoise) {
+    if (postInput.processing?.denoise) {
         const refusal = await checkCreatorPro(c, 'audio.voice-isolation');
         if (refusal) {
             await failIdempotency(c, uid);
@@ -271,8 +251,8 @@ app.openapi(createRouteDef, async (c) => {
     // plays. Neither client sends `embed.waveform`, so there are no client
     // peaks left describing the untrimmed take.
     const body = {
-        ...validation.data,
-        processing: { ...validation.data.processing, transcribe: true, trim: true },
+        ...postInput,
+        processing: { ...postInput.processing, transcribe: true, trim: true },
     };
 
     const result = await callAntiphonyXrpc(
@@ -334,7 +314,7 @@ app.openapi(createRouteDef, async (c) => {
     }
 
     let visibility: 'public' | 'unlisted' = 'public';
-    if (options.data.visibility === 'unlisted') {
+    if (requestedVisibility === 'unlisted') {
         try {
             await setPromptUnlisted(postId, true);
             visibility = 'unlisted';
