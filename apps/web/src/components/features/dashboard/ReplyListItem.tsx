@@ -102,9 +102,13 @@ export const ReplyListItem = memo(function ReplyListItem({
     isPromptFilterActive = false,
     onFilterByPrompt,
 }: ReplyListItemProps) {
-    // A phone replier goes by `Caller ···4821`, never the full number — the
-    // owner can reveal it from the person's detail panel.
-    const handle = reply.author.handle || phoneCallerLabel(reply.author.phoneNumber) || 'Anonymous';
+    // Prefer the viewer's saved name from the People screen; fall back to handle,
+    // masked phone caller label (`Caller ···4821`), or Anonymous.
+    const handle =
+        reply.viewerDisplayName ||
+        reply.author.handle ||
+        phoneCallerLabel(reply.author.phoneNumber) ||
+        'Anonymous';
     const isArchived = reply.record.status === 'archived';
     const reducedMotion = useReducedMotion() ?? false;
 

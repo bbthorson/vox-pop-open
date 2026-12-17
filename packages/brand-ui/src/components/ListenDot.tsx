@@ -7,7 +7,10 @@ import { HairlineRipple } from './HairlineRipple';
 import { useContainerSize } from '../hooks/use-container-size';
 import { buttonScalePrimary, iconSwap } from '../motion';
 import { playbackIconSize, playGlyphOffset } from '../dot-metrics';
-import { setAudioSessionType } from '../utils/audio-session';
+import { setAudioSessionType, claimPlayback, releasePlayback } from '../utils/audio-session';
+
+const PROGRESS_RING_RADIUS = 47;
+const PROGRESS_RING_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RING_RADIUS;
 
 /**
  * Lockscreen / hardware-media-key metadata. Optional — pass it (e.g. from the
@@ -24,6 +27,8 @@ export interface ListenDotMediaSession {
 interface ListenDotProps {
   audioUrl: string;
   peaks?: number[];
+  /** Known clip duration in ms; fallback when browser reports Infinity (e.g. recorded WebM blobs). */
+  durationMs?: number;
   mediaSession?: ListenDotMediaSession;
   /**
    * What the audio *is*, in the accessible name — "Play {subject}".
@@ -124,6 +129,7 @@ function clearGlobalMediaSession() {
 export function ListenDot({
   audioUrl,
   peaks,
+  durationMs,
   mediaSession,
   subject = 'prompt audio',
   onError,
@@ -136,8 +142,21 @@ export function ListenDot({
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const animFrameRef = useRef<number>(0);
+  const playbackTokenRef = useRef<object | null>(null);
+  const durationMsRef = useRef(durationMs);
+  durationMsRef.current = durationMs;
   const { containerRef, size: dotSize } = useContainerSize();
   const reducedMotion = useReducedMotion() ?? false;
+
+  const getEffectiveDuration = useCallback((audio: HTMLAudioElement): number => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      return audio.duration;
+    }
+    if (durationMsRef.current && durationMsRef.current > 0) {
+      return durationMsRef.current / 1000;
+    }
+    return 0;
+  }, []);
 
   // Stable identity for MediaSession ownership; latest metadata kept in a ref
   // so the long-lived `ended` handler always reads the current prop.
@@ -158,16 +177,40 @@ export function ListenDot({
     onEndedRef.current = onEnded;
   });
 
+  const pauseSelf = useCallback(() => {
+    const current = audioRef.current;
+    if (current && !current.paused) {
+      current.pause();
+    }
+    setIsPlaying(false);
+    releasePlayback(playbackTokenRef.current);
+    playbackTokenRef.current = null;
+    if (current) {
+      const dur = getEffectiveDuration(current);
+      onProgressRef.current?.(
+        dur > 0 ? Math.min(1, current.currentTime / dur) : 0,
+        false,
+        current.currentTime * 1000,
+      );
+    }
+    if (currentMediaSessionOwner === mediaSessionTokenRef.current && 'mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = 'paused';
+    }
+  }, [getEffectiveDuration]);
+
   useEffect(() => {
     const audio = new Audio(audioUrl);
     audio.preload = 'metadata';
     audioRef.current = audio;
     // A new source deserves a fresh attempt — don't carry the old clip's error.
     setPlaybackError(null);
+    setProgress(0);
 
     audio.addEventListener('ended', () => {
       setIsPlaying(false);
       setProgress(0);
+      releasePlayback(playbackTokenRef.current);
+      playbackTokenRef.current = null;
       onProgressRef.current?.(1, false, 0);
       if (currentMediaSessionOwner === mediaSessionTokenRef.current && 'mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'none';
@@ -179,10 +222,13 @@ export function ListenDot({
     // advancing). A rejection here is the same benign/blocked split as the
     // button path, so it goes through the same classifier.
     if (autoPlay) {
+      playbackTokenRef.current = claimPlayback(pauseSelf);
       setAudioSessionType('playback');
       audio.play().then(
         () => setIsPlaying(true),
         (err: unknown) => {
+          releasePlayback(playbackTokenRef.current);
+          playbackTokenRef.current = null;
           const message = describePlaybackError(err);
           if (message) setPlaybackError(message);
         },
@@ -191,12 +237,14 @@ export function ListenDot({
 
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      releasePlayback(playbackTokenRef.current);
+      playbackTokenRef.current = null;
       audio.pause();
       audio.src = '';
     };
     // `autoPlay` is deliberately not a dependency: it is read once per source,
     // and flipping it mid-clip must not restart the audio.
-  }, [audioUrl]);
+  }, [audioUrl, pauseSelf]);
 
   useEffect(() => {
     onErrorRef.current?.(playbackError);
@@ -216,31 +264,34 @@ export function ListenDot({
 
   const updateProgress = useCallback(() => {
     const audio = audioRef.current;
-    if (audio && audio.duration) {
-      const p = audio.currentTime / audio.duration;
-      setProgress(p);
-      onProgressRef.current?.(p, true, audio.currentTime * 1000);
-      // Feed the lockscreen scrubber while we own MediaSession.
-      if (
-        currentMediaSessionOwner === mediaSessionTokenRef.current &&
-        'mediaSession' in navigator &&
-        navigator.mediaSession.setPositionState
-      ) {
-        try {
-          navigator.mediaSession.setPositionState({
-            duration: audio.duration,
-            position: audio.currentTime,
-            playbackRate: audio.playbackRate,
-          });
-        } catch {
-          /* setPositionState throws on invalid duration/position — ignore */
+    if (audio) {
+      const duration = getEffectiveDuration(audio);
+      if (duration > 0) {
+        const p = Math.min(1, Math.max(0, audio.currentTime / duration));
+        setProgress(p);
+        onProgressRef.current?.(p, true, audio.currentTime * 1000);
+        // Feed the lockscreen scrubber while we own MediaSession.
+        if (
+          currentMediaSessionOwner === mediaSessionTokenRef.current &&
+          'mediaSession' in navigator &&
+          navigator.mediaSession.setPositionState
+        ) {
+          try {
+            navigator.mediaSession.setPositionState({
+              duration,
+              position: Math.min(duration, audio.currentTime),
+              playbackRate: audio.playbackRate,
+            });
+          } catch {
+            /* setPositionState throws on invalid duration/position — ignore */
+          }
         }
       }
     }
     if (isPlaying) {
       animFrameRef.current = requestAnimationFrame(updateProgress);
     }
-  }, [isPlaying]);
+  }, [isPlaying, getEffectiveDuration]);
 
   useEffect(() => {
     if (isPlaying) {
@@ -258,27 +309,22 @@ export function ListenDot({
     if (!audio) return;
 
     if (isPlaying) {
-      audio.pause();
-      setIsPlaying(false);
-      onProgressRef.current?.(
-        audio.duration ? audio.currentTime / audio.duration : 0,
-        false,
-        audio.currentTime * 1000,
-      );
-      if (currentMediaSessionOwner === mediaSessionTokenRef.current && 'mediaSession' in navigator) {
-        navigator.mediaSession.playbackState = 'paused';
-      }
+      pauseSelf();
     } else {
       // `play()` rejects for autoplay policy, a failed fetch, or a decode
       // error. Unhandled, that surfaced as a dead button plus a console-only
       // rejection; the caller gets a retryable error state instead.
       // Before play(), not after: on iOS a page that has used the mic is left
       // in a category that obeys the ringer switch. See audio-session.ts.
+      const token = claimPlayback(pauseSelf);
+      playbackTokenRef.current = token;
       setAudioSessionType('playback');
       try {
         await audio.play();
       } catch (err) {
         setIsPlaying(false);
+        releasePlayback(token);
+        if (playbackTokenRef.current === token) playbackTokenRef.current = null;
         // `null` means the rejection was benign (a superseded play) — leave the
         // dot idle without accusing the listener of a failure that isn't one.
         const message = describePlaybackError(err);
@@ -310,6 +356,8 @@ export function ListenDot({
         navigator.mediaSession.setActionHandler('play', () => {
           const current = audioRef.current;
           if (!current) return;
+          const mediaToken = claimPlayback(pauseSelf);
+          playbackTokenRef.current = mediaToken;
           setAudioSessionType('playback');
           // Same rejection risk as the button path; resolve before claiming
           // "playing", or the lockscreen lies about a stalled track.
@@ -320,6 +368,8 @@ export function ListenDot({
             },
             (err: unknown) => {
               setIsPlaying(false);
+              releasePlayback(mediaToken);
+              if (playbackTokenRef.current === mediaToken) playbackTokenRef.current = null;
               navigator.mediaSession.playbackState = 'paused';
               const message = describePlaybackError(err);
               if (message) setPlaybackError(message);
@@ -327,11 +377,7 @@ export function ListenDot({
           );
         });
         navigator.mediaSession.setActionHandler('pause', () => {
-          const current = audioRef.current;
-          if (!current) return;
-          current.pause();
-          setIsPlaying(false);
-          navigator.mediaSession.playbackState = 'paused';
+          pauseSelf();
         });
         try {
           navigator.mediaSession.setActionHandler('seekto', (d) => {
@@ -350,6 +396,7 @@ export function ListenDot({
   // Glyph scales with the measured dot so this component can render in a
   // preview-sized circle (ReplyDot's review phase) without overflowing it.
   const iconSize = playbackIconSize(dotSize);
+  const clampedProgress = Math.min(1, Math.max(0, progress));
 
   return (
     <div ref={containerRef} className="relative flex items-center justify-center w-full h-full">
@@ -357,7 +404,7 @@ export function ListenDot({
       {hasPeaks && dotSize > 0 && isPlaying && (
         <HairlineRipple
           peaks={peaks}
-          progress={progress}
+          progress={clampedProgress}
           dotSize={dotSize}
           reach={20}
           active
@@ -369,11 +416,41 @@ export function ListenDot({
       <div
         className="absolute inset-2 rounded-full transition-all duration-100 pointer-events-none"
         style={{
-          background: progress > 0
-            ? `conic-gradient(hsl(var(--primary) / 0.10) ${progress * 360}deg, transparent ${progress * 360}deg)`
+          background: clampedProgress > 0
+            ? `conic-gradient(hsl(var(--primary) / 0.12) ${clampedProgress * 360}deg, transparent ${clampedProgress * 360}deg)`
             : undefined,
         }}
       />
+
+      {/* Circular progress arc — sweeps clockwise from 12 o'clock (matches mobile AudioDot) */}
+      {clampedProgress > 0 && (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 100 100"
+          className="absolute inset-1 w-[calc(100%-0.5rem)] h-[calc(100%-0.5rem)] pointer-events-none"
+        >
+          <circle
+            cx="50"
+            cy="50"
+            r={PROGRESS_RING_RADIUS}
+            fill="none"
+            stroke="hsl(var(--primary) / 0.16)"
+            strokeWidth="2.5"
+          />
+          <circle
+            cx="50"
+            cy="50"
+            r={PROGRESS_RING_RADIUS}
+            fill="none"
+            stroke="hsl(var(--primary))"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeDasharray={PROGRESS_RING_CIRCUMFERENCE}
+            strokeDashoffset={PROGRESS_RING_CIRCUMFERENCE * (1 - clampedProgress)}
+            transform="rotate(-90 50 50)"
+          />
+        </svg>
+      )}
 
 
       {/* Play/Pause button — centered */}

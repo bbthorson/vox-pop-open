@@ -1082,7 +1082,7 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
         // Root parent already answers ownership — no redundant getAntiphonyPost hop.
         expect(getAntiphonyPost).not.toHaveBeenCalled();
         // Root `viewer.isAuthor: true` ⇒ owner-tier composition.
-        expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: true });
+        expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: true, viewerUid: 'u-1' });
         // Thread reads don't touch prompt-app-state (that's the prompt list/get).
         expect(getPromptAppStates).not.toHaveBeenCalled();
         expect(getPromptAppState).not.toHaveBeenCalled();
@@ -1121,7 +1121,7 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
         const res = await app().request('/api/v1/prompts/p1/replies', getInit());
 
         expect(res.status).toBe(200);
-        expect(composeRepliesForView).toHaveBeenCalledWith([mine], { isRootAuthor: false });
+        expect(composeRepliesForView).toHaveBeenCalledWith([mine], { isRootAuthor: false, viewerUid: 'u-1' });
         const body = await res.json();
         expect(body.data.items).toHaveLength(1);
     });
@@ -1167,7 +1167,7 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
             expect(organizationService.getMemberRole).toHaveBeenCalledWith('org-1', 'u-1');
             expect(composeRepliesForView).toHaveBeenCalledWith(
                 [expect.objectContaining({ cid: 'cid-r1' }), expect.objectContaining({ cid: 'cid-r2' })],
-                { isRootAuthor: false },
+                { isRootAuthor: false, viewerUid: 'u-1' },
             );
         });
 
@@ -1180,7 +1180,7 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
 
             expect(res.status).toBe(200);
             expect((await res.json()).data.items).toHaveLength(0);
-            expect(composeRepliesForView).toHaveBeenCalledWith([], { isRootAuthor: false });
+            expect(composeRepliesForView).toHaveBeenCalledWith([], { isRootAuthor: false, viewerUid: 'u-1' });
         });
     });
 
@@ -1217,7 +1217,7 @@ describe('GET /api/v1/prompts/:postId/replies', () => {
 
         expect(res.status).toBe(200);
         expect(getAntiphonyPost).toHaveBeenCalledWith(expect.anything(), 'p1', expect.objectContaining({ actingActor: 'u-1' }));
-        expect(composeRepliesForView).toHaveBeenCalledWith([], { isRootAuthor: false });
+        expect(composeRepliesForView).toHaveBeenCalledWith([], { isRootAuthor: false, viewerUid: 'u-1' });
     });
 
     it('forwards a caller-supplied limit and cursor', async () => {

@@ -1,1 +1,7 @@
-export { setAudioSessionType } from './utils/audio-session';
+export {
+  setAudioSessionType,
+  claimPlayback,
+  releasePlayback,
+  stopActivePlayback,
+} from './utils/audio-session';
+

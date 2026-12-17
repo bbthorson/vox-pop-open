@@ -252,6 +252,11 @@ self.addEventListener('notificationclick', (event) => {
       for (const client of windows) {
         if (client.url === destination && 'focus' in client) return client.focus();
       }
+      for (const client of windows) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          return client.focus();
+        }
+      }
       return self.clients.openWindow(destination);
     })
   );

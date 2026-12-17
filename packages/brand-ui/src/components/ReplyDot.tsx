@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Mic, Square, Send, X, Loader2 } from 'lucide-react';
 import { useAudioRecorder } from '@antiphony/capture-kit';
-import { setAudioSessionType } from '../utils/audio-session';
+import { setAudioSessionType, stopActivePlayback } from '../utils/audio-session';
 import { recorderErrorMessage, recorderInterruptionMessage } from '../recorder-copy';
 import { useContainerSize } from '../hooks/use-container-size';
 import { HairlineRipple } from './HairlineRipple';
@@ -199,7 +199,7 @@ export function ReplyDot({
     dotLabel,
     dotLayoutId,
     dotVariant = 'ring',
-    dotTone = 'accent-warm',
+    dotTone = 'primary',
     maxDurationMs,
 }: ReplyDotProps) {
     const [phase, setPhase] = useState<ReplyPhase>('idle');
@@ -324,6 +324,8 @@ export function ReplyDot({
         // first, flipping to `recording` would immediately satisfy
         // `recorded && phase === 'recording'` and jump straight to review.
         reset();
+        // Pause any playing prompt/review audio so it doesn't bleed into the take.
+        stopActivePlayback();
         // Undo ListenDot's `playback` category, which does not permit capture.
         setAudioSessionType('play-and-record');
         start();
@@ -549,6 +551,7 @@ export function ReplyDot({
                                 >
                                     <ListenDot
                                         audioUrl={audioUrl}
+                                        durationMs={recording?.durationMs}
                                         subject="your recording"
                                         // Route playback failures into our own
                                         // error state so they surface wherever

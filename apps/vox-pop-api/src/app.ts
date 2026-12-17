@@ -7,6 +7,7 @@ import { DOCS_HTML } from './lib/docs-page.js';
 import { appDidKeyHealth } from './lib/antiphony-service-auth.js';
 import { piiKeysHealth } from './lib/pii-crypto.js';
 import { twilioVerifyHealth } from './lib/twilio-verify.js';
+import { webPushHealth } from './adapters/outbound/push/web-push.js';
 import { connectorsRoute } from './adapters/inbound/rest/connectors.js';
 import { connectorsSystemRoute } from './adapters/inbound/rest/connectors-system.js';
 import { organizationsRoute } from './adapters/inbound/rest/organizations.js';
@@ -262,6 +263,9 @@ export function app(): OpenAPIHono {
             // Whether MCP_ATPROTO_SECRET is set (32+ characters), without it.
             // Unset, MCP sign-in answers 503.
             mcpSignIn: mcpSignInHealth(),
+            // Whether VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT
+            // are bound (without exposing key material).
+            webPush: webPushHealth(),
         }),
     );
 

@@ -39,12 +39,31 @@ export function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer
     return bytes;
 }
 
+/** Compare a PushSubscription's applicationServerKey against an expected VAPID public key. */
+export function hasMatchingApplicationServerKey(
+    subscription: PushSubscription,
+    vapidPublicKey: string,
+): boolean {
+    const currentKey = subscription.options?.applicationServerKey;
+    if (!currentKey) return false;
+    const expected = urlBase64ToUint8Array(vapidPublicKey);
+    if (currentKey.byteLength !== expected.byteLength) return false;
+    const actual = new Uint8Array(currentKey);
+    for (let i = 0; i < actual.length; i += 1) {
+        if (actual[i] !== expected[i]) return false;
+    }
+    return true;
+}
+
 /** The active service worker registration, registering `/sw.js` if there is none yet. */
 async function ensureRegistration(): Promise<ServiceWorkerRegistration> {
     const existing = await navigator.serviceWorker.getRegistration();
-    if (existing) return existing;
-    await navigator.serviceWorker.register('/sw.js');
-    // `register` resolves before the worker is active, and `subscribe` needs one.
+    if (existing?.active) return existing;
+    if (!existing) {
+        await navigator.serviceWorker.register('/sw.js');
+    }
+    // `register` (and an installing/waiting registration) resolves before the
+    // worker is active, and `pushManager.subscribe` requires an active worker.
     return navigator.serviceWorker.ready;
 }
 
@@ -54,11 +73,18 @@ export async function getCurrentSubscription(): Promise<PushSubscription | null>
     return registration ? registration.pushManager.getSubscription() : null;
 }
 
-/** Subscribe (or return the existing subscription) using the VAPID public key. */
+/** Subscribe (or return the existing subscription if its VAPID key matches). */
 export async function subscribeToPush(vapidPublicKey: string): Promise<PushSubscription> {
     const registration = await ensureRegistration();
     const existing = await registration.pushManager.getSubscription();
-    if (existing) return existing;
+    if (existing) {
+        if (hasMatchingApplicationServerKey(existing, vapidPublicKey)) {
+            return existing;
+        }
+        // Stale subscription from an older VAPID key (e.g. pre-2026-10 Firebase/FCM):
+        // drop it so the push service issues one bound to the current keypair.
+        await existing.unsubscribe();
+    }
     return registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),

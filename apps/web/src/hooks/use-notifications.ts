@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import {
     VAPID_PUBLIC_KEY,
     getCurrentSubscription,
+    hasMatchingApplicationServerKey,
     isWebPushSupported,
     subscribeToPush,
     toPushDevice,
@@ -75,6 +76,12 @@ export function useNotifications() {
         try {
             const subscription = await getCurrentSubscription();
             if (!subscription) return false;
+            // A subscription bound to a previous VAPID key (e.g. pre-2026-10
+            // Firebase/FCM) will be rejected by the push service; treat it as
+            // unregistered so the user can re-enable and replace it.
+            if (VAPID_PUBLIC_KEY && !hasMatchingApplicationServerKey(subscription, VAPID_PUBLIC_KEY)) {
+                return false;
+            }
             // Whether it is registered is the BFF's to answer (it owns the
             // stored devices).
             const { registered } = await authenticatedApi.postData<{ registered: boolean }>(
@@ -178,7 +185,7 @@ export function useNotifications() {
             }
 
             setIsTokenStored(false);
-            setPermission('default'); // Reflect that permission logic changes
+            setPermission(readNotificationPermission());
             toast('Notifications turned off.');
         } catch (error) {
             console.error('Error disabling notifications:', error);

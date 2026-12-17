@@ -166,9 +166,13 @@ export const ReplyDetailPanel = memo(function ReplyDetailPanel({ reply, onBack, 
         );
     }
 
-    // A phone replier goes by `Caller ···4821`, never the full number — the
-    // owner can reveal it from the person's detail panel.
-    const handle = reply.author.handle || phoneCallerLabel(reply.author.phoneNumber) || 'Anonymous';
+    // Prefer the viewer's saved name from the People screen; fall back to handle,
+    // masked phone caller label (`Caller ···4821`), or Anonymous.
+    const handle =
+        reply.viewerDisplayName ||
+        reply.author.handle ||
+        phoneCallerLabel(reply.author.phoneNumber) ||
+        'Anonymous';
     const initials = getInitials(handle, 1);
     const joinDate = reply.author.createdAt ? new Date(reply.author.createdAt).toLocaleDateString() : null;
     const isArchived = reply.record.status === 'archived';

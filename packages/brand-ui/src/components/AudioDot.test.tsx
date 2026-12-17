@@ -32,9 +32,8 @@ describe('AudioDot', () => {
 
         const notice = await screen.findByRole('status');
         expect(notice).toHaveTextContent('Your browser blocked playback');
-        // DotMark is `overflow-hidden`, so a notice nested inside it is
-        // invisible. Assert it's a sibling of the circle, not a descendant.
-        const dot = container.querySelector('.overflow-hidden');
+        // Assert the notice is a sibling of the circle, not a descendant.
+        const dot = container.querySelector('.rounded-full');
         expect(dot).not.toBeNull();
         expect(dot!.contains(notice)).toBe(false);
     });

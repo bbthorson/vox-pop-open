@@ -55,7 +55,10 @@ Both register at `POST /api/v1/notifications/register-device`
 ## Configuration
 
 `vox-pop-api`: `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT` (vars), `VAPID_PRIVATE_KEY`
-(secret), `EXPO_ACCESS_TOKEN` (optional secret). `apps/web`:
-`NEXT_PUBLIC_VAPID_PUBLIC_KEY` (the same public key). Generate the pair with
+(secret), `EXPO_ACCESS_TOKEN` (optional secret). `GET /health` reports `webPush`
+(`ok`, `hasPublicKey`, `hasPrivateKey`, `hasSubject`) without exposing key
+material. `apps/web`: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (the same public key); the
+client verifies an existing `PushSubscription`'s `applicationServerKey` against
+it and unsubscribes/resubscribes on mismatch. Generate the pair with
 `apps/vox-pop-api/scripts/generate-vapid-keys.mjs`. Rotating it invalidates every
 browser subscription.

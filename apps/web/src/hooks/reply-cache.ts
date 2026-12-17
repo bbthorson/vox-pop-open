@@ -303,6 +303,52 @@ export function applyReplyNotesToCaches(
     );
 }
 
+/**
+ * Propagate a viewer-saved person display name across every cached reply view
+ * authored by `targetUid`, so renaming a person on the Relationships tab
+ * immediately updates the Inbox list, search results, prompt thread replies,
+ * and open reply detail pane without requiring a refetch.
+ */
+export function applyViewerDisplayNameToReplyCaches(
+    queryClient: QueryClient,
+    targetUid: string,
+    displayName: string,
+): void {
+    const nextName = displayName.trim() || undefined;
+    const setName = (r: ReplyView): ReplyView => {
+        const matchesAuthor = r.author.id === targetUid || r.record.authorId === targetUid;
+        if (!matchesAuthor || r.viewerDisplayName === nextName) return r;
+        return { ...r, viewerDisplayName: nextName };
+    };
+
+    for (const [key, data] of queryClient.getQueriesData<InfiniteFeedData>({
+        queryKey: ['replies-feed'],
+    })) {
+        if (!data?.pages) continue;
+        queryClient.setQueryData<InfiniteFeedData>(key, {
+            ...data,
+            pages: data.pages.map((page) => ({ ...page, items: page.items.map(setName) })),
+        });
+    }
+
+    for (const prefix of [['reply-search'], ['replies']]) {
+        for (const [key, data] of queryClient.getQueriesData<ReplyView[]>({ queryKey: prefix })) {
+            if (!Array.isArray(data)) continue;
+            queryClient.setQueryData<ReplyView[]>(key, data.map(setName));
+        }
+    }
+
+    for (const [key, data] of queryClient.getQueriesData<ReplyView | null>({
+        queryKey: ['reply'],
+    })) {
+        if (!data) continue;
+        const updated = setName(data);
+        if (updated !== data) {
+            queryClient.setQueryData<ReplyView | null>(key, () => updated);
+        }
+    }
+}
+
 /** True when this reply is cached anywhere and still unread. */
 export function isReplyUnreadInCaches(queryClient: QueryClient, replyId: string): boolean {
     for (const [, data] of queryClient.getQueriesData<InfiniteFeedData>({

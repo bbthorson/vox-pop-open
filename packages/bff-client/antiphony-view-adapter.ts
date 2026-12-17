@@ -131,6 +131,7 @@ export const ComposedReplyViewWireSchema = AudioPostViewSchema.extend({
     // details. Parsing it as the wide `ProfileViewSchema` filled in defaults
     // (`tier: 'free'`, `unreadReplyCount: 0`) the server never sent.
     author: ReplierForOwnerSchema,
+    viewerDisplayName: z.string().optional(),
     transcription: z.string().optional(),
     isRead: z.boolean().optional().default(false),
     status: z.enum(['live', 'archived']).optional().default('live'),
@@ -272,6 +273,7 @@ export function antiphonyReplyToReplyView(v: ComposedReplyViewWire, viewerUid: s
     const durationMs = v.embed?.durationMs;
     return {
         author: v.author,
+        ...(v.viewerDisplayName ? { viewerDisplayName: v.viewerDisplayName } : {}),
         recipient: authorFromId(viewerUid),
         duration: durationMs !== undefined ? durationMs / 1000 : undefined,
         isRead: v.isRead,

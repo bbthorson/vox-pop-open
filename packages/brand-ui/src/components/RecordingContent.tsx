@@ -4,7 +4,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Mic, Square, Play, Pause, Send, ArrowRight, RotateCcw, X } from 'lucide-react';
 import { useAudioRecorder } from '@antiphony/capture-kit';
-import { setAudioSessionType } from '../utils/audio-session';
+import {
+    setAudioSessionType,
+    claimPlayback,
+    releasePlayback,
+    stopActivePlayback,
+} from '../utils/audio-session';
 import { recorderErrorMessage, recorderInterruptionMessage } from '../recorder-copy';
 import { useContainerSize } from '../hooks/use-container-size';
 import { HairlineRipple } from './HairlineRipple';
@@ -206,8 +211,12 @@ export function RecordingContent({
         onRecordingStatusChange?.(isRecording);
     }, [isRecording, onRecordingStatusChange]);
 
+    const playbackTokenRef = useRef<object | null>(null);
+
     useEffect(() => {
         return () => {
+            releasePlayback(playbackTokenRef.current);
+            playbackTokenRef.current = null;
             if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
             if (audioPlaybackRef.current) {
                 audioPlaybackRef.current.pause();
@@ -227,6 +236,8 @@ export function RecordingContent({
             audioPlaybackRef.current.pause();
             audioPlaybackRef.current = null;
         }
+        releasePlayback(playbackTokenRef.current);
+        playbackTokenRef.current = null;
         setIsPlayingBack(false);
     }, [audioBlob]);
 
@@ -237,6 +248,8 @@ export function RecordingContent({
         reset();
         // A new take retires the last one's interruption notice.
         onNotice?.(null);
+        // Pause any playing audio so it doesn't bleed into the mic.
+        stopActivePlayback();
         // Undo ListenDot's `playback` category, which does not permit capture.
         setAudioSessionType('play-and-record');
         start();
@@ -249,6 +262,8 @@ export function RecordingContent({
 
     const handleDiscard = () => {
         setIsPlayingBack(false);
+        releasePlayback(playbackTokenRef.current);
+        playbackTokenRef.current = null;
         if (audioPlaybackRef.current) {
             audioPlaybackRef.current.pause();
             audioPlaybackRef.current = null;
@@ -263,17 +278,33 @@ export function RecordingContent({
 
         if (isPlayingBack && audioPlaybackRef.current) {
             audioPlaybackRef.current.pause();
+            releasePlayback(playbackTokenRef.current);
+            playbackTokenRef.current = null;
             setIsPlayingBack(false);
             return;
         }
 
         if (!audioPlaybackRef.current) {
             audioPlaybackRef.current = new Audio(audioUrlRef.current);
-            audioPlaybackRef.current.onended = () => setIsPlayingBack(false);
+            audioPlaybackRef.current.onended = () => {
+                releasePlayback(playbackTokenRef.current);
+                playbackTokenRef.current = null;
+                setIsPlayingBack(false);
+            };
         }
 
+        playbackTokenRef.current = claimPlayback(() => {
+            audioPlaybackRef.current?.pause();
+            playbackTokenRef.current = null;
+            setIsPlayingBack(false);
+        });
         setAudioSessionType('playback');
-        audioPlaybackRef.current.play().catch(console.error);
+        audioPlaybackRef.current.play().catch((err) => {
+            releasePlayback(playbackTokenRef.current);
+            playbackTokenRef.current = null;
+            setIsPlayingBack(false);
+            console.error(err);
+        });
         setIsPlayingBack(true);
     };
 

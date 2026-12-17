@@ -120,7 +120,7 @@ export function OrgPublicProfile({ org, prompts }: OrgPublicProfileProps) {
                         <span className="h-px w-6 bg-rule/60" />
                         <DotMark
                             variant="ring"
-                            tone="accent-warm"
+                            tone="primary"
                             size={14}
                             className="shadow-none"
                         />
@@ -147,7 +147,7 @@ export function OrgPublicProfile({ org, prompts }: OrgPublicProfileProps) {
                         ornament={
                             <div className="flex items-center gap-1.5" aria-hidden="true">
                                 <DotMark variant="filled" tone="primary" size={6} className="shadow-none" />
-                                <DotMark variant="ring" tone="accent-warm" size={6} className="shadow-none" />
+                                <DotMark variant="ring" tone="primary" size={6} className="shadow-none" />
                             </div>
                         }
                     />

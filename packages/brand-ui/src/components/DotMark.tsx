@@ -20,8 +20,9 @@ interface DotMarkProps {
      */
     variant?: DotMarkVariant;
     /**
-     * Color expression. `primary` is the canonical coral; `accent-warm` is the
-     * editorial terracotta used for the reply dot; `muted` removes chroma.
+     * Color expression. `primary` is the canonical brand coral (used for both
+     * listen and reply dots); `accent-warm` is an optional editorial terracotta;
+     * `muted` removes chroma.
      */
     tone?: DotMarkTone;
     /** Explicit pixel size. Overrides `className` sizing. */
@@ -105,7 +106,7 @@ export function DotMark({
             layout={enableLayoutAnim}
             layoutId={layoutId}
             className={cn(
-                'rounded-full relative overflow-hidden flex items-center justify-center transition-colors',
+                'rounded-full relative flex items-center justify-center transition-colors',
                 variantClass,
                 toneBorderClass,
                 className

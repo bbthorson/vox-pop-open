@@ -12,6 +12,8 @@ export interface AudioDotProps {
     audioUrl?: string | null;
     /** Pre-computed waveform peaks; drives the HairlineRipple during playback. */
     peaks?: number[];
+    /** Known clip duration in ms; fallback when browser reports non-finite duration (e.g. recorded WebM blobs). */
+    durationMs?: number;
     /** Lockscreen / media-key metadata. Omit on public pages. */
     mediaSession?: ListenDotMediaSession;
     /** Accessible name for the play control — "Play {subject}". */
@@ -51,12 +53,12 @@ export interface AudioDotProps {
  * choice — player or `fallback`, one circle either way.
  *
  * `ReplyDot` stays the deliberate exception and keeps its own `DotMark`: its
- * review-phase discard/send buttons sit OUTSIDE the circle, and `DotMark` is
- * `overflow-hidden`, so they can't be its children.
+ * review-phase discard/send buttons sit outside the circle.
  */
 export function AudioDot({
     audioUrl,
     peaks,
+    durationMs,
     mediaSession,
     subject,
     fallback,
@@ -101,6 +103,7 @@ export function AudioDot({
                     <ListenDot
                         audioUrl={audioUrl}
                         peaks={peaks}
+                        durationMs={durationMs}
                         mediaSession={mediaSession}
                         subject={subject}
                         onError={handleError}

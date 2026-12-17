@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-06
+last_validated: 2026-12-17
 ---
 
 # Spec: Editorial Register (Public Pages)
@@ -12,8 +12,8 @@ register: editorial
 scope: .theme-editorial            # Applied on <body> by apps/public's RootLayout.astro
 foundation: packages/design-tokens/src/tokens.css   # imported by apps/public/src/styles/globals.css
 colors:
-  primary: "12 86% 44%"            # Brand coral #d13610 — the canonical value in tokens.css (the 55% previously quoted here was the pre-recolor orange)
-  accentWarm: "20 75% 50%"         # Terracotta — reply dot. 50% so the ring DotMark clears 3:1 on every ground
+  primary: "12 86% 44%"            # Brand coral #d13610 — unified across both Listen (filled) and Reply (ring) dots
+  accentWarm: "20 75% 50%"         # Optional editorial terracotta accent (no longer used on ReplyDot)
   background: "34 36% 97%"         # Warm paper
   foreground: "20 20% 14%"         # Warm ink
   inkStrong: "20 25% 12%"
@@ -85,7 +85,7 @@ The two-dots metaphor is the brand core. The dot primitives live in `@vox-pop/br
 The single circular visual primitive (`packages/brand-ui/src/components/DotMark.tsx`).
 
 - `variant`: `filled` (has content), `ring` (awaiting content), `ghost` (merged/quiescent).
-- `tone`: `primary` (coral), `accent-warm` (terracotta — reply dot), `muted` (neutral for ghost/merged).
+- `tone`: `primary` (canonical brand coral — used for both Listen and Reply dots, where `filled` vs `ring` carries the distinction), `accent-warm` (optional editorial terracotta), `muted` (neutral for ghost/merged).
 - `size`: explicit pixel size; falls back to `className` sizing.
 - `label`: optional Arvo small-caps label rendered inside the circle (auto-hides below 140px).
 

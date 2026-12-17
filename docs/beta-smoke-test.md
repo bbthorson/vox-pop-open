@@ -104,7 +104,10 @@ The fix is almost always **config**, not code:
   `wrangler.jsonc`'s secrets comment.
 - **Web push**: the BFF's `VAPID_PRIVATE_KEY` secret and the matching public
   key the web app is built with (`NEXT_PUBLIC_VAPID_PUBLIC_KEY` in
-  `apps/web/.env.production`). A mismatch fails subscription silently.
+  `apps/web/.env.production`). Check `GET /health` → `webPush.ok` on
+  `vox-pop-api` to verify the Worker has all three VAPID vars bound; the web
+  client will automatically replace stale subscriptions whose
+  `applicationServerKey` does not match when the user re-enables notifications.
 - **Blob CORS**: R2 bucket settings in the Cloudflare dashboard.
 - **Audio**: Antiphony serves it; a playback failure with no network request is
   the inbox CSP `media-src` (above), one with a 4xx is Antiphony's side.

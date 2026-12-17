@@ -42,6 +42,27 @@ function vapidFromEnv(): VapidKeys | null {
 }
 
 /**
+ * Health summary for `/health` — reports whether the three VAPID env vars are
+ * bound without exposing any key material.
+ */
+export function webPushHealth(): {
+    ok: boolean;
+    hasPublicKey: boolean;
+    hasPrivateKey: boolean;
+    hasSubject: boolean;
+} {
+    const hasPublicKey = Boolean(process.env.VAPID_PUBLIC_KEY?.trim());
+    const hasPrivateKey = Boolean(process.env.VAPID_PRIVATE_KEY?.trim());
+    const hasSubject = Boolean(process.env.VAPID_SUBJECT?.trim());
+    return {
+        ok: hasPublicKey && hasPrivateKey && hasSubject,
+        hasPublicKey,
+        hasPrivateKey,
+        hasSubject,
+    };
+}
+
+/**
  * Status codes meaning the subscription is gone for good (RFC 8030 §7.3): the
  * user revoked permission or the browser dropped it. Safe to prune on sight.
  */

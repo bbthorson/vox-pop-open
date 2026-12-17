@@ -190,7 +190,10 @@ export async function readInboxPage(
 
         // The feed query is `rootAuthor=<viewer>`, so every reply's thread root is
         // the viewer's own prompt — owner-tier by construction.
-        const composed = await composeRepliesForView(result.data.items, { isRootAuthor: true });
+        const composed = await composeRepliesForView(result.data.items, {
+            isRootAuthor: true,
+            viewerUid: uid,
+        });
 
         let examined = 0;
         for (const r of composed) {

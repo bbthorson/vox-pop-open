@@ -1,7 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { setAudioSessionType } from '@vox-pop/brand-ui/audio-session';
+import {
+    setAudioSessionType,
+    claimPlayback,
+    releasePlayback,
+} from '@vox-pop/brand-ui/audio-session';
 
 interface UseAudioPlaybackOptions {
     /** Called when playback of the *current* track fails. Usually a toast. */
@@ -22,17 +26,16 @@ interface UseAudioPlaybackOptions {
  * these closures outlive the render that created them, and React StrictMode
  * double-invokes updaters, which would fire `onError` twice.
  *
- * Extracted from `PromptDetailPanel`, which had the correct
- * implementation, so the inbox could stop having a broken one. The inbox's
- * version swallowed `play()` rejections into `console.error` without clearing
- * `playingId` and registered no `onerror`, so a failed play left the row
- * showing **Pause** with the now-playing ripple animating over silence.
+ * Also participates in `@vox-pop/brand-ui/audio-session`'s page-wide playback
+ * coordinator so playing a list item pauses any active detail `ListenDot` (or
+ * another list/tab player), and vice versa.
  */
 export function useAudioPlayback({ onError }: UseAudioPlaybackOptions = {}) {
     const [playingId, setPlayingId] = useState<string | null>(null);
     const audioRef = useRef<HTMLAudioElement | null>(null);
     /** The track whose playback was most recently requested. */
     const requestedIdRef = useRef<string | null>(null);
+    const playbackTokenRef = useRef<object | null>(null);
 
     // Keep `onError` off `toggle`'s dep list so callers don't have to memoize it
     // to keep the handler stable.
@@ -46,6 +49,8 @@ export function useAudioPlayback({ onError }: UseAudioPlaybackOptions = {}) {
     // leaves the request buffering, so `src` must be cleared too.
     useEffect(
         () => () => {
+            releasePlayback(playbackTokenRef.current);
+            playbackTokenRef.current = null;
             const audio = audioRef.current;
             if (!audio) return;
             audio.pause();
@@ -60,6 +65,8 @@ export function useAudioPlayback({ onError }: UseAudioPlaybackOptions = {}) {
     const stop = useCallback(() => {
         audioRef.current?.pause();
         requestedIdRef.current = null;
+        releasePlayback(playbackTokenRef.current);
+        playbackTokenRef.current = null;
         setPlayingId(null);
     }, []);
 
@@ -80,6 +87,13 @@ export function useAudioPlayback({ onError }: UseAudioPlaybackOptions = {}) {
             else audioRef.current.pause();
             const audio = audioRef.current;
 
+            // Claim exclusive page-wide playback BEFORE setting `requestedIdRef`
+            // for the new track so if this hook itself previously owned playback,
+            // calling its own `stop()` callback clears the previous track cleanly
+            // before we register the new one.
+            const token = claimPlayback(stop);
+            playbackTokenRef.current = token;
+
             requestedIdRef.current = id;
             const isStale = () => requestedIdRef.current !== id;
             // Both handlers clear `requestedIdRef` as well as the visible state.
@@ -89,11 +103,15 @@ export function useAudioPlayback({ onError }: UseAudioPlaybackOptions = {}) {
             const clearIfCurrent = () => {
                 if (isStale()) return;
                 requestedIdRef.current = null;
+                releasePlayback(token);
+                if (playbackTokenRef.current === token) playbackTokenRef.current = null;
                 setPlayingId(null);
             };
             const failIfCurrent = () => {
                 if (isStale()) return;
                 requestedIdRef.current = null;
+                releasePlayback(token);
+                if (playbackTokenRef.current === token) playbackTokenRef.current = null;
                 setPlayingId(null);
                 onErrorRef.current?.();
             };

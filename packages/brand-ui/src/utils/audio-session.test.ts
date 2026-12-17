@@ -1,5 +1,10 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { setAudioSessionType } from './audio-session';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import {
+  setAudioSessionType,
+  claimPlayback,
+  releasePlayback,
+  stopActivePlayback,
+} from './audio-session';
 
 describe('setAudioSessionType', () => {
   afterEach(() => {
@@ -31,5 +36,45 @@ describe('setAudioSessionType', () => {
     };
     Object.defineProperty(navigator, 'audioSession', { value: session, configurable: true });
     expect(() => setAudioSessionType('playback')).not.toThrow();
+  });
+});
+
+describe('playback coordinator', () => {
+  afterEach(() => {
+    stopActivePlayback();
+  });
+
+  it('stops the previous player when a new player claims playback', () => {
+    const stopFirst = vi.fn();
+    const stopSecond = vi.fn();
+
+    claimPlayback(stopFirst);
+    expect(stopFirst).not.toHaveBeenCalled();
+
+    claimPlayback(stopSecond);
+    expect(stopFirst).toHaveBeenCalledTimes(1);
+    expect(stopSecond).not.toHaveBeenCalled();
+  });
+
+  it('ignores stale releasePlayback tokens', () => {
+    const stopFirst = vi.fn();
+    const stopSecond = vi.fn();
+
+    const firstToken = claimPlayback(stopFirst);
+    claimPlayback(stopSecond);
+
+    // Releasing the first (already superseded) token must not clear the second owner.
+    releasePlayback(firstToken);
+    stopActivePlayback();
+    expect(stopSecond).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call stop if the active player already released', () => {
+    const stopFirst = vi.fn();
+    const token = claimPlayback(stopFirst);
+    releasePlayback(token);
+
+    stopActivePlayback();
+    expect(stopFirst).not.toHaveBeenCalled();
   });
 });

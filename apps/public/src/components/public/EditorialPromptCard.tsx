@@ -90,7 +90,7 @@ export function EditorialPromptCard({
                             <span className="inline-flex items-center gap-2">
                                 <DotMark
                                     variant={replyCount > 0 ? 'filled' : 'ghost'}
-                                    tone="accent-warm"
+                                    tone="primary"
                                     size={isFeatured ? 20 : 16}
                                     className="shadow-none"
                                 />

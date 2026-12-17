@@ -1762,6 +1762,9 @@
               "author": {
                 "$ref": "#/components/schemas/ReplierForOwner"
               },
+              "viewerDisplayName": {
+                "type": "string"
+              },
               "transcription": {
                 "type": "string"
               },

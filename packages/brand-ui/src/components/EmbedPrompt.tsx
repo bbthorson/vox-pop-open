@@ -118,9 +118,9 @@ export function EmbedPrompt({
             <div className="w-full max-w-md">
                 {/* No LISTEN / REPLY labels — DotMark positions them inside the
                     dot at ~18% from the edge, which collides with the centered
-                    mic / play content when dots are under ~170px. Filled-coral
-                    vs ring-accent-warm already carries the meaning at narrow
-                    iframe widths. */}
+                    mic / play content when dots are under ~170px. Filled vs
+                    ring coral already carries the meaning at narrow iframe
+                    widths. */}
                 <DotPair
                     listen={
                         <AudioDot

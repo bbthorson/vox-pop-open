@@ -30,6 +30,7 @@ import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
 import { PersonPromptsSection, PublicPageLink } from './PersonPrompts';
 import { profilePublicUrl } from '@/lib/prompt-share';
 import { personNotesPath, useActiveOrgId } from '../active-org';
+import { applyViewerDisplayNameToReplyCaches } from '@/hooks/reply-cache';
 
 interface ReplyFeedPage {
     items: ReplyView[];
@@ -190,6 +191,10 @@ export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOp
                     ),
                 },
         );
+        // Also propagate into every mounted reply cache (Inbox feed, search,
+        // prompt thread replies, open reply detail) so the rename shows up
+        // immediately across all list and detail views.
+        applyViewerDisplayNameToReplyCaches(queryClient, targetUid, newName);
     }, [targetUid, orgId, queryClient, authenticatedApi]);
 
     const handleAddTag = useCallback(async () => {

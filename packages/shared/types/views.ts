@@ -355,6 +355,8 @@ export const ReplyViewSchema = z.object({
     record: ReplyRecordSchema,
     /** The replier as the prompt owner sees them (public profile + handle-less contact details). */
     author: ReplierForOwnerSchema,
+    /** Private display name the viewing user saved for this replier on the People screen. */
+    viewerDisplayName: z.string().optional(),
     recipient: ProfileViewBasicSchema,
     /** GCS Storage Path for audio file */
     storagePath: z.string().optional(),
@@ -406,7 +408,7 @@ export type ReplyView = z.infer<typeof ReplyViewSchema>;
  *
  * Strip groups (see `specs/ai-enrichment-split.md` § 2):
  * - PII: `listenerPhoneNumber`
- * - Author-private CRM: `notes`
+ * - Author-private CRM: `notes`, `viewerDisplayName`
  * - AI enrichment (private cluster): everything except `transcription`.
  *   Transcription IS public — it's shown on the public reply detail page,
  *   in RSS item descriptions, and as video subtitles.
@@ -423,6 +425,7 @@ export type ReplyView = z.infer<typeof ReplyViewSchema>;
 export const ReplyViewPublicSchema = ReplyViewSchema.omit({
     listenerPhoneNumber: true,
     notes: true,
+    viewerDisplayName: true,
     // AI cluster — only `transcription` survives.
     aiStatus: true,
     aiError: true,
@@ -453,6 +456,7 @@ export function toReplyViewPublic(reply: ReplyView): ReplyViewPublic {
     const {
         listenerPhoneNumber,
         notes,
+        viewerDisplayName,
         // AI cluster (only transcription stays public)
         aiStatus,
         aiError,

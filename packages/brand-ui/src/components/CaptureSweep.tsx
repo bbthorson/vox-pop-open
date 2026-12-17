@@ -67,23 +67,40 @@ export function CaptureSweep({
     }
 
     return (
-        <div aria-hidden="true" className="absolute inset-2 rounded-full overflow-hidden pointer-events-none">
-            {/* Comet wedge: transparent for most of the turn, ramping to its
-                densest at the leading edge (360deg). Rotating that reads as a
-                sweeping hand rather than a spinning disc. */}
+        <div aria-hidden="true" className="absolute inset-1 rounded-full overflow-hidden pointer-events-none">
+            {/* Comet wedge + leading arc: transparent for most of the turn,
+                ramping to its densest at the leading edge (360deg). Rotating
+                that reads as a sweeping hand rather than a spinning disc. */}
             <m.div
-                className="w-full h-full rounded-full"
+                className="relative w-full h-full rounded-full"
                 style={{
                     background:
                         `conic-gradient(from 0deg,` +
                         ` hsl(var(${v}) / 0) 0deg,` +
-                        ` hsl(var(${v}) / 0) 240deg,` +
-                        ` hsl(var(${v}) / 0.06) 300deg,` +
-                        ` hsl(var(${v}) / 0.22) 358deg,` +
+                        ` hsl(var(${v}) / 0) 220deg,` +
+                        ` hsl(var(${v}) / 0.10) 295deg,` +
+                        ` hsl(var(${v}) / 0.28) 358deg,` +
                         ` hsl(var(${v}) / 0) 360deg)`,
                 }}
                 {...captureSweep}
-            />
+            >
+                <svg
+                    viewBox="0 0 100 100"
+                    className="absolute inset-0 w-full h-full"
+                >
+                    <circle
+                        cx="50"
+                        cy="50"
+                        r="47"
+                        fill="none"
+                        stroke={`hsl(var(${v}))`}
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeDasharray="74 222"
+                        transform="rotate(-90 50 50)"
+                    />
+                </svg>
+            </m.div>
         </div>
     );
 }

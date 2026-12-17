@@ -371,7 +371,7 @@ async function notifyRecipientBestEffort(recipientUid: string, authorUid: string
 
     await notifyNewReply(recipientUid, {
         authorLabel,
-        clickUrl: `${baseUrl}/dashboard`,
+        clickUrl: `${baseUrl}/`,
         postId,
     });
 }

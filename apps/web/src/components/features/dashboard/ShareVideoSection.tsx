@@ -6,7 +6,11 @@ import { Captions, Check, Copy, Download, FileText, Film, Share2, Square } from 
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Progress } from '@vox-pop/ui/components/ui/progress';
 import { Segment } from '@vox-pop/ui/components/ui/Segment';
-import { setAudioSessionType } from '@vox-pop/brand-ui/audio-session';
+import {
+    setAudioSessionType,
+    claimPlayback,
+    releasePlayback,
+} from '@vox-pop/brand-ui/audio-session';
 import type { AuthenticatedApi } from '@vox-pop/bff-client/authenticated-client';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import { adaptPrompt } from '@vox-pop/bff-client/bff-reads';
@@ -254,6 +258,7 @@ export function ShareVideoSection({ prompt: openedWith }: ShareVideoSectionProps
     const [altState, setAltState] = useState<'idle' | 'copied' | 'error'>('idle');
     const [shareNote, setShareNote] = useState<string | null>(null);
     const altTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const videoPlaybackTokenRef = useRef<object | null>(null);
 
     useEffect(() => {
         const timer = setTimeout(() => setWaitedLongFor(captionRequests), TRANSCRIPT_WAIT_TIMEOUT_MS);
@@ -274,6 +279,8 @@ export function ShareVideoSection({ prompt: openedWith }: ShareVideoSectionProps
     // release the finished file.
     useEffect(
         () => () => {
+            releasePlayback(videoPlaybackTokenRef.current);
+            videoPlaybackTokenRef.current = null;
             abortRef.current?.abort();
             if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
             if (altTimerRef.current) clearTimeout(altTimerRef.current);
@@ -510,7 +517,22 @@ export function ShareVideoSection({ prompt: openedWith }: ShareVideoSectionProps
                     src={state.url}
                     controls
                     playsInline
-                    onPlay={() => setAudioSessionType('playback')}
+                    onPlay={(e) => {
+                        const video = e.currentTarget;
+                        setAudioSessionType('playback');
+                        videoPlaybackTokenRef.current = claimPlayback(() => {
+                            if (!video.paused) video.pause();
+                            videoPlaybackTokenRef.current = null;
+                        });
+                    }}
+                    onPause={() => {
+                        releasePlayback(videoPlaybackTokenRef.current);
+                        videoPlaybackTokenRef.current = null;
+                    }}
+                    onEnded={() => {
+                        releasePlayback(videoPlaybackTokenRef.current);
+                        videoPlaybackTokenRef.current = null;
+                    }}
                     aria-label="Preview of your share video"
                     style={{
                         aspectRatio: `${shareVideoFormat(state.format).width} / ${shareVideoFormat(state.format).height}`,

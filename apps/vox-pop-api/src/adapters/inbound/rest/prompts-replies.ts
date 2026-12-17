@@ -107,7 +107,7 @@ export function registerPromptRepliesRoute(app: OpenAPIHono): void {
             (rootPromptId !== null && canHearReplies(await orgMemberAccess(rootPromptId, uid)));
         const visible = hearsAll ? replies : replies.filter((reply) => reply.viewer?.isAuthor === true);
 
-        const items = await composeRepliesForView(visible, { isRootAuthor });
+        const items = await composeRepliesForView(visible, { isRootAuthor, viewerUid: uid });
         return c.json({ success: true as const, data: { items, nextCursor: result.data.cursor ?? null } }, 200);
     });
 }

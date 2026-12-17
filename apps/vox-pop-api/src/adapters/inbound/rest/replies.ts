@@ -311,7 +311,10 @@ app.openapi(searchRoute, async (c) => {
     // Owner-tier by construction (rootAuthor = the viewer), which is what makes
     // `transcription` / `isRead` / `status` present at all — they're the private
     // enrichment cluster, withheld from anyone but the thread-root author.
-    const composed = await composeRepliesForView(result.data.items, { isRootAuthor: true });
+    const composed = await composeRepliesForView(result.data.items, {
+        isRootAuthor: true,
+        viewerUid: uid,
+    });
 
     const needle = q.toLowerCase();
     const filters = toReplyFilterParams({ promptId, status, readStatus, dateFrom, dateTo });
@@ -509,7 +512,7 @@ app.openapi(getByIdRoute, async (c) => {
         return c.json(errorEnvelope(c, 'Reply not found'), 404);
     }
 
-    const [composed] = await composeRepliesForView([target.data], { isRootAuthor });
+    const [composed] = await composeRepliesForView([target.data], { isRootAuthor, viewerUid: uid });
     return c.json({ success: true as const, data: composed }, 200);
 });
 

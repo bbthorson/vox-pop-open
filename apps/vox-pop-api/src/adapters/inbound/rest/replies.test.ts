@@ -341,7 +341,7 @@ describe('GET /api/v1/replies/feed', () => {
             expect.objectContaining({ actingActor: 'u-1' }),
         );
         // Every reply in the feed is the viewer's own thread root ⇒ owner-tier.
-        expect(composeRepliesForView).toHaveBeenCalledWith([inboxReply], { isRootAuthor: true });
+        expect(composeRepliesForView).toHaveBeenCalledWith([inboxReply], { isRootAuthor: true, viewerUid: 'u-1' });
     });
 
     it('relays an Antiphony upstream error', async () => {
@@ -502,7 +502,7 @@ describe('GET /api/v1/replies/:replyId', () => {
             expect.anything(), 'p1', expect.objectContaining({ actingActor: 'u-1' }),
         );
         // Root's viewer.isAuthor === true ⇒ owner-tier composition.
-        expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: true });
+        expect(composeRepliesForView).toHaveBeenCalledWith([reply], { isRootAuthor: true, viewerUid: 'u-1' });
     });
 
     it('404s for a viewer who neither owns the prompt nor recorded the reply', async () => {
@@ -542,7 +542,7 @@ describe('GET /api/v1/replies/:replyId', () => {
         expect(res.status).toBe(200);
         expect(getOrgPromptOwnership).toHaveBeenCalledWith('p1');
         expect(organizationService.getMemberRole).toHaveBeenCalledWith('org-1', 'u-1');
-        expect(composeRepliesForView).toHaveBeenCalledWith([foreignReply], { isRootAuthor: false });
+        expect(composeRepliesForView).toHaveBeenCalledWith([foreignReply], { isRootAuthor: false, viewerUid: 'u-1' });
     });
 
     it("404s someone who has left the prompt's org", async () => {
@@ -587,7 +587,7 @@ describe('GET /api/v1/replies/:replyId', () => {
         const res = await app().request('/api/v1/replies/r1', { headers: asUser('u-1') });
 
         expect(res.status).toBe(200);
-        expect(composeRepliesForView).toHaveBeenCalledWith([ownReply], { isRootAuthor: false });
+        expect(composeRepliesForView).toHaveBeenCalledWith([ownReply], { isRootAuthor: false, viewerUid: 'u-1' });
     });
 
     it('does NOT grant owner-tier from a reply whose root resolves to itself (malformed self-root)', async () => {
@@ -614,7 +614,7 @@ describe('GET /api/v1/replies/:replyId', () => {
         // Only the target is fetched (rootId === replyId → no second read), and
         // the composed view is NON-owner despite the replier's isAuthor.
         expect(getAntiphonyPost).toHaveBeenCalledTimes(1);
-        expect(composeRepliesForView).toHaveBeenCalledWith([selfRootReply], { isRootAuthor: false });
+        expect(composeRepliesForView).toHaveBeenCalledWith([selfRootReply], { isRootAuthor: false, viewerUid: 'u-1' });
     });
 
     it('404s when Antiphony cannot see the reply (client maps to null)', async () => {

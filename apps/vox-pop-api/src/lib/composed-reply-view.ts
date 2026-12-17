@@ -4,7 +4,7 @@ import { ReplierForOwner as ReplierForOwnerComponent } from './openapi-component
 import type { ReplyAppEnrichmentRecord } from 'shared/types/records';
 import { AntiphonyPostViewSchema, postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
 import { resolveReplierIdentities } from './reply-identity.js';
-import { replyAppEnrichmentService } from './ports/bindings.js';
+import { personEnrichmentsService, replyAppEnrichmentService } from './ports/bindings.js';
 import { toReplierForOwner } from './contact-pii.js';
 
 /**
@@ -33,6 +33,8 @@ export const ComposedReplyViewSchema = AntiphonyPostViewSchema.extend({
      *  profile plus contact details of a handle-less replier); the PII-stripped
      *  basic shape (validates against the same schema) otherwise. */
     author: ReplierForOwnerComponent,
+    /** Private display name the viewing user saved for this replier on the People screen. */
+    viewerDisplayName: z.string().optional(),
     /** Antiphony transcript, falling back to the enrichment record's. */
     transcription: z.string().optional(),
     /** Derived from the enrichment doc's `readAt`. Always false for non-owners. */
@@ -53,6 +55,8 @@ export type ComposedReplyView = z.infer<typeof ComposedReplyViewSchema>;
 interface ComposeContext {
     identities: Map<string, ProfileView>;
     enrichments: Map<string, ReplyAppEnrichmentRecord>;
+    /** Viewer-private display names keyed by target replier uid. */
+    viewerDisplayNames?: Record<string, string>;
     /** Is the viewer the thread-root (prompt) owner? Gates the private cluster + PII. */
     isRootAuthor: boolean;
 }
@@ -68,6 +72,7 @@ export function composeReplyViews(posts: AntiphonyPostView[], ctx: ComposeContex
         const postId = postIdFromUri(post.uri);
         const enr = ctx.enrichments.get(postId);
         const profile = ctx.identities.get(post.authorId);
+        const viewerDisplayName = ctx.viewerDisplayNames?.[post.authorId] || undefined;
 
         // Transcript is not private (legacy ReplyViewPublic keeps it); everything
         // else in the private cluster is owner-gated.
@@ -80,6 +85,7 @@ export function composeReplyViews(posts: AntiphonyPostView[], ctx: ComposeContex
                 : ctx.isRootAuthor
                   ? toReplierForOwner(profile)
                   : toProfileViewBasic(profile),
+            ...(viewerDisplayName ? { viewerDisplayName } : {}),
             transcription,
             isRead: ctx.isRootAuthor ? !!enr?.readAt : false,
             status: (ctx.isRootAuthor ? enr?.status : undefined) ?? ('live' as const),
@@ -100,18 +106,27 @@ export function composeReplyViews(posts: AntiphonyPostView[], ctx: ComposeContex
 }
 
 /**
- * Batched-fetch + compose: one `getAll` for identities, one for enrichment docs
- * (never hydrate in a loop), then the pure merge. Used by the thread
+ * Batched-fetch + compose: one `getAll` for identities, one for enrichment docs,
+ * and (when a viewer is known) one prefix read for the viewer's saved person
+ * display names, then the pure merge. Used by the thread
  * (`GET /prompts/:id/replies`) and inbox (`GET /replies/feed`) reads.
  */
 export async function composeRepliesForView(
     posts: AntiphonyPostView[],
-    opts: { isRootAuthor: boolean },
+    opts: { isRootAuthor: boolean; viewerUid?: string },
 ): Promise<ComposedReplyView[]> {
     if (posts.length === 0) return [];
-    const [identities, enrichments] = await Promise.all([
+    const [identities, enrichments, viewerDisplayNames] = await Promise.all([
         resolveReplierIdentities(posts.map((p) => p.authorId)),
         replyAppEnrichmentService.getForThread(posts.map((p) => postIdFromUri(p.uri))),
+        opts.viewerUid
+            ? personEnrichmentsService.getDisplayNames(opts.viewerUid)
+            : Promise.resolve<Record<string, string>>({}),
     ]);
-    return composeReplyViews(posts, { identities, enrichments, isRootAuthor: opts.isRootAuthor });
+    return composeReplyViews(posts, {
+        identities,
+        enrichments,
+        viewerDisplayNames,
+        isRootAuthor: opts.isRootAuthor,
+    });
 }

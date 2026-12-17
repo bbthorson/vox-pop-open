@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-17
+last_validated: 2026-12-17
 ---
 
 # Spec: Positioning — three levels, four buyers
@@ -56,14 +56,14 @@ the research trail is in [`archive/organizations-2026-09.md`](./archive/organiza
 replies live in an atproto space, and an org has its own DID. An org is still not
 itself a space; the space is the conversation under a prompt.
 
-**Partly literal since 2026-10-11.** Reply spaces for personal prompts are built
-([`organizations.md`](./organizations.md) § 5, phase 5): each new prompt gets a
-reply space on Antiphony, its replies are stored there, and their playback URLs
-are signed and expire. So at the *prompt*
-level "space" is now literally true. At the *buyer* level it is still a borrow:
-the Space row above sells a producer or network a permissioned group, and that
-group is an org, which is not a space and scopes nothing yet (org DIDs,
-per-prompt reply access and Request access are unbuilt).
+**Partly literal since 2026-10-11, orgs Phases 1–5 + Phase 6 M1 shipped 2026-12-15.**
+Reply spaces for personal prompts are built ([`organizations.md`](./organizations.md) § 5):
+each new prompt gets a reply space on Antiphony, its replies are stored there, and their
+playback URLs are signed and expire. Orgs now scope prompts, member reply access, shared
+audience/notes/tags, public org profiles, and Atmosphere Group OAuth (`org.atgrp`), while
+hosting org prompts & reply spaces on a dedicated group host (Phase 6 M2) remains unbuilt.
+At the *buyer* level "space" is therefore still partly a borrow until group-host spaces
+ship.
 
 The rule for public copy holds either way: never imply that the product runs on
 atproto spaces beyond what is built. "Replies are private to you" is true and
@@ -140,7 +140,7 @@ should not drift. All four rungs already exist in
 | --- | --- | --- | --- |
 | User — hobby | Hobby (`free`) · $0 | a price | **Live.** Unlimited prompts and replies, widget, SMS verification, transcription, basic CRM, playback and raw download, public profile. |
 | User — working operation | Creator Pro (`creator_pro`) | Coming Soon | Not purchasable. SMS reply-back, denoising, AI scoring (sentiment, energy, engagement), CSV export, custom branding. |
-| Space — managed | Business & Networks (`business`) | Coming Soon | Not purchasable. Team members, shared inbox, org branding, roles — all unbuilt; `orgs` is a container with nothing scoped by it. |
+| Space — managed | Business & Networks (`business`) | Coming Soon | Not purchasable. Org prompts, member reply access, shared audience/notes/tags, public org profiles, and Atmosphere Group OAuth (Phases 1–5 + Phase 6 M1) are built; group-host org reply spaces (Phase 6 M2) remain unbuilt. |
 | PDS — hosted | Enterprise & Telecoms (`enterprise`) | Coming Soon | Not purchasable. Tagline already reads "dedicated tenant infrastructure for carriers & enterprise self-hosters". |
 
 ### A phone number is priced on its own, except where it is the point
@@ -304,10 +304,11 @@ promised the future. If a cap ships, that line changes with it.
 2. **Retention details.** 30 days on archived prompts is the shape. What warning
    precedes expiry, and whether the export is self-serve or a request, are open.
 
-3. **`business` is a managed space that cannot yet be managed.** `orgs` ships as
-   a container with nothing scoped by it. Reply spaces now exist per prompt
-   (§ 2), but org-scoped ones — org DIDs, reply access set by the org — do not,
-   and the shape of that tier may change before it is ever sold.
+3. **`business` packaging is still unsettled.** Org prompts, member reply
+   access, shared audience/notes/tags, and Atmosphere Group OAuth (Phases 1–5 +
+   Phase 6 M1) are built, while group-host deployment and org-hosted reply
+   spaces (Phase 6 M2) remain — the final shape of this tier may change before
+   it is sold.
 
 4. **The consumer routing product still has no rung of its own.** § 4 says it is
    the same product sold retail, and the free tier covers it — a person routing

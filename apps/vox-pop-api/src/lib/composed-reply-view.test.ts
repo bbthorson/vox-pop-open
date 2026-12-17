@@ -42,11 +42,13 @@ const responderProfile = {
 function ctx(overrides: {
     identities?: Map<string, ProfileView>;
     enrichments?: Map<string, ReplyAppEnrichmentRecord>;
+    viewerDisplayNames?: Record<string, string>;
     isRootAuthor?: boolean;
 }) {
     return {
         identities: overrides.identities ?? new Map([['responder-uid', responderProfile]]),
         enrichments: overrides.enrichments ?? new Map(),
+        viewerDisplayNames: overrides.viewerDisplayNames,
         isRootAuthor: overrides.isRootAuthor ?? true,
     };
 }
@@ -226,5 +228,23 @@ describe('composeReplyViews — transcript (Antiphony-first)', () => {
         const enr = new Map<string, ReplyAppEnrichmentRecord>([['reply9', { id: 'reply9', transcription: 'voxpop fallback' }]]);
         const [view] = composeReplyViews([post()], ctx({ enrichments: enr }));
         expect(view.transcription).toBe('voxpop fallback');
+    });
+});
+
+describe('composeReplyViews — viewerDisplayName', () => {
+    it('attaches the viewer-saved display name for matching replier authorId', () => {
+        const [view] = composeReplyViews(
+            [post({ authorId: 'caller-1' })],
+            ctx({ viewerDisplayNames: { 'caller-1': 'Aunt Linda' } }),
+        );
+        expect(view.viewerDisplayName).toBe('Aunt Linda');
+    });
+
+    it('omits viewerDisplayName when none is saved for the author', () => {
+        const [view] = composeReplyViews(
+            [post({ authorId: 'caller-2' })],
+            ctx({ viewerDisplayNames: { 'caller-1': 'Aunt Linda' } }),
+        );
+        expect(view.viewerDisplayName).toBeUndefined();
     });
 });

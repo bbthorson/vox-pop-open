@@ -30,3 +30,59 @@ export function setAudioSessionType(type: AudioSessionType): void {
     /* an unknown category throws on some builds; fall back to WebKit's inference */
   }
 }
+
+type StopPlayback = () => void;
+
+interface ActivePlayback {
+  token: object;
+  stop: StopPlayback;
+}
+
+let activePlayback: ActivePlayback | null = null;
+
+/**
+ * Claim exclusive audio playback on this page.
+ *
+ * If another player currently holds playback, its `stop` callback is invoked
+ * before registering the new owner so two players never talk over each other
+ * (e.g. inbox list + detail pane, prompt audio + replies list, or cross-tab).
+ */
+export function claimPlayback(stop: StopPlayback): object {
+  const token = {};
+  const previous = activePlayback;
+  activePlayback = { token, stop };
+  if (previous && previous.token !== token) {
+    try {
+      previous.stop();
+    } catch {
+      /* don't let a failing player block the new owner */
+    }
+  }
+  return token;
+}
+
+/**
+ * Release playback ownership if `token` is still the active owner.
+ */
+export function releasePlayback(token: object | null): void {
+  if (token && activePlayback?.token === token) {
+    activePlayback = null;
+  }
+}
+
+/**
+ * Stop whichever player currently holds playback (e.g. when starting a
+ * microphone recording so playback doesn't bleed into the take).
+ */
+export function stopActivePlayback(): void {
+  const previous = activePlayback;
+  activePlayback = null;
+  if (previous) {
+    try {
+      previous.stop();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
