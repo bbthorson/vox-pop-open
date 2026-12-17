@@ -278,8 +278,11 @@ function sanitizeIp(raw: string | null | undefined): string {
  * publish and a login that landed on /onboard. Both copies are on the CF path
  * now. The "must stay in step" note above covers this choice as well as the hop
  * count: a deployment target that moves for one of them moves for both.
+ *
+ * Takes anything with `headers`, so Next's `headers()` (apps/web's
+ * instrumentation) can pass straight through without building a Request.
  */
-export function extractClientIp(req: Request): string {
+export function extractClientIp(req: Pick<Request, 'headers'>): string {
     if (clientIpSource() === 'cf') {
         return sanitizeIp(req.headers.get('cf-connecting-ip'));
     }

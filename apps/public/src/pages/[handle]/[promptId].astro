@@ -9,6 +9,8 @@ import {
   canonicalHandle,
   handleKey,
   isCanonicalSegment,
+  isPlausibleHandle,
+  isPlausiblePromptId,
   promptBelongsTo,
 } from '@/lib/public-routes';
 
@@ -16,10 +18,13 @@ const rawHandle = Astro.params.handle || '';
 const handle = handleKey(rawHandle);
 const promptId = Astro.params.promptId || '';
 
-const [prompt, resolution] = await Promise.all([
-  serverProxy.prompts.getCachedPromptData(promptId),
-  serverProxy.feeds.getCachedHandleResolution(handle),
-]);
+const [prompt, resolution] =
+  isPlausibleHandle(handle) && isPlausiblePromptId(promptId)
+    ? await Promise.all([
+        serverProxy.prompts.getCachedPromptData(promptId),
+        serverProxy.feeds.getCachedHandleResolution(handle),
+      ])
+    : [null, null];
 
 /**
  * Not-found renders in place under a real 404 status rather than 302'ing to

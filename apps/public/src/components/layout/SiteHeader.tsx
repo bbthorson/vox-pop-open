@@ -176,11 +176,8 @@ export default function SiteHeader({
         <div className={APP_HEADER_RIGHT}>
           {isMarketing ? (
             <>
-              <Button variant="ghost" size="sm" asChild className="hidden md:inline-flex">
-                <a href={`${INBOX_URL}/login`}>Sign in</a>
-              </Button>
               <Button size="sm" asChild className="hidden md:inline-flex">
-                <a href={`${INBOX_URL}/dashboard`}>Get started</a>
+                <a href={`${INBOX_URL}/login`}>Sign in</a>
               </Button>
               <Button
                 ref={menuButtonRef}
@@ -225,11 +222,8 @@ export default function SiteHeader({
               );
             })}
             <div className="mt-3 flex flex-col gap-2">
-              <Button variant="ghost" asChild className="w-full">
-                <a href={`${INBOX_URL}/login`}>Sign in</a>
-              </Button>
               <Button asChild className="w-full">
-                <a href={`${INBOX_URL}/dashboard`}>Get started</a>
+                <a href={`${INBOX_URL}/login`}>Sign in</a>
               </Button>
             </div>
           </nav>

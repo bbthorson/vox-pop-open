@@ -7,7 +7,7 @@ import { promptCard, fallbackCard } from '@/lib/og/cards';
 import { assetFetcherFor, renderOrFallback } from '@/lib/og/render-card';
 import { normalizeHandle } from '@/lib/og/handle';
 import { inlineAvatar } from '@/lib/og/avatar';
-import { promptBelongsTo } from '@/lib/public-routes';
+import { isPlausibleHandle, isPlausiblePromptId, promptBelongsTo } from '@/lib/public-routes';
 
 export const prerender = false;
 
@@ -44,7 +44,7 @@ export const GET: APIRoute = async ({ params, url, request }) => {
 };
 
 async function buildCard(handle: string, promptId: string) {
-    if (!handle || !promptId) return fallbackCard();
+    if (!isPlausibleHandle(handle) || !isPlausiblePromptId(promptId)) return fallbackCard();
 
     const [prompt, resolution] = await Promise.all([
         serverProxy.prompts.getCachedPromptData(promptId),

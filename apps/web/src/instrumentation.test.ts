@@ -17,22 +17,28 @@ const { mockHeaders, mockCookies } = vi.hoisted(() => ({
 }));
 vi.mock('next/headers', () => ({ headers: mockHeaders, cookies: mockCookies }));
 
-const { setRouteResolver, setBearerTokenResolver } = vi.hoisted(() => ({
+const { setRouteResolver, setBearerTokenResolver, setClientIpResolver } = vi.hoisted(() => ({
     setRouteResolver: vi.fn(),
     setBearerTokenResolver: vi.fn(),
+    setClientIpResolver: vi.fn(),
 }));
 vi.mock('@vox-pop/bff-client/server-proxy-timing', () => ({ setRouteResolver }));
-vi.mock('@vox-pop/bff-client/server-proxy-http', () => ({ setBearerTokenResolver }));
+vi.mock('@vox-pop/bff-client/server-proxy-http', () => ({ setBearerTokenResolver, setClientIpResolver }));
 vi.mock('@vox-pop/bff-client/constants', () => ({ SESSION_COOKIE_NAME: '__session' }));
 vi.mock('shared/observability/report-error', () => ({ reportError: vi.fn() }));
 
 import { register } from './instrumentation';
 
-const fakeHeaders = (authValue: string | null = null, pathname: string | null = null) => ({
+const fakeHeaders = (
+    authValue: string | null = null,
+    pathname: string | null = null,
+    cfIp: string | null = null,
+) => ({
     get: (name: string) => {
         const lower = name.toLowerCase();
         if (lower === 'authorization') return authValue;
         if (lower === 'x-pathname') return pathname;
+        if (lower === 'cf-connecting-ip') return cfIp;
         return null;
     },
 });
@@ -42,14 +48,16 @@ const fakeCookies = (sessionValue: string | null = null) => ({
         name === '__session' && sessionValue !== null ? { value: sessionValue } : undefined,
 });
 
-/** Run register() and hand back the two resolvers it installed. */
+/** Run register() and hand back the resolvers it installed. */
 function registered() {
     setRouteResolver.mockClear();
     setBearerTokenResolver.mockClear();
+    setClientIpResolver.mockClear();
     register();
     return {
         route: setRouteResolver.mock.calls[0][0] as () => Promise<string>,
         bearer: setBearerTokenResolver.mock.calls[0][0] as () => Promise<string | null>,
+        clientIp: setClientIpResolver.mock.calls[0][0] as () => Promise<string | null>,
     };
 }
 
@@ -115,5 +123,24 @@ describe('register — route resolver', () => {
         mockHeaders.mockResolvedValue(fakeHeaders(null, null));
 
         expect(await registered().route()).toBe('unknown');
+    });
+});
+
+describe('register — client IP resolver', () => {
+    beforeEach(() => {
+        mockHeaders.mockReset();
+        vi.stubEnv('CLIENT_IP_SOURCE', 'cf');
+    });
+
+    it('extracts CF-Connecting-IP when configured for Cloudflare', async () => {
+        mockHeaders.mockResolvedValue(fakeHeaders(null, '/', '198.51.100.7'));
+
+        expect(await registered().clientIp()).toBe('198.51.100.7');
+    });
+
+    it('returns null when the IP is missing or unresolvable', async () => {
+        mockHeaders.mockResolvedValue(fakeHeaders(null, '/', null));
+
+        expect(await registered().clientIp()).toBeNull();
     });
 });

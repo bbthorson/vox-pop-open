@@ -58,3 +58,30 @@ export function handleKey(raw: string): string {
 export function isCanonicalSegment(raw: string, handle: string): boolean {
     return decodeSegment(raw) === `@${handle}`;
 }
+
+/**
+ * Cheap syntactic filter for a normalized `[handle]` segment (user handle or
+ * org slug) BEFORE calling the BFF.
+ *
+ * User handles are `[a-z0-9_]{3,20}` and org slugs are `[a-z0-9-]{3,30}`, so
+ * anything outside `[a-z0-9_-]{3,30}` — notably vulnerability-scanner probes
+ * like `.env`, `wp-login.php`, `config.json`, or malformed escapes — cannot
+ * possibly resolve and should 404 immediately without spending a BFF call.
+ */
+const PLAUSIBLE_HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
+
+export function isPlausibleHandle(normalizedHandle: string): boolean {
+    return PLAUSIBLE_HANDLE_RE.test(normalizedHandle);
+}
+
+/**
+ * Cheap syntactic filter for a `[promptId]` segment BEFORE calling the BFF.
+ *
+ * Prompt IDs are Antiphony TIDs or legacy alphanumeric/UUID ids (`[a-zA-Z0-9_-]`)
+ * — never dotfiles (`.env`), file extensions (`install.php`), or path escapes.
+ */
+const PLAUSIBLE_PROMPT_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+
+export function isPlausiblePromptId(promptId: string): boolean {
+    return PLAUSIBLE_PROMPT_ID_RE.test(promptId);
+}

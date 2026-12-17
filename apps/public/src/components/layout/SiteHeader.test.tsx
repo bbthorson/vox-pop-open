@@ -33,16 +33,13 @@ function hasAllClasses(el: Element | null | undefined, classes: string) {
 describe('SiteHeader', () => {
     const INBOX = APP_CONFIG.INBOX_BASE_URL;
 
-    it('marketing: sends Sign in / Get started to the INBOX origin, not the apex', () => {
+    it('marketing: renders a single Sign in CTA pointing to the INBOX origin, not the apex', () => {
         render(<SiteHeader variant="marketing" currentPath="/" />);
         expect(screen.getByRole('link', { name: /sign in/i })).toHaveAttribute(
             'href',
             `${INBOX}/login`,
         );
-        expect(screen.getByRole('link', { name: /get started/i })).toHaveAttribute(
-            'href',
-            `${INBOX}/dashboard`,
-        );
+        expect(screen.queryByRole('link', { name: /get started/i })).toBeNull();
     });
 
     it('marketing: no auth link resolves against this app\'s own origin', () => {

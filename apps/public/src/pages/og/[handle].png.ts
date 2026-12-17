@@ -8,6 +8,7 @@ import { profileCard, fallbackCard } from '@/lib/og/cards';
 import { assetFetcherFor, renderOrFallback } from '@/lib/og/render-card';
 import { normalizeHandle } from '@/lib/og/handle';
 import { inlineAvatar } from '@/lib/og/avatar';
+import { isPlausibleHandle } from '@/lib/public-routes';
 
 export const prerender = false;
 
@@ -44,7 +45,7 @@ export const GET: APIRoute = async ({ params, url, request }) => {
 };
 
 async function buildCard(handle: string) {
-    if (!handle) return fallbackCard();
+    if (!isPlausibleHandle(handle)) return fallbackCard();
 
     const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
     if (!resolution) return fallbackCard();

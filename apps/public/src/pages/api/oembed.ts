@@ -2,7 +2,13 @@ import type { APIRoute } from 'astro';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { rateLimit, RATE_LIMITS } from '@vox-pop/bff-client/rate-limit';
-import { canonicalHandle, handleKey, promptBelongsTo } from '@/lib/public-routes';
+import {
+  canonicalHandle,
+  handleKey,
+  isPlausibleHandle,
+  isPlausiblePromptId,
+  promptBelongsTo,
+} from '@/lib/public-routes';
 
 export const prerender = false;
 
@@ -126,7 +132,7 @@ function parsePromptUrl(url: string): { handle: string; promptId: string } | nul
     const handle = handleKey(segments[0]);
     const promptId = segments[1];
 
-    if (!handle || !promptId) return null;
+    if (!isPlausibleHandle(handle) || !isPlausiblePromptId(promptId)) return null;
 
     return { handle, promptId };
   } catch {

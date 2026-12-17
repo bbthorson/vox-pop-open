@@ -206,6 +206,25 @@ function identifyCallers(presented: string): SystemCaller[] {
         .map(({ caller }) => caller);
 }
 
+/**
+ * Does `presented` match one of the configured secrets for `allowedCallers`?
+ *
+ * Used by middlewares that authenticate an infrastructure hop alongside an
+ * end-user request (for example, trusting a forwarded client IP header sent by
+ * a first-party Worker proxy when the Worker's own `Authorization` header may
+ * already carry an end-user session JWT). Returns `false` whenever the token is
+ * absent, blank, unknown, or belongs to a caller outside `allowedCallers`.
+ */
+export function isTrustedSystemCaller(
+    presented: string | null | undefined,
+    allowedCallers: readonly SystemCaller[],
+): boolean {
+    const token = presented?.trim();
+    if (!token) return false;
+    const allowed = new Set(allowedCallers);
+    return identifyCallers(token).some((caller) => allowed.has(caller));
+}
+
 interface SystemAuthOptions {
     /**
      * Which deployables may call this route.

@@ -91,6 +91,10 @@
     // Names this Worker in error reports (packages/shared/observability/report-error.ts).
     // Unset, every report says `unknown`: its other source, K_SERVICE, is Cloud Run's.
     "SERVICE_NAME": "vox-pop-public",
-    "VOXPOP_API_BASE_URL": "https://api.voxpop.audio"
+    "VOXPOP_API_BASE_URL": "https://api.voxpop.audio",
+    // Read CF-Connecting-IP on Cloudflare Workers (matching apps/web and
+    // apps/vox-pop-api) so per-IP rate limits on /api/oembed, /og/*, and
+    // serverProxy client-IP forwarding don't collapse to 'unknown'.
+    "CLIENT_IP_SOURCE": "cf"
   }
 }

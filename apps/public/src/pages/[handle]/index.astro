@@ -7,7 +7,7 @@ import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { PublicProfile } from '@/components/public/PublicProfile';
 import { OrgPublicProfile } from '@/components/public/OrgPublicProfile';
 import { NotFoundNotice } from '@/components/public/NotFoundNotice';
-import { canonicalHandle, handleKey, isCanonicalSegment } from '@/lib/public-routes';
+import { canonicalHandle, handleKey, isCanonicalSegment, isPlausibleHandle } from '@/lib/public-routes';
 
 const rawHandle = Astro.params.handle || '';
 const handle = handleKey(rawHandle);
@@ -29,7 +29,9 @@ let notFound = false;
 /** Absolute `og:image` — see the prompt page for why it is origin-relative. */
 let ogImage: string | undefined;
 
-const resolution = await serverProxy.feeds.getCachedHandleResolution(handle);
+const resolution = isPlausibleHandle(handle)
+  ? await serverProxy.feeds.getCachedHandleResolution(handle)
+  : null;
 
 // `/handle` and `/@Handle` → `/@handle`. Each used to answer 200 and name
 // itself canonical; see `isCanonicalSegment`.

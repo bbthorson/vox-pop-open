@@ -6,6 +6,8 @@ import {
     decodeSegment,
     handleKey,
     isCanonicalSegment,
+    isPlausibleHandle,
+    isPlausiblePromptId,
     promptBelongsTo,
 } from './public-routes';
 
@@ -67,5 +69,29 @@ describe('canonical handles', () => {
     it('survives a malformed escape', () => {
         expect(decodeSegment('%')).toBe('%');
         expect(handleKey('@Al%')).toBe('al%');
+    });
+});
+
+describe('syntactic route guards (scanner probe filter)', () => {
+    it('accepts valid user handles and org slugs, and rejects dotfiles / file extensions', () => {
+        expect(isPlausibleHandle('brad')).toBe(true);
+        expect(isPlausibleHandle('user_123')).toBe(true);
+        expect(isPlausibleHandle('my-podcast-network')).toBe(true);
+
+        expect(isPlausibleHandle('.env')).toBe(false);
+        expect(isPlausibleHandle('wp-login.php')).toBe(false);
+        expect(isPlausibleHandle('ab')).toBe(false);
+        expect(isPlausibleHandle('al%')).toBe(false);
+        expect(isPlausibleHandle('')).toBe(false);
+    });
+
+    it('accepts valid prompt ids and rejects dotfiles / scanner filenames', () => {
+        expect(isPlausiblePromptId('3mi5a5dynk2n3')).toBe(true);
+        expect(isPlausiblePromptId('prompt_abc-123')).toBe(true);
+
+        expect(isPlausiblePromptId('.env')).toBe(false);
+        expect(isPlausiblePromptId('install.php')).toBe(false);
+        expect(isPlausiblePromptId('config.json')).toBe(false);
+        expect(isPlausiblePromptId('')).toBe(false);
     });
 });

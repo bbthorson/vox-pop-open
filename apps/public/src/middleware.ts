@@ -1,5 +1,21 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { defineMiddleware } from 'astro:middleware';
+import { extractClientIp } from '@vox-pop/bff-client/rate-limit';
+import { setClientIpResolver } from '@vox-pop/bff-client/server-proxy-http';
 import { reportError } from 'shared/observability/report-error';
+
+/**
+ * Per-request visitor IP for upstream `serverProxy` calls.
+ *
+ * Worker-to-Worker `fetch()` requests from `vox-pop-public` to `vox-pop-api`
+ * arrive with Cloudflare's shared egress IP (`2a06:98c0:3600::103`), which
+ * collapsed every public pageview and every bot probe into a single 60/min BFF
+ * rate-limit bucket. Storing the incoming request's extracted IP in
+ * `AsyncLocalStorage` lets `serverProxy` forward it alongside
+ * `SYSTEM_AUTH_TOKEN_PUBLIC` so the BFF rate-limits per visitor.
+ */
+const requestClientIp = new AsyncLocalStorage<string | null>();
+setClientIpResolver(() => requestClientIp.getStore() ?? null);
 
 /**
  * Clickjacking control for the ON-DEMAND routes. Unlike apps/web's middleware
@@ -18,10 +34,12 @@ import { reportError } from 'shared/observability/report-error';
  * stay in step.
  */
 export const onRequest = defineMiddleware(async (context, next) => {
+  const ip = extractClientIp(context.request);
+  const clientIp = ip === 'unknown' ? null : ip;
   let response: Response;
 
   try {
-    response = await next();
+    response = await requestClientIp.run(clientIp, () => next());
   } catch (error) {
     // Server-side error reporting, restored. `src/instrumentation.ts` did this
     // via Next's `onRequestError` hook; the migration left the file in place

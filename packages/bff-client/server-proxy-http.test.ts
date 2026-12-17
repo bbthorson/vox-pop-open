@@ -30,7 +30,7 @@ vi.mock('./constants', () => ({
     SESSION_COOKIE_NAME: '__session',
 }));
 
-import { httpImpl, setBearerTokenResolver } from './server-proxy-http';
+import { httpImpl, setBearerTokenResolver, setClientIpResolver } from './server-proxy-http';
 
 /**
  * The viewer has a session. The transport re-wraps whatever raw token the
@@ -61,7 +61,10 @@ const sessionAbsent = () => {
 describe('serverProxy transport (getJson)', () => {
     beforeEach(() => {
         sessionAbsent();
+        setClientIpResolver(() => null);
         vi.stubEnv('VOXPOP_API_BASE_URL', 'https://bff.example.com');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_WEB', undefined);
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_PUBLIC', undefined);
     });
 
     const okJson = (data: unknown) =>
@@ -78,6 +81,32 @@ describe('serverProxy transport (getJson)', () => {
         expect(url).toBe('https://bff.example.com/api/v1/resolve/alice');
         expect(init.headers).toEqual({ authorization: 'Bearer session-token' });
         expect(init.cache).toBe('no-store');
+    });
+
+    it('forwards x-voxpop-client-ip with x-system-auth when clientIpResolver and a caller secret are configured', async () => {
+        setClientIpResolver(() => '198.51.100.42');
+        vi.stubEnv('SYSTEM_AUTH_TOKEN_PUBLIC', 'p'.repeat(40));
+        const fetchMock = okJson({ type: 'user', profile: { id: 'u2' } });
+        vi.stubGlobal('fetch', fetchMock);
+
+        await httpImpl.feeds!.getCachedHandleResolution!('bob');
+
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init.headers).toEqual({
+            'x-voxpop-client-ip': '198.51.100.42',
+            'x-system-auth': 'p'.repeat(40),
+        });
+    });
+
+    it('omits client IP forwarding headers when no system-auth secret is configured', async () => {
+        setClientIpResolver(() => '198.51.100.42');
+        const fetchMock = okJson({ type: 'user', profile: { id: 'u3' } });
+        vi.stubGlobal('fetch', fetchMock);
+
+        await httpImpl.feeds!.getCachedHandleResolution!('carol');
+
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init.headers).toEqual({});
     });
 
     it('url-encodes path segments', async () => {

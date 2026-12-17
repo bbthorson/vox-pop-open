@@ -1,7 +1,8 @@
 import type { MiddlewareHandler } from 'hono';
 import { rateLimitStore } from '../lib/ports/bindings.js';
 import { RateLimitContentionError } from '../lib/ports/rate-limit.js';
-import { extractClientIp, rateLimitIpKey } from '../lib/client-ip.js';
+import { extractClientIp, rateLimitIpKey, sanitizeClientIp } from '../lib/client-ip.js';
+import { isTrustedSystemCaller } from './system-auth.js';
 import { logger } from '../lib/logger.js';
 import { errorEnvelope } from '../lib/error-envelope.js';
 import type { ErrorCode } from '../lib/error-codes.js';
@@ -186,6 +187,33 @@ export async function checkRateLimit(
 }
 
 /**
+ * Headers first-party Workers (`apps/web`, `apps/public`) attach when proxying
+ * SSR reads through `serverProxy` to the BFF.
+ *
+ * Worker-to-Worker `fetch()` requests arrive with Cloudflare's shared egress
+ * address (`2a06:98c0:3600::103` → `/64` bucket `2a06:98c0:3600:0::`), which
+ * collapsed every anonymous public read and every dashboard SSR read into one
+ * platform-wide 60/min bucket — a single `.env` scanner hitting `voxpop.audio`
+ * exhausted it and 429'd creators loading `inbox.voxpop.audio` (2026-12-17).
+ *
+ * `x-voxpop-client-ip` is trusted ONLY when `x-system-auth` verifies as `web`
+ * or `public` via constant-time comparison against their per-caller secrets;
+ * unauthenticated callers cannot spoof it.
+ */
+const FORWARDED_CLIENT_IP_HEADER = 'x-voxpop-client-ip';
+const SYSTEM_AUTH_PROXY_HEADER = 'x-system-auth';
+const TRUSTED_IP_PROXY_CALLERS = ['web', 'public'] as const;
+
+function resolveRateLimitIp(req: Request): string {
+    const forwarded = req.headers.get(FORWARDED_CLIENT_IP_HEADER);
+    if (forwarded && isTrustedSystemCaller(req.headers.get(SYSTEM_AUTH_PROXY_HEADER), TRUSTED_IP_PROXY_CALLERS)) {
+        const sanitized = sanitizeClientIp(forwarded);
+        if (sanitized !== 'unknown') return sanitized;
+    }
+    return extractClientIp(req);
+}
+
+/**
  * Build a rate-limit middleware with the given options. Call per-route:
  *
  *   app.get('/api/v1/handles', rateLimit(RATE_LIMITS.read), async (c) => { ... })
@@ -194,41 +222,60 @@ export const rateLimit = (options: RateLimitOptions, customKey?: string): Middle
     return tagEffect(async (c, next) => {
         // The e2e stack only — see `isRateLimitDisabledForLocalStack()`.
         if (isRateLimitDisabledForLocalStack()) return next();
-        const ip = extractClientIp(c.req.raw);
-        // H5 hop-count detector: emits the raw XFF chain + the IP we extracted,
-        // so a known-source request can confirm the TRUSTED_PROXY_HOPS offset in
-        // client-ip.ts (which names this line as its detector — if `clientIp`
-        // starts showing a Google infra IP or `unknown`, the hop count moved).
-        //
-        // At DEBUG, not info: the offset was verified and the fix shipped
-        // 2026-07-21 (docs/tech-debt.md), and every route on this service
-        // carries a rate limit — so at info this logged a client IP on
-        // literally every request. Kept rather than deleted so the detector
-        // survives; raise the log level to re-arm it.
-        logger.debug(
-            {
-                requestId: c.get('requestId'),
-                xff: c.req.header('x-forwarded-for') ?? null,
-                cfConnectingIp: c.req.header('cf-connecting-ip') ?? null,
-                clientIp: ip,
-            },
-            '[rate-limit] client-ip diagnostic',
-        );
-        // The detector the debug line above cannot be, because it is off by
-        // default. `'unknown'` is a real bucket, so an unresolvable address does
-        // not fail open — it collapses every such caller into ONE bucket and
-        // turns a per-IP limit into a platform-wide one. That is what shipped
-        // with the Cloudflare cutover (#912) and went unnoticed for a day: no
-        // error, no 5xx, just `write` (10 per 15 min) applying to everybody at
-        // once. Warned unconditionally so the next topology move announces
-        // itself instead of being diagnosed from a `wrangler tail`.
-        if (ip === 'unknown') {
-            logger.warn(
-                { requestId: c.get('requestId'), source: process.env.CLIENT_IP_SOURCE ?? 'xff' },
-                '[rate-limit] client IP unresolvable — this caller shares one bucket with every other unresolvable caller',
-            );
+
+        let bucketIdentity: string;
+        if (customKey) {
+            bucketIdentity = customKey;
+        } else {
+            // Authenticated routes run `requireAuth()` / `optionalAuth()` before
+            // `rateLimit()`. Keying by verified `viewerUid` isolates every
+            // signed-in user from shared NATs, mobile carriers, and Cloudflare
+            // Worker SSR egress (`2a06:98c0:3600::103`), and prevents an
+            // anonymous flood on public routes from starving signed-in creators.
+            const viewerUid = c.get('viewerUid');
+            if (viewerUid) {
+                bucketIdentity = `uid_${viewerUid}`;
+            } else {
+                const ip = resolveRateLimitIp(c.req.raw);
+                // H5 hop-count detector: emits the raw XFF chain + the IP we extracted,
+                // so a known-source request can confirm the TRUSTED_PROXY_HOPS offset in
+                // client-ip.ts (which names this line as its detector — if `clientIp`
+                // starts showing a Google infra IP or `unknown`, the hop count moved).
+                //
+                // At DEBUG, not info: the offset was verified and the fix shipped
+                // 2026-07-21 (docs/tech-debt.md), and every route on this service
+                // carries a rate limit — so at info this logged a client IP on
+                // literally every request. Kept rather than deleted so the detector
+                // survives; raise the log level to re-arm it.
+                logger.debug(
+                    {
+                        requestId: c.get('requestId'),
+                        xff: c.req.header('x-forwarded-for') ?? null,
+                        cfConnectingIp: c.req.header('cf-connecting-ip') ?? null,
+                        forwardedClientIp: c.req.header(FORWARDED_CLIENT_IP_HEADER) ?? null,
+                        clientIp: ip,
+                    },
+                    '[rate-limit] client-ip diagnostic',
+                );
+                // The detector the debug line above cannot be, because it is off by
+                // default. `'unknown'` is a real bucket, so an unresolvable address does
+                // not fail open — it collapses every such caller into ONE bucket and
+                // turns a per-IP limit into a platform-wide one. That is what shipped
+                // with the Cloudflare cutover (#912) and went unnoticed for a day: no
+                // error, no 5xx, just `write` (10 per 15 min) applying to everybody at
+                // once. Warned unconditionally so the next topology move announces
+                // itself instead of being diagnosed from a `wrangler tail`.
+                if (ip === 'unknown') {
+                    logger.warn(
+                        { requestId: c.get('requestId'), source: process.env.CLIENT_IP_SOURCE ?? 'xff' },
+                        '[rate-limit] client IP unresolvable — this caller shares one bucket with every other unresolvable caller',
+                    );
+                }
+                bucketIdentity = rateLimitIpKey(ip);
+            }
         }
-        const key = `ratelimit_${bucketFor(options)}_${customKey || rateLimitIpKey(ip)}`;
+
+        const key = `ratelimit_${bucketFor(options)}_${bucketIdentity}`;
         const result = await checkRateLimit(key, options, c.get('requestId'));
         if (!result.allowed) {
             return c.json(

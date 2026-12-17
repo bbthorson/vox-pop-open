@@ -151,6 +151,15 @@ function sanitizeIp(raw: string | null | undefined): string {
 }
 
 /**
+ * Validate and normalize a raw IP string to an IPv4/IPv6 literal or `'unknown'`.
+ * Exported so trusted first-party proxy headers go through the exact same
+ * validation and non-routable filtering as `CF-Connecting-IP` / `X-Forwarded-For`.
+ */
+export function sanitizeClientIp(raw: string | null | undefined): string {
+    return sanitizeIp(raw);
+}
+
+/**
  * The rate-limit bucket for a client address: an IPv4 address as it is, an IPv6
  * address reduced to its /64 prefix (`2001:db8:1:2::`).
  *

@@ -41,10 +41,11 @@ import {
     getJson,
     resolveBearerToken,
     setBearerTokenResolver,
+    setClientIpResolver,
     withQuery,
 } from './server-proxy-transport';
 
-export { ServerProxyHttpError, setBearerTokenResolver };
+export { ServerProxyHttpError, setBearerTokenResolver, setClientIpResolver };
 
 /**
  * Fetch a single prompt (`GET /api/v1/prompts/{id}` → `PromptSummaryView`;

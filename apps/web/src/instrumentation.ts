@@ -1,7 +1,8 @@
 import type { Instrumentation } from 'next';
 import { reportError } from 'shared/observability/report-error';
 import { setRouteResolver } from '@vox-pop/bff-client/server-proxy-timing';
-import { setBearerTokenResolver } from '@vox-pop/bff-client/server-proxy-http';
+import { setBearerTokenResolver, setClientIpResolver } from '@vox-pop/bff-client/server-proxy-http';
+import { extractClientIp } from '@vox-pop/bff-client/rate-limit';
 import { SESSION_COOKIE_NAME } from '@vox-pop/bff-client/constants';
 
 /**
@@ -54,6 +55,21 @@ export function register(): void {
 
     try {
       return (await cookies()).get(SESSION_COOKIE_NAME)?.value ?? null;
+    } catch {
+      return null;
+    }
+  });
+
+  /**
+   * Forward the visitor's real client IP on upstream BFF reads so anonymous /
+   * optional-auth SSR calls don't collapse onto Cloudflare Workers' shared
+   * egress address (`2a06:98c0:3600::103`).
+   */
+  setClientIpResolver(async () => {
+    try {
+      const { headers } = await import('next/headers');
+      const ip = extractClientIp({ headers: await headers() });
+      return ip === 'unknown' ? null : ip;
     } catch {
       return null;
     }

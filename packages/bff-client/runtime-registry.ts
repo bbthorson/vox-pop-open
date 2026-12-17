@@ -36,6 +36,7 @@
 type Registry = {
     routeResolver?: (() => string | Promise<string>) | null;
     bearerTokenResolver?: (() => string | null | Promise<string | null>) | null;
+    clientIpResolver?: (() => string | null | Promise<string | null>) | null;
 };
 
 const REGISTRY_KEY = Symbol.for('@vox-pop/bff-client.runtime-registry');

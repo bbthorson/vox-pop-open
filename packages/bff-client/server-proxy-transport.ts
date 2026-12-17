@@ -1,6 +1,7 @@
 import 'server-only';
 import { z } from 'zod';
 import { runtimeRegistry } from './runtime-registry';
+import { resolveSystemAuthToken } from './system-auth-token';
 
 /**
  * The RSC read path's base URL, served by the Vox Pop BFF.
@@ -18,6 +19,7 @@ function bffBase(): string {
 }
 
 type BearerTokenResolver = () => string | null | Promise<string | null>;
+type ClientIpResolver = () => string | null | Promise<string | null>;
 
 /**
  * Register how to obtain the caller's session token for upstream BFF calls.
@@ -31,6 +33,18 @@ export function setBearerTokenResolver(resolver: BearerTokenResolver): void {
 }
 
 /**
+ * Register how to obtain the incoming visitor's client IP for upstream BFF calls.
+ *
+ * Worker-to-Worker `fetch()` requests arrive at the BFF with Cloudflare's shared
+ * egress IP (`2a06:98c0:3600::103`), collapsing every anonymous public SSR read
+ * into one 60/min bucket. Forwarding the visitor's real IP alongside this
+ * Worker's system-auth secret lets the BFF bucket per visitor instead.
+ */
+export function setClientIpResolver(resolver: ClientIpResolver): void {
+    runtimeRegistry().clientIpResolver = resolver;
+}
+
+/**
  * Resolve the bearer token this request should carry upstream (raw token, no `Bearer ` prefix).
  */
 export async function resolveBearerToken(): Promise<string | null> {
@@ -41,6 +55,20 @@ export async function resolveBearerToken(): Promise<string | null> {
     } catch {
         // A request context that cannot produce a token is an anonymous read,
         // not an error. Never let credential lookup break the fetch.
+        return null;
+    }
+}
+
+/**
+ * Resolve the incoming visitor's client IP (or null when unavailable / `'unknown'`).
+ */
+export async function resolveClientIp(): Promise<string | null> {
+    const clientIpResolver = runtimeRegistry().clientIpResolver;
+    if (!clientIpResolver) return null;
+    try {
+        const ip = (await clientIpResolver())?.trim();
+        return ip && ip !== 'unknown' ? ip : null;
+    } catch {
         return null;
     }
 }
@@ -103,11 +131,19 @@ export async function getJson<S extends z.ZodTypeAny>(
     // NEVER read the host from incoming request headers — SSRF / Host Header Injection vector.
     const base = bffBase();
 
-    const token = await resolveBearerToken();
-    const authHeader = token ? `Bearer ${token}` : null;
+    const [token, clientIp] = await Promise.all([resolveBearerToken(), resolveClientIp()]);
+    const headers: Record<string, string> = {};
+    if (token) headers.authorization = `Bearer ${token}`;
+    if (clientIp) {
+        const systemToken = resolveSystemAuthToken(['web', 'public']);
+        if (systemToken) {
+            headers['x-voxpop-client-ip'] = clientIp;
+            headers['x-system-auth'] = systemToken;
+        }
+    }
 
     const res = await fetch(`${base}${path}`, {
-        headers: authHeader ? { authorization: authHeader } : {},
+        headers,
         cache: 'no-store',
         signal: AbortSignal.timeout(15_000),
     });
