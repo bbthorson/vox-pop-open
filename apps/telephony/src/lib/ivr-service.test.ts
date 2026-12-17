@@ -309,11 +309,112 @@ describe('handleIncomingCall', () => {
 });
 
 describe('handleDigitInput', () => {
-    it('records against the prompt behind the dialed extension', async () => {
+    it('plays the extension prompt audio and records against its post id', async () => {
+        routeApi({
+            '/api/v1/system/voicemail/routing': {
+                success: true,
+                data: {
+                    default: DEFAULT_TARGET,
+                    options: [{ ...EXT_TARGET, audioUrl: 'https://cdn/ext.mp3' }],
+                },
+            },
+        });
+
         const actions = await ivr.handleDigitInput({ userId: 'owner', digits: '101' });
+
+        expect(actions).toContainEqual({ type: 'play', url: 'https://cdn/ext.mp3' });
+        expect(actions.some((a) => a.type === 'say' && a.text.includes(EXT_TARGET.title))).toBe(false);
 
         const record = actions.find((a) => a.type === 'record');
         expect(record?.type === 'record' && record.actionUrl).toContain(`promptPostId=${EXT_TARGET.postId}`);
+    });
+
+    it('plays the mp3 rendition when the extension prompt audio is not directly Twilio-playable', async () => {
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
+        routeApi({
+            '/api/v1/system/voicemail/routing': {
+                success: true,
+                data: {
+                    default: DEFAULT_TARGET,
+                    options: [{ ...EXT_TARGET, audioUrl: ANTIPHONY_AUDIO }],
+                },
+            },
+        });
+        vi.mocked(isTwilioPlayable).mockImplementation(async (url: string) => url.includes('format=mp3'));
+
+        try {
+            const actions = await ivr.handleDigitInput({ userId: 'owner', digits: '101' });
+            const played = actions.find((a) => a.type === 'play');
+            const url = played?.type === 'play' ? played.url : '';
+
+            expect(url).toContain('api.antiphony.dev/api/v1/audio');
+            expect(new URL(url).searchParams.get('format')).toBe('mp3');
+            expect(new URL(url).searchParams.get('url')).toBe('blobs/voxpop/bafkreiabc');
+            expect(actions.some((a) => a.type === 'say' && a.text.includes(EXT_TARGET.title))).toBe(false);
+        } finally {
+            vi.stubEnv('ANTIPHONY_RENDITIONS', undefined);
+        }
+    });
+
+    it('warms the rendition cache via defer and speaks the title when the rendition is not ready yet', async () => {
+        vi.stubEnv('ANTIPHONY_RENDITIONS', 'true');
+        routeApi({
+            '/api/v1/system/voicemail/routing': {
+                success: true,
+                data: {
+                    default: DEFAULT_TARGET,
+                    options: [{ ...EXT_TARGET, audioUrl: ANTIPHONY_AUDIO }],
+                },
+            },
+        });
+        vi.mocked(isTwilioPlayable).mockResolvedValue(false);
+        const warm = vi.fn().mockResolvedValue({ ok: true });
+        vi.stubGlobal('fetch', warm);
+        const defer = vi.fn();
+
+        try {
+            const actions = await ivr.handleDigitInput({ userId: 'owner', digits: '101', defer });
+
+            expect(actions.some((a) => a.type === 'play')).toBe(false);
+            expect(actions).toContainEqual({ type: 'say', text: EXT_TARGET.title });
+            expect(actions).toContainEqual({ type: 'say', text: 'Please leave a message.' });
+            expect(warm).toHaveBeenCalledWith(
+                expect.stringContaining('format=mp3'),
+                expect.objectContaining({ method: 'HEAD' }),
+            );
+            expect(defer).toHaveBeenCalledWith(expect.any(Promise));
+        } finally {
+            vi.stubEnv('ANTIPHONY_RENDITIONS', undefined);
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('speaks the title and records when the extension prompt has no audio', async () => {
+        const actions = await ivr.handleDigitInput({ userId: 'owner', digits: '101' });
+
+        expect(actions.some((a) => a.type === 'play')).toBe(false);
+        expect(actions).toContainEqual({ type: 'say', text: EXT_TARGET.title });
+        expect(actions).toContainEqual({ type: 'say', text: 'Please leave a message.' });
+
+        const record = actions.find((a) => a.type === 'record');
+        expect(record?.type === 'record' && record.actionUrl).toContain(`promptPostId=${EXT_TARGET.postId}`);
+    });
+
+    it('announces organization team access after the prompt audio and before recording', async () => {
+        routeApi({
+            '/api/v1/system/voicemail/routing': {
+                success: true,
+                data: {
+                    default: DEFAULT_TARGET,
+                    options: [{ ...EXT_TARGET, audioUrl: 'https://cdn/ext.mp3', orgName: 'Vergecast' }],
+                },
+            },
+        });
+
+        const actions = await ivr.handleDigitInput({ userId: 'owner', digits: '101' });
+
+        expect(actions.map((a) => a.type)).toEqual(['play', 'say', 'record']);
+        expect(actions[1]).toEqual({ type: 'say', text: "Your reply goes to Vergecast's team." });
     });
 
     it('falls back to the default prompt on an unknown extension rather than dropping the caller', async () => {

@@ -72,6 +72,7 @@ app.post('/handle-input', requireTwilioSignature(), async (c) => {
     const ctx: DigitInputContext = {
         userId: c.req.query('userId') ?? '',
         digits: params.get('Digits') ?? '',
+        defer: deferFor(c),
     };
 
     try {

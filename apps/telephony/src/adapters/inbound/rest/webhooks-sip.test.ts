@@ -108,6 +108,32 @@ describe('POST /webhooks/sip — Twilio signature auth', () => {
     });
 });
 
+describe('POST /webhooks/sip/handle-input', () => {
+    it('routes validly-signed digits with defer and serializes Play + Record TwiML', async () => {
+        vi.mocked(ivrServiceMod.ivrService.handleDigitInput).mockResolvedValue([
+            { type: 'play', url: 'https://api.antiphony.dev/api/v1/audio?url=blobs%2Fapp%2Fcid&format=mp3' },
+            { type: 'record', actionUrl: '/webhooks/sip/record?promptPostId=p1&ownerUid=u-1', maxLengthSeconds: 180 },
+        ]);
+
+        const res = await signedPost('/webhooks/sip/handle-input?userId=u-1', {
+            Digits: '123',
+        });
+
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toContain('text/xml');
+        const text = await res.text();
+        expect(text).toContain('<Play>https://api.antiphony.dev/api/v1/audio?url=blobs%2Fapp%2Fcid&amp;format=mp3</Play>');
+        expect(text).toContain('<Record ');
+        expect(ivrServiceMod.ivrService.handleDigitInput).toHaveBeenCalledWith(
+            expect.objectContaining({
+                userId: 'u-1',
+                digits: '123',
+                defer: expect.any(Function),
+            }),
+        );
+    });
+});
+
 describe('POST /webhooks/sip/verify-callback', () => {
     it('returns 403 without a signature', async () => {
         const res = await app().request('/webhooks/sip/verify-callback?uid=u-1', {

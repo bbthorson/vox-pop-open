@@ -433,11 +433,18 @@ export class IvrService {
         const selected = routing.options.find((o) => o.extension === ctx.digits);
 
         if (selected) {
-            const actions: IvrAction[] = [
-                { type: 'say', text: `Recording your answer for: ${selected.title}. Beep.` },
-            ];
+            const audioAction = selected.audioUrl
+                ? await this.resolvePromptAudio(selected.audioUrl, ctx.defer)
+                : null;
+
+            const actions: IvrAction[] = audioAction
+                ? [audioAction]
+                : [
+                      ...(selected.title ? [{ type: 'say' as const, text: selected.title }] : []),
+                      { type: 'say', text: 'Please leave a message.' },
+                  ];
             if (selected.orgName) {
-                actions.splice(1, 0, {
+                actions.push({
                     type: 'say',
                     text: `Your reply goes to ${selected.orgName}'s team.`,
                 });

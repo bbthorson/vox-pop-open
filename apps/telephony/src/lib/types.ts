@@ -74,6 +74,12 @@ export interface DigitInputContext {
     userId: string;
     /** The extension the caller keyed in (variable length, `#`-terminated). */
     digits: string;
+    /**
+     * Registers best-effort work that must outlive the response (the rendition
+     * cache warm). Optional so tests and callers without a runtime context can
+     * omit it; see `lib/after-response.ts`.
+     */
+    defer?: Defer;
 }
 
 export interface RecordingCompleteContext {
