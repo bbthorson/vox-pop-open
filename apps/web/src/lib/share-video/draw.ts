@@ -28,7 +28,8 @@ import {
  * The composition (`layout.ts` has the geometry and why):
  *
  *   - header: `@handle asks`, and the Vox Pop lockup — the app tile and the
- *     Arvo wordmark, as the site header draws them — on the right
+ *     Arvo wordmark, as the site header draws them — on the right, until the
+ *     end card's sign-off lockup takes over from it (one logo at a time)
  *   - the question in Arvo, set as large as its length allows: the hook, and
  *     what the first frame (the feed's poster) leads with
  *   - one solid brand-red listen dot holding the avatar (or, with none, a
@@ -335,7 +336,13 @@ export function drawShareVideoFrame(
     ctx.fillStyle = C.muted;
     ctx.font = `400 ${m.handleSize}px ${body}`;
     ctx.fillText(' asks', L.side + P.handleWidth, L.headerBaseline);
-    drawLockup(ctx, L.width - L.side - P.markWidth, L.headerBaseline, m.markSize, P.markFont);
+    // The header lockup hands over to the end card's sign-off: it fades out
+    // as the sign-off fades in, so the brand is on screen once, never twice.
+    if (outro.text < 1) {
+        ctx.globalAlpha = 1 - outro.text;
+        drawLockup(ctx, L.width - L.side - P.markWidth, L.headerBaseline, m.markSize, P.markFont);
+        ctx.globalAlpha = 1;
+    }
 
     // --- The question ----------------------------------------------------
     ctx.fillStyle = C.ink;

@@ -426,7 +426,9 @@ read them as descriptions of the tree.**
     `docs/ux-audit-apps-public-2026-07.md` (capture surface)
 *   **Decisions:** `docs/decisions/` · **Test accounts:** `docs/testing/`
 *   **`infra/`:** deployed infrastructure that is not an app — currently
-    `infra/did-web/`, the `.well-known/did.json` document backing the app DID.
+    `infra/did-web/`, the `.well-known/did.json` document backing the app DID,
+    and `infra/r2-avatars-cors/`, the avatar bucket's CORS policy (applied by
+    hand).
 
 ### 5. History
 Completed migrations, execution logs and snapshot audits live in

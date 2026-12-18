@@ -10,6 +10,7 @@ import { asUser } from '../../../testing/requests.js';
  */
 
 const save = vi.fn();
+const loadUserProfile = vi.fn();
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>
     import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
@@ -24,6 +25,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     avatarStore: { save, publicUrl: (key: string) => `https://avatars.example/${key}` },
+    loadUserProfile,
 }));
 
 const { app } = await import('../../../app.js');
@@ -96,5 +98,82 @@ describe('POST /api/v1/users/me/avatar', () => {
 
         expect(res.status).toBe(400);
         expect(save).not.toHaveBeenCalled();
+    });
+});
+
+describe('GET /api/v1/users/me/avatar', () => {
+    const get = (headers: Record<string, string> = asUser('u-1')) =>
+        app().request('/api/v1/users/me/avatar', { headers });
+
+    const imageResponse = (type = 'image/png', bytes = 16) =>
+        new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': type } });
+
+    beforeEach(() => {
+        vi.stubEnv('AVATAR_PUBLIC_BASE_URL', 'https://avatars.example');
+    });
+
+    it('401s without auth', async () => {
+        const res = await get({});
+        expect(res.status).toBe(401);
+    });
+
+    it("serves the viewer's avatar bytes from the avatar bucket", async () => {
+        loadUserProfile.mockResolvedValue({ id: 'u-1', avatarUrl: 'https://avatars.example/avatars/u-1_1.png' });
+        const fetchMock = vi.fn().mockResolvedValue(imageResponse('image/png', 32));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await get();
+
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('image/png');
+        expect(res.headers.get('cache-control')).toBe('private, no-store');
+        expect((await res.arrayBuffer()).byteLength).toBe(32);
+        expect(loadUserProfile).toHaveBeenCalledWith('u-1');
+        expect(String(fetchMock.mock.calls[0]![0])).toBe('https://avatars.example/avatars/u-1_1.png');
+        expect(fetchMock.mock.calls[0]![1]).toMatchObject({ redirect: 'manual' });
+    });
+
+    it('serves a Bluesky CDN avatar', async () => {
+        loadUserProfile.mockResolvedValue({ id: 'u-1', avatarUrl: 'https://cdn.bsky.app/img/avatar/plain/did:plc:x/abc@jpeg' });
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(imageResponse('image/jpeg')));
+
+        const res = await get();
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('image/jpeg');
+    });
+
+    it('404s, without fetching, when the avatar is on any other host', async () => {
+        // avatarUrl is user-editable: this is what keeps the route from being a proxy.
+        loadUserProfile.mockResolvedValue({ id: 'u-1', avatarUrl: 'https://169.254.169.254/latest/meta-data' });
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+
+        const res = await get();
+        expect(res.status).toBe(404);
+        expect((await res.json()).error.code).toBe('NO_AVATAR');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('404s when the viewer has no avatar', async () => {
+        loadUserProfile.mockResolvedValue({ id: 'u-1' });
+        const res = await get();
+        expect(res.status).toBe(404);
+    });
+
+    it('502s on a non-image or an SVG upstream', async () => {
+        loadUserProfile.mockResolvedValue({ id: 'u-1', avatarUrl: 'https://avatars.example/avatars/u-1_1.png' });
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(imageResponse('text/html')));
+        expect((await get()).status).toBe(502);
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(imageResponse('image/svg+xml')));
+        expect((await get()).status).toBe(502);
+    });
+
+    it('502s on an image over the 5 MB cap', async () => {
+        loadUserProfile.mockResolvedValue({ id: 'u-1', avatarUrl: 'https://avatars.example/avatars/u-1_1.png' });
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(imageResponse('image/png', 5 * 1024 * 1024 + 1)));
+        const res = await get();
+        expect(res.status).toBe(502);
+        expect((await res.json()).error.code).toBe('AVATAR_UNAVAILABLE');
     });
 });

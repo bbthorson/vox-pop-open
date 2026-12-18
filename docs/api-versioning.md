@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-18
+last_validated: 2026-12-18
 ---
 
 # Public API versioning and stability
@@ -18,9 +18,10 @@ same rules. The reasoning is in `specs/drafts/public-api-spec.md`
 contract. It is filtered from the full document by
 `apps/vox-pop-api/src/lib/public-openapi.ts`: the operations that accept the
 `api` audience, plus operations that admit anonymous callers and are flagged
-`x-voxpop-public`. Those are the key exchange, the export's download link, and
-the three calls the embed widget makes (`getPrompt`, `getPublicProfile`,
-`uploadPendingAudio`). For a flagged `optionalAuth()` route only the anonymous
+`x-voxpop-public`. Those are the key exchange, the export's download link, the
+inbound webhook ingest (`ingestInboundWebhookAudio`, which authenticates with
+its own webhook token rather than a bearer), and the three calls the embed
+widget makes (`getPrompt`, `getPublicProfile`, `uploadPendingAudio`). For a flagged `optionalAuth()` route only the anonymous
 call is covered; its first-party bearer branch is not part of the contract.
 
 The open-source embed (`apps/embed`, with `packages/brand-ui`, published as the

@@ -36,9 +36,9 @@ import { NumberKindSchema } from 'shared/types/records';
  *
  * `requireCreatorPro()` guards the two routes that SPEND: `POST /` buys or
  * binds a number and opens a PSTN path, and `POST /verify` places a billed
- * outbound call. Both `tier: 'free'` (shared number) and `tier: 'paid'`
- * (dedicated) setups are gated — the body field below is the *record* tier,
- * shared vs dedicated, and says nothing about what the account pays. Per-minute
+ * outbound call. Both `numberKind: 'shared'` and `numberKind: 'dedicated'`
+ * setups are gated — the body field below is the kind of number, shared vs
+ * dedicated, and says nothing about what the account pays. Per-minute
  * PSTN billing applies to the shared number too, which is why the free
  * forwarding path is gated rather than merely capped.
  *

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-18
+last_validated: 2026-12-18
 ---
 
 # Dedicated phone hotline
@@ -14,9 +14,10 @@ straight from the number that was dialled.
 ## Where it's accessed
 
 Same wizard as [call forwarding](telephony-call-forwarding.md) — the creator
-picks "Dedicated Number" instead of the shared one, which sends `tier: 'paid'` in
-the setup body (the **record** tier — shared vs. dedicated — not the account
-plan). Served by
+picks "Dedicated Number" instead of the shared one, which sends
+`numberKind: 'dedicated'` in the setup body (the kind of number — shared vs.
+dedicated, `NumberKindSchema` in `packages/shared/types/records.ts` — not the
+account plan). Served by
 [`call-forwarding.ts`](../../apps/telephony/src/adapters/inbound/rest/call-forwarding.ts);
 the switch constant lives in
 [`packages/shared/types/channels.ts`](../../packages/shared/types/channels.ts).
@@ -45,7 +46,7 @@ until the flow has been tested end-to-end.
 | Half | Where | What it does |
 | --- | --- | --- |
 | `DEDICATED_NUMBERS_ENABLED` | [`packages/shared/types/channels.ts`](../../packages/shared/types/channels.ts) | Greys the affordance out in the UI, and hides the failed-state "Upgrade" button — which would otherwise delete a working config before navigating |
-| `TELEPHONY_DEDICATED_NUMBERS_ENABLED` | env var on the telephony Cloudflare Worker (`vox-pop-telephony`) | 503s a `tier: 'paid'` setup regardless of what the browser sends |
+| `TELEPHONY_DEDICATED_NUMBERS_ENABLED` | env var on the telephony Cloudflare Worker (`vox-pop-telephony`) | 503s a `numberKind: 'dedicated'` setup regardless of what the browser sends |
 
 **The env var is the enforcing half.** The constant is client-side and advisory;
 flipping only it would grey in a button that still 503s.

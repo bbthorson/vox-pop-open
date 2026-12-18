@@ -45,6 +45,14 @@ export interface ShareVideoInput {
     handle: string;
     title: string;
     avatarUrl: string | null;
+    /**
+     * Fetches the creator's avatar bytes from the BFF's `GET /users/me/avatar`,
+     * which is same-CORS as `fetchAudio`. The avatar hosts send no CORS headers,
+     * so without this the direct load below fails and the dot shows the
+     * speaking glyph instead of the creator's face. Optional: absent, only the
+     * direct load is tried.
+     */
+    fetchAvatar?: (signal: AbortSignal) => Promise<Blob>;
     /** Antiphony's 0–1 waveform peaks, when it has produced them. */
     waveformPeaks: readonly number[] | undefined;
     /** Antiphony's time-coded transcript, when it has produced one. */
@@ -145,21 +153,44 @@ async function loadFonts(fonts: ShareVideoFonts): Promise<void> {
     }
 }
 
+/** A decoded avatar and its pixel size, for the square crop in `drawFace`. */
+interface LoadedAvatar {
+    image: CanvasImageSource;
+    width: number;
+    height: number;
+}
+
 /**
- * The creator's avatar, or null (the dot then shows initials). Requested with
- * CORS so drawing it cannot taint the canvas — a tainted canvas makes
- * `new VideoFrame(canvas)` throw. A host that does not send CORS headers simply
- * fails to load here, and the video falls back to initials.
+ * The creator's avatar, or null (the dot then shows the speaking glyph).
+ *
+ * Whatever is drawn must not taint the canvas — a tainted canvas makes
+ * `new VideoFrame(canvas)` throw. So it is read either as bytes from the BFF
+ * (`fetchAvatar`, the path that works: the avatar hosts send no CORS headers)
+ * or, failing that, as an image requested with CORS from its own URL, which
+ * works only on a host that does send them. Neither failing is an error: the
+ * video is still worth making without a face.
  */
-async function loadAvatar(url: string | null): Promise<HTMLImageElement | null> {
+async function loadAvatar(input: ShareVideoInput, signal: AbortSignal): Promise<LoadedAvatar | null> {
+    const url = input.avatarUrl;
     if (!url) return null;
+    if (input.fetchAvatar && typeof createImageBitmap === 'function') {
+        try {
+            const blob = await input.fetchAvatar(signal);
+            const bitmap = await createImageBitmap(blob);
+            if (bitmap.width > 0 && bitmap.height > 0) {
+                return { image: bitmap, width: bitmap.width, height: bitmap.height };
+            }
+        } catch {
+            // Fall through to the direct load.
+        }
+    }
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.decoding = 'async';
     img.src = url;
     try {
         await img.decode();
-        return img.naturalWidth > 0 ? img : null;
+        return img.naturalWidth > 0 ? { image: img, width: img.naturalWidth, height: img.naturalHeight } : null;
     } catch {
         return null;
     }
@@ -255,7 +286,7 @@ export async function renderShareVideo(
     const [mb, audio, avatar] = await Promise.all([
         import('mediabunny'),
         loadAudio(input.fetchAudio, signal),
-        loadAvatar(input.avatarUrl),
+        loadAvatar(input, signal),
         loadFonts(fonts),
     ]);
     throwIfAborted(signal);
@@ -280,8 +311,8 @@ export async function renderShareVideo(
     const meta: ShareVideoFrameMeta = {
         handle: input.handle.replace(/^@/, ''),
         title: input.title,
-        avatar,
-        avatarSize: avatar ? { width: avatar.naturalWidth, height: avatar.naturalHeight } : null,
+        avatar: avatar?.image ?? null,
+        avatarSize: avatar ? { width: avatar.width, height: avatar.height } : null,
         segments: layoutCaptions(ctx, input.segments ?? [], fonts, format.id),
         link: input.link,
         fonts,

@@ -114,6 +114,9 @@ export function promptAudioPath(promptId: string): string {
     return `/prompts/${encodeURIComponent(promptId)}/audio`;
 }
 
+/** The BFF route that serves the viewer's own avatar bytes (see `fetchAvatar`). */
+export const AVATAR_PATH = '/users/me/avatar';
+
 export function shareVideoInput(
     prompt: PromptView,
     authenticatedApi: Pick<AuthenticatedApi, 'getBlob'>,
@@ -125,6 +128,8 @@ export function shareVideoInput(
         handle,
         title: prompt.record.title,
         avatarUrl: prompt.author?.avatarUrl ?? null,
+        // Only the author can render, so "the author's avatar" is the viewer's own.
+        fetchAvatar: async (signal) => authenticatedApi.getBlob(AVATAR_PATH, { signal }),
         waveformPeaks: prompt.record.waveformPeaks,
         segments: prompt.transcriptSegments,
         link: endCardLink(promptPublicUrl(prompt), handle),
