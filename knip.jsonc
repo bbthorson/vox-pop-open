@@ -12,7 +12,20 @@
   // until the report stops changing. (Worked example: deleting the unused
   // DynamicAudioPlayer wrapper on 2026-07-28 orphaned AudioPlayer.tsx behind
   // it — knip could not see the second layer until the first was gone.)
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+
+  // knip 6 reports an export that is only used inside its own file (a Zod
+  // schema exported next to the `z.infer` type built from it, say). The
+  // `export` keyword there is redundant but harmless, and knip 5 did not
+  // report it; this keeps the weekly report to exports nothing reads.
+  "ignoreExportsUsedInFile": true,
+
+  // The mobile screen tests alias `lucide-react-native` to this stub
+  // (apps/mobile/vitest.screens.config.ts). knip does not follow Vite
+  // aliases, so it sees none of the stub's exports imported.
+  "ignoreIssues": {
+    "apps/mobile/src/test/lucide.tsx": ["exports"]
+  },
 
   "workspaces": {
     ".": {
@@ -20,8 +33,7 @@
         "eslint-rules/*.mjs",
         "scripts/*.{mjs,ts}",
         "vitest-config/wire-contract.ts"
-      ],
-      "ignoreBinaries": ["wrangler"]
+      ]
     },
 
     "apps/web": {
@@ -33,7 +45,7 @@
         "src/sw-template.js",
         "e2e/**/*.spec.ts"
       ],
-      "ignoreDependencies": ["@atproto/jwk-jose", "esbuild"]
+      "ignoreDependencies": ["@atproto/jwk-jose"]
     },
 
     "apps/embed": {
@@ -41,37 +53,25 @@
       "ignoreDependencies": ["preact"]
     },
 
-    "apps/public": {
-      "ignoreDependencies": ["cloudflare"]
-    },
-
     "apps/vox-pop-api": {
       "entry": ["scripts/generate-*.mjs"],
       "ignoreBinaries": ["gcloud"]
     },
 
-    // expo-router does file-system routing over app/; knip has no expo plugin.
-    // app.json wires ./plugins/with-*, src/tw/index.tsx is the styling-firewall
-    // wrapper module, and postcss.config.mjs / src/test/{tw,tw-animated}.tsx
-    // are loaded by Expo CSS / vitest.screens.config.ts.
+    // knip 6's Expo plugin finds index.ts, metro.config.js and postcss.config.mjs
+    // on its own, but not expo-router's file-system routes under app/. app.json
+    // wires ./plugins/with-*, src/tw/index.tsx is the styling-firewall wrapper
+    // module, and src/test/{tw,tw-animated}.tsx are loaded by
+    // vitest.screens.config.ts.
     "apps/mobile": {
       "entry": [
-        "index.ts",
         "app/**/*.{ts,tsx}",
-        "metro.config.js",
-        "postcss.config.mjs",
         "plugins/with-*.js",
         "src/tw/index.tsx",
         "src/test/tw.tsx",
         "src/test/tw-animated.tsx"
       ],
-      "ignoreDependencies": [
-        "@tailwindcss/postcss",
-        "expo-updates",
-        "expo-system-ui",
-        "jsdom"
-      ],
-      "ignoreBinaries": ["maestro"]
+      "ignoreDependencies": ["expo-system-ui"]
     }
   },
 
@@ -95,13 +95,6 @@
     // drop these and the findings become real again.
     "@vox-pop/shared",
     "@vox-pop/hosted",
-
-    // apps/mobile source-imports the pure leaves of these packages by path
-    // (`@vox-pop/ui/lib/utils/get-initials`, `@vox-pop/web-auth/lib/phone-format`),
-    // resolved through tsconfig path mappings. Kept out of apps/mobile/package.json
-    // intentionally so no workspace barrel import can slip in.
-    "@vox-pop/ui",
-    "@vox-pop/web-auth",
 
     // Declared in root package.json purely to force hoisting a single instance across the monorepo.
     "zod",
