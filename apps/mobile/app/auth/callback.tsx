@@ -2,8 +2,15 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { completeAtprotoCallback } from '@/auth/atproto-login';
+import { peekSession } from '@/auth/session-store';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { Text, View } from '@/tw';
+
+/**
+ * How long to wait for the deep link's params before giving up on them. They
+ * normally arrive with the first render; this only covers a mount without them.
+ */
+const PARAMS_GRACE_MS = 1_500;
 
 function firstParam(value: string | string[] | undefined): string | undefined {
     return Array.isArray(value) ? value[0] : value;
@@ -30,6 +37,21 @@ export default function AuthCallback() {
 
     useEffect(() => {
         let active = true;
+
+        // No params (yet). This screen used to treat that as a failed sign-in
+        // and show "did not complete", even when the code arrived a moment
+        // later or the in-app browser path had already signed in. Wait briefly
+        // for them; if they never come, go back without an error, because
+        // nothing here says the sign-in failed.
+        if (!code && !error) {
+            const timer = setTimeout(() => {
+                if (active) router.replace(peekSession() ? '/' : '/login');
+            }, PARAMS_GRACE_MS);
+            return () => {
+                active = false;
+                clearTimeout(timer);
+            };
+        }
 
         void completeAtprotoCallback({ code, error })
             .then((result) => {

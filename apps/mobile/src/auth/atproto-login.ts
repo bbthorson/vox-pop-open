@@ -3,7 +3,13 @@ import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
 import { z } from 'zod';
 import { AUTH_CALLBACK_URL, WEB_URL } from '@/config/app';
-import { encodeVerifier, normalizeHandle, parseCallbackUrl } from './atproto-handoff';
+import {
+    callbackErrorMessage,
+    encodeVerifier,
+    normalizeHandle,
+    parseCallbackUrl,
+    type HandleSuggestion,
+} from './atproto-handoff';
 import { peekSession, saveSession } from './session-store';
 
 /**
@@ -53,8 +59,22 @@ import { peekSession, saveSession } from './session-store';
 const VERIFIER_BYTES = 32;
 const PENDING_VERIFIER_KEY = '@voxpop/pending-atproto-verifier';
 
+const LAST_ACCOUNT_KEY = '@voxpop/last-atproto-account';
+
 let pendingVerifier: string | null = null;
-let inFlightExchange: Promise<AtprotoLoginResult> | null = null;
+/**
+ * The exchange in progress, and the callback it is for. Keyed, because the two
+ * paths that complete a sign-in can see different params: a call for one
+ * callback must never be handed the outcome of another (an earlier failure
+ * included, which is what used to turn a good code into "did not complete").
+ */
+let inFlightExchange: { key: string; promise: Promise<AtprotoLoginResult> } | null = null;
+/**
+ * Who the pending sign-in was started for, remembered on success. In memory
+ * only: losing it to an Android process restart costs the one-tap row, nothing
+ * more.
+ */
+let pendingAccount: LastAccount | null = null;
 
 async function storePendingVerifier(verifier: string): Promise<void> {
     pendingVerifier = verifier;
@@ -169,7 +189,8 @@ export function completeAtprotoCallback(params: {
     code?: string;
     error?: string;
 }): Promise<AtprotoLoginResult> {
-    if (inFlightExchange) return inFlightExchange;
+    const key = params.code ? `code:${params.code}` : `error:${params.error ?? ''}`;
+    if (inFlightExchange?.key === key) return inFlightExchange.promise;
 
     const run = (async (): Promise<AtprotoLoginResult> => {
         if (params.error) {
@@ -177,14 +198,14 @@ export function completeAtprotoCallback(params: {
             if (params.error === 'cancelled') {
                 return { status: 'cancelled' };
             }
-            throw new AtprotoLoginError('Bluesky sign-in did not complete.', params.error);
+            throw new AtprotoLoginError(callbackErrorMessage(params.error), params.error);
         }
 
         if (!params.code) {
             // If `openAuthSessionAsync` already redeemed the code and saved the
             // session before this route mounted, treat it as signed in.
             if (peekSession()) return { status: 'signed-in' };
-            throw new AtprotoLoginError('Bluesky sign-in did not complete.', 'missing_code');
+            throw new AtprotoLoginError(callbackErrorMessage('missing_code'), 'missing_code');
         }
 
         const verifier = await loadPendingVerifier();
@@ -227,21 +248,70 @@ export function completeAtprotoCallback(params: {
             refreshToken,
             user: { uid: user.uid },
         });
+        if (pendingAccount) await rememberLastAccount(pendingAccount);
+        pendingAccount = null;
         return { status: 'signed-in' };
     })();
 
-    inFlightExchange = run;
-    void run.finally(() => {
-        if (inFlightExchange === run) inFlightExchange = null;
-    });
+    const entry = { key, promise: run };
+    inFlightExchange = entry;
+    void run
+        .finally(() => {
+            if (inFlightExchange === entry) inFlightExchange = null;
+        })
+        .catch(() => {
+            // The caller handles the rejection; this chain only cleans up.
+        });
     return run;
 }
+
+/** The account last signed in on this device, for the login screen's one-tap row. */
+export type LastAccount = Pick<HandleSuggestion, 'handle' | 'displayName' | 'avatar'>;
+
+const LastAccountSchema = z.object({
+    handle: z.string().min(1),
+    displayName: z.string().optional(),
+    avatar: z.string().startsWith('https://').optional(),
+});
+
+export async function getLastAccount(): Promise<LastAccount | null> {
+    try {
+        const raw = await AsyncStorage.getItem(LAST_ACCOUNT_KEY);
+        if (!raw) return null;
+        const parsed = LastAccountSchema.safeParse(JSON.parse(raw));
+        return parsed.success ? parsed.data : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Remember who signed in. Not a credential, only what to show: the handle and,
+ * when the typeahead supplied them, the name and avatar. A later write for the
+ * same handle keeps the profile bits it does not carry.
+ */
+async function rememberLastAccount(account: LastAccount): Promise<void> {
+    try {
+        const previous = await getLastAccount();
+        // Undefined fields dropped first, so they do not erase what was kept.
+        const defined = Object.fromEntries(Object.entries(account).filter(([, v]) => v !== undefined));
+        const merged = previous?.handle === account.handle ? { ...previous, ...defined } : defined;
+        await AsyncStorage.setItem(LAST_ACCOUNT_KEY, JSON.stringify(merged));
+    } catch {
+        // Best-effort: the login screen just shows no remembered account.
+    }
+}
+
 
 /**
  * Run the full sign-in. Resolves `'cancelled'` if the user dismissed the
  * browser; throws `AtprotoLoginError` otherwise.
  */
-export async function signInWithAtproto(rawHandle: string): Promise<AtprotoLoginResult> {
+export async function signInWithAtproto(
+    rawHandle: string,
+    /** Name and avatar, when the handle was picked from the typeahead. */
+    profile?: Omit<LastAccount, 'handle'>,
+): Promise<AtprotoLoginResult> {
     const base = requireWebUrl();
 
     const handle = normalizeHandle(rawHandle);
@@ -277,6 +347,7 @@ export async function signInWithAtproto(rawHandle: string): Promise<AtprotoLogin
     // complete the exchange if Android's `openAuthSessionAsync` loses the
     // AppState-vs-Linking race or the OS restarts the process.
     await storePendingVerifier(verifier);
+    pendingAccount = { handle, ...profile };
 
     // 2. Hand off to the browser for PDS consent. Resolves when the browser
     //    navigates to AUTH_CALLBACK_URL — which apps/web's callback redirects

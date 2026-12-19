@@ -1,5 +1,12 @@
-import { describe, it, expect } from 'vitest';
-import { encodeVerifier, normalizeHandle, parseCallbackUrl } from './atproto-handoff';
+import { describe, it, expect, vi } from 'vitest';
+import {
+    callbackErrorMessage,
+    encodeVerifier,
+    normalizeHandle,
+    parseCallbackUrl,
+    parseTypeahead,
+    searchHandles,
+} from './atproto-handoff';
 
 describe('encodeVerifier', () => {
     it('hex-encodes bytes with zero padding', () => {
@@ -91,5 +98,64 @@ describe('normalizeHandle', () => {
         ['@BRAD.Bsky.Social ', 'brad.bsky.social'],
     ])('normalizes %j → %j', (input, expected) => {
         expect(normalizeHandle(input)).toBe(expected);
+    });
+});
+
+describe('callbackErrorMessage', () => {
+    it('names the reason, so a failure on the device is diagnosable', () => {
+        expect(callbackErrorMessage('invalid_session')).toContain('(invalid_session)');
+        expect(callbackErrorMessage('upstream_503')).toBe(
+            'Bluesky sign-in did not complete. Please try again. (upstream_503)',
+        );
+    });
+
+    it('does not suggest retrying what a retry cannot fix', () => {
+        expect(callbackErrorMessage('account_disabled')).not.toContain('try again');
+    });
+});
+
+describe('parseTypeahead', () => {
+    it('keeps did, handle, name and an https avatar', () => {
+        expect(
+            parseTypeahead({
+                actors: [
+                    { did: 'did:plc:a', handle: 'a.bsky.social', displayName: 'A', avatar: 'https://cdn.bsky.app/a' },
+                    { did: 'did:plc:b', handle: 'b.bsky.social', displayName: '', avatar: 'http://insecure/b' },
+                ],
+            }),
+        ).toEqual([
+            { did: 'did:plc:a', handle: 'a.bsky.social', displayName: 'A', avatar: 'https://cdn.bsky.app/a' },
+            { did: 'did:plc:b', handle: 'b.bsky.social' },
+        ]);
+    });
+
+    it('drops malformed actors and invalid handles', () => {
+        expect(parseTypeahead({ actors: [{ did: 'did:plc:a' }, null, { did: 'x', handle: 'handle.invalid' }] })).toEqual([]);
+        expect(parseTypeahead(null)).toEqual([]);
+        expect(parseTypeahead({ actors: 'nope' })).toEqual([]);
+    });
+});
+
+describe('searchHandles', () => {
+    it('skips the lookup under two characters', async () => {
+        const fetchMock = vi.fn();
+        expect(await searchHandles('@a', { fetch: fetchMock })).toEqual([]);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('queries the public AppView with the normalized handle', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(
+            new Response(JSON.stringify({ actors: [{ did: 'did:plc:a', handle: 'alice.bsky.social' }] })),
+        );
+        const found = await searchHandles(' @Alice', { fetch: fetchMock });
+        expect(fetchMock.mock.calls[0][0]).toBe(
+            'https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?q=alice&limit=5',
+        );
+        expect(found).toEqual([{ did: 'did:plc:a', handle: 'alice.bsky.social' }]);
+    });
+
+    it('answers no suggestions rather than throwing', async () => {
+        expect(await searchHandles('alice', { fetch: vi.fn().mockRejectedValue(new Error('offline')) })).toEqual([]);
+        expect(await searchHandles('alice', { fetch: vi.fn().mockResolvedValue(new Response('', { status: 500 })) })).toEqual([]);
     });
 });

@@ -8,6 +8,8 @@ vi.mock('@/auth/atproto-login', () => ({
     completeAtprotoCallback: (params: unknown) => completeAtprotoCallbackMock(params),
 }));
 
+vi.mock('@/auth/session-store', () => ({ peekSession: () => null }));
+
 import AuthCallback from '../../../app/auth/callback';
 
 describe('AuthCallback screen', () => {
@@ -51,5 +53,17 @@ describe('AuthCallback screen', () => {
                 params: { error: 'Sign-in expired before it completed. Please try again.' },
             }),
         );
+    });
+
+    it('does not report a failure when the deep link arrives without params', async () => {
+        vi.useFakeTimers();
+        setParams({});
+
+        render(<AuthCallback />);
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(completeAtprotoCallbackMock).not.toHaveBeenCalled();
+        expect(router.replace).toHaveBeenCalledWith('/login');
+        vi.useRealTimers();
     });
 });
