@@ -141,12 +141,12 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
         expect(res.headers.get('location')).not.toContain('ECONNREFUSED');
     });
 
-    it('deep-links invalid_session for a callback with no flow behind it at all', async () => {
+    it('deep-links flow_mismatch for a callback with no flow behind it at all', async () => {
         // No state the library can read, so no context: the path alone decides.
         fakePds();
         fakeBff();
         const url = deepLink(await callback());
-        expect(url.searchParams.get('error')).toBe('invalid_session');
+        expect(url.searchParams.get('error')).toBe('flow_mismatch');
     });
 
     it('reports a refused consent as cancelled, and other PDS errors as pds_error', async () => {
@@ -159,6 +159,31 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
 
         pds.callback.mockRejectedValueOnce(new OAuthCallbackError(new URLSearchParams({ error: 'server_error' }), undefined, state));
         expect(deepLink(await callback('error=server_error')).searchParams.get('error')).toBe('pds_error');
+    });
+
+    it('names which check failed, so a device failure is diagnosable', async () => {
+        const pds = fakePds();
+        fakeBff();
+        await startMobile();
+        const params = new URLSearchParams({ state: 'k', code: 'c' });
+
+        pds.callback.mockRejectedValueOnce(new OAuthCallbackError(params, 'Unknown authorization session "k"'));
+        expect(deepLink(await callback()).searchParams.get('error')).toBe('state_unknown');
+
+        pds.callback.mockRejectedValueOnce(new OAuthCallbackError(params, 'Issuer mismatch', 'x'));
+        expect(deepLink(await callback()).searchParams.get('error')).toBe('issuer_mismatch');
+
+        // The token endpoint's refusal arrives wrapped, as OAuthResponseError.
+        const refusal = Object.assign(new Error('OAuth "invalid_grant" error'), { error: 'invalid_grant' });
+        pds.callback.mockRejectedValueOnce(OAuthCallbackError.from(refusal, params, 'x'));
+        expect(deepLink(await callback()).searchParams.get('error')).toBe('token_invalid_grant');
+    });
+
+    it('reports a throw on our side, after Bluesky succeeded, as signin_exception', async () => {
+        fakePds();
+        fakeBff({ signin: () => new Response('not json', { status: 200 }) });
+        await startMobile();
+        expect(deepLink(await callback()).searchParams.get('error')).toBe('signin_exception');
     });
 
     it("passes the BFF's sign-in failure through, minting nothing", async () => {

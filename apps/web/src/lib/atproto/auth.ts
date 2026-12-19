@@ -223,7 +223,8 @@ async function completeMobileSignIn(did: string, handle: string, verifier: strin
     } catch (err) {
         // The message stays in the logs: the app shows its own copy.
         logger.error({ err }, '[AT Proto] mobile sign-in failed unexpectedly');
-        return deepLinkRedirect({ error: 'invalid_session' });
+        // Not `invalid_session`: Bluesky's side succeeded, ours threw.
+        return deepLinkRedirect({ error: 'signin_exception' });
     }
 }
 
@@ -237,15 +238,53 @@ const LOGIN_ERROR_REASONS: Partial<Record<SignInErrorEvent['code'], string>> = {
     callback_failed: 'callback_failed',
 };
 
+/**
+ * Which part of a failed mobile callback broke, as the deep link's `error`.
+ *
+ * These used to collapse into one `invalid_session`, which left a failure on a
+ * device with nothing to go on: the app shows the reason code, and these are
+ * the distinctions that point at different fixes. Nothing here is secret (no
+ * token, no state value), only which check failed.
+ *
+ *   - `pds_error`: the authorization server redirected back with an error.
+ *   - `flow_mismatch`: the state was for another callback path or browser.
+ *   - `state_unknown`: no stored sign-in for this state. It expired (ten
+ *     minutes), or this callback was already used once.
+ *   - `state_missing`, `code_missing`, `issuer_mismatch`: a malformed callback.
+ *   - `token_<error>`: the token endpoint refused the code, e.g.
+ *     `token_invalid_grant`.
+ *   - `invalid_session`: anything else.
+ */
+export function mobileCallbackFailureReason(code: SignInErrorEvent['code'], cause: unknown): string {
+    if (code === 'browser_mismatch') return 'flow_mismatch';
+    if (!(cause instanceof OAuthCallbackError)) return 'invalid_session';
+    if (cause.params.get('error') !== null) return 'pds_error';
+    const message = cause.message;
+    if (/Unknown authorization session/i.test(message)) return 'state_unknown';
+    if (/Missing "state"/i.test(message)) return 'state_missing';
+    if (/Missing "code"/i.test(message)) return 'code_missing';
+    if (/issuer|\biss\b/i.test(message)) return 'issuer_mismatch';
+    // A refusal from the token endpoint is an OAuthResponseError, wrapped as the
+    // cause. Duck-typed: the class is not re-exported by the library.
+    const inner: unknown = cause.cause;
+    if (typeof inner === 'object' && inner !== null && 'error' in inner) {
+        const tokenError = (inner as { error: unknown }).error;
+        if (typeof tokenError === 'string' && /^[a-z_]{1,40}$/.test(tokenError)) return `token_${tokenError}`;
+    }
+    return 'invalid_session';
+}
+
 /** A callback that failed before {@link onSignIn}: send each flow back where it started. */
 function onSignInError({ code, cause, request, flow }: SignInErrorEvent): Response {
     if (cause) logger.warn({ err: cause, code }, '[AT Proto] callback failed');
     // apps/mobile, by path: the one thing known even when the state couldn't be
-    // read. The app's vocabulary: `cancelled`, `pds_error`, `invalid_session`.
+    // read. The app's vocabulary: `cancelled`, plus the reasons in
+    // `mobileCallbackFailureReason`.
     if (flow?.callbackPath === MOBILE_CALLBACK_PATH || new URL(request.url).pathname.endsWith(MOBILE_CALLBACK_PATH)) {
         if (code === 'access_denied') return deepLinkRedirect({ error: 'cancelled' });
-        const pdsError = cause instanceof OAuthCallbackError && cause.params.get('error') !== null;
-        return deepLinkRedirect({ error: pdsError ? 'pds_error' : 'invalid_session' });
+        const reason = mobileCallbackFailureReason(code, cause);
+        logger.warn({ err: cause, code, reason }, '[AT Proto] mobile callback failed');
+        return deepLinkRedirect({ error: reason });
     }
     const context = FlowContextSchema.safeParse(flow?.context);
     if (context.success && context.data.mode === 'login-responder') {

@@ -19,10 +19,10 @@ export const dynamic = 'force-dynamic';
  * on the registered deep link or a manual dismiss. That is why mobile has its
  * own redirect URI: `onSignInError` knows it is serving the app from the path
  * alone, even when the flow's state couldn't be read. The vocabulary the app
- * reads: `?code=` on success; `?error=cancelled` for a refused consent,
- * `pds_error` for any other error from the authorization server,
- * `invalid_session` for a code that couldn't be exchanged, and the BFF's reasons
- * for a sign-in or mint that failed. The verifier and the credentials never
+ * reads: `?code=` on success; `?error=cancelled` for a refused consent; which
+ * check failed for a callback that couldn't be completed
+ * (`mobileCallbackFailureReason` in `lib/atproto/auth.ts`); and the BFF's
+ * reasons for a sign-in or mint that failed. The verifier and the credentials never
  * travel over the deep link.
  */
 export async function GET(req: NextRequest) {

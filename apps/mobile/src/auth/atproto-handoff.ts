@@ -96,6 +96,10 @@ export function normalizeHandle(input: string): string {
 const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
     pds_error: 'Bluesky refused the sign-in.',
     invalid_session: 'Sign-in could not be verified. It may have taken too long.',
+    state_unknown: 'Sign-in expired or was already used.',
+    flow_mismatch: 'Sign-in came back to the wrong place.',
+    issuer_mismatch: 'Sign-in came back from a different server than it started on.',
+    signin_exception: 'Bluesky signed you in, but something failed on our side.',
     signin_failed: 'Bluesky signed you in, but we could not find or create your account.',
     misconfig: 'Bluesky signed you in, but the server is misconfigured and cannot start a session.',
     transport: 'Bluesky signed you in, but our server could not be reached.',
