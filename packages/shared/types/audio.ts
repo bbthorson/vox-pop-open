@@ -102,6 +102,9 @@ export {
     type GetPostsQuery,
     PostsViewSchema,
     type PostsView,
+    // 0.20.1: the prompt/reply discriminator, denormalized from `reply` presence.
+    PostKindSchema,
+    type PostKind,
     // NOTE: if you add a line here, you are catching up to an upstream release.
 } from '@antiphony/shared/types/audio';
 

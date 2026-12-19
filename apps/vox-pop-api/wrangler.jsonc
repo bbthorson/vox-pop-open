@@ -299,7 +299,7 @@
     //   npx wrangler secret put PII_ENCRYPTION_KEYS      --name vox-pop-api
     //   npx wrangler secret put PII_BLIND_INDEX_KEY      --name vox-pop-api
     //     (generate with scripts/generate-pii-keys.mjs; keep a copy outside
-    //     Cloudflare — losing them loses every stored phone number and email.
+    //     Cloudflare — losing them loses every stored phone number.
     //     /health reports `piiKeys.ok`.)
     //   npx wrangler secret put MCP_ATPROTO_SECRET       --name vox-pop-api
     //     (32+ random characters, e.g. `openssl rand -base64 48`. Seals MCP

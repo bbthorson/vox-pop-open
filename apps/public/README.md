@@ -91,20 +91,27 @@ Two different mechanisms, and mixing them up is how the migration broke:
 
 ## Deploys
 
-A **Worker with static assets**, built and deployed by **Workers Builds** on
-push — there is no GitHub Actions deploy workflow any more (it was deleted along
-with the embed's). `wrangler deploy` creates the Worker on first run, so there
-is no project to provision by hand.
+A **Worker with static assets**, deployed by the `deploy_public` job in
+`.github/workflows/deploy.yml` after CI passes on `master`, like the other four
+Workers. It runs a clean install scoped to this workspace
+(`npm ci --workspace=apps/public`), then `npm run build:cf -w @vox-pop/public`,
+then `wrangler deploy` with the commit and build time stamped in as vars, and
+checks that `https://voxpop.audio/api/version` reports that commit.
+`wrangler deploy` creates the Worker on first run, so there is no project to
+provision by hand.
 
-Workers Builds settings live in the Cloudflare dashboard, not in git. That is
-the one real cost of this setup, so they are written down here:
+**Cloudflare Workers Builds also builds every push, as a preview only.** It
+uploads a Worker version (the preview URLs on pull requests) and does not
+promote it. Its settings live in the Cloudflare dashboard, not in git; the
+intended values are kept in `scripts/workers-builds-config.mjs`, which can
+check and write the watch paths:
 
 | Setting | Value |
 |---|---|
 | Root directory | `apps/public` |
 | Build command | `npm run build:cf` |
-| Deploy command | `npx wrangler deploy` |
-| Build watch paths | `apps/public/*`, `packages/design-tokens/*`, `packages/shared/*`, `packages/ui/*`, `packages/bff-client/*`, `packages/web-auth/*`, `packages/brand-ui/*`, `apps/vox-pop-api/openapi.public.json` |
+| Deploy command | `npx wrangler versions upload` — **never** `npx wrangler deploy`, which would promote branch code to production without waiting for CI |
+| Build watch paths | `apps/public/**`, `packages/**`, `package.json`, `package-lock.json` |
 | Build variables | none |
 
 `build:cf` builds this app's workspace packages first, then the app. Two things

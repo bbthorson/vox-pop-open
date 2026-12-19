@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-23
+last_validated: 2026-12-18
 ---
 
 # Security Architecture Notes
@@ -55,31 +55,39 @@ The controls that protect what ships to production:
   There is **no Firebase Auth** — `firebase-admin` is banned by ESLint
   (`no-firebase-data-access`) and does not run on the Cloudflare Workers
   runtime.
-- **Contact PII (phone number, email): exposure fixed 2026-10-23; `users`
-  columns encrypted at rest 2026-10-23; not yet closed.** Reviewed 2026-10-15.
-  *Exposure:* a creator no longer receives a replier's phone number or email
-  beside a public identity: when the replier has a handle, both are omitted
-  server-side from `GET /api/v1/people` and from the composed reply reads,
-  through the one check in `apps/vox-pop-api/src/lib/contact-pii.ts`, which also
-  makes the owner's view of a replier an allowlist of the public profile fields.
-  Phone-only contacts (no handle) are unchanged. *At rest:* `users.phone_number`
-  and `users.email` are gone (`migrations/0015_users_contact_pii_encrypted.sql`);
-  each value is a keyed blind index (HMAC-SHA-256) for lookups plus AES-256-GCM
+- **Contact PII: phone numbers encrypted at rest 2026-10-23, user email no
+  longer stored since 2026-10-28; not yet closed.** Reviewed 2026-12-18.
+  *Exposure:* a creator no longer receives a replier's phone number beside a
+  public identity: when the replier has a handle, it is omitted server-side from
+  `GET /api/v1/people` and from the composed reply reads, through the one check
+  in `apps/vox-pop-api/src/lib/contact-pii.ts`, which also makes the owner's view
+  of a replier an allowlist of the public profile fields. Phone-only contacts (no
+  handle) are unchanged. *At rest:* `users.phone_number` is gone
+  (`apps/vox-pop-api/migrations/0015_users_contact_pii_encrypted.sql`); each
+  value is a keyed blind index (HMAC-SHA-256) for lookups plus AES-256-GCM
   ciphertext bound to its uid, under keys held only in Worker secrets
   (`PII_ENCRYPTION_KEYS`, `PII_BLIND_INDEX_KEY`; scheme in
   `apps/vox-pop-api/src/lib/pii-crypto.ts`). This protects a dump, a backup, a
   copied branch or an injected `SELECT`; it does not protect against a
-  compromised Worker, which holds the keys. *Still open:* the org billing and
-  invite emails and the user's own call-forwarding number are still plaintext;
-  the scheme has not had an applied-cryptography review; and backups and
-  branches taken before migration 0015 must be purged before real users are
-  onboarded. Plan: `specs/drafts/relationship-prompt-depth.md` § 11.
+  compromised Worker, which holds the keys. *Email:* sign-in is AT Protocol
+  only, so Vox Pop keeps no user email: the stored addresses were cleared
+  (`apps/vox-pop-api/migrations/0016_users_clear_email.sql`) and their columns
+  dropped (`apps/vox-pop-api/migrations/0020_drop_users_email_columns.sql`), and
+  organization invites address an AT Protocol DID rather than an email address
+  (`apps/vox-pop-api/migrations/0026_org_invites_atproto_and_tier_backfill.sql`).
+  *Still open:* an organization's billing email (`organizations.billing_email`)
+  and the user's own call-forwarding number (in the forwarding config's
+  `settings`) are still plaintext; the scheme has not had an
+  applied-cryptography review; and backups and branches taken before migrations
+  0015 and 0016 must be purged before real users are onboarded. Plan:
+  `specs/drafts/relationship-prompt-depth.md` § 11.
 - **Production secrets** (`DATABASE_URL`, `SESSION_JWT_PRIVATE_KEY`, the R2
   credentials, the two PII keys) are set out-of-band as Worker secrets with `wrangler secret put`
   and are never committed. The checked-in `wrangler.jsonc` files hold only
   non-secret vars.
 - **The dev-login endpoints** (`/api/auth/dev-login`, `/api/auth/e2e-login`) are
   gated to `NODE_ENV` development/test *and* `NEXT_PUBLIC_DEV_LOGIN=true`; they return 404
-  otherwise. The BFF enforces the same gate independently, so neither side
+  otherwise. The BFF route they call (`/api/v1/system/dev`) has its own gate —
+  system auth, and a 404 unless `VOXPOP_LOCAL_DEV` is set — so neither side
   trusts the other's guard, and production's admin allowlist has never heard of
   the synthetic dev identities.
