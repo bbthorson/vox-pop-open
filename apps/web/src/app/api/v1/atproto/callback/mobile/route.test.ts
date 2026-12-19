@@ -168,15 +168,16 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
         const params = new URLSearchParams({ state: 'k', code: 'c' });
 
         pds.callback.mockRejectedValueOnce(new OAuthCallbackError(params, 'Unknown authorization session "k"'));
-        expect(deepLink(await callback()).searchParams.get('error')).toBe('state_unknown');
+        expect(deepLink(await callback('code=c&state=s1')).searchParams.get('error')).toBe('state_unknown');
 
         pds.callback.mockRejectedValueOnce(new OAuthCallbackError(params, 'Issuer mismatch', 'x'));
-        expect(deepLink(await callback()).searchParams.get('error')).toBe('issuer_mismatch');
+        expect(deepLink(await callback('code=c&state=s2')).searchParams.get('error')).toBe('issuer_mismatch');
 
+        // A distinct state per request: a repeat of one would replay the first answer.
         // The token endpoint's refusal arrives wrapped, as OAuthResponseError.
         const refusal = Object.assign(new Error('OAuth "invalid_grant" error'), { error: 'invalid_grant' });
         pds.callback.mockRejectedValueOnce(OAuthCallbackError.from(refusal, params, 'x'));
-        expect(deepLink(await callback()).searchParams.get('error')).toBe('token_invalid_grant');
+        expect(deepLink(await callback('code=c&state=s3')).searchParams.get('error')).toBe('token_invalid_grant');
     });
 
     it('reports a throw on our side, after Bluesky succeeded, as signin_exception', async () => {
@@ -184,6 +185,25 @@ describe('GET /api/v1/atproto/callback/mobile', () => {
         fakeBff({ signin: () => new Response('not json', { status: 200 }) });
         await startMobile();
         expect(deepLink(await callback()).searchParams.get('error')).toBe('signin_exception');
+    });
+
+    it('replays the first answer when the callback is requested twice', async () => {
+        // The OAuth client consumes the state on the first request, so without
+        // the replay the second answered state_unknown for a sign-in that worked.
+        const pds = fakePds();
+        const bff = fakeBff();
+        await startMobile();
+
+        const first = deepLink(await callback());
+        expect(first.searchParams.get('code')).toBeTruthy();
+
+        pds.callback.mockRejectedValueOnce(
+            new OAuthCallbackError(new URLSearchParams({ state: 's' }), 'Unknown authorization session "s"'),
+        );
+        const second = deepLink(await callback());
+        expect(second.searchParams.get('code')).toBe(first.searchParams.get('code'));
+        // One sign-in, one parked code.
+        expect(bff.callsTo('/system/atproto-handoff/')).toHaveLength(1);
     });
 
     it("passes the BFF's sign-in failure through, minting nothing", async () => {

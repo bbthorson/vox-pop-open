@@ -97,6 +97,7 @@ const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
     pds_error: 'Bluesky refused the sign-in.',
     invalid_session: 'Sign-in could not be verified. It may have taken too long.',
     state_unknown: 'Sign-in expired or was already used.',
+    state_reused: 'Sign-in was answered twice before it finished.',
     flow_mismatch: 'Sign-in came back to the wrong place.',
     issuer_mismatch: 'Sign-in came back from a different server than it started on.',
     signin_exception: 'Bluesky signed you in, but something failed on our side.',

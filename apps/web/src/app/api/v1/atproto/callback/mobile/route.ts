@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { canonicalRequest, getAtprotoAuth } from '@/lib/atproto/auth';
+import { withCallbackReplay } from '@/lib/atproto/mobile-callback-replay';
 import { deepLinkRedirect } from '@/lib/atproto/mobile-handoff';
 
 export const dynamic = 'force-dynamic';
@@ -26,8 +27,12 @@ export const dynamic = 'force-dynamic';
  * travel over the deep link.
  */
 export async function GET(req: NextRequest) {
-    const response = await getAtprotoAuth().handle(canonicalRequest(req));
-    // `handle` answers every callback path it was given; null would mean the
-    // route and the library disagree about the path, a deploy bug.
-    return response ?? deepLinkRedirect({ error: 'invalid_session' });
+    // A repeat of this URL replays the first answer instead of failing on a
+    // state the first one consumed. See `mobile-callback-replay.ts`.
+    return withCallbackReplay(req.nextUrl.searchParams.get('state'), async () => {
+        const response = await getAtprotoAuth().handle(canonicalRequest(req));
+        // `handle` answers every callback path it was given; null would mean the
+        // route and the library disagree about the path, a deploy bug.
+        return response ?? deepLinkRedirect({ error: 'invalid_session' });
+    });
 }

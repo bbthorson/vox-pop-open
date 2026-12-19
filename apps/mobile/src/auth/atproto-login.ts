@@ -191,9 +191,15 @@ export function completeAtprotoCallback(params: {
 }): Promise<AtprotoLoginResult> {
     const key = params.code ? `code:${params.code}` : `error:${params.error ?? ''}`;
     if (inFlightExchange?.key === key) return inFlightExchange.promise;
+    // An error that lands while a code is being redeemed is a second answer to
+    // one sign-in (the callback was requested twice), not a verdict on it: the
+    // redemption decides.
+    if (params.error && inFlightExchange?.key.startsWith('code:')) return inFlightExchange.promise;
 
     const run = (async (): Promise<AtprotoLoginResult> => {
         if (params.error) {
+            // Same reasoning, after the fact: the sign-in already completed.
+            if (peekSession()) return { status: 'signed-in' };
             await clearPendingVerifier();
             if (params.error === 'cancelled') {
                 return { status: 'cancelled' };
