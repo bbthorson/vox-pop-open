@@ -1,7 +1,7 @@
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { workspaceAliases } from './aliases';
 import { sharedTestDefaults } from './defaults';
 
@@ -9,6 +9,7 @@ import { sharedTestDefaults } from './defaults';
 const vitestConfigDir = path.dirname(fileURLToPath(import.meta.url));
 const envIsolationSetup = path.join(vitestConfigDir, 'env-isolation.ts');
 const jsdomSetup = path.join(vitestConfigDir, 'jsdom-setup.ts');
+const jsdomBlobCompat = path.join(vitestConfigDir, 'jsdom-blob-compat.mjs');
 
 /**
  * Vitest baseline for the workspaces that render React into jsdom — apps/web,
@@ -41,6 +42,8 @@ export function reactPreset(overrides: ViteUserConfig = {}): ViteUserConfig {
         test: {
             ...sharedTestDefaults,
             environment: 'jsdom',
+            // Lets Vitest read jsdom 31.3+ Blob bytes; see jsdom-blob-compat.mjs.
+            execArgv: ['--import', pathToFileURL(jsdomBlobCompat).href],
             ...testRest,
             setupFiles: [envIsolationSetup, jsdomSetup, ...(Array.isArray(setupFiles) ? setupFiles : [setupFiles])],
         },
