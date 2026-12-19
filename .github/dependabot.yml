@@ -303,11 +303,11 @@ updates:
 
           # ⚠️ THE EXPO / REACT-NATIVE ECOSYSTEM IS PAUSED UNTIL THE MOBILE
           # ⚠️ BUILD IS FINALISED. This is a HOLD, not a permanent ignore —
-          # ⚠️ see § Expo SDK 55 drift in docs/tech-debt.md for the release
+          # ⚠️ see § Expo SDK drift in docs/tech-debt.md for the release
           # ⚠️ criteria and the list of what has to be raised together.
           #
-          # `apps/mobile` is on Expo SDK 55 and its build is not finished (see
-          # apps/mobile/README.md § What is built vs. TODO). Expo versions the
+          # `apps/mobile` moved to Expo SDK 58 on 2026-12-19 and has not yet been
+          # built on a device; the hold lifts after that. Expo versions the
           # whole ecosystem in lockstep with the SDK, so a single-package bump
           # is not "currency", it is a partial SDK migration — and the way to
           # move is `expo install --fix` against a chosen SDK, in one commit,

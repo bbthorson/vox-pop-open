@@ -431,7 +431,7 @@ export default function PromptsScreen() {
                                 />
                             )}
                         </>
-                    ) : null
+                    ) : undefined
                 }
                 refreshControl={
                     <RefreshControl

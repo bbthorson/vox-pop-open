@@ -362,7 +362,7 @@ export default function InboxScreen() {
                         <View className="items-center py-4">
                             <ActivityIndicator color={colors.mutedForeground} />
                         </View>
-                    ) : null
+                    ) : undefined
                 }
                 ListEmptyComponent={
                     <EmptyState

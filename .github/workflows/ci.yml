@@ -347,16 +347,13 @@ jobs:
     # lint and tests are all structurally blind to, because it lives in
     # app.json and package.json rather than in code.
     #
-    # NOT a hard gate, deliberately. One check fails today and will keep
-    # failing: "no duplicate dependencies installed" sees react@19.2.0 in
-    # apps/mobile/node_modules alongside react@19.2.4 hoisted to the root. That
-    # duplication is on purpose — Expo SDK 55 expects 19.2.0 while apps/web
-    # resolves 19.2.4, and metro.config.js's `resolveRequest` hook exists
-    # precisely to force a single React into the bundle. Deduplicating would
-    # mean downgrading React for the whole monorepo.
+    # NOT a hard gate, deliberately: two of its checks call Expo's APIs
+    # (exp.host, the React Native Directory), and a network blip there is not
+    # a reason to fail a build. On Expo SDK 58 every check passes, React
+    # included (the SDK expects the 19.3.0 the monorepo hoists).
     #
-    # So read this step's log, don't just read its colour: the baseline is
-    # "18/19 checks passed". Anything below that is new, and worth fixing.
+    # So read this step's log, don't just read its colour: anything short of
+    # all checks passing is new, and worth fixing.
     # master-only, for the same reason it is `continue-on-error`: this step
     # cannot fail a build, so running it on a PR spends minutes on a signal
     # nobody is gated by. `npx --yes` also downloads expo-doctor on every single

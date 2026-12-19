@@ -37,7 +37,7 @@ in place (it was ~2,900 lines again before the 2026-10-09 pass).
 > **Audited against the tree 2026-11-23.** Re-verified open rows against `HEAD`:
 > - **§ Data export:** bulk **audio** export shipped via `GET /api/v1/exports/replies` (`apps/vox-pop-api/src/adapters/inbound/rest/exports.ts`) with personal API keys (#1037). The remaining open scope is **listener-CRM / contact-list export** (`apps/public/src/copy/helpCopy.ts` accurately states it is planned for Creator Pro).
 > - **§ `CallForwardingConfig.tier` → `numberKind`:** migration `apps/vox-pop-api/migrations/0018_telephony_dedicated_number_kind_uniqueness.sql` closed the unique-index gap for `numberKind`. Part 2 (rewriting legacy `settings.tier` rows and dropping legacy `tier` reads/writes) remains open.
-> - **Confirmed still open:** reply-root production backfill, org-scoped prompts (`orgId` facet), `creator_pro` purchase/Stripe, Workers Builds watch-path apply, and Expo SDK 55 / React 19.3 alignment.
+> - **Confirmed still open:** reply-root production backfill, org-scoped prompts (`orgId` facet), `creator_pro` purchase/Stripe, Workers Builds watch-path apply, and the Expo SDK 58 device build (the SDK move itself landed 2026-12-19).
 
 > ✅ **The GitHub Actions outage is over (closed 2026-09-13).** This banner used
 > to say Actions was failing repo-wide on an exhausted monthly allowance, with
@@ -200,7 +200,7 @@ if you're looking for one that used to be here.
 | — | **Reply-root backfill** for the prompt `analytics` rollup | Rollup built 2026-10-04 ([archived](archive/tech-debt-resolved-2026H2.md#the-analytics-rollup-is-declared-on-every-prompt-and-written-by-nothing---closed-2026-10-04)); backfill not run | Run `backfill-reply-roots.ts` (or `backfill-reply-followups.ts`) against production, or older replies stay out of the numbers. See § Production backfill of reply roots |
 | — | **Prompt reach phases 2–4** (listens, the Analytics Engine trend, unfurls) | Phase 1 shipped 2026-09-06 | Parked by design, not blocked. See § Prompt reach phases 2–4 |
 | — | **Workers Builds: every branch push builds all five projects** | Opened 2026-09-13 · script landed 2026-09-24 | `scripts/workers-builds-config.mjs` needs a token with **Workers Builds Configuration: Edit** permission (`--apply` writes the watch paths). Still open by hand: deciding per project whether preview URLs earn a build. See § Workers Builds |
-| — | **Expo SDK 55 drift — dependabot PAUSED for the whole RN/Expo ecosystem** | Opened 2026-09-15; hold is deliberate, **with a release trigger** | ⏰ **Trigger is live**: pick an SDK, run `npx expo install --fix`, resolve `react` 19.3 vs 19.2, verify on a device, then DELETE the hold in `.github/dependabot.yml`. See § Expo SDK 55 drift |
+| — | **Expo SDK drift — dependabot PAUSED for the whole RN/Expo ecosystem** | Opened 2026-09-15; hold is deliberate, **with a release trigger** | ⏰ **On SDK 58 since 2026-12-19, not yet run on a device.** Build it with EAS on iOS and Android, then DELETE the hold in `.github/dependabot.yml`. See § Expo SDK drift |
 | — | `[doc-only]` tail | Parked | Named triggers; see § Deferred Migrations / § Deferred Features / § Open Design Questions |
 
 ### Where to start
@@ -1346,7 +1346,30 @@ a preview URL cannot exercise.
 > unscoped and the spurious cross-app red ✗ on pull requests continues until
 > someone runs it with a token.
 
-### Expo SDK 55 drift, and the dependabot hold that is waiting on you — `[issue]`
+### Expo SDK drift, and the dependabot hold that is waiting on you — `[issue]`
+
+#### Progress — 2026-12-19: moved to SDK 58; one step left
+
+`apps/mobile` is on Expo SDK 58 (`expo` ~58.1.4, `react-native` 0.88.2). Every
+range matches `expo/bundledNativeModules.json` for SDK 58, read offline again
+because `api.expo.dev` was not reachable. `react` 19.3.0 is what SDK 58 expects,
+so the `react` row below is closed as well. Checked:
+
+- `tsc`, all mobile tests, and `expo export --platform android` (the CI bundle step)
+- `expo prebuild --platform android`, so every config plugin ran against the SDK 58 template
+- `expo-doctor`: every check passes except the two that need `exp.host` and the
+  React Native Directory API, which CI can reach
+
+The RN 0.88 type changes needed two edits: `ListHeader/FooterComponent` no
+longer accepts `null`, and `Linking.openURL` resolves to `void`. The Gradle 8.14.3
+wrapper pin (`plugins/with-gradle-wrapper-version`) is deleted. RN 0.88's gradle
+plugin uses AGP 9.2.1, which needs Gradle 9, and foojay-resolver 1.0.0, which
+works on it. The pin would now break the build, and the SDK 58 template's own
+Gradle 9.4.1 wrapper is correct.
+
+**Not done: a device build.** Run an EAS development build on both platforms,
+and the Maestro flows if you can. Then do step 4 below: delete the hold. The
+sections below are the history that led here.
 
 Opened 2026-09-15. **This row exists to be closed**, and it will not close
 itself: `.github/dependabot.yml` now ignores the entire Expo / React Native

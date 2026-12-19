@@ -39,7 +39,7 @@ beforeEach(() => {
 
 describe('public profile settings', () => {
     it('opens the live page at the saved handle', () => {
-        const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(true);
+        const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
         render(<ProfileSettingsScreen />);
         fireEvent.click(screen.getByTestId('profile-view-public-page'));
         expect(open).toHaveBeenCalledWith(expect.stringMatching(/\/@brendan$/));
