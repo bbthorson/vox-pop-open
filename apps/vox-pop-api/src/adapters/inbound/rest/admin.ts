@@ -14,6 +14,9 @@ import {
     AdminProcessingHealthSchema,
     AdminRedriveRequestSchema,
     AdminRedriveResultSchema,
+    AdminReportQueueSchema,
+    AdminReportResolveRequestSchema,
+    AdminReportResolveResultSchema,
     AdminReenrichRequestSchema,
     AdminReenrichResultSchema,
     AdminSweepRequestSchema,
@@ -44,7 +47,9 @@ import {
     getAdminUser,
     getDedicatedNumber,
     getPromptStateRow,
+    listOpenReportGroups,
     listPromptStates,
+    resolveContentReports,
     searchAdminUsers,
     setPromptModeration,
     setUserDisabled,
@@ -149,6 +154,8 @@ export const ADMIN_ROUTES = [
     { method: 'GET', path: '/content' },
     { method: 'GET', path: '/content/:postId' },
     { method: 'POST', path: '/content/:postId/visibility' },
+    { method: 'GET', path: '/reports' },
+    { method: 'POST', path: '/reports/:subjectType/:subjectId/resolve' },
     { method: 'GET', path: '/ops/replies' },
     { method: 'POST', path: '/ops/enrichment-sweep' },
     { method: 'POST', path: '/ops/replies/:postId/reenrich' },
@@ -668,6 +675,95 @@ app.post('/content/:postId/visibility', ...adminRoute(RATE_LIMITS.hourly), async
         async () => {
             await setPromptModeration(postId, hidden ? { hidden: true, reason, by: actorDid } : { hidden: false });
             return AdminContentVisibilityResultSchema.parse({ postId, hidden });
+        },
+    );
+    if (!run.ok) return run.response;
+    return c.json({ success: true as const, data: run.result });
+});
+
+// ---------------------------------------------------------------------------
+// Reports (docs/moderation.md) — what readers flagged, and what was done
+// ---------------------------------------------------------------------------
+
+/**
+ * `GET /api/v1/admin/reports` — the open queue: one row per reported prompt,
+ * the one waiting longest first. App-layer rows only, like the Content list:
+ * each id links to the Content detail for the prompt itself. Capped at 50.
+ */
+app.get('/reports', ...adminRoute(RATE_LIMITS.read), async (c) => {
+    const groups = await listOpenReportGroups(50);
+    return c.json({
+        success: true as const,
+        data: AdminReportQueueSchema.parse({
+            items: groups.map((g) => ({
+                subjectType: g.subjectType,
+                subjectId: g.subjectId,
+                openCount: g.openCount,
+                reasons: g.reasons,
+                firstReportedAt: g.firstReportedAt.toISOString(),
+                lastReportedAt: g.lastReportedAt.toISOString(),
+                details: g.details,
+                hidden: g.hidden
+                    ? { hiddenAt: g.hidden.hiddenAt.toISOString(), reason: g.hidden.reason, by: g.hidden.by }
+                    : null,
+            })),
+            nextCursor: null,
+        }),
+    });
+});
+
+/**
+ * `POST /api/v1/admin/reports/:subjectType/:subjectId/resolve` —
+ * `{ action: 'hide' | 'dismiss', reason }`.
+ *
+ * Closes every open report on the subject in one step. `hide` also takes the
+ * prompt down, through the same flag as `POST /content/:postId/visibility`, so
+ * a report handled here and a takedown made from the Content screen are the
+ * same thing; it reads the prompt from Antiphony first for the same reason that
+ * route does. `dismiss` changes nothing but the reports.
+ *
+ * One audit row (`report.hide` / `report.dismiss`) covers both halves: the
+ * takedown is part of resolving the reports, not a second decision. Already
+ * hidden is fine: `hide` re-records the takedown with this reason. `resolved:
+ * 0` means nothing was open, which is how a second operator on a stale screen
+ * learns someone else got there first.
+ */
+app.post('/reports/:subjectType/:subjectId/resolve', ...adminRoute(RATE_LIMITS.hourly), async (c) => {
+    const subjectType = c.req.param('subjectType');
+    const subjectId = c.req.param('subjectId');
+    if (subjectType !== 'prompt') return c.json(errorEnvelope(c, 'Unknown subject type'), 400);
+    if (!POST_ID_PATTERN.test(subjectId)) return c.json(errorEnvelope(c, 'Invalid post id'), 400);
+
+    const body = await parseBody(c, AdminReportResolveRequestSchema);
+    if (!body.ok) return body.response;
+    const { action, reason } = body.data;
+
+    let authorId: string | undefined;
+    if (action === 'hide') {
+        const read = await readPrompt(c, subjectId);
+        if (!read.ok) return c.json(errorEnvelope(c, 'Antiphony did not answer, so nothing was changed'), 502);
+        if (!read.post) {
+            return c.json(errorEnvelope(c, 'No prompt with that id', { code: 'NOT_FOUND' }), 404);
+        }
+        authorId = read.post.authorId;
+    }
+
+    const actorDid = c.get('adminDid');
+    const run = await audited(
+        c,
+        {
+            action: `report.${action}`,
+            targetType: 'post',
+            targetId: subjectId,
+            reason,
+            params: authorId ? { authorId } : {},
+        },
+        async () => {
+            if (action === 'hide') {
+                await setPromptModeration(subjectId, { hidden: true, reason, by: actorDid });
+            }
+            const resolved = await resolveContentReports('prompt', subjectId, action, actorDid);
+            return AdminReportResolveResultSchema.parse({ subjectType: 'prompt', subjectId, action, resolved });
         },
     );
     if (!run.ok) return run.response;

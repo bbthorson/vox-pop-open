@@ -24,12 +24,19 @@ const updateUserProfile = vi.fn();
 // (the `users` + `handles` delete). This test asserts the route
 // delegates to it; the batching itself belongs to `user-identity-write.ts`.
 const purgeOrphanedUser = vi.fn();
+const refreshBlueskyHandle = vi.fn();
 vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     findUserByDid,
     ensureUserStub,
     updateUserProfile,
     purgeOrphanedUser,
+    refreshBlueskyHandle,
 }));
+
+// The network-profile prefill, mocked at its module: its own fetches are
+// covered by `atproto-profile-import.test.ts`.
+const importAtprotoProfile = vi.fn();
+vi.mock('../../../lib/atproto-profile-import.js', () => ({ importAtprotoProfile }));
 
 // The auth-record half of the flow, mocked at the Postgres adapter.
 // `createAuthUser()` returns the new **uid string**.
@@ -71,6 +78,8 @@ function post(body: string, headers = withSystemAuth()) {
 describe('POST /api/v1/system/atproto/signin', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        // Nothing to import unless a test says otherwise.
+        importAtprotoProfile.mockResolvedValue({});
     });
 
     it('401s without system-auth', async () => {
@@ -93,7 +102,7 @@ describe('POST /api/v1/system/atproto/signin', () => {
         expect(res.status).toBe(400);
     });
 
-    it('existing user: returns the uid, isNewUser false, no writes, NO custom token', async () => {
+    it('existing user: returns the uid, isNewUser false, no profile writes, NO custom token', async () => {
         findUserByDid.mockResolvedValueOnce('existing-uid');
 
         const res = await post(validBody);
@@ -108,6 +117,42 @@ describe('POST /api/v1/system/atproto/signin', () => {
         // and mint separately — see the module note.
         expect(createAuthUser).not.toHaveBeenCalled();
         expect(ensureUserStub).not.toHaveBeenCalled();
+        expect(updateUserProfile).not.toHaveBeenCalled();
+        expect(importAtprotoProfile).not.toHaveBeenCalled();
+    });
+
+    it('existing user: refreshes the stored handle to the one just verified', async () => {
+        findUserByDid.mockResolvedValueOnce('existing-uid');
+        refreshBlueskyHandle.mockResolvedValueOnce(true);
+
+        const res = await post(JSON.stringify({ did: 'did:plc:abc', handle: 'brad.example.com' }));
+
+        expect(res.status).toBe(200);
+        expect(refreshBlueskyHandle).toHaveBeenCalledWith('existing-uid', {
+            did: 'did:plc:abc',
+            handle: 'brad.example.com',
+        });
+    });
+
+    it('existing user: still signs in when the handle refresh fails', async () => {
+        findUserByDid.mockResolvedValueOnce('existing-uid');
+        refreshBlueskyHandle.mockRejectedValueOnce(new Error('database offline'));
+
+        const res = await post(validBody);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true, data: { uid: 'existing-uid', isNewUser: false } });
+    });
+
+    it('existing user: leaves the stored handle alone when none verified', async () => {
+        // No handle can mean a transient resolution failure, so the stored one
+        // is kept rather than cleared.
+        findUserByDid.mockResolvedValueOnce('existing-uid');
+
+        const res = await post(JSON.stringify({ did: 'did:plc:abc', handle: '' }));
+
+        expect(res.status).toBe(200);
+        expect(refreshBlueskyHandle).not.toHaveBeenCalled();
     });
 
     it('ignores a legacy mintCustomToken flag rather than honouring it', async () => {
@@ -196,6 +241,124 @@ describe('POST /api/v1/system/atproto/signin', () => {
             handle: 'handle_2',
             displayName: 'handle',
             bluesky: { handle: 'handle.bsky.social', did: 'did:plc:abc' },
+        });
+    });
+
+    it('new user: prefills display name, bio and avatar from the network profile', async () => {
+        findUserByDid.mockResolvedValueOnce(null);
+        createAuthUser.mockResolvedValueOnce('new-uid');
+        ensureUserStub.mockResolvedValueOnce(true);
+        updateUserProfile.mockResolvedValue(undefined);
+        const imported = {
+            displayName: 'Brad Thorson',
+            bio: 'Podcaster.',
+            avatarUrl: 'https://avatars.voxpop.audio/avatars/new-uid_1.jpg',
+        };
+        importAtprotoProfile.mockResolvedValueOnce(imported);
+
+        const res = await post(validBody);
+
+        expect(res.status).toBe(200);
+        expect(importAtprotoProfile).toHaveBeenCalledWith('new-uid', 'did:plc:abc', expect.anything());
+        // After the handle claim, as its own write: the import overrides the
+        // display name derived from the handle.
+        expect(updateUserProfile).toHaveBeenNthCalledWith(2, 'new-uid', imported);
+    });
+
+    it('new user: a failed prefill keeps the account and its derived defaults', async () => {
+        findUserByDid.mockResolvedValueOnce(null);
+        createAuthUser.mockResolvedValueOnce('new-uid');
+        ensureUserStub.mockResolvedValueOnce(true);
+        updateUserProfile.mockResolvedValueOnce(undefined);
+        importAtprotoProfile.mockRejectedValueOnce(new Error('appview down'));
+
+        const res = await post(validBody);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ success: true, data: { uid: 'new-uid', isNewUser: true } });
+        expect(updateUserProfile).toHaveBeenCalledTimes(1);
+        expect(deleteAuthUser).not.toHaveBeenCalled();
+        expect(purgeOrphanedUser).not.toHaveBeenCalled();
+    });
+
+    // `@bbthorson/atproto-cf-auth` drops a handle that does not verify both
+    // ways, and apps/web sent `handle: ''` for it: this route 400'd, and the
+    // person could not sign in at all. The DID is what sign-in proves.
+    describe('a sign-in whose handle did not verify', () => {
+        it.each([
+            ['an empty handle', { did: 'did:plc:abc', handle: '' }],
+            ['no handle at all', { did: 'did:plc:abc' }],
+        ])('signs in a returning user with %s', async (_label, body) => {
+            findUserByDid.mockResolvedValueOnce('existing-uid');
+
+            const res = await post(JSON.stringify(body));
+
+            expect(res.status).toBe(200);
+            expect(await res.json()).toEqual({ success: true, data: { uid: 'existing-uid', isNewUser: false } });
+        });
+
+        it('creates a did:plc account with the uid-derived handle', async () => {
+            findUserByDid.mockResolvedValueOnce(null);
+            createAuthUser.mockResolvedValueOnce('abcdef0123456789xyz');
+            ensureUserStub.mockResolvedValueOnce(true);
+            updateUserProfile.mockResolvedValueOnce(undefined);
+
+            const res = await post(JSON.stringify({ did: 'did:plc:abc' }));
+
+            expect(res.status).toBe(200);
+            expect(updateUserProfile).toHaveBeenCalledTimes(1);
+            expect(updateUserProfile).toHaveBeenCalledWith('abcdef0123456789xyz', {
+                handle: 'user_abcdef012345678',
+                displayName: null,
+                bluesky: { handle: null, did: 'did:plc:abc' },
+            });
+        });
+
+        it('creates a did:web account named after its host', async () => {
+            findUserByDid.mockResolvedValueOnce(null);
+            createAuthUser.mockResolvedValueOnce('new-uid');
+            ensureUserStub.mockResolvedValueOnce(true);
+            updateUserProfile.mockResolvedValueOnce(undefined);
+
+            const res = await post(JSON.stringify({ did: 'did:web:alice.example.com', handle: '' }));
+
+            expect(res.status).toBe(200);
+            expect(updateUserProfile).toHaveBeenCalledWith('new-uid', {
+                handle: 'alice',
+                displayName: 'alice',
+                bluesky: { handle: null, did: 'did:web:alice.example.com' },
+            });
+        });
+
+        it('reads a did:web host with a percent-encoded port', async () => {
+            findUserByDid.mockResolvedValueOnce(null);
+            createAuthUser.mockResolvedValueOnce('new-uid');
+            ensureUserStub.mockResolvedValueOnce(true);
+            updateUserProfile.mockResolvedValueOnce(undefined);
+
+            const res = await post(JSON.stringify({ did: 'did:web:pds.example.com%3A8443' }));
+
+            expect(res.status).toBe(200);
+            expect(updateUserProfile).toHaveBeenCalledWith(
+                'new-uid',
+                expect.objectContaining({ handle: 'pds', displayName: 'pds' }),
+            );
+        });
+    });
+
+    it('creates a did:web account that does have a verified handle from the handle', async () => {
+        findUserByDid.mockResolvedValueOnce(null);
+        createAuthUser.mockResolvedValueOnce('new-uid');
+        ensureUserStub.mockResolvedValueOnce(true);
+        updateUserProfile.mockResolvedValueOnce(undefined);
+
+        const res = await post(JSON.stringify({ did: 'did:web:example.com', handle: 'carol.example.com' }));
+
+        expect(res.status).toBe(200);
+        expect(updateUserProfile).toHaveBeenCalledWith('new-uid', {
+            handle: 'carol',
+            displayName: 'carol',
+            bluesky: { handle: 'carol.example.com', did: 'did:web:example.com' },
         });
     });
 

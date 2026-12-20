@@ -54,6 +54,19 @@ async function storedHandle(uid: string): Promise<string | null | undefined> {
     return rows[0]?.handle;
 }
 
+describe('findUidsByDids', () => {
+    it('answers the uids linked to any of the DIDs, skipping unknown ones', async () => {
+        await harness.db.query(`UPDATE users SET bluesky_did = 'did:plc:a' WHERE uid = 'u-1'`);
+        await harness.db.query(`UPDATE users SET bluesky_did = 'did:web:b.example' WHERE uid = 'u-2'`);
+
+        expect((await write.findUidsByDids(['did:plc:a', 'did:web:b.example', 'did:plc:none'])).sort()).toEqual([
+            'u-1',
+            'u-2',
+        ]);
+        expect(await write.findUidsByDids([])).toEqual([]);
+    });
+});
+
 describe('ensureUserStub', () => {
     it("creates the row with '' — the unonboarded marker, not NULL", async () => {
         expect(await write.ensureUserStub('fresh')).toBe(true);
@@ -234,6 +247,56 @@ describe('the bluesky identity pair', () => {
         await expect(
             write.setBlueskyIdentity('u-2', { handle: 'other.bsky.social', did: 'did:plc:abc' }),
         ).rejects.toBeInstanceOf(ConflictError);
+    });
+
+    it('links a DID whose handle did not verify, and finds it by DID', async () => {
+        await write.updateUserProfile('u-1', {
+            handle: 'alice',
+            bluesky: { handle: null, did: 'did:web:alice.example.com' },
+        });
+
+        expect(await write.findUserByDid('did:web:alice.example.com')).toBe('u-1');
+        // No handle to show, so no Bluesky link on the profile.
+        expect((await read.loadUserProfile('u-1'))?.bluesky).toBeUndefined();
+    });
+});
+
+describe('refreshBlueskyHandle', () => {
+    async function blueskyHandle(uid: string): Promise<string | null | undefined> {
+        const { rows } = await harness.db.query<{ bluesky_handle: string | null }>(
+            'SELECT bluesky_handle FROM users WHERE uid = $1',
+            [uid],
+        );
+        return rows[0]?.bluesky_handle;
+    }
+
+    it('replaces a changed handle, and the profile shows the new one', async () => {
+        await write.setBlueskyIdentity('u-1', { handle: 'brad.bsky.social', did: 'did:plc:abc' });
+
+        expect(await write.refreshBlueskyHandle('u-1', { handle: 'brad.example.com', did: 'did:plc:abc' })).toBe(true);
+        expect((await read.loadUserProfile('u-1'))?.bluesky).toEqual({ handle: 'brad.example.com', did: 'did:plc:abc' });
+    });
+
+    it('writes nothing when the handle is unchanged', async () => {
+        await write.setBlueskyIdentity('u-1', { handle: 'brad.bsky.social', did: 'did:plc:abc' });
+
+        expect(await write.refreshBlueskyHandle('u-1', { handle: 'brad.bsky.social', did: 'did:plc:abc' })).toBe(false);
+    });
+
+    it('fills in a handle that did not verify at sign-up', async () => {
+        await write.updateUserProfile('u-1', { handle: 'alice', bluesky: { handle: null, did: 'did:web:alice.example.com' } });
+
+        expect(
+            await write.refreshBlueskyHandle('u-1', { handle: 'alice.example.com', did: 'did:web:alice.example.com' }),
+        ).toBe(true);
+        expect(await blueskyHandle('u-1')).toBe('alice.example.com');
+    });
+
+    it('never writes a handle onto an account linked to a different DID', async () => {
+        await write.setBlueskyIdentity('u-1', { handle: 'brad.bsky.social', did: 'did:plc:abc' });
+
+        expect(await write.refreshBlueskyHandle('u-1', { handle: 'mallory.example.com', did: 'did:plc:other' })).toBe(false);
+        expect(await blueskyHandle('u-1')).toBe('brad.bsky.social');
     });
 });
 

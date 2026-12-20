@@ -106,8 +106,9 @@
     // scored, and it fails silently because nobody is waiting on it.
     //
     // ── The second cron ───────────────────────────────────────────────────────
-    // The TTL sweep (`lib/ttl-sweep.ts`) and the Expo receipt sweep
-    // (`lib/push-receipt-sweep.ts`), hourly at :07.
+    // The TTL sweep (`lib/ttl-sweep.ts`), the Expo receipt sweep
+    // (`lib/push-receipt-sweep.ts`) and the operators' open-reports reminder
+    // (`lib/report-alerts.ts`, which sends in one hour a day), hourly at :07.
     //
     // It had none. Cloud Scheduler used to POST `/api/v1/system/ttl/sweep`; no
     // scheduler survived the move to Workers and no cron line replaced it, so

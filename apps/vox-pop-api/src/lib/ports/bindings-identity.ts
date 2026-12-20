@@ -44,6 +44,9 @@ export const listAllHandles = (): Promise<string[]> =>
 export const findUserByDid = (did: string): Promise<string | null> =>
     postgresIdentityWrite.findUserByDid(did);
 
+export const findUidsByDids = (dids: string[]): Promise<string[]> =>
+    postgresIdentityWrite.findUidsByDids(dids);
+
 export const ensureUserStub = (uid: string): Promise<boolean> =>
     postgresIdentityWrite.ensureUserStub(uid);
 
@@ -82,6 +85,12 @@ export const setBlueskyIdentity = (
     identity: { handle: string; did: string },
 ): Promise<void> =>
     postgresIdentityWrite.setBlueskyIdentity(uid, identity);
+
+export const refreshBlueskyHandle = (
+    uid: string,
+    identity: { handle: string; did: string },
+): Promise<boolean> =>
+    postgresIdentityWrite.refreshBlueskyHandle(uid, identity);
 
 export const updateUserProfile = (
     uid: string,

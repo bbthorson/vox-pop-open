@@ -25,7 +25,8 @@ interface WebPushMessage {
     body: string;
     /** Where a click on the notification goes. */
     url: string;
-    postId: string;
+    /** The post the notification is about, when there is one. */
+    postId?: string;
 }
 
 interface WebPushTarget {
@@ -78,7 +79,12 @@ async function sendOne(target: WebPushTarget, message: WebPushMessage, vapid: Va
     try {
         const payload = await buildPushPayload(
             {
-                data: { title: message.title, body: message.body, url: message.url, postId: message.postId },
+                data: {
+                    title: message.title,
+                    body: message.body,
+                    url: message.url,
+                    ...(message.postId ? { postId: message.postId } : {}),
+                },
                 // A reply notification that is not delivered within a day is stale.
                 options: { ttl: 24 * 60 * 60, urgency: 'normal' },
             },

@@ -420,6 +420,7 @@ read them as descriptions of the tree.**
 *   **Feature catalog:** `docs/features.yaml`, plus `docs/features/<id>.md` for
     any gated one · **Gate policy:** `docs/feature-gates.md`
 *   **Roadmap:** `docs/roadmap.md` · **Tech debt & drift:** `docs/tech-debt.md`
+*   **Moderation (reports, takedowns, who handles them):** `docs/moderation.md`
 *   **Security:** `docs/SECURITY.md`, `docs/security-log.md` (the live record; the
     August dependency audit is archived at `docs/archive/security-audit-2026-08.md`)
 *   **Open audit findings:** `docs/ux-audit-2026-07.md` (apps/web inbox),

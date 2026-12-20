@@ -26,6 +26,7 @@ import { devAvatarsRoute } from './adapters/inbound/rest/dev-avatars.js';
 import { usersPublicRoute } from './adapters/inbound/rest/users-public.js';
 import { resolveRoute } from './adapters/inbound/rest/resolve.js';
 import { reachRoute } from './adapters/inbound/rest/reach.js';
+import { reportsRoute } from './adapters/inbound/rest/reports.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
 import { audioUploadRoute } from './adapters/inbound/rest/audio-upload.js';
@@ -180,6 +181,7 @@ export const OPENAPI_INFO = {
         { name: 'API keys', description: 'Personal API keys for scripted access, exchanged at `POST /api/v1/auth/token`.' },
         { name: 'Inbound webhooks', description: 'Per-user provider-agnostic audio ingestion URLs and bearer tokens.' },
         { name: 'Exports', description: 'Bulk export of reply audio as a paginated manifest of download links.' },
+        { name: 'Moderation', description: 'Reporting public content to the Vox Pop operators.' },
     ],
 };
 
@@ -389,6 +391,10 @@ export function app(): OpenAPIHono {
     // unauthenticated route the capture surface calls on behalf of a responder
     // who has no account.
     a.route('/api/v1/reach', reachRoute);
+
+    // Public content reports (`docs/moderation.md`). Anonymous for the same
+    // reason as `/reach`: whoever can see a prompt can report it.
+    a.route('/api/v1/reports', reportsRoute);
 
     // Call-forwarding reverse-index (`/api/v1/call-forwarding`, system-auth) —
     // apps/telephony's SIP webhook resolves an inbound number → uid here. Uses the

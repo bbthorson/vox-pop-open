@@ -152,6 +152,28 @@ export default async function AdminOverviewPage() {
                 </div>
             </section>
 
+            {/* Reader reports (`docs/moderation.md`). First after health: an
+                unread report is the one thing on this screen a person is
+                waiting on. Absent from a BFF older than this console. */}
+            {overview.openReports !== undefined && (
+                <section className="space-y-3">
+                    <h2 className="font-heading text-sm uppercase tracking-wide text-muted-foreground">
+                        Moderation
+                    </h2>
+                    {overview.openReports === null ? (
+                        <div className="rounded-md border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
+                            The open report count is unavailable.
+                        </div>
+                    ) : (
+                        <div className="grid gap-3 sm:grid-cols-3">
+                            <Link href="/admin/reports" className="block hover:opacity-90">
+                                <Tile label="Open reports" value={overview.openReports} alarm />
+                            </Link>
+                        </div>
+                    )}
+                </section>
+            )}
+
             <section className="space-y-3">
                 <h2 className="font-heading text-sm uppercase tracking-wide text-muted-foreground">
                     Reply enrichment pipeline

@@ -823,6 +823,28 @@
 # Operations — the internal console. Not a customer surface.
 # ---------------------------------------------------------------------------
 
+- id: admin.content-reports
+  name: Content reports
+  description: >-
+    Anyone viewing a public prompt can report it, anonymously, with an
+    atproto-aligned reason; operators work the open reports from the console's
+    Reports queue, hiding the prompt or dismissing them. Operators are pushed
+    to on a prompt's first report and reminded daily while any are open.
+  layer: hosted
+  surfaces:
+    - apps/public/src/components/public/ReportPromptDialog.tsx
+    - apps/vox-pop-api/src/adapters/inbound/rest/reports.ts
+    - apps/vox-pop-api/src/adapters/outbound/postgres/content-reports.ts
+    - apps/vox-pop-api/src/lib/report-alerts.ts
+    - apps/web/src/app/(admin)/admin/reports/page.tsx
+  status: shipped
+  paid: false
+  ties_into: [admin.operator-console]
+  note: >-
+    The process (who reads reports, how fast, what counts) is docs/moderation.md.
+    Prompts only: replies are private to the prompt's owner, who screens them.
+    Never gated: reporting abuse is not a feature anyone pays for.
+
 - id: admin.operator-console
   name: Operator console
   description: >-

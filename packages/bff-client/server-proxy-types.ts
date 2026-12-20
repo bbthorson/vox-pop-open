@@ -7,6 +7,7 @@ import type {
     AdminOverview,
     AdminContentDetail,
     AdminContentList,
+    AdminReportQueue,
     AdminUserDetail,
     AdminUserSearch,
 } from 'shared/api-codecs';
@@ -123,6 +124,7 @@ export interface InprocessImpl {
         getUser: (uid: string) => Promise<AdminUserDetail | null>;
         getContent: (filter: AdminContentList['filter']) => Promise<AdminContentList | null>;
         getContentItem: (postId: string) => Promise<AdminContentDetail | null>;
+        getReports: () => Promise<AdminReportQueue | null>;
         getEnrichmentQueue: (
             status: AdminEnrichmentQueueStatus,
         ) => Promise<AdminEnrichmentQueue | null>;

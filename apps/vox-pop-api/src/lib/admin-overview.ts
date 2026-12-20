@@ -6,7 +6,7 @@ import { antiphonyBaseUrl } from './antiphony-client.js';
 import { antiphonyStubEnabled } from './antiphony-stub.js';
 import { getSql } from './neon.js';
 import { logger } from './logger.js';
-import { replyAppEnrichmentService } from './ports/bindings.js';
+import { countOpenReports, replyAppEnrichmentService } from './ports/bindings.js';
 import { getTenantStats } from './tenant-stats.js';
 
 /**
@@ -214,9 +214,23 @@ async function readTenantStats(c: Context | null): Promise<TenantStats | null> {
 }
 
 /**
+ * Open content reports, or null when the count could not be read. Null rather
+ * than 0 for the reason {@link readPipeline} gives: "no reports" during an
+ * outage is how a report goes unread.
+ */
+async function readOpenReports(): Promise<number | null> {
+    try {
+        return await withDeadline('open reports', PIPELINE_TIMEOUT_MS, () => countOpenReports());
+    } catch (err) {
+        logger.warn({ err }, '[admin/overview] open report count unavailable');
+        return null;
+    }
+}
+
+/**
  * Compose the Overview payload.
  *
- * The four reads run concurrently — they are independent, and this is a screen
+ * The five reads run concurrently — they are independent, and this is a screen
  * someone is waiting on. `Promise.all` is safe here *because* every branch
  * already resolved its own failures into values above; none of these can
  * reject.
@@ -226,11 +240,12 @@ async function readTenantStats(c: Context | null): Promise<TenantStats | null> {
 export async function buildAdminOverview(c: Context | null = null): Promise<AdminOverview> {
     const now = new Date();
 
-    const [antiphony, database, counts, stats] = await Promise.all([
+    const [antiphony, database, counts, stats, openReports] = await Promise.all([
         probeAntiphony(),
         probeDatabase(),
         readPipeline(now),
         readTenantStats(c),
+        readOpenReports(),
     ]);
 
     // `total` belongs to the volume band, not the pipeline tiles; picked apart
@@ -263,6 +278,7 @@ export async function buildAdminOverview(c: Context | null = null): Promise<Admi
         health: { antiphony, database },
         pipeline,
         volume,
+        openReports,
         // The window the tiles were computed over, echoed so the UI labels them
         // ("stuck > 1h") from the server's definition rather than repeating the
         // constants in a second place that can drift.

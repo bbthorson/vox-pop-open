@@ -184,6 +184,10 @@ describe('OpenAPI contract', () => {
             // the reach beacon counts anonymous responders, who are the
             // majority of the people it exists to count
             'POST /api/v1/reach',
+            // content reports are anonymous on purpose: whoever can see a
+            // prompt can report it, and no reporter identity is kept
+            // (docs/moderation.md)
+            'POST /api/v1/reports',
         ]);
 
         // optionalAuth — public pages that are owner-aware when a bearer is sent
@@ -314,6 +318,7 @@ describe('OpenAPI contract', () => {
             'POST /api/v1/auth/token',
             'POST /api/v1/ingest/{id}',
             'POST /api/v1/reach',
+            'POST /api/v1/reports',
         ]);
     });
 

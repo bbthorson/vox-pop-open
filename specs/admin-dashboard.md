@@ -1,6 +1,6 @@
 ---
 status: partial
-last_validated: 2026-12-09
+last_validated: 2026-12-19
 ---
 
 # Admin Dashboard — the internal operator console
@@ -65,6 +65,13 @@ last_validated: 2026-12-09
 > shows hidden and recently active prompts only, by id, and the complete titled
 > list is the Users page. The route is `hourly`, not `sensitive`. PII reveal
 > still answers 501.
+>
+> **Reports landed 2026-12-19.** Readers report public prompts anonymously
+> (`POST /api/v1/reports`), and the console's Reports screen works the open
+> queue: hide (the same § 8 flag, audited as `report.hide`) or dismiss. The
+> Overview shows the open count. The process is
+> [`docs/moderation.md`](../docs/moderation.md). Operators are pushed to on a
+> prompt's first report and reminded daily while any are open (2026-12-20).
 >
 > **P4's code half landed 2026-08-22.** The hostname routing, the hostname-aware
 > OAuth client identity (§ 4's fourth cost item), the `/login` passthrough that
@@ -682,6 +689,8 @@ route.
 | `POST` | `/admin/users/:uid/reveal` | `sensitive` | Unmask PII; audited (§ 10) |
 | `GET` | `/admin/content?type=&cursor=` | `read` | Recent prompts or replies |
 | `POST` | `/admin/content/:postId/visibility` | `sensitive` | Body: `{ hidden: boolean, reason: string }` |
+| `GET` | `/admin/reports` | `read` | Open reports grouped by prompt, oldest first ([`docs/moderation.md`](../docs/moderation.md)) |
+| `POST` | `/admin/reports/:subjectType/:subjectId/resolve` | `hourly` | Body: `{ action: 'hide' \| 'dismiss', reason }`; closes the subject's open reports |
 | `POST` | `/admin/ops/enrichment-sweep` | `hourly` | Proxies the system sweep (§ 6.4) |
 | `POST` | `/admin/ops/replies/:postId/reenrich` | `hourly` | Single-reply re-run |
 | `GET` | `/admin/ops/processing` | `read` | Antiphony processing health (§ 6.4a); `{ health: null, unavailableReason }` when upstream fails |

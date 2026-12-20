@@ -127,6 +127,7 @@ describe('the DDL', () => {
             // org content (0023): org_prompts, org_people, org_person_enrichments.
             // Org phase 5 (0024): org_prompt_follows, org_settings.
             // Org phase 6 M1 (0027): atproto_group_oauth, organization_groups.
+            // Content reports (0028): content_reports.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
                 'api_keys',
@@ -135,6 +136,7 @@ describe('the DDL', () => {
                 'atproto_oauth_states',
                 'atproto_responder_handoffs',
                 'connector_configs',
+                'content_reports',
                 'handles',
                 'idempotency_keys',
                 'inbound_webhooks',

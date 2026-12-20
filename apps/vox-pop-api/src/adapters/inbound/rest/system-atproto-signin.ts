@@ -4,13 +4,16 @@ import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { isValidHandle } from '../../../lib/handle-validation.js';
 import { logger } from '../../../lib/logger.js';
+import { importAtprotoProfile } from '../../../lib/atproto-profile-import.js';
 import { ConflictError } from 'shared/errors';
 import {
+    avatarStore,
     createAuthUser,
     deleteAuthUser,
     ensureUserStub,
     findUserByDid,
     purgeOrphanedUser,
+    refreshBlueskyHandle,
     updateUserProfile,
 } from '../../../lib/ports/bindings.js';
 
@@ -19,11 +22,29 @@ import {
  * Called by apps/web's `/api/v1/atproto/callback` when `state.mode === 'login'`.
  *
  * POST /api/v1/system/atproto/signin
- *   { did: string, handle: string }
+ *   { did: string, handle?: string }
  *   → { uid: string, isNewUser: boolean }
  *
  * Finds an existing user by DID, or creates a new `users` row with an
  * auto-derived handle, and answers with the uid.
+ *
+ * ## The handle is optional
+ *
+ * Sign-in proves the DID. The handle is whatever the DID document claims,
+ * kept only if it verifies both ways, and `@bbthorson/atproto-cf-auth` drops it
+ * when it doesn't, which is common for `did:web` accounts and custom domains
+ * mid-setup. apps/web then sends `handle: ''` (or, once it is updated, none),
+ * and this route used to 400 on it: the person could not sign in at all. Now
+ * a missing handle means a DID-only sign-in, and a `did:web` host stands in
+ * for the handle when deriving a Vox Pop handle.
+ *
+ * ## Every sign-in refreshes what it knows
+ *
+ * - A returning user's stored handle is replaced by the freshly verified one
+ *   (`refreshBlueskyHandle`), so a handle change reaches their profile.
+ * - A new user's display name, bio and avatar are prefilled from their profile
+ *   on the network (`atproto-profile-import.ts`), after the account exists and
+ *   outside its rollback: a slow or missing profile never fails a sign-in.
  *
  * ## This route issues no credential, for anybody
  *
@@ -51,8 +72,26 @@ const DID_REGEX = /^did:[a-z0-9]+:[a-zA-Z0-9._:%-]+$/;
 
 const BodySchema = z.object({
     did: z.string().min(1).max(512).regex(DID_REGEX, 'did must be a valid DID'),
-    handle: z.string().min(1).max(256),
+    // '' is what apps/web sends for "no verified handle"; read it as absent.
+    handle: z
+        .string()
+        .max(256)
+        .optional()
+        .transform((h) => (h ? h : undefined)),
 });
+
+/**
+ * A `did:web`'s host, which names the account the way a handle would:
+ * `did:web:alice.example.com` → `alice.example.com`. Null for every other
+ * method, whose identifier says nothing a person would recognise.
+ */
+function didWebHost(did: string): string | null {
+    if (!did.startsWith('did:web:')) return null;
+    // A path (`did:web:example.com:user:alice`) uses `:` separators; a port is
+    // percent-encoded. The host is the first segment either way.
+    const host = decodeURIComponent(did.slice('did:web:'.length).split(':')[0]);
+    return host || null;
+}
 
 /**
  * Derive a Vox Pop handle from a Bluesky handle.
@@ -71,30 +110,35 @@ function deriveHandle(blueskyHandle: string): string {
  */
 async function claimHandleForNewUser(
     uid: string,
-    blueskyHandle: string,
+    blueskyHandle: string | undefined,
     did: string,
 ): Promise<string> {
-    const base = deriveHandle(blueskyHandle);
-    const displayName = blueskyHandle.split('.')[0];
+    // What the person is called on the network: their handle, or a did:web's
+    // host. A handle-less did:plc has neither and goes straight to the fallback.
+    const name = blueskyHandle ?? didWebHost(did);
+    const base = name ? deriveHandle(name) : null;
+    const displayName = name ? name.split('.')[0] : null;
     // Every candidate goes through the same gate `POST /users/me/handle` uses.
     // `deriveHandle` already enforces length/charset/case, but it knows nothing
     // about RESERVED_HANDLES — so `handle.bsky.social` used to auto-claim the
     // reserved handle `handle` here while the front door 400s on it. A rejected
     // candidate is simply skipped; if that empties the list, the uid fallback
     // below still lands (it can never be reserved).
-    const candidates = [
-        base,
-        `${base.slice(0, 18)}_2`,
-        `${base.slice(0, 18)}_3`,
-        `${base.slice(0, 18)}_4`,
-        `${base.slice(0, 18)}_5`,
-    ].filter(isValidHandle);
+    const candidates = base
+        ? [
+              base,
+              `${base.slice(0, 18)}_2`,
+              `${base.slice(0, 18)}_3`,
+              `${base.slice(0, 18)}_4`,
+              `${base.slice(0, 18)}_5`,
+          ].filter(isValidHandle)
+        : [];
 
     // Claim the handle and link the identity in a single transaction so a
     // handle is never claimed without its Bluesky identity (and vice
     // versa). A ConflictError rolls the whole transaction back — nothing
     // is written — so we can safely try the next candidate.
-    const bluesky = { handle: blueskyHandle, did };
+    const bluesky = { handle: blueskyHandle ?? null, did };
     for (const candidate of candidates) {
         try {
             await updateUserProfile(uid, { handle: candidate, displayName, bluesky });
@@ -135,6 +179,16 @@ app.post('/signin', requireSystemAuth({ callers: ['web'] }), async (c) => {
     // 1. Existing user: find by DID and return
     const existingUid = await findUserByDid(did);
     if (existingUid) {
+        if (handle) {
+            // Best-effort: a stale handle is not worth failing a sign-in over.
+            try {
+                if (await refreshBlueskyHandle(existingUid, { did, handle })) {
+                    logger.info({ uid: existingUid }, '[atproto-signin] stored handle refreshed');
+                }
+            } catch (err) {
+                logger.warn({ err, uid: existingUid }, '[atproto-signin] handle refresh failed');
+            }
+        }
         logger.info({ uid: existingUid }, '[atproto-signin] existing user signed in via Bluesky');
         return c.json({
             success: true,
@@ -160,10 +214,6 @@ app.post('/signin', requireSystemAuth({ callers: ['web'] }), async (c) => {
             { uid, handle: claimedHandle },
             '[atproto-signin] new user created via Bluesky',
         );
-        return c.json({
-            success: true,
-            data: { uid, isNewUser: true },
-        });
     } catch (err) {
         // Clean up all orphaned data so the DID can be safely retried.
         // Best-effort — log failures but don't surface them to the caller.
@@ -181,6 +231,23 @@ app.post('/signin', requireSystemAuth({ callers: ['web'] }), async (c) => {
         logger.error({ err, uid }, '[atproto-signin] failed to set up new user profile');
         return c.json(errorEnvelope(c, 'Failed to initialize user profile'), 500);
     }
+
+    // 3. Prefill from the network profile. The account already exists, so
+    //    nothing here may undo it: a failure leaves the derived defaults.
+    try {
+        const imported = await importAtprotoProfile(uid, did, { avatarStore });
+        if (Object.keys(imported).length > 0) {
+            await updateUserProfile(uid, imported);
+            logger.info({ uid, fields: Object.keys(imported) }, '[atproto-signin] profile prefilled');
+        }
+    } catch (err) {
+        logger.warn({ err, uid }, '[atproto-signin] profile prefill failed');
+    }
+
+    return c.json({
+        success: true,
+        data: { uid, isNewUser: true },
+    });
 });
 
 export { app as systemAtprotoSigninRoute };

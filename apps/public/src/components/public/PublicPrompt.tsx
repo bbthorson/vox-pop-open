@@ -23,6 +23,7 @@ import { PromptCaptionSlot, usePromptCaptions } from './PromptCaption';
 import AuthenticatedProviders from '@/components/layout/AuthenticatedProviders';
 import { TwoDotsAuthProvider, useTwoDotsAuth } from './TwoDotsAuthContext';
 import { AuthGateSheet } from './AuthGateSheet';
+import { ReportPromptDialog } from './ReportPromptDialog';
 import ErrorBoundary from '@vox-pop/ui/components/ui/error-boundary';
 import {
     AudioDot,
@@ -469,7 +470,10 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                 area can't swallow clicks meant for the content beneath; the
                 button re-enables them for itself. */}
             {!isMerged && (
-                <div className="pointer-events-none absolute inset-x-0 top-2 md:top-4 z-10 mx-auto w-full max-w-editorial px-6 flex justify-end">
+                <div className="pointer-events-none absolute inset-x-0 top-2 md:top-4 z-10 mx-auto w-full max-w-editorial px-6 flex justify-end gap-1">
+                    {/* Report sits before Share and stays quieter than it:
+                        there for the few who need it (`docs/moderation.md`). */}
+                    <ReportPromptDialog promptId={prompt.record.id} />
                     <button
                         onClick={handleShare}
                         // min-h-11 (44px): this is a real page action, and at

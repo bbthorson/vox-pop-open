@@ -91,7 +91,9 @@ export async function signInWithAtprotoDid(
         res = await fetch(url, {
             method: 'POST',
             headers: { Authorization: `Bearer ${systemToken}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ did, handle }),
+            // No handle when it didn't verify (common for did:web): the BFF signs
+            // the DID in without one rather than refusing it.
+            body: JSON.stringify(handle ? { did, handle } : { did }),
             signal: AbortSignal.timeout(SYSTEM_CALL_TIMEOUT_MS),
         });
     } catch (err) {

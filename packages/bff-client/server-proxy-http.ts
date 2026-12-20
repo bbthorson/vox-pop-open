@@ -12,6 +12,7 @@ import {
     AdminUserSearchSchema,
     AdminContentDetailSchema,
     AdminContentListSchema,
+    AdminReportQueueSchema,
     type AdminContentList,
     type AdminEnrichmentQueueStatus,
 } from 'shared/api-codecs';
@@ -509,6 +510,12 @@ export const httpImpl = {
                 AdminContentDetailSchema.nullable(),
                 { allowNull: true, nullStatuses: ADMIN_NULL_STATUSES },
             );
+        },
+        getReports: async () => {
+            return getJson('/api/v1/admin/reports', AdminReportQueueSchema.nullable(), {
+                allowNull: true,
+                nullStatuses: ADMIN_NULL_STATUSES,
+            });
         },
         getEnrichmentQueue: async (status: AdminEnrichmentQueueStatus) => {
             return getJson(

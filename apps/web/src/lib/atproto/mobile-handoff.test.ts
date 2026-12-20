@@ -49,6 +49,23 @@ describe('mobile-handoff BFF system calls', () => {
         });
     });
 
+    it('signInWithAtprotoDid sends the handle when there is one, and only the DID when it did not verify', async () => {
+        const fetchMock = vi.fn(
+            async (_url: RequestInfo | URL, _init?: RequestInit) =>
+                new Response(JSON.stringify({ success: true, data: { uid: 'u-42' } }), { status: 200 }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        await signInWithAtprotoDid('did:plc:1', 'alice.bsky.social');
+        await signInWithAtprotoDid('did:web:alice.example.com', '');
+
+        const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+        expect(bodies).toEqual([
+            { did: 'did:plc:1', handle: 'alice.bsky.social' },
+            { did: 'did:web:alice.example.com' },
+        ]);
+    });
+
     it('mintMobileSession enforces all four credentials or fails with mint_shape', async () => {
         const fullCreds = {
             accessToken: 'jwt-1',

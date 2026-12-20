@@ -120,6 +120,11 @@ function adminDids(): string[] {
     return cachedDids;
 }
 
+/** The operators' DIDs, for alerting them (`lib/report-alerts.ts`). A copy. */
+export function listAdminDids(): string[] {
+    return [...adminDids()];
+}
+
 /** Is this DID allowed to operate the console? Empty allowlist ⇒ nobody. */
 export function isAdminDid(did: string | undefined): boolean {
     if (!did) return false;

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TenantStatsSchema } from './types/stats';
 import { ProcessingHealthSchema, RedriveProcessingResultSchema } from './types/processing-health';
+import { ReportReasonSchema, ReportSubjectTypeSchema } from './types/reports';
 
 // ===========================================================================
 // Admin console (specs/admin-dashboard.md)
@@ -117,6 +118,11 @@ export const AdminOverviewSchema = z.object({
    * ("stuck > 1h") from the server's definition rather than repeating the
    * constants somewhere they can drift out of agreement.
    */
+  /**
+   * Open content reports, or null when the count could not be read. Optional
+   * for the same deploy-order reason as `volume`.
+   */
+  openReports: z.number().int().min(0).nullable().optional(),
   windows: z.object({
     stuckAfterMinutes: z.number().positive(),
     scoredWithinHours: z.number().positive(),
@@ -415,6 +421,55 @@ export const AdminContentVisibilityResultSchema = z.object({
   hidden: z.boolean(),
 });
 export type AdminContentVisibilityResult = z.infer<typeof AdminContentVisibilityResultSchema>;
+
+/**
+ * One reported thing in the Reports queue (`docs/moderation.md`): every open
+ * report against it, folded together. Reports are anonymous, so a pile-on and a
+ * single angry reader look alike except in `openCount`; the queue shows both.
+ */
+export const AdminReportGroupSchema = z.object({
+  subjectType: ReportSubjectTypeSchema,
+  subjectId: z.string().min(1),
+  openCount: z.number().int().min(1),
+  /** Open reports per reason; reasons nobody chose are absent. */
+  reasons: z.partialRecord(ReportReasonSchema, z.number().int().min(1)),
+  firstReportedAt: z.string().min(1),
+  lastReportedAt: z.string().min(1),
+  /** The newest few free-text details, newest first. Reporter-written: render as text. */
+  details: z.array(z.string()),
+  /** The current takedown, when the prompt is already hidden. */
+  hidden: AdminModerationSchema.nullable(),
+});
+export type AdminReportGroup = z.infer<typeof AdminReportGroupSchema>;
+
+/** `GET /api/v1/admin/reports` — open reports, oldest first: the queue drains from the front. */
+export const AdminReportQueueSchema = z.object({
+  items: z.array(AdminReportGroupSchema),
+  nextCursor: z.string().nullable(),
+});
+export type AdminReportQueue = z.infer<typeof AdminReportQueueSchema>;
+
+/**
+ * `POST /api/v1/admin/reports/:subjectType/:subjectId/resolve`.
+ *
+ * `hide` takes the prompt down (the same flag as the Content screen's button)
+ * and closes its reports; `dismiss` closes them and changes nothing else. Both
+ * need a reason, which the audit log keeps.
+ */
+export const AdminReportResolveRequestSchema = z.strictObject({
+  action: z.enum(['hide', 'dismiss']),
+  reason: AdminReasonSchema,
+});
+export type AdminReportResolveRequest = z.infer<typeof AdminReportResolveRequestSchema>;
+
+export const AdminReportResolveResultSchema = z.object({
+  subjectType: ReportSubjectTypeSchema,
+  subjectId: z.string().min(1),
+  action: z.enum(['hide', 'dismiss']),
+  /** How many open reports this closed. */
+  resolved: z.number().int().min(0),
+});
+export type AdminReportResolveResult = z.infer<typeof AdminReportResolveResultSchema>;
 
 /** `GET /api/v1/admin/users?q=`. `mode` says how the input was read. */
 export const AdminUserSearchSchema = z.object({

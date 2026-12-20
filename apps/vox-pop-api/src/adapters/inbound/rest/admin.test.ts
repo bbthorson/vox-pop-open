@@ -47,6 +47,9 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
         getPromptStateRow: vi.fn(),
         listPromptStates: vi.fn(),
         setPromptModeration: vi.fn(),
+        listOpenReportGroups: vi.fn(),
+        resolveContentReports: vi.fn(),
+        countOpenReports: vi.fn(),
         loadUserProfiles: vi.fn(),
         isUserDisabled: vi.fn(),
         listAdminUserOrgs: vi.fn(),
@@ -108,6 +111,9 @@ const {
     getPromptStateRow,
     listPromptStates,
     setPromptModeration,
+    listOpenReportGroups,
+    resolveContentReports,
+    countOpenReports,
     loadUserProfiles,
     listAdminUserOrgs,
     hasSipEnrichment,
@@ -166,7 +172,11 @@ beforeEach(() => {
 
 /** Turn a route pattern into a request path. */
 function concretePath(path: string): string {
-    return `/api/v1/admin${path.replace(':uid', 'u-target').replace(':postId', 'p-target')}`;
+    return `/api/v1/admin${path
+        .replace(':uid', 'u-target')
+        .replace(':postId', 'p-target')
+        .replace(':subjectType', 'prompt')
+        .replace(':subjectId', 'p-target')}`;
 }
 
 function call(route: { method: string; path: string }, headers: Record<string, string> = {}) {
@@ -246,6 +256,7 @@ describe('admin surface authorization matrix', () => {
                 vi.mocked(searchAdminUsers).mockResolvedValue([]);
                 vi.mocked(getAdminUser).mockResolvedValue(USER_ROW);
                 vi.mocked(listPromptStates).mockResolvedValue([]);
+                vi.mocked(listOpenReportGroups).mockResolvedValue([]);
                 vi.mocked(getPromptStateRow).mockResolvedValue(null);
                 vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(PROMPT_POST));
                 vi.mocked(listAntiphonyPosts).mockResolvedValue(antiphonyOk({ items: [], nextCursor: null }));
@@ -413,6 +424,18 @@ describe('GET /api/v1/admin/overview', () => {
         });
         expect(data.health.antiphony.stub).toBe(true);
         expect(data.windows).toEqual({ stuckAfterMinutes: 60, scoredWithinHours: 24 });
+    });
+
+    it('counts open reports, and says unavailable rather than 0 when it cannot', async () => {
+        asAdmin();
+        vi.mocked(countOpenReports).mockResolvedValueOnce(4);
+        const first = await app().request('/api/v1/admin/overview', { headers: asUser('u-admin') });
+        expect((await first.json()).data.openReports).toBe(4);
+
+        vi.mocked(countOpenReports).mockRejectedValueOnce(new Error('database offline'));
+        const second = await app().request('/api/v1/admin/overview', { headers: asUser('u-admin') });
+        expect(second.status).toBe(200);
+        expect((await second.json()).data.openReports).toBeNull();
     });
 
     it('reports the volume band: Antiphony stats beside the app-layer reply count', async () => {
@@ -1211,6 +1234,137 @@ describe('POST /api/v1/admin/content/:postId/visibility', () => {
         asAdminSession();
         expect((await post('/content/p-target/visibility', { hidden: true })).status).toBe(400);
         expect(getAntiphonyPost).not.toHaveBeenCalled();
+    });
+});
+
+// ===========================================================================
+// Reports (docs/moderation.md)
+// ===========================================================================
+
+describe('GET /api/v1/admin/reports', () => {
+    it('lists the open queue with timestamps as ISO strings', async () => {
+        asAdminSession();
+        vi.mocked(listOpenReportGroups).mockResolvedValue([
+            {
+                subjectType: 'prompt',
+                subjectId: 'p-target',
+                openCount: 3,
+                reasons: { spam: 2, rude: 1 },
+                firstReportedAt: new Date('2026-12-01T00:00:00Z'),
+                lastReportedAt: new Date('2026-12-02T00:00:00Z'),
+                details: ['buy followers here'],
+                hidden: null,
+            },
+        ]);
+
+        const res = await get('/reports');
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({
+            items: [
+                {
+                    subjectType: 'prompt',
+                    subjectId: 'p-target',
+                    openCount: 3,
+                    reasons: { spam: 2, rude: 1 },
+                    firstReportedAt: '2026-12-01T00:00:00.000Z',
+                    lastReportedAt: '2026-12-02T00:00:00.000Z',
+                    details: ['buy followers here'],
+                    hidden: null,
+                },
+            ],
+            nextCursor: null,
+        });
+        expect(listOpenReportGroups).toHaveBeenCalledWith(50);
+    });
+});
+
+describe('POST /api/v1/admin/reports/:subjectType/:subjectId/resolve', () => {
+    const resolve = (body: unknown, subject = 'prompt/p-target') => post(`/reports/${subject}/resolve`, body);
+
+    it('hide: audits, takes the prompt down, then closes its reports', async () => {
+        asAdminSession();
+        vi.mocked(getAntiphonyPost).mockResolvedValue(antiphonyOk(PROMPT_POST));
+        vi.mocked(beginAdminAudit).mockResolvedValue('80');
+        vi.mocked(resolveContentReports).mockResolvedValue(3);
+
+        const res = await resolve({ action: 'hide', reason: 'spam wave' });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({
+            subjectType: 'prompt',
+            subjectId: 'p-target',
+            action: 'hide',
+            resolved: 3,
+        });
+        expect(beginAdminAudit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: 'report.hide',
+                targetType: 'post',
+                targetId: 'p-target',
+                reason: 'spam wave',
+                params: { authorId: 'u-target' },
+            }),
+        );
+        expect(setPromptModeration).toHaveBeenCalledWith('p-target', {
+            hidden: true,
+            reason: 'spam wave',
+            by: ADMIN_DID,
+        });
+        expect(resolveContentReports).toHaveBeenCalledWith('prompt', 'p-target', 'hide', ADMIN_DID);
+        expect(vi.mocked(beginAdminAudit).mock.invocationCallOrder[0]).toBeLessThan(
+            vi.mocked(setPromptModeration).mock.invocationCallOrder[0]!,
+        );
+    });
+
+    it('dismiss: closes the reports and leaves the prompt alone, without reading Antiphony', async () => {
+        asAdminSession();
+        vi.mocked(beginAdminAudit).mockResolvedValue('81');
+        vi.mocked(resolveContentReports).mockResolvedValue(1);
+
+        const res = await resolve({ action: 'dismiss', reason: 'satire, not harassment' });
+
+        expect(res.status).toBe(200);
+        expect(beginAdminAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'report.dismiss' }));
+        expect(setPromptModeration).not.toHaveBeenCalled();
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
+        expect(resolveContentReports).toHaveBeenCalledWith('prompt', 'p-target', 'dismiss', ADMIN_DID);
+    });
+
+    it('says resolved: 0 when someone else already handled it', async () => {
+        asAdminSession();
+        vi.mocked(beginAdminAudit).mockResolvedValue('82');
+        vi.mocked(resolveContentReports).mockResolvedValue(0);
+
+        const res = await resolve({ action: 'dismiss', reason: 'dupe' });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data.resolved).toBe(0);
+    });
+
+    it('hide changes nothing when the prompt is gone or Antiphony is down', async () => {
+        asAdminSession();
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce(antiphonyError(404));
+        expect((await resolve({ action: 'hide', reason: 'x' })).status).toBe(404);
+
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce(antiphonyError(503));
+        expect((await resolve({ action: 'hide', reason: 'x' })).status).toBe(502);
+
+        expect(beginAdminAudit).not.toHaveBeenCalled();
+        expect(setPromptModeration).not.toHaveBeenCalled();
+        expect(resolveContentReports).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['no reason', { action: 'hide' }, 'prompt/p-target'],
+        ['an unknown action', { action: 'delete', reason: 'x' }, 'prompt/p-target'],
+        ['an unknown subject type', { action: 'dismiss', reason: 'x' }, 'reply/p-target'],
+    ])('400s on %s', async (_label, body, subject) => {
+        asAdminSession();
+
+        expect((await resolve(body, subject)).status).toBe(400);
+        expect(beginAdminAudit).not.toHaveBeenCalled();
+        expect(resolveContentReports).not.toHaveBeenCalled();
     });
 });
 

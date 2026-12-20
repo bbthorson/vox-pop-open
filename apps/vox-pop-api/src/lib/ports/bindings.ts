@@ -4,6 +4,7 @@ import * as postgresPushReceipts from '../../adapters/outbound/postgres/push-rec
 import * as postgresBadges from '../../adapters/outbound/postgres/user-badge-counters.js';
 import * as postgresSip from '../../adapters/outbound/postgres/user-sip-enrichment.js';
 import * as postgresPromptState from '../../adapters/outbound/postgres/prompt-app-state.js';
+import * as postgresContentReports from '../../adapters/outbound/postgres/content-reports.js';
 import * as postgresVoicemail from '../../adapters/outbound/postgres/voicemail-routing.js';
 import { postgresConnectorConfigDependencies } from '../../adapters/outbound/postgres/connector-config-dependencies.js';
 import { postgresScreeningDependencies } from '../../adapters/outbound/postgres/screening-dependencies.js';
@@ -168,6 +169,26 @@ export const incrementPromptReplyCount = (rootPostId: string): Promise<void> =>
 
 export const bumpPromptReach = (postId: string, kind: ReachKind): Promise<boolean> =>
     postgresPromptState.bumpPromptReach(postId, kind);
+
+// Content reports (docs/moderation.md).
+export const createContentReport = (
+    ...args: Parameters<typeof postgresContentReports.createContentReport>
+): ReturnType<typeof postgresContentReports.createContentReport> =>
+    postgresContentReports.createContentReport(...args);
+
+export const listOpenReportGroups = (
+    limit: number,
+): ReturnType<typeof postgresContentReports.listOpenReportGroups> =>
+    postgresContentReports.listOpenReportGroups(limit);
+
+export const resolveContentReports = (
+    ...args: Parameters<typeof postgresContentReports.resolveContentReports>
+): Promise<number> => postgresContentReports.resolveContentReports(...args);
+
+export const countOpenReports = (): Promise<number> => postgresContentReports.countOpenReports();
+
+export const openReportsSummary = (): ReturnType<typeof postgresContentReports.openReportsSummary> =>
+    postgresContentReports.openReportsSummary();
 
 export const startPromptReach = (postId: string, kind: ReachKind): Promise<void> =>
     postgresPromptState.startPromptReach(postId, kind);

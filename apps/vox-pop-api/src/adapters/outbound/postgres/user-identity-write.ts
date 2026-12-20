@@ -82,8 +82,13 @@ export interface ProfileWriteDto {
      * claim (see the signin flow) so a handle is never claimed without its
      * identity link. The standalone `setBlueskyIdentity` covers the connect
      * flow, where the user and handle already exist.
+     *
+     * `handle` is null when sign-in proved the DID but its handle did not
+     * verify (common for `did:web` and misconfigured domains): the account is
+     * still found by DID, and the next sign-in with a verified handle fills it
+     * in (`refreshBlueskyHandle`).
      */
-    bluesky?: { handle: string; did: string };
+    bluesky?: { handle: string | null; did: string };
 }
 
 /** `pg` and PGlite both surface SQLSTATE on `.code`. */
@@ -103,6 +108,19 @@ export async function findUserByDid(did: string): Promise<string | null> {
         SELECT uid FROM users WHERE bluesky_did = ${did}
     `);
     return rows[0]?.uid ?? null;
+}
+
+/**
+ * The uids linked to any of these DIDs. Operators are named by DID
+ * (`ADMIN_DIDS`), and push devices are registered by uid, so alerting the
+ * operators goes through this. A DID nobody has signed in with yet is skipped.
+ */
+export async function findUidsByDids(dids: string[]): Promise<string[]> {
+    if (dids.length === 0) return [];
+    const rows = parseRows(UidRowSchema, await getSql()`
+        SELECT uid FROM users WHERE bluesky_did = ANY(${dids}::text[])
+    `);
+    return rows.map((r) => r.uid);
 }
 
 /**
@@ -463,6 +481,35 @@ export async function setBlueskyIdentity(
         throw err;
     }
     if (rows.length === 0) throw new NotFoundError(`No users row for uid ${uid}`);
+}
+
+/**
+ * Bring a returning user's stored atproto handle up to date.
+ *
+ * The DID is the identity; the handle is only how it is displayed, and a person
+ * can change it at any time. Sign-in hands us a freshly verified handle each
+ * time, so this is where the stored one catches up: without it a profile kept
+ * linking to `@old.handle` forever after a change.
+ *
+ * Matches on the DID as well as the uid, so it can never attach a handle to an
+ * account linked to a different identity, and writes only when the handle
+ * actually changed, so an ordinary sign-in does not bump `updated_at`.
+ * Answers whether it wrote.
+ */
+export async function refreshBlueskyHandle(
+    uid: string,
+    identity: { handle: string; did: string },
+): Promise<boolean> {
+    const rows = parseRows(UidRowSchema, await getSql()`
+        UPDATE users
+            SET bluesky_handle = ${identity.handle},
+                updated_at     = now()
+        WHERE uid = ${uid}
+          AND bluesky_did = ${identity.did}
+          AND bluesky_handle IS DISTINCT FROM ${identity.handle}
+        RETURNING uid
+    `);
+    return rows.length > 0;
 }
 
 /**

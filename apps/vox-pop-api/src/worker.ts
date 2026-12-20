@@ -89,6 +89,7 @@ import { app as createApp } from './app.js';
 import { runEnrichmentSweep } from './lib/enrichment-sweep.js';
 import { runTtlSweep } from './lib/ttl-sweep.js';
 import { runPushReceiptSweep } from './lib/push-receipt-sweep.js';
+import { runReportReminder } from './lib/report-alerts.js';
 import { logger } from './lib/logger.js';
 import { bindWorkersAi } from './lib/workers-ai.js';
 import { withMcpOAuth, type McpExecutionContext } from './adapters/inbound/mcp/oauth.js';
@@ -179,6 +180,14 @@ export default {
                 logger.info({ ...result }, '[cron] push receipt sweep complete');
             } catch (err) {
                 logger.error({ err }, '[cron] push receipt sweep failed');
+            }
+            // The operators' daily open-reports reminder. Runs every hour and
+            // sends in one of them (`lib/report-alerts.ts`).
+            try {
+                const result = await runReportReminder();
+                if (result.sent) logger.info({ ...result }, '[cron] report reminder sent');
+            } catch (err) {
+                logger.error({ err }, '[cron] report reminder failed');
             }
             return;
         }

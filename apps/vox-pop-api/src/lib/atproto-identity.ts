@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getSql } from './neon.js';
 import { parseRows } from './sql-rows.js';
+import { resolveHandleToDid } from './atproto-handle-resolver.js';
 
 const DID_RE = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
 const HANDLE_RE = /^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
@@ -15,18 +16,14 @@ const UserIdentityRowSchema = z.object({
     bluesky_handle: z.string().nullable(),
 });
 
-const ResolveHandleResponseSchema = z.object({
-    did: z.string().regex(DID_RE),
-});
-
 /**
  * Resolves a user-supplied AT Protocol identifier (a `did:...` or handle like
  * `alice.bsky.social` / `@alice.bsky.social`) to a canonical `{ did, handle? }`.
  *
  * Checks Vox Pop's `users` table first (covers existing users and local dev
- * without an outbound HTTP hop), then falls back to Bluesky's public
- * `com.atproto.identity.resolveHandle` endpoint so teams can invite people
- * before they have signed in to Vox Pop.
+ * without an outbound HTTP hop), then resolves the handle itself, by DNS or
+ * HTTPS as the protocol defines (`atproto-handle-resolver.ts`), so teams can
+ * invite people before they have signed in to Vox Pop, whichever PDS they are on.
  */
 export async function resolveAtprotoIdentifier(
     rawIdentifier: string,
@@ -72,16 +69,6 @@ export async function resolveAtprotoIdentifier(
 
     if (!HANDLE_RE.test(cleaned)) return null;
 
-    try {
-        const res = await fetchImpl(
-            `https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(cleaned)}`,
-            { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000) },
-        );
-        if (!res.ok) return null;
-        const parsed = ResolveHandleResponseSchema.safeParse(await res.json());
-        if (!parsed.success) return null;
-        return { did: parsed.data.did, handle: cleaned };
-    } catch {
-        return null;
-    }
+    const did = await resolveHandleToDid(cleaned, fetchImpl);
+    return did ? { did, handle: cleaned } : null;
 }

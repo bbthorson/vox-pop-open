@@ -451,8 +451,15 @@ by DID, or creates a new user row with an auto-derived handle, and answers
 with the uid. It issues no credential; apps/web mints the session through
 `/system/auth/session`.
 
-- **Body:** `{ did: string, handle: string }`
+- **Body:** `{ did: string, handle?: string }`. `handle` is absent (or `''`)
+  when the DID's handle did not verify both ways, which is common for `did:web`
+  accounts; the DID alone signs in, and a `did:web` host stands in for the
+  handle when deriving a Vox Pop one.
 - **Response:** `{ uid: string, isNewUser: boolean }`
+- **Side effects:** a returning user's stored atproto handle is replaced by the
+  verified one; a new user's display name, bio and avatar are prefilled from
+  their network profile (`apps/vox-pop-api/src/lib/atproto-profile-import.ts`),
+  best-effort and never failing the sign-in.
 
 ---
 
