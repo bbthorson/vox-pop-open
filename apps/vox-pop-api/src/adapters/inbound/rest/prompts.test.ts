@@ -835,7 +835,7 @@ describe('GET /api/v1/prompts/:postId — the public contract', () => {
     const SIGNED_OUT = { isAuthor: false, canReply: false, replyDisabledReason: 'unauthenticated' as const };
 
     /** A recorded prompt whose author linked Bluesky, with every app-state counter set. */
-    function arrange(opts: { viewer?: z.input<typeof ViewerState>; showBlueskyPublicly?: boolean } = {}) {
+    function arrange(opts: { viewer?: z.input<typeof ViewerState>; linked?: boolean } = {}) {
         vi.mocked(getAntiphonyPost).mockResolvedValue({
             ok: true,
             status: 200,
@@ -864,8 +864,7 @@ describe('GET /api/v1/prompts/:postId — the public contract', () => {
                 handle: 'author1',
                 displayName: 'Author One',
                 phoneNumber: '+15550100',
-                bluesky: { handle: 'author.bsky.social', did: 'did:plc:creator' },
-                showBlueskyPublicly: opts.showBlueskyPublicly ?? false,
+                ...(opts.linked === false ? {} : { bluesky: { handle: 'author.bsky.social', did: 'did:plc:creator' } }),
                 stats: { followers: 0, following: 0, prompts: 0 },
                 createdAt: new Date('2026-01-02T03:04:05.000Z'),
             }),
@@ -903,8 +902,8 @@ describe('GET /api/v1/prompts/:postId — the public contract', () => {
         expect(getPromptEnrichmentRollups).not.toHaveBeenCalled();
     });
 
-    it("withholds the author's DID while they keep Bluesky off their profile", async () => {
-        arrange({ showBlueskyPublicly: false });
+    it("withholds the author's DID when their profile shows no linked identity", async () => {
+        arrange({ linked: false });
 
         const data = (await (await app().request('/api/v1/prompts/p1', { method: 'GET' })).json()).data;
 
@@ -913,8 +912,8 @@ describe('GET /api/v1/prompts/:postId — the public contract', () => {
         expect(JSON.stringify(data)).not.toContain('did:plc:creator');
     });
 
-    it("shows the author's DID once they show Bluesky on their profile", async () => {
-        arrange({ showBlueskyPublicly: true });
+    it("shows the author's DID with their linked identity", async () => {
+        arrange();
 
         const data = (await (await app().request('/api/v1/prompts/p1', { method: 'GET' })).json()).data;
 
@@ -924,7 +923,7 @@ describe('GET /api/v1/prompts/:postId — the public contract', () => {
     });
 
     it('leaves the author tier unaffected: reach, rollup and DID, in the internal shape', async () => {
-        arrange({ viewer: { isAuthor: true, canReply: true }, showBlueskyPublicly: false });
+        arrange({ viewer: { isAuthor: true, canReply: true }, linked: false });
 
         const res = await app().request('/api/v1/prompts/p1', getInit());
 
@@ -985,15 +984,13 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
 
     // Antiphony computes `viewer` here as if the listed author were reading, so
     // `isAuthor` is true on every item. The DID gate must not trust it.
-    it("withholds the author's DID unless they show Bluesky publicly, whatever `viewer` says", async () => {
+    it("withholds the author's DID unless their profile shows a linked identity, whatever `viewer` says", async () => {
         const items = [fakePost({ authorDid: 'did:plc:creator', viewer: { isAuthor: true, canReply: true } })];
         vi.mocked(listAntiphonyPosts).mockResolvedValue({ ok: true, status: 200, data: { items, nextCursor: null } });
         vi.mocked(loadUserProfiles).mockResolvedValue(
             profileMap({
                 id: 'author-1',
                 handle: 'author1',
-                bluesky: { handle: 'author.bsky.social', did: 'did:plc:creator' },
-                showBlueskyPublicly: false,
             }),
         );
 
@@ -1005,7 +1002,6 @@ describe('GET /api/v1/prompts/by-author/:authorId', () => {
                 id: 'author-1',
                 handle: 'author1',
                 bluesky: { handle: 'author.bsky.social', did: 'did:plc:creator' },
-                showBlueskyPublicly: true,
             }),
         );
         const shown = await (await app().request('/api/v1/prompts/by-author/author-1', { method: 'GET' })).json();

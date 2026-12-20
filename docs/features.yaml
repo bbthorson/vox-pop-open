@@ -560,6 +560,22 @@
   paid: false
   ties_into: [inbox.replies]
 
+- id: crm.replier-atproto-identity
+  name: Repliers' atproto accounts
+  description: >-
+    People shows the linked atproto account of a replier who has one, linked
+    out to bsky.app, and never beside their phone number. Linking a phone
+    replier's own account and the follow graph are still design
+    (specs/future/replier-atproto-identity.md).
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/lib/contact-pii.ts
+    - apps/web/src/components/features/dashboard/panels/PersonDetailPanel.tsx
+    - apps/mobile/app/people/[uid].tsx
+  status: shipped
+  paid: false
+  ties_into: [crm.people]
+
 - id: crm.relationship-prompts
   name: A contact's own prompts
   description: >-

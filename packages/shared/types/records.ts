@@ -106,7 +106,7 @@ export const UserRecordSchema = z.object({
         label: z.string().min(1).max(40),
         url: httpsUrl(),
     })).max(5).optional(),
-    /** When true and a Bluesky identity is linked, surfaces it on the public profile. */
+    /** Deprecated 2026-12-20 and ignored: a linked identity is always public. */
     showBlueskyPublicly: z.boolean().optional(),
     /** Server timestamp of creation */
     createdAt: TimestampSchema,

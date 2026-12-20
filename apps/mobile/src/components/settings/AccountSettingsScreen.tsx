@@ -304,8 +304,8 @@ function BlueskyIdentitySection({
                             </Text>
                         </View>
                         <HelpText>
-                            You sign in with Bluesky. Toggle “Show my Bluesky” on your public
-                            profile to surface it there.
+                            You sign in with this atproto account. It also shows on your
+                            public profile.
                         </HelpText>
                         <Button
                             variant="outline"

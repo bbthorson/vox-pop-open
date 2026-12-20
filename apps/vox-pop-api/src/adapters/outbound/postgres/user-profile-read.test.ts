@@ -11,10 +11,10 @@ import { createPgHarness } from './testing/harness.js';
  *    four fields the settings form can clear and `.optional()`-only on the rest,
  *    so a NULL in the wrong column is a parse failure rather than a missing
  *    value. The mapper's `nullToUndefined` calls are what separate them.
- *  - **`getLinkedDid` must not go through the view.** `showBlueskyPublicly`
- *    governs profile *display*; a creator who keeps their Bluesky link private
- *    still authored their posts as that DID, and reading it through the view
- *    would stamp the wrong `authorDid` with no error anywhere.
+ *  - **`getLinkedDid` must not go through the view.** The view's `bluesky` is a
+ *    display projection (it needs a verified handle too); authorship is the
+ *    column, and reading it through the view could stamp the wrong `authorDid`
+ *    with no error anywhere.
  */
 
 const harness = await createPgHarness();

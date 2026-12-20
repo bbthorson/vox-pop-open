@@ -166,6 +166,14 @@ const PersonListItem = memo(function PersonListItem({
             title={personLabel(replier)}
             metaLine={
                 <span className="flex items-center gap-3">
+                    {replier.profile.bluesky && (
+                        <>
+                            <span className="truncate" data-testid="person-atproto-handle">
+                                @{replier.profile.bluesky.handle}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                        </>
+                    )}
                     {isLiteUser && replier.phoneNumber && (
                         <>
                             <span className="inline-flex items-center gap-1">
@@ -193,6 +201,7 @@ const PersonListItem = memo(function PersonListItem({
         prev.replier.lastReplyDate === next.replier.lastReplyDate &&
         // Part of the rendered title — omitting it makes a rename in the
         // detail pane invisible in the list until something else invalidates.
-        prev.replier.viewerDisplayName === next.replier.viewerDisplayName
+        prev.replier.viewerDisplayName === next.replier.viewerDisplayName &&
+        prev.replier.profile.bluesky?.handle === next.replier.profile.bluesky?.handle
     );
 });

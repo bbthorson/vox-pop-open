@@ -43,7 +43,6 @@ export function toProfileFormValues(profile: ProfileViewSelf): ProfileFormValues
         bio: profile.bio || '',
         website: profile.website || '',
         links: (profile.links || []).map((link) => ({ label: link.label, url: link.url })),
-        showBlueskyPublicly: profile.showBlueskyPublicly ?? false,
     };
 }
 
@@ -54,7 +53,6 @@ export interface ProfilePatch {
     bio: string;
     website: string;
     links: Array<{ label: string; url: string }>;
-    showBlueskyPublicly: boolean;
     /** Only present when a new avatar was uploaded in this submit. */
     avatarUrl?: string;
 }
@@ -77,7 +75,6 @@ export function buildProfilePatch(
         bio: values.bio,
         website: values.website || '',
         links: values.links,
-        showBlueskyPublicly: values.showBlueskyPublicly,
         ...(avatarUrl ? { avatarUrl } : {}),
     };
 }

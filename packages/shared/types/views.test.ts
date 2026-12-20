@@ -178,15 +178,15 @@ describe('toProfileViewBasic', () => {
         expect(out.links).toEqual([{ label: 'site', url: 'https://alice.example' }]);
     });
 
-    it('gates the Bluesky identity on showBlueskyPublicly', () => {
-        const optedIn = toProfileViewBasic(fullAdminProfile({ showBlueskyPublicly: true }));
-        expect(optedIn.bluesky).toEqual({ handle: 'alice.bsky.social', did: 'did:plc:abc' });
-
-        const optedOut = toProfileViewBasic(fullAdminProfile({ showBlueskyPublicly: false }));
-        expect(optedOut.bluesky).toBeUndefined();
-
-        const absent = toProfileViewBasic(fullAdminProfile({ showBlueskyPublicly: undefined }));
-        expect(absent.bluesky).toBeUndefined();
+    it('carries a linked atproto identity whatever the old opt-in says', () => {
+        // The opt-in was retired 2026-12-20; the field is accepted and ignored.
+        for (const showBlueskyPublicly of [true, false, undefined]) {
+            expect(toProfileViewBasic(fullAdminProfile({ showBlueskyPublicly })).bluesky).toEqual({
+                handle: 'alice.bsky.social',
+                did: 'did:plc:abc',
+            });
+        }
+        expect(toProfileViewBasic(fullAdminProfile({ bluesky: undefined })).bluesky).toBeUndefined();
     });
 });
 

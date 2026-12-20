@@ -84,8 +84,9 @@ describe('GET /api/v1/users/:handle', () => {
         }).strict();
         expect(() => Wire.parse(data)).not.toThrow();
         expect(ProfileViewPublic.parse(data)).toMatchObject({ id: 'u1', handle: 'brad', displayName: 'Brad' });
-        // Opted out, so the linked account stays off the public profile.
-        expect(data).not.toHaveProperty('bluesky');
+        // The linked atproto account is public, whatever the retired opt-in says.
+        expect(data.bluesky).toEqual({ handle: 'brad.bsky.social', did: 'did:plc:brad' });
+        expect(data).not.toHaveProperty('phoneNumber');
     });
 
     it('404s when no user matches (client maps to null)', async () => {

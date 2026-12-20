@@ -108,6 +108,28 @@ describe('GET /api/v1/people', () => {
         expect(listPeople).toHaveBeenCalledWith('owner-1');
     });
 
+    it('shows a replier\'s atproto account, and never a phone number beside it', async () => {
+        vi.mocked(listPeople).mockResolvedValue([
+            { personUid: 'p-1', totalReplies: 1, firstReplyAt: '2026-01-01T00:00:00.000Z', lastReplyAt: '2026-01-01T00:00:00.000Z' },
+        ]);
+        // No Vox Pop handle, a stored phone number and a linked identity: the
+        // identity alone makes this a named public person.
+        vi.mocked(loadUserProfiles).mockResolvedValue(
+            profileMap(
+                mkProfile('p-1', {
+                    handle: '',
+                    phoneNumber: '+15551234567',
+                    bluesky: { handle: 'alice.example.com', did: 'did:plc:alice' },
+                }),
+            ),
+        );
+
+        const body = await (await app().request('/api/v1/people', { headers: asUser('owner-1') })).json();
+
+        expect(body.data[0].profile.bluesky).toEqual({ handle: 'alice.example.com', did: 'did:plc:alice' });
+        expect(body.data[0]).not.toHaveProperty('phoneNumber');
+    });
+
     it("lifts the viewer's label onto the row without touching the canonical profile", async () => {
         // The point of the whole feature: a caller-ID voicemail mints a stub
         // user with `handle: ''`, so a roster of phone repliers is a wall of

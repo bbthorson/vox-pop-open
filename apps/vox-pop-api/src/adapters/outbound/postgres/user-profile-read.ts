@@ -238,11 +238,10 @@ export async function getUserProfileByHandle(handle: string): Promise<ProfileVie
  * assert a DID at all.
  *
  * **Reads the column, not the view — do not route this through
- * `loadUserProfile()`.** `toPublicProfile` strips `bluesky` from the projection
- * when `showBlueskyPublicly` is false. That flag governs *profile display*: a
- * creator who keeps their Bluesky link off their public profile still authored
- * the post as that DID. Going through the view would silently drop the DID for
- * exactly those users — a wrong `authorDid` with no error anywhere.
+ * `loadUserProfile()`.** Authorship is a fact about the column. The view's
+ * projection of `bluesky` is a display decision (it needs both the DID and a
+ * verified handle, and once followed a display opt-in), and a write path must
+ * not depend on one.
  *
  * Deactivated rows are NOT excluded here, unlike every read above. A deactivated
  * account cannot reach a write path to begin with, and authorship of an

@@ -688,7 +688,6 @@ export const ProfileFormSchema = z.object({
     // keeps the field clearable without making it nullable on the wire.
     website: z.union([httpsUrl(), z.literal('')]).optional().default(''),
     links: z.array(ProfileLinkSchema).max(PROFILE_LIMITS.maxLinks, `Up to ${PROFILE_LIMITS.maxLinks} links`).default([]),
-    showBlueskyPublicly: z.boolean().optional().default(false),
 });
 export type ProfileFormValues = z.infer<typeof ProfileFormSchema>;
 

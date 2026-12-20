@@ -65,9 +65,8 @@ export function useDeclineOrgInvite() {
  * Unlink the AT Protocol identity.
  *
  * Invalidates the profile subtree rather than patching `bluesky` out of the
- * cache: the same document backs the public-profile screen's "Show my Bluesky"
- * toggle, and refetching is how that screen learns its switch now has nothing
- * to publish.
+ * cache: the same document backs the public-profile screen's note about the
+ * linked account, and refetching is how that screen learns there is none.
  */
 export function useDisconnectBluesky() {
     const queryClient = useQueryClient();

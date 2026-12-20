@@ -157,6 +157,8 @@ export function registerOrgPeopleRoutes(app: OpenAPIHono): void {
                         avatarUrl: profile.avatarUrl,
                         bio: profile.bio,
                         createdAt: profile.createdAt,
+                        // The atproto identity, when linked: the replier answered as it.
+                        ...(profile.bluesky ? { bluesky: profile.bluesky } : {}),
                     },
                     ...counts,
                 },

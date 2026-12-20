@@ -16,7 +16,6 @@ const valid = {
     bio: '',
     website: '',
     links: [],
-    showBlueskyPublicly: false,
 };
 
 describe('fieldErrorsFromZod', () => {

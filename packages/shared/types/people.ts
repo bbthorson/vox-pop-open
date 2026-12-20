@@ -355,3 +355,13 @@ function extremeDate(dates: readonly string[], pick: 'min' | 'max'): string {
     }
     return best;
 }
+
+/**
+ * Where a person's atproto account opens: their profile on bsky.app, by handle
+ * when there is one and by DID otherwise. bsky.app resolves both, and is the
+ * client most people have; it is a link out, not a claim that the account is
+ * hosted by Bluesky.
+ */
+export function atprotoProfileUrl(identity: { handle?: string | null; did: string }): string {
+    return `https://bsky.app/profile/${encodeURIComponent(identity.handle || identity.did)}`;
+}

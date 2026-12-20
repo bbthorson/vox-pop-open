@@ -170,7 +170,7 @@ function BlueskyIdentityRow({
       label={item.label}
       blurb={
         blueskyHandle
-          ? 'You sign in with Bluesky. Toggle “Show my Bluesky” on your profile to surface it publicly.'
+          ? 'You sign in with this atproto account. It also shows on your public profile.'
           : item.blurb
       }
       right={

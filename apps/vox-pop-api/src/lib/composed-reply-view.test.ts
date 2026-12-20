@@ -76,15 +76,15 @@ describe('composeReplyViews — identity', () => {
             [post()],
             ctx({ identities: new Map([['responder-uid', rich]]), isRootAuthor: true }),
         );
-        // Judge the wire shape: `toProfileViewBasic` leaves `bluesky: undefined`
-        // keys behind, which JSON drops.
         const wireAuthor = JSON.parse(JSON.stringify(view.author));
         for (const field of [
             'usageIntent', 'lastSeenAt', 'unreadReplyCount', 'newReplierCount',
-            'showBlueskyPublicly', 'bluesky', 'settings', 'tier',
+            'showBlueskyPublicly', 'settings', 'tier',
         ]) {
             expect(wireAuthor).not.toHaveProperty(field);
         }
+        // The atproto identity is public, so the owner sees who replied.
+        expect(wireAuthor.bluesky).toEqual({ handle: 'r.bsky.social', did: 'did:plc:abc' });
     });
 
     it.each([true, false])('emits only fields /replies/feed declares (isRootAuthor: %s)', (isRootAuthor) => {

@@ -26,7 +26,6 @@ interface ProfilePreviewProps {
     website?: string | null;
     links?: Array<{ label: string; url: string }>;
     bluesky?: { handle: string; did: string };
-    showBlueskyPublicly?: boolean;
 }
 
 export function ProfilePreview({
@@ -38,7 +37,6 @@ export function ProfilePreview({
     website,
     links,
     bluesky,
-    showBlueskyPublicly,
 }: ProfilePreviewProps) {
     // The object URL is an external resource with a lifetime, so it is made and
     // revoked in an effect: a `useMemo` would leak under StrictMode's double
@@ -64,7 +62,7 @@ export function ProfilePreview({
         ? `${APP_CONFIG.PUBLIC_HOST}/@${handle}`
         : `${APP_CONFIG.PUBLIC_HOST}/@yourhandle`;
 
-    const showBluesky = !!(showBlueskyPublicly && bluesky?.handle);
+    const showBluesky = !!bluesky?.handle;
     const hasLinks =
         !!website || (links && links.length > 0) || showBluesky;
 

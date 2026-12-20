@@ -29,9 +29,10 @@ export const ProfileViewBasicSchema = z.object({
         url: z.string(),
     })).optional(),
     /**
-     * AT Protocol identity, surfaced on the public profile only when the user
-     * opts in (`UserRecord.showBlueskyPublicly === true`). Projection happens
-     * in the user dependency layer; this schema simply allows the field.
+     * The account's AT Protocol identity, whenever one is linked. Public since
+     * 2026-12-20: every creator signs in with atproto, the identity is public
+     * on the network already, and a replier who answered with it is someone the
+     * creator may know by it (`specs/future/replier-atproto-identity.md`).
      */
     bluesky: z.object({
         handle: z.string(),
@@ -67,21 +68,17 @@ export function toProfileViewBasic(profile: {
     website?: string | null;
     links?: Array<{ label: string; url: string }>;
     bluesky?: { handle: string; did: string };
-    /**
-     * When `false` or absent, `bluesky` is stripped from the public projection
-     * even if it's linked on the underlying record — surfacing the AT Protocol
-     * identity publicly is opt-in.
-     */
+    /** Ignored since 2026-12-20, when the linked identity became public. Accepted so callers needn't change. */
     showBlueskyPublicly?: boolean;
     stats?: { followers: number; following: number; prompts: number };
     badges?: string[];
     isVerified?: boolean;
     createdAt?: unknown;
 }): ProfileViewBasic {
-    const { id, handle, displayName, avatarUrl, bio, website, links, bluesky, showBlueskyPublicly, stats, badges, isVerified, createdAt } = profile;
+    const { id, handle, displayName, avatarUrl, bio, website, links, bluesky, stats, badges, isVerified, createdAt } = profile;
     return {
         id, handle, displayName, avatarUrl, bio, website, links,
-        bluesky: showBlueskyPublicly ? bluesky : undefined,
+        bluesky,
         stats, badges, isVerified, createdAt,
     } as ProfileViewBasic;
 }
@@ -140,9 +137,9 @@ export const ProfileViewSelfSchema = ProfileViewDetailedSchema.extend({
      */
     tier: z.enum(['free', 'creator_pro']).default('free'),
     /**
-     * Surfaces the linked Bluesky identity (handle + DID) on the public profile
-     * when true. Persisted on UserRecord; exposed in self/detailed views so the
-     * settings form can render the toggle's current state.
+     * Deprecated 2026-12-20 and ignored: the linked identity is always public
+     * (`toProfileViewBasic`). Still read and written so older app builds that
+     * send it keep working; nothing decides anything on it.
      */
     showBlueskyPublicly: z.boolean().optional(),
 });
@@ -338,7 +335,7 @@ export function toPromptViewPublic(prompt: PromptView): PromptViewPublic {
     const { analytics, moderation, aiLabels, aiSummary, aiStatus, aiError, transcription, transcriptSegments, transcriptStatus, viewerIsAuthor, ...rest } = prompt;
     /* eslint-enable @typescript-eslint/no-unused-vars */
     // Delegate author projection to `toProfileViewBasic` — it owns the
-    // public-vs-private gates (notably `showBlueskyPublicly`). Manual
+    // public-vs-private allowlist. Manual
     // destructuring drifts out of sync and leaks fields the helper would have
     // stripped.
     return {

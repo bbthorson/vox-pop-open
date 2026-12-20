@@ -8,7 +8,7 @@ import type { ProfileViewSelf } from '@vox-pop/shared/types/views';
 import * as ImagePicker from 'expo-image-picker';
 import { AlertCircle, Camera, ExternalLink, Link as LinkIcon, X } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Linking, Switch } from 'react-native';
+import { ActivityIndicator, Linking } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { Button, IconButton } from '@/components/Button';
 import { HandleStatusIcon } from '@/components/HandleStatusIcon';
@@ -430,28 +430,17 @@ function ProfileForm({ profile }: { profile: ProfileViewSelf }) {
                     </View>
                 </Field>
 
-                <View className="flex-row items-start gap-3 border-t border-border pt-4">
-                    <Switch
-                        accessibilityLabel="Show my Bluesky on my public profile"
-                        value={values.showBlueskyPublicly}
-                        onValueChange={(next) => setField('showBlueskyPublicly', next)}
-                        // Defensive: Bluesky is the sign-in identity, so a
-                        // handle is expected to be on file.
-                        disabled={!blueskyHandle}
-                        trackColor={{ false: colors.muted, true: colors.primary }}
-                        testID="settings-show-bluesky-input"
-                    />
-                    <View className="flex-1">
-                        <Text className="text-sm font-medium text-foreground">
-                            Show my Bluesky on my public profile
-                        </Text>
+                {/* The atproto account you sign in with is always on your
+                    public profile (since 2026-12-20); this says so rather than
+                    offering a switch. */}
+                {blueskyHandle ? (
+                    <View className="border-t border-border pt-4" testID="settings-atproto-identity">
+                        <Text className="text-sm font-medium text-foreground">Your atproto account</Text>
                         <HelpText>
-                            {blueskyHandle
-                                ? `When enabled, @${blueskyHandle} appears under your bio with a link to your Bluesky page.`
-                                : 'Available once your Bluesky sign-in identity is on file.'}
+                            {`@${blueskyHandle}, the account you sign in with, appears under your bio with a link to it.`}
                         </HelpText>
                     </View>
-                </View>
+                ) : null}
             </SettingsGroup>
 
             <Button

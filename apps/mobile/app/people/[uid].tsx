@@ -1,4 +1,6 @@
+import { atprotoProfileUrl } from '@vox-pop/shared/types/people';
 import { formatRelative } from '@vox-pop/ui/lib/utils/format-relative';
+import { Linking } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
     BookUser,
@@ -190,6 +192,7 @@ function PersonHeader({ row, label }: { row: PersonRow; label: string }) {
     const colors = useThemeColors();
     const { profile } = row.person;
     const phone = personPhone(row);
+    const atproto = profile.bluesky;
 
     return (
         <View className="items-center gap-2 border-b border-border px-6 py-6">
@@ -200,6 +203,15 @@ function PersonHeader({ row, label }: { row: PersonRow; label: string }) {
                 way to tell which account a renamed person actually is. */}
             {profile.handle != null && profile.handle !== '' && label !== profile.handle && (
                 <Text className="text-sm text-muted-foreground">{profile.handle}</Text>
+            )}
+            {atproto != null && (
+                <Pressable
+                    onPress={() => void Linking.openURL(atprotoProfileUrl(atproto))}
+                    accessibilityRole="link"
+                    testID="person-atproto-link"
+                >
+                    <Text className="text-sm text-primary">@{atproto.handle} on Bluesky</Text>
+                </Pressable>
             )}
             {(profile.handle == null || profile.handle === '') && phone != null && (
                 <View className="flex-row items-center gap-1.5">

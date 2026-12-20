@@ -17,7 +17,6 @@ function profileFixture(overrides: Partial<ProfileViewSelf> = {}): ProfileViewSe
         bio: 'Podcaster.',
         website: 'https://example.com',
         links: [{ label: 'Podcast', url: 'https://pod.example.com' }],
-        showBlueskyPublicly: true,
         unreadReplyCount: 0,
         newReplierCount: 0,
         ...overrides,
@@ -32,7 +31,6 @@ describe('toProfileFormValues', () => {
             bio: 'Podcaster.',
             website: 'https://example.com',
             links: [{ label: 'Podcast', url: 'https://pod.example.com' }],
-            showBlueskyPublicly: true,
         });
     });
 
@@ -46,7 +44,6 @@ describe('toProfileFormValues', () => {
                 bio: null,
                 website: null,
                 links: undefined,
-                showBlueskyPublicly: undefined,
             }),
         );
         expect(values).toEqual({
@@ -55,7 +52,6 @@ describe('toProfileFormValues', () => {
             bio: '',
             website: '',
             links: [],
-            showBlueskyPublicly: false,
         });
     });
 });
@@ -70,7 +66,6 @@ describe('buildProfilePatch', () => {
             bio: 'Podcaster.',
             website: 'https://example.com',
             links: [{ label: 'Podcast', url: 'https://pod.example.com' }],
-            showBlueskyPublicly: true,
         });
     });
 

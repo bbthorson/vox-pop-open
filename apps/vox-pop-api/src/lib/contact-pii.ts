@@ -16,19 +16,20 @@ import { toProfileViewBasic, type ProfileView, type ReplierForOwner } from 'shar
  */
 
 /**
- * Does this profile have a public handle?
+ * Does this profile have a public handle? A Vox Pop handle or a linked atproto
+ * identity: either makes the replier a named public person.
  *
  * Truthiness, not `!== undefined`: a caller-ID identity is minted by
  * `ensureUserForPhone` with `handle: ''`, and an empty string is not a handle.
  * Matches `replierLabel` (`lib/reply-download.ts`).
  */
-function hasPublicHandle(profile: Pick<ProfileView, 'handle'>): boolean {
-    return Boolean(profile.handle);
+function hasPublicHandle(profile: Pick<ProfileView, 'handle' | 'bluesky'>): boolean {
+    return Boolean(profile.handle) || Boolean(profile.bluesky);
 }
 
 /**
  * Project a hydrated profile to the owner's view of a replier: the public
- * profile (`toProfileViewBasic`, which also honours the Bluesky opt-in) plus
+ * profile (`toProfileViewBasic`, including a linked atproto identity) plus
  * `phoneNumber` only when there is no handle. Absent keys, not blanked
  * values. Everything else on the full profile (last seen, badge counters,
  * onboarding answer, tier and its provenance) is dropped by omission.

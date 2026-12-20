@@ -70,7 +70,6 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
       bio: initialData.bio || '',
       website: initialData.website || '',
       links: initialData.links || [],
-      showBlueskyPublicly: initialData.showBlueskyPublicly ?? false,
     },
   });
 
@@ -84,9 +83,9 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
   // memoize around `watch()`, whose result changes without React knowing, so
   // it skipped this whole component. Naming the fields keeps each one typed as
   // its full value rather than a partial.
-  const [handle, displayName, bio, website, links, showBlueskyPublicly] = useWatch({
+  const [handle, displayName, bio, website, links] = useWatch({
     control,
-    name: ['handle', 'displayName', 'bio', 'website', 'links', 'showBlueskyPublicly'],
+    name: ['handle', 'displayName', 'bio', 'website', 'links'],
   });
 
   const identityItem = getSettingsItem('profile', 'identity');
@@ -146,7 +145,6 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
         bio: data.bio,
         website: data.website || '',
         links: data.links,
-        showBlueskyPublicly: data.showBlueskyPublicly,
         ...(newAvatarUrl && { avatarUrl: newAvatarUrl }),
       });
 
@@ -211,7 +209,6 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
         website={website}
         links={links}
         bluesky={initialData.bluesky}
-        showBlueskyPublicly={showBlueskyPublicly}
       />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -409,30 +406,18 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
             </div>
           </Field>
 
-          {/* Bluesky publish toggle. Bluesky is the sign-in identity, so a handle
-              is expected; the guard stays only as defensive cover. */}
-          <label className="flex cursor-pointer items-start gap-3 border-t border-border pt-4">
-            <input
-              type="checkbox"
-              {...register('showBlueskyPublicly')}
-              disabled={!blueskyHandle}
-              className="mt-1 h-4 w-4 rounded border-input accent-primary"
-              data-testid="settings-show-bluesky-input"
-            />
-            <div>
-              <p className="text-sm font-medium text-foreground">Show my Bluesky on my public profile</p>
+          {/* The atproto account you sign in with is always on your public
+              profile (since 2026-12-20); this says so rather than offering a
+              switch. */}
+          {blueskyHandle && (
+            <div className="border-t border-border pt-4" data-testid="settings-atproto-identity">
+              <p className="text-sm font-medium text-foreground">Your atproto account</p>
               <HelpText>
-                {blueskyHandle ? (
-                  <>
-                    When enabled, <span className="font-mono">@{blueskyHandle}</span> appears under your bio with a
-                    link to your Bluesky page.
-                  </>
-                ) : (
-                  <>Available once your Bluesky sign-in identity is on file.</>
-                )}
+                <span className="font-mono">@{blueskyHandle}</span>, the account you sign in with, appears under your
+                bio with a link to it.
               </HelpText>
             </div>
-          </label>
+          )}
         </SettingsGroup>
 
         <Button

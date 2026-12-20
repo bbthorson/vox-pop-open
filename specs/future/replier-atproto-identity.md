@@ -5,7 +5,9 @@ last_validated: 2026-12-20
 
 # Repliers' atproto identities and follow graphs in People
 
-> **Status: design, for review (2026-12-20).** Nothing here is built. Read
+> **Status: P1 built (2026-12-20); P2 and P3 are design.** People on web and
+> mobile shows a replier's linked atproto account, linked out to bsky.app (§ 3.3).
+> Read
 > [`contact-creation.md`](contact-creation.md) § 3 first: its invariants A to D
 > (no directory reads, reachability from replies only, no notification,
 > viewer-scoped) all apply here and are not restated.
@@ -81,11 +83,20 @@ answered.
 
 ### 3.3 Where the handle shows
 
-`EnrichedReplier.profile.bluesky` (`{ handle, did }`) is filled for a replier
-with a linked DID, **to the creator they replied to only**. It doesn't depend on
-`showBlueskyPublicly`: that setting is about the replier's public Vox Pop
-profile, while this is about the person they chose to answer with their atproto
-account. The reply itself already carries the DID.
+`EnrichedReplier.profile.bluesky` (`{ handle, did }`) is filled for every replier
+with a linked DID, in both People routes and on the inbox's reply authors.
+
+**Decided 2026-12-20: a linked atproto account is public.** It used to follow a
+"Show my Bluesky" opt-in, off by default, which also hid it from the creator a
+person replied to. The maintainer retired the opt-in: every creator signs in
+with atproto, the account is public on the network, and the people who answer
+with one are people a creator may know by it. `toProfileViewBasic` now always
+carries a linked identity, the settings switch is gone on web and mobile, and
+the `show_bluesky_publicly` column is kept, unread, so the change can be undone.
+
+A linked identity also counts as a public handle for the phone rule
+(`apps/vox-pop-api/src/lib/contact-pii.ts`): a creator never sees a phone
+number beside it.
 
 The handle is refreshed when the replier signs in (done since 2026-12-19,
 `refreshBlueskyHandle`), and is never shown if it failed verification: in that
@@ -174,3 +185,47 @@ Each phase gets its `docs/features.yaml` entry when it ships.
    replier?
 3. Is follower count worth showing, or does it push creators to rank their
    audience by status? Mutuals and "follows you" are the useful part.
+
+## 7. Should the Vox Pop handle exist at all?
+
+Raised 2026-12-20, with the decision to show atproto accounts publicly: "do we
+really want a new user ID? I don't think so." This is design, not built.
+
+**Where it stands.** Every creator signs in with atproto, so every creator
+already has a DID and a handle. On top of that, sign-in derives a second,
+Vox Pop handle from the first label of the atproto one
+(`system-atproto-signin.ts`: `alice.bsky.social` → `alice`, then `alice_2`…
+on a collision). That handle is what `promptPublicUrl` and `publicProfileUrl`
+in `packages/shared/types/prompt-share.ts` put in `/@alice/<promptId>`, and
+what `GET /api/v1/resolve/:handle` looks up, in a namespace shared with org
+slugs.
+
+**The problem with two names.** `alice.com` and `alice.bsky.social` are
+different people who both want `@alice`; one gets `alice_2` and a URL that
+does not match the name they use everywhere else. The derived handle is a
+second identity to explain, and it proves nothing — the atproto one is
+verified by DNS or the PDS.
+
+**Recommendation: the atproto handle is the URL, the DID is the key.**
+
+- Public URLs become `/@alice.bsky.social` and `/@alice.bsky.social/<promptId>`.
+  An atproto handle always contains a dot and an org slug never does, so one
+  path segment still tells them apart without a lookup.
+- The DID stays the stable key. A handle changes when someone moves domains;
+  the profile is found by resolving handle → DID, with the handle refreshed
+  at sign-in as it is now (`refreshBlueskyHandle`). A `/@did:plc:…` URL should
+  also resolve, as the permalink that survives a handle change.
+- Old URLs keep working. Prompt links are printed, texted and spoken on air,
+  so `/@alice` and `/@alice/<promptId>` must 301 to the new form for good.
+  Keep the old handles as aliases in the `handles` table rather than deleting
+  them, and keep past atproto handles the same way, so a domain move does not
+  break links either.
+- Nothing new is claimed. The handle settings field and `POST /users/me/handle`
+  go away; the reserved-handle list stays only to guard org slugs.
+
+**What it does not touch.** Repliers who answer by phone have no public page
+and need no URL. Orgs keep their slugs until they get their own DID
+(`specs/organizations.md`), at which point the same rule applies to them.
+
+**Open:** whether a bare `/@alice` that is not an old alias should guess at
+`alice.bsky.social`. Recommend no: a guess can name the wrong person.

@@ -130,6 +130,14 @@ export default function RelationshipsScreen() {
                     title={label}
                     metaLine={
                         <View className="flex-row items-center gap-2">
+                            {item.person.profile.bluesky != null && (
+                                <>
+                                    <Text className="text-sm text-muted-foreground" numberOfLines={1}>
+                                        @{item.person.profile.bluesky.handle}
+                                    </Text>
+                                    <Text className="text-sm text-muted-foreground">·</Text>
+                                </>
+                            )}
                             {phone != null && (
                                 <>
                                     <Phone size={12} color={colors.mutedForeground} />

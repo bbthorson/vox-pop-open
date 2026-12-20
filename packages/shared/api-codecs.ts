@@ -141,7 +141,7 @@ export const UpdateProfileRequestSchema = z.object({
     label: z.string().min(1).max(40),
     url: httpsUrl(),
   })).max(5).optional(),
-  /** When true, surfaces the linked Bluesky identity on the public profile. */
+  /** Deprecated 2026-12-20 and ignored: a linked identity is always public. Accepted for older clients. */
   showBlueskyPublicly: z.boolean().optional(),
 });
 

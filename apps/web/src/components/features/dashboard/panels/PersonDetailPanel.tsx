@@ -26,6 +26,7 @@ import { personLabel } from '@/lib/person-label';
 import { adaptPromptPage, adaptReplyPage } from '@vox-pop/bff-client/bff-reads';
 import type { EnrichedReplier, ReplyView } from 'shared/types/views';
 import { maskPhoneNumber } from 'shared/utils/phone-mask';
+import { atprotoProfileUrl } from 'shared/types/people';
 import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
 import { PersonPromptsSection, PublicPageLink } from './PersonPrompts';
 import { profilePublicUrl } from '@/lib/prompt-share';
@@ -311,6 +312,15 @@ export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOp
                                 href={profilePublicUrl(profile.handle)}
                                 label="View public profile"
                                 testId="person-public-profile-link"
+                            />
+                        </div>
+                    )}
+                    {profile.bluesky && (
+                        <div className="mt-1">
+                            <PublicPageLink
+                                href={atprotoProfileUrl(profile.bluesky)}
+                                label={`@${profile.bluesky.handle} on Bluesky`}
+                                testId="person-atproto-link"
                             />
                         </div>
                     )}

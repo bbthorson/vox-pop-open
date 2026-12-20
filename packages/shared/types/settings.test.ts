@@ -211,7 +211,6 @@ describe('ProfileFormSchema', () => {
         bio: 'hello',
         website: 'https://example.com',
         links: [{ label: 'Podcast', url: 'https://pod.example.com' }],
-        showBlueskyPublicly: true,
     };
 
     it('accepts a complete profile', () => {
