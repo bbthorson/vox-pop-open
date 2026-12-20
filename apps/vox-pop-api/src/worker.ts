@@ -90,6 +90,7 @@ import { runEnrichmentSweep } from './lib/enrichment-sweep.js';
 import { runTtlSweep } from './lib/ttl-sweep.js';
 import { runPushReceiptSweep } from './lib/push-receipt-sweep.js';
 import { runReportReminder } from './lib/report-alerts.js';
+import { runAtprotoGraphRefreshSweep } from './lib/atproto-follow-graph.js';
 import { logger } from './lib/logger.js';
 import { bindWorkersAi } from './lib/workers-ai.js';
 import { withMcpOAuth, type McpExecutionContext } from './adapters/inbound/mcp/oauth.js';
@@ -188,6 +189,16 @@ export default {
                 if (result.sent) logger.info({ ...result }, '[cron] report reminder sent');
             } catch (err) {
                 logger.error({ err }, '[cron] report reminder failed');
+            }
+            // Refresh stale AT Protocol follow-graph and profile cache entries
+            // read within the last 7 days (`lib/atproto-follow-graph.ts`).
+            try {
+                const result = await runAtprotoGraphRefreshSweep();
+                if (result.relationshipsRefreshed > 0 || result.profilesRefreshed > 0) {
+                    logger.info({ ...result }, '[cron] atproto graph refresh complete');
+                }
+            } catch (err) {
+                logger.error({ err }, '[cron] atproto graph refresh failed');
             }
             return;
         }

@@ -282,7 +282,7 @@ export function PromptDetailPanel({
                     </div>
                 )}
 
-                <ReachSection reach={performance.reach} />
+                <ReachSection reach={performance.reach} prompt={prompt} />
 
                 <PaneSection title="Summary metrics" srOnlyTitle>
                     <div className="grid grid-cols-2 gap-4">
@@ -366,25 +366,80 @@ export function PromptDetailPanel({
  * (spec § 8), so nothing here may become an input to billing, gating or
  * ranking.
  */
-function ReachSection({ reach }: { reach: PromptPerformance['reach'] }) {
-    if (reach.kind === 'untracked') {
-        return (
-            <PaneSection title="Reach">
-                <p className="text-sm text-muted-foreground">{reach.message}</p>
-            </PaneSection>
-        );
-    }
+interface BlueskyEngagement {
+    likeCount: number;
+    repostCount: number;
+    quoteCount: number;
+    replyCount: number;
+    webUrl: string;
+}
+
+function ReachSection({ reach, prompt }: { reach: PromptPerformance['reach']; prompt: PromptView }) {
+    const authenticatedApi = useAuthenticatedApi();
+    const [bskyState, setBskyState] = useState<{
+        promptId: string;
+        data: BlueskyEngagement | null;
+    } | null>(null);
+    const hasPost = Boolean(prompt.blueskyPost);
+    const promptId = prompt.record.id;
+    const bsky = hasPost && bskyState?.promptId === promptId ? bskyState.data : null;
+
+    useEffect(() => {
+        if (!hasPost) return;
+        let live = true;
+        authenticatedApi
+            .getData<BlueskyEngagement | null>(
+                `/atproto/posting/prompts/${encodeURIComponent(promptId)}/engagement`,
+            )
+            .then((data) => {
+                if (live) setBskyState({ promptId, data: data ?? null });
+            })
+            .catch(() => {
+                if (live) setBskyState({ promptId, data: null });
+            });
+        return () => {
+            live = false;
+        };
+    }, [authenticatedApi, hasPost, promptId]);
 
     return (
         <PaneSection title="Reach">
-            {/* Two columns, or three once listens exist — matching the summary
-                grid below rather than inventing a second column rhythm. */}
-            <div className={`grid gap-4 ${reach.stats.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
-                {reach.stats.map((s) => (
-                    <Stat key={s.label} label={s.label} value={s.value} />
-                ))}
-            </div>
-            {reach.note && <p className="mt-2 text-sm text-muted-foreground">{reach.note}</p>}
+            {reach.kind === 'untracked' ? (
+                <p className="text-sm text-muted-foreground">{reach.message}</p>
+            ) : (
+                <>
+                    {/* Two columns, or three once listens exist — matching the summary
+                        grid below rather than inventing a second column rhythm. */}
+                    <div className={`grid gap-4 ${reach.stats.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                        {reach.stats.map((s) => (
+                            <Stat key={s.label} label={s.label} value={s.value} />
+                        ))}
+                    </div>
+                    {reach.note && <p className="mt-2 text-sm text-muted-foreground">{reach.note}</p>}
+                </>
+            )}
+
+            {bsky && (
+                <div className="mt-4 border-t border-border pt-3" data-testid="reach-bluesky">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">On Bluesky</span>
+                        <a
+                            href={bsky.webUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-primary underline underline-offset-4"
+                        >
+                            Open thread
+                        </a>
+                    </div>
+                    <div className="grid grid-cols-4 gap-3">
+                        <Stat label="Likes" value={String(bsky.likeCount)} />
+                        <Stat label="Reposts" value={String(bsky.repostCount)} />
+                        <Stat label="Quotes" value={String(bsky.quoteCount)} />
+                        <Stat label="Replies" value={String(bsky.replyCount)} />
+                    </div>
+                </div>
+            )}
         </PaneSection>
     );
 }

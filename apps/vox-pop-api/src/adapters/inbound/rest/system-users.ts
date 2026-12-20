@@ -5,6 +5,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import {
+    ensureUnverifiedCallerForPhone,
     ensureUserForPhone,
     loadUserProfile,
     setUserTier,
@@ -62,6 +63,11 @@ const UidSchema = z.string().min(1).max(128).regex(/^[^/]+$/, 'uid must not cont
  */
 const PhoneSchema = z.string().regex(/^\+[1-9]\d{6,14}$/, 'phoneNumber must be E.164 (e.g. +15551234567)');
 
+const ByPhoneBodySchema = z.object({
+    phoneNumber: PhoneSchema,
+    trustLevel: z.enum(['verified', 'attested', 'unverified']).optional().default('verified'),
+});
+
 const app = new Hono();
 
 // Telephony's ingress path: an inbound call arrives, the number resolves to
@@ -77,19 +83,19 @@ app.post('/by-phone', requireSystemAuth({ callers: ['telephony'] }), async (c) =
         return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
     }
 
-    const parsed = z.object({ phoneNumber: PhoneSchema }).safeParse(body);
+    const parsed = ByPhoneBodySchema.safeParse(body);
     if (!parsed.success) {
         return c.json(errorEnvelope(c, 'Invalid request body', { issues: parsed.error.issues }), 400);
     }
 
-    // `isNewUser` is the first-sight signal telephony's SMS invite keys on. It
-    // is answered here rather than guessed there because this is the only place
-    // that knows: the row is created in the same statement that reports it.
-    // Before it existed, every voicemail from an unregistered caller sent
-    // another invite SMS — a repeat caller got spammed and a dialer looping the
-    // IVR could burn SMS spend on a number of its choosing.
-    const { uid, created } = await ensureUserForPhone(parsed.data.phoneNumber);
-    return c.json({ success: true as const, data: { uid, isNewUser: created } }, 200);
+    const phoneVerified = parsed.data.trustLevel === 'verified';
+    const { uid, created } = phoneVerified
+        ? await ensureUserForPhone(parsed.data.phoneNumber)
+        : await ensureUnverifiedCallerForPhone(parsed.data.phoneNumber);
+    return c.json(
+        { success: true as const, data: { uid, isNewUser: created, phoneVerified } },
+        200,
+    );
 });
 
 /**

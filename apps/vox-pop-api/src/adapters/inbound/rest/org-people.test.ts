@@ -11,26 +11,45 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
     const actual = await orig<typeof import('../../../lib/ports/bindings.js')>();
     return {
         ...actual,
+        getOrgGroup: vi.fn(),
         listOrgPeople: vi.fn(),
         getOrgPersonNotes: vi.fn(),
         setOrgPersonNotes: vi.fn(),
         loadUserProfiles: vi.fn(),
+        readAtprotoGraphCache: vi.fn(),
         personEnrichmentsService: { ...actual.personEnrichmentsService, getDisplayNames: vi.fn() },
         organizationService: { ...actual.organizationService, getMemberRole: vi.fn() },
     };
 });
+
+vi.mock('../../../lib/atproto-follow-graph.js', () => ({
+    refreshAtprotoGraph: vi.fn(async () => undefined),
+}));
+
+vi.mock('../../../lib/after-response.js', () => ({
+    runAfterResponse: vi.fn(),
+}));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>
     import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
 );
 
 const { app } = await import('../../../app.js');
-const { listOrgPeople, getOrgPersonNotes, setOrgPersonNotes, loadUserProfiles, personEnrichmentsService, organizationService } =
+const { getOrgGroup, listOrgPeople, getOrgPersonNotes, setOrgPersonNotes, loadUserProfiles, personEnrichmentsService, organizationService, readAtprotoGraphCache } =
     await import('../../../lib/ports/bindings.js');
+const { refreshAtprotoGraph } = await import('../../../lib/atproto-follow-graph.js');
 
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(personEnrichmentsService.getDisplayNames).mockResolvedValue({});
+    vi.mocked(getOrgGroup).mockResolvedValue(null);
+    vi.mocked(readAtprotoGraphCache).mockResolvedValue({
+        relationships: new Map(),
+        profiles: new Map(),
+        staleRelationshipDids: [],
+        staleProfileDids: [],
+    });
+    vi.mocked(refreshAtprotoGraph).mockResolvedValue(undefined);
 });
 
 describe('GET /api/v1/organizations/:orgId/people', () => {

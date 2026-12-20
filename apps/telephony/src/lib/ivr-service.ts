@@ -2,17 +2,19 @@ import { findUserByForwardedPhone, findUserByDedicatedNumber } from './forwardin
 import { logger } from './logger.js';
 import { apiRequest, ApiClientError, withQuery } from './api-client.js';
 import { fetchTwilioRecording, RECORDING_MIME_TYPE } from './twilio-recording.js';
+import { sendTransactionalSms } from './twilio-sms.js';
 import { isTwilioPlayable } from './playable-audio.js';
 import { buildRenditionUrl } from './config.js';
 import type { Defer } from './after-response.js';
 import { ANONYMOUS_REPLIER_UID } from 'shared/types/records';
 import { REPLY_MAX_DURATION_SECONDS } from 'shared/types/audio-limits';
-import type {
-    IvrAction,
-    IvrResponse,
-    IncomingCallContext,
-    DigitInputContext,
-    RecordingCompleteContext,
+import {
+    trustLevelFromStirVerstat,
+    type IvrAction,
+    type IvrResponse,
+    type IncomingCallContext,
+    type DigitInputContext,
+    type RecordingCompleteContext,
 } from './types.js';
 
 /**
@@ -211,24 +213,66 @@ async function fetchVoicemailRouting(uid: string): Promise<VoicemailRouting> {
  */
 async function resolveCallerUid(
     callerPhoneNumber: string | undefined,
-): Promise<string> {
-    if (!callerPhoneNumber) return ANONYMOUS_CALLER_UID;
+    stirVerstat?: string,
+): Promise<{ uid: string; phoneVerified: boolean }> {
+    if (!callerPhoneNumber) return { uid: ANONYMOUS_CALLER_UID, phoneVerified: true };
 
+    const trustLevel = trustLevelFromStirVerstat(stirVerstat);
     try {
-        const res = await apiRequest<Envelope<{ uid: string; isNewUser?: boolean }>>(
-            '/api/v1/system/users/by-phone',
-            {
-                method: 'POST',
-                auth: { mode: 'system' },
-                body: { phoneNumber: callerPhoneNumber },
-            },
-        );
-        return res.data.uid;
+        const res = await apiRequest<
+            Envelope<{ uid: string; isNewUser?: boolean; phoneVerified?: boolean }>
+        >('/api/v1/system/users/by-phone', {
+            method: 'POST',
+            auth: { mode: 'system' },
+            body: { phoneNumber: callerPhoneNumber, trustLevel },
+        });
+        return {
+            uid: res.data.uid,
+            phoneVerified: res.data.phoneVerified ?? trustLevel === 'verified',
+        };
     } catch (err) {
         // Never fail the call over identity. An un-attributed voicemail the owner
         // can still listen to beats a dropped one.
         logger.error({ err }, '[IVR] caller identity resolution failed; falling back to anonymous');
-        return ANONYMOUS_CALLER_UID;
+        return { uid: ANONYMOUS_CALLER_UID, phoneVerified: true };
+    }
+}
+
+/** Best-effort post-call confirmation SMS for unverified callers (`specs/future/atproto-first-replies.md` § 3.4). */
+async function sendCallerVerificationSms(ctx: RecordingCompleteContext, unverifiedUid: string): Promise<void> {
+    if (!ctx.callerPhoneNumber) return;
+    try {
+        let creatorHandle: string | undefined;
+        if (ctx.promptOwnerUid) {
+            const owner = await fetchUserByUid(ctx.promptOwnerUid).catch(() => null);
+            const maybeHandle = (owner as { handle?: string } | null)?.handle;
+            if (typeof maybeHandle === 'string' && maybeHandle.trim()) {
+                creatorHandle = maybeHandle;
+            }
+        }
+        const started = await apiRequest<Envelope<{ optedOut: boolean; token?: string }>>(
+            '/api/v1/system/caller-verification/start',
+            {
+                method: 'POST',
+                auth: { mode: 'system' },
+                body: {
+                    phoneNumber: ctx.callerPhoneNumber,
+                    unverifiedUid,
+                    promptPostId: ctx.promptPostId,
+                    ...(creatorHandle ? { creatorHandle } : {}),
+                },
+            },
+        );
+        if (started.data.optedOut || !started.data.token) return;
+
+        const label = creatorHandle ? `@${creatorHandle}` : 'a creator';
+        const link = `https://voxpop.audio/c/${started.data.token}`;
+        await sendTransactionalSms(
+            ctx.callerPhoneNumber,
+            `You left a message for ${label} on Vox Pop. Reply YES to confirm it was you, or tap: ${link} Reply STOP to opt out.`,
+        );
+    } catch (err) {
+        logger.warn({ err, promptPostId: ctx.promptPostId }, '[IVR] caller verification SMS failed');
     }
 }
 
@@ -349,9 +393,11 @@ export class IvrService {
         //
         // So emit the greeting bare and go straight to recording.
         if (!hasExtensions) {
-            return [...greetingActions, recordAction(routing.default.postId, profile.id)];
+            return [...greetingActions, recordAction(routing.default.postId, profile.id, ctx.stirVerstat)];
         }
 
+        const handleInputQs = new URLSearchParams({ userId: profile.id });
+        if (ctx.stirVerstat) handleInputQs.set('stirVerstat', ctx.stirVerstat);
         return [
             {
                 type: 'gather',
@@ -361,10 +407,10 @@ export class IvrService {
                 // extension AFTER the greeting has finished playing, so it only
                 // needs to cover reaction time.
                 timeout: EXTENSION_GATHER_TIMEOUT_SECONDS,
-                actionUrl: `/webhooks/sip/handle-input?userId=${encodeURIComponent(profile.id)}`,
+                actionUrl: `/webhooks/sip/handle-input?${handleInputQs.toString()}`,
                 actions: greetingActions,
             },
-            recordAction(routing.default.postId, profile.id),
+            recordAction(routing.default.postId, profile.id, ctx.stirVerstat),
         ];
     }
 
@@ -449,7 +495,7 @@ export class IvrService {
                     text: `Your reply goes to ${selected.orgName}'s team.`,
                 });
             }
-            actions.push(recordAction(selected.postId, ctx.userId));
+            actions.push(recordAction(selected.postId, ctx.userId, ctx.stirVerstat));
             return actions;
         }
 
@@ -471,7 +517,7 @@ export class IvrService {
                 text: `Your reply goes to ${routing.default.orgName}'s team.`,
             });
         }
-        fallbackActions.push(recordAction(routing.default.postId, ctx.userId));
+        fallbackActions.push(recordAction(routing.default.postId, ctx.userId, ctx.stirVerstat));
         return fallbackActions;
     }
 
@@ -487,7 +533,10 @@ export class IvrService {
             ];
         }
 
-        const callerUid = await resolveCallerUid(ctx.callerPhoneNumber);
+        const { uid: callerUid, phoneVerified } = await resolveCallerUid(
+            ctx.callerPhoneNumber,
+            ctx.stirVerstat,
+        );
 
         try {
             await this.writeVoicemailReply(ctx, callerUid);
@@ -497,6 +546,17 @@ export class IvrService {
                 { type: 'say', text: 'An error occurred while saving your message.' },
                 { type: 'hangup' },
             ];
+        }
+
+        // One transactional confirmation text after an unverified call
+        // (`specs/future/atproto-first-replies.md` § 3.4). Deferred so it never
+        // delays or fails the call's TwiML response.
+        if (!phoneVerified && ctx.callerPhoneNumber && callerUid !== ANONYMOUS_CALLER_UID) {
+            if (ctx.defer) {
+                ctx.defer(sendCallerVerificationSms(ctx, callerUid));
+            } else {
+                void sendCallerVerificationSms(ctx, callerUid);
+            }
         }
 
         return [
@@ -560,8 +620,9 @@ export class IvrService {
  * id** — it rides the callback URL and comes back to us on the recording webhook
  * as the parent the reply hangs off.
  */
-function recordAction(promptPostId: string, ownerUid: string): IvrResponse[number] {
+function recordAction(promptPostId: string, ownerUid: string, stirVerstat?: string): IvrResponse[number] {
     const qs = new URLSearchParams({ promptPostId, ownerUid });
+    if (stirVerstat) qs.set('stirVerstat', stirVerstat);
     return {
         type: 'record',
         actionUrl: `/webhooks/sip/record?${qs.toString()}`,

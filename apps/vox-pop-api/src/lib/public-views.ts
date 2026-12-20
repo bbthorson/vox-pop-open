@@ -99,5 +99,20 @@ export const PromptViewPublic = z
                 "`unlisted` when the asker keeps this prompt off their public profile. It is still open to anyone " +
                 'with its link, and still takes replies. A page that shows it should ask search engines not to index it.',
         }),
+        blueskyPost: z
+            .object({
+                postUri: z.string(),
+                postCid: z.string(),
+                replyUri: z.string(),
+                replyCid: z.string(),
+                did: z.string(),
+                postedAt: z.string(),
+                showReplies: z.boolean(),
+            })
+            .optional()
+            .openapi({
+                description:
+                    'The asker’s Bluesky two-post thread for this prompt, when posted.',
+            }),
     })
     .openapi('PromptViewPublic');

@@ -9,8 +9,11 @@ import { usePersonDrillIn, type PersonDrillIn } from '@/hooks/use-person-drill-i
 import { useDashboardTab } from '@/contexts/DashboardTabContext';
 import { PeopleListPanel } from './panels/PeopleListPanel';
 import {
+    DEFAULT_PEOPLE_FILTER,
     DEFAULT_PEOPLE_SORT,
+    peopleFilterFromParam,
     peopleSortFromParam,
+    type PeopleRelationshipFilter,
     type PeopleSortKey,
 } from 'shared/types/people';
 import type { EnrichedReplier } from 'shared/types/views';
@@ -56,6 +59,7 @@ interface PeopleClientProps {
      */
     initialSort?: PeopleSortKey;
     initialQuery?: string;
+    initialFilter?: PeopleRelationshipFilter;
     /**
      * The drill-in into the selected person's own prompts (`?view=prompts`,
      * `?theirPromptId=`), parsed server-side so the first render matches the
@@ -69,22 +73,30 @@ export function PeopleClient({
     initialPersonId,
     initialSort,
     initialQuery,
+    initialFilter,
     initialDrillIn,
 }: PeopleClientProps) {
     const [selectedPersonId, setSelectedPersonId, resetPersonSelection] = useUrlSyncedSelection('person', initialPersonId ?? null);
     const drillIn = usePersonDrillIn(initialDrillIn);
     const resetDrillIn = drillIn.resetSilently;
 
-    // Sort + search, mirrored to the URL. Both act client-side over the
-    // already-hydrated `['people-list', orgId]` entry, so neither is part of a
-    // query key and there is no SSR-hydration hazard in deriving them from it.
+    // Sort + search + relationship filter, mirrored to the URL.
     const [view, setView] = useUrlSyncedViewState({
-        params: { sort: 'peopleSort', query: 'peopleQ' },
-        initial: { sort: initialSort ?? DEFAULT_PEOPLE_SORT, query: initialQuery ?? '' },
-        defaults: { sort: DEFAULT_PEOPLE_SORT, query: '' },
+        params: { sort: 'peopleSort', query: 'peopleQ', filter: 'peopleFilter' },
+        initial: {
+            sort: initialSort ?? DEFAULT_PEOPLE_SORT,
+            query: initialQuery ?? '',
+            filter: initialFilter ?? DEFAULT_PEOPLE_FILTER,
+        },
+        defaults: {
+            sort: DEFAULT_PEOPLE_SORT,
+            query: '',
+            filter: DEFAULT_PEOPLE_FILTER,
+        },
         parse: (sp) => ({
             sort: peopleSortFromParam(sp.get('peopleSort')),
             query: sp.get('peopleQ') ?? '',
+            filter: peopleFilterFromParam(sp.get('peopleFilter')),
         }),
     });
 
@@ -159,6 +171,8 @@ export function PeopleClient({
                     onSortByChange={(sort) => setView({ sort })}
                     query={view.query}
                     onQueryChange={(query) => setView({ query })}
+                    filterBy={view.filter}
+                    onFilterByChange={(filter) => setView({ filter })}
                 />
             }
             detailPane={detailPane}

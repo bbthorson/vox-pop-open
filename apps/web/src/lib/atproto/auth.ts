@@ -19,7 +19,13 @@ import {
     SIGNED_IN_ACCOUNT_MAX_AGE_SECONDS,
     encodeSignedInAccount,
 } from './recent-accounts';
-import { isResponderReturnPath, responderRedirect, storeResponderHandoff } from './responder-handoff';
+import {
+    isResponderReturnPath,
+    linkResponderAtprotoIdentity,
+    responderRedirect,
+    storeResponderHandoff,
+} from './responder-handoff';
+import { ATMOSPHERE_POST_SCOPE, appendQueryParam, isSafeReturnPath } from './posting-scope';
 
 /**
  * AT Protocol sign-in, on `@bbthorson/atproto-cf-auth`, for every flow.
@@ -76,7 +82,17 @@ const FlowContextSchema = z.discriminatedUnion('mode', [
         verifier: VerifierSchema,
         returnTo: z.string().refine(isResponderReturnPath),
     }),
+    z.object({
+        mode: z.literal('link-responder'),
+        uid: z.string().min(1),
+        returnTo: z.string().refine(isResponderReturnPath),
+    }),
     z.object({ mode: z.literal('login-mobile'), verifier: VerifierSchema }),
+    z.object({
+        mode: z.literal('connect-posting'),
+        did: z.string().min(1),
+        returnTo: z.string().refine(isSafeReturnPath),
+    }),
 ]);
 
 function storeBase(): string {
@@ -115,14 +131,16 @@ export function bffAuthStore(): AuthStore {
             const parsed = StateEnvelopeSchema.safeParse(await res.json().catch(() => null));
             return parsed.success ? parsed.data.data.state : undefined;
         },
-        async set(key, value) {
-            // The BFF applies its own ten-minute TTL; see the module header.
+        async set(key, value, ttlSeconds) {
             await call(
                 key,
                 {
                     method: 'PUT',
                     headers: { ...systemAuthHeader(), 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ state: value }),
+                    body: JSON.stringify({
+                        state: value,
+                        ...(ttlSeconds !== undefined ? { ttlSeconds } : {}),
+                    }),
                 },
                 'PUT',
             );
@@ -139,7 +157,7 @@ function loginError(request: Request, reason: string): NextResponse {
 }
 
 /** A completed sign-in: issue Vox Pop's session, or hand the replier a code. */
-export async function onSignIn({ user, request, flow }: SignInEvent): Promise<Response> {
+export async function onSignIn({ user, request, flow, keptSession }: SignInEvent): Promise<Response> {
     const context = FlowContextSchema.safeParse(flow.context);
     if (!context.success) {
         logger.warn({ did: user.did }, '[AT Proto] callback with no recognized mode; refusing');
@@ -147,7 +165,60 @@ export async function onSignIn({ user, request, flow }: SignInEvent): Promise<Re
     }
     const handle = user.handle ?? '';
 
+    if (context.data.mode === 'connect-posting') {
+        const origin = new URL(request.url).origin;
+        if (user.did !== context.data.did) {
+            if (keptSession) {
+                const session = await getAtprotoAuth().restore(user.did, { origin }).catch(() => null);
+                await session?.signOut().catch(() => undefined);
+            }
+            logger.warn(
+                { expectedDid: context.data.did, actualDid: user.did },
+                '[AT Proto] connect-posting account mismatch',
+            );
+            return NextResponse.redirect(
+                new URL(
+                    appendQueryParam(context.data.returnTo, 'atmosphere_posting', 'account_mismatch'),
+                    request.url,
+                ),
+            );
+        }
+        if (!keptSession) {
+            logger.info({ did: user.did }, '[AT Proto] connect-posting scope not granted / unsupported');
+            return NextResponse.redirect(
+                new URL(
+                    appendQueryParam(context.data.returnTo, 'atmosphere_posting', 'unsupported'),
+                    request.url,
+                ),
+            );
+        }
+        logger.info({ did: user.did }, '[AT Proto] connect-posting session kept');
+        return NextResponse.redirect(
+            new URL(
+                appendQueryParam(context.data.returnTo, 'atmosphere_posting', 'connected'),
+                request.url,
+            ),
+        );
+    }
+
     if (context.data.mode === 'login-mobile') return completeMobileSignIn(user.did, handle, context.data.verifier);
+
+    if (context.data.mode === 'link-responder') {
+        const { uid, returnTo } = context.data;
+        try {
+            const linked = await linkResponderAtprotoIdentity(uid, user.did, handle);
+            if (!linked.ok) {
+                return responderRedirect(returnTo, {
+                    atproto_link_error: linked.reason === 'already_in_use' ? 'already_in_use' : 'link_failed',
+                });
+            }
+            logger.info({ uid, did: user.did }, '[AT Proto] responder identity linked');
+            return responderRedirect(returnTo, { atproto_linked: handle || user.did });
+        } catch (err) {
+            logger.error({ err, uid }, '[AT Proto] Responder identity link failed unexpectedly');
+            return responderRedirect(returnTo, { atproto_link_error: 'link_failed' });
+        }
+    }
 
     if (context.data.mode === 'login-responder') {
         const { verifier, returnTo } = context.data;
@@ -287,6 +358,23 @@ function onSignInError({ code, cause, request, flow }: SignInErrorEvent): Respon
         return deepLinkRedirect({ error: reason });
     }
     const context = FlowContextSchema.safeParse(flow?.context);
+    if (context.success && context.data.mode === 'connect-posting') {
+        return NextResponse.redirect(
+            new URL(
+                appendQueryParam(
+                    context.data.returnTo,
+                    'atmosphere_posting',
+                    code === 'access_denied' ? 'denied' : 'error',
+                ),
+                request.url,
+            ),
+        );
+    }
+    if (context.success && context.data.mode === 'link-responder') {
+        return responderRedirect(context.data.returnTo, {
+            atproto_link_error: code === 'access_denied' ? 'access_denied' : 'callback_failed',
+        });
+    }
     if (context.success && context.data.mode === 'login-responder') {
         return responderRedirect(context.data.returnTo, {
             atproto_error: code === 'access_denied' ? 'access_denied' : 'signin_failed',
@@ -340,6 +428,21 @@ export function canonicalRequest(req: Request): Request {
     return new Request(`${origin}${url.pathname}${url.search}`, { headers: req.headers });
 }
 
+function parsePrivateKeys(): Array<string | Record<string, unknown>> | undefined {
+    const raw = process.env.ATPROTO_OAUTH_PRIVATE_KEYS;
+    if (!raw) return undefined;
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed as Array<string | Record<string, unknown>>;
+        }
+        logger.warn('[atproto] ATPROTO_OAUTH_PRIVATE_KEYS must be a non-empty JSON array');
+    } catch (err) {
+        logger.warn({ err }, '[atproto] failed to parse ATPROTO_OAUTH_PRIVATE_KEYS');
+    }
+    return undefined;
+}
+
 let auth: AtprotoAuth | undefined;
 
 /** The one instance, created on first use so env is read at request time. */
@@ -347,6 +450,7 @@ export function getAtprotoAuth(): AtprotoAuth {
     if (auth) return auth;
     const key = process.env.SESSION_ENCRYPTION_KEY;
     if (!key) throw new Error('SESSION_ENCRYPTION_KEY must be set for AT Proto sign-in');
+    const privateKeys = parsePrivateKeys();
     auth = createAtprotoAuth({
         // The admin console is its own OAuth client (the client id is the
         // metadata URL), and says so on the consent screen.
@@ -358,6 +462,8 @@ export function getAtprotoAuth(): AtprotoAuth {
         secret: `atproto-cf-auth:${key}`,
         basePath: '/api/v1/atproto',
         mode: 'identity',
+        extraScopes: [ATMOSPHERE_POST_SCOPE],
+        ...(privateKeys ? { privateKeys } : {}),
         callbackPaths: [MOBILE_CALLBACK_PATH],
         signUpServers: [],
         onSignIn,

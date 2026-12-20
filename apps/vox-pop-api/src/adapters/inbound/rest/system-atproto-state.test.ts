@@ -40,19 +40,22 @@ function withSystemAuth(headers: Record<string, string> = {}): Record<string, st
     return { ...sys, ...headers };
 }
 
-/** Push a row's `created_at` backwards to step outside its 10-minute TTL. */
+/** Push a row's `created_at` and `expires_at` backwards to step outside its TTL. */
 async function ageState(key: string, seconds: number): Promise<void> {
     await harness.db.query(
-        `UPDATE atproto_oauth_states SET created_at = now() - ($1 || ' seconds')::interval WHERE key = $2`,
+        `UPDATE atproto_oauth_states
+            SET created_at = now() - ($1 || ' seconds')::interval,
+                expires_at = CASE WHEN expires_at IS NOT NULL THEN now() - ($1 || ' seconds')::interval ELSE NULL END
+          WHERE key = $2`,
         [String(seconds), key],
     );
 }
 
-async function putState(key: string, state: unknown): Promise<Response> {
+async function putState(key: string, state: unknown, ttlSeconds?: number): Promise<Response> {
     return app().request(`/api/v1/system/atproto-state/${key}`, {
         method: 'PUT',
         headers: withSystemAuth({ 'content-type': 'application/json' }),
-        body: JSON.stringify({ state }),
+        body: JSON.stringify({ state, ...(ttlSeconds !== undefined ? { ttlSeconds } : {}) }),
     });
 }
 

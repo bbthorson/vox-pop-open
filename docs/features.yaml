@@ -891,3 +891,36 @@
     Antiphony's `dev.antiphony.tenant.getStats` over XRPC, cached for 60s. The
     remaining phases are specified in specs/admin-dashboard.md § 13; of the
     mounted routes only PII reveal still answers 501.
+
+- id: atmosphere.posting
+  name: Post to the Atmosphere
+  description: >-
+    Creators opt in with a narrow posting permission and publish a rendered
+    square or vertical audiogram video as a two-post thread from their own
+    AT Protocol account. Public prompt pages display moderated Bluesky text
+    replies, and Reach displays advisory Bluesky engagement counts.
+  layer: hosted
+  surfaces:
+    - apps/web/src/lib/atproto/posting-scope.ts
+    - apps/web/src/lib/atproto/posting-server.ts
+    - apps/web/src/app/api/v1/atproto/posting/status/route.ts
+    - apps/web/src/app/api/v1/atproto/posting/connect/route.ts
+    - apps/web/src/app/api/v1/atproto/posting/disconnect/route.ts
+    - apps/web/src/app/api/v1/atproto/posting/prompts/[promptId]/route.ts
+    - apps/web/src/app/api/v1/atproto/posting/prompts/[promptId]/engagement/route.ts
+    - apps/web/src/components/features/dashboard/AtmospherePostSection.tsx
+    - apps/web/src/components/features/user/settings/AccountSettings.tsx
+    - apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts-bluesky.ts
+    - apps/public/src/lib/bluesky-replies.ts
+    - apps/public/src/components/public/BlueskyReplies.tsx
+  status: shipped
+  paid: false
+  ties_into: []
+  note: >-
+    Built from specs/future/bluesky-posting.md (P1–P3). Uses direct uploadBlob
+    to the creator's PDS (Bluesky's AppView automatically transcodes to HLS with
+    WebVTT captions, verified in the 2026-12-20 spike). Never gated: rendering
+    runs in the browser and the upload lands on the creator's PDS. Org prompts
+    are excluded until orgs have their own DIDs/connections.
+

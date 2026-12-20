@@ -32,6 +32,15 @@ afterAll(() => harness.close());
 /** Push a row's `created_at` backwards to step outside its TTL. */
 async function age(table: string, seconds: number): Promise<void> {
     // Table names are literals from this file, never input.
+    if (table === 'atproto_oauth_states') {
+        await harness.db.query(
+            `UPDATE atproto_oauth_states
+             SET created_at = now() - ($1 || ' seconds')::interval,
+                 expires_at = now() - ($1 || ' seconds')::interval`,
+            [String(seconds)],
+        );
+        return;
+    }
     await harness.db.query(
         `UPDATE ${table} SET created_at = now() - ($1 || ' seconds')::interval`,
         [String(seconds)],

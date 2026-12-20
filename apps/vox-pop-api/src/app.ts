@@ -47,6 +47,11 @@ import { adminRouter } from './adapters/inbound/rest/admin.js';
 import { SESSION_JWKS_PATH } from '@vox-pop/shared';
 import { publicJwks, sessionJwtKeyHealth } from './lib/auth/session-jwt.js';
 import { systemUsersRoute } from './adapters/inbound/rest/system-users.js';
+import {
+    authGateMetricsRoute,
+    callerVerificationRoute,
+    systemCallerVerificationRoute,
+} from './adapters/inbound/rest/caller-verification.js';
 import { systemVoicemailRoute } from './adapters/inbound/rest/system-voicemail.js';
 import { systemAudioUploadRoute } from './adapters/inbound/rest/system-audio-upload.js';
 import { systemEnrichmentRoute } from './adapters/inbound/rest/system-enrichment.js';
@@ -490,6 +495,9 @@ export function app(): OpenAPIHono {
     // router (same prefix; its literal `/:uid/bluesky-identity` path is more
     // specific and would not be shadowed either way).
     a.route('/api/v1/system/users', systemUsersRoute);
+    a.route('/api/v1/system/caller-verification', systemCallerVerificationRoute);
+    a.route('/api/v1/caller-verification', callerVerificationRoute);
+    a.route('/api/v1/metrics', authGateMetricsRoute);
 
     // Voicemail routing for inbound channels (F7 C, system-auth) — "which of
     // this user's prompts can a caller reach, and which is the default?", in one

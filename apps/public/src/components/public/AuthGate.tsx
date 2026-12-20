@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AtSign, Check, Phone } from 'lucide-react';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
@@ -11,7 +11,46 @@ import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { OtpInput } from './OtpInput';
 import { Button } from '@vox-pop/ui/components/ui/button';
+import { resolveBase } from '@vox-pop/bff-client/client';
 import { stageRecording, startAtprotoSignIn } from '@/lib/atproto-responder';
+
+type AuthMethod = 'atproto' | 'phone';
+const LAST_AUTH_METHOD_KEY = 'voxpop:reply-auth-method';
+
+function readRememberedMethod(): AuthMethod | null {
+    try {
+        const value = localStorage.getItem(LAST_AUTH_METHOD_KEY);
+        return value === 'atproto' || value === 'phone' ? value : null;
+    } catch {
+        return null;
+    }
+}
+
+function rememberMethod(method: AuthMethod): void {
+    try {
+        localStorage.setItem(LAST_AUTH_METHOD_KEY, method);
+    } catch {
+        // Ignore storage errors (private mode, etc.).
+    }
+}
+
+function emitAuthGateMetric(
+    event: 'gate_open' | 'method_selected' | 'auth_completed',
+    method: AuthMethod,
+    defaultMethod: AuthMethod,
+): void {
+    try {
+        const base = resolveBase();
+        void fetch(`${base}/metrics/auth-gate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ event, method, defaultMethod, surface: 'prompt_page' }),
+            keepalive: true,
+        }).catch(() => undefined);
+    } catch {
+        // Never block auth on a metric beacon.
+    }
+}
 
 type AuthGatePhase =
     | 'confirm'     // Returning user — confirm identity
@@ -56,20 +95,13 @@ interface AuthGateProps {
 }
 
 /**
- * AuthGate — on-site phone-OTP auth for the public prompt page.
+ * AuthGate — atproto-first auth with phone-OTP fallback on the public prompt page.
  *
  * Rendered inside `AuthGateSheet` (a bottom sheet) when the user wants to
- * submit a reply. Handles returning users (confirm) and new users (dialpad →
- * OTP). The phases slide up/down via Framer Motion.
- *
- * The phone-OTP mechanics (dialpad input + send + verify + resend +
- * confirmation handle) are shared with `LoginWidget` via `usePhoneOtpFlow` +
- * `<PhoneInput>`; this component owns only its bottom-sheet specifics: the
- * returning-user `confirm` phase and the `onAuthenticated` callback.
- *
- * Off-domain embed auth used to happen here too (via a popup flow) — that
- * was replaced by the embed-redirect flow (see `ReplyDot` embed path +
- * `POST /api/v1/audio/upload-pending`), so this component is on-site only.
+ * submit a reply. On prompt pages (`replyTarget` present), leads with AT
+ * Protocol unless the visitor previously used phone on this device
+ * (`specs/future/atproto-first-replies.md` § 2). Without `replyTarget`
+ * (`/account`), opens on phone OTP.
  */
 export function AuthGate({
     onAuthenticated,
@@ -94,53 +126,56 @@ export function AuthGate({
         error: otpError,
         sendOtp,
         verifyOtp,
-        // The hook has owned a cooldown-gated resend all along (and apps/web's
-        // LoginWidget surfaces it); this gate just never read it, so an
-        // undelivered SMS was a dead end on the last step before a captured
-        // recording becomes a reply.
         resend,
         resendCooldown,
     } = usePhoneOtpFlow();
+
+    const canUseAtproto = !!replyTarget?.creatorHandle;
+    const defaultMethod: AuthMethod = canUseAtproto
+        ? readRememberedMethod() === 'phone'
+            ? 'phone'
+            : 'atproto'
+        : 'phone';
 
     // Returning = already signed in by either door: a phone number from the SMS
     // code, or a handle from AT Protocol sign-in.
     const isReturningUser = !!user && (!!user.phoneNumber || !!user.atprotoHandle);
     const [phase, setPhase] = useState<AuthGatePhase>(() =>
-        isReturningUser ? 'confirm' : 'dialpad'
+        isReturningUser ? 'confirm' : defaultMethod === 'atproto' ? 'atproto' : 'dialpad',
     );
 
-    // Set once the user explicitly asks for the dialpad from the confirm
-    // screen ("Use a different number"). Without it the auto-promotion below
-    // would bounce them straight back to `confirm` — `isReturningUser` is still
-    // true, so the effect would fire on the very next render and the button
-    // would appear to do nothing.
+    // Emit one gate_open metric per mount for unauthenticated visitors on prompt pages.
+    const didLogGateOpen = useRef(false);
+    useEffect(() => {
+        if (didLogGateOpen.current) return;
+        didLogGateOpen.current = true;
+        if (!isReturningUser && canUseAtproto) {
+            emitAuthGateMetric('gate_open', defaultMethod, defaultMethod);
+        }
+    }, [isReturningUser, canUseAtproto, defaultMethod]);
+
+    // Set once the user explicitly chooses a method from the confirm or gate screen.
     const [dialpadRequested, setDialpadRequested] = useState(false);
 
-    // The `phase` initializer runs once on mount. If the gate mounts before
-    // auth has settled (e.g. the `?pending=` embed handoff opens the sheet
-    // immediately), `isReturningUser` starts false → initial `dialpad`. When
-    // auth then resolves to a returning user, promote them to the confirm
-    // screen rather than leaving them stranded on the dialpad. Only ever
-    // moves dialpad → confirm (the always-correct direction for a returning
-    // user); never interferes with the otp/verifying/ready phases.
+    // Keep the initial-phase promotion when auth settles after mount.
     useEffect(() => {
-        if (isReturningUser && phase === 'dialpad' && !dialpadRequested) {
+        if (isReturningUser && (phase === 'dialpad' || phase === 'atproto') && !dialpadRequested) {
             setPhase('confirm');
         }
     }, [isReturningUser, phase, dialpadRequested]);
+
+    // When `replyTarget` toggles between present and absent in the same mount
+    // (e.g. navigating or testing), ensure `atproto` never lingers without one.
+    useEffect(() => {
+        if (!canUseAtproto && phase === 'atproto') {
+            setPhase('dialpad');
+        }
+    }, [canUseAtproto, phase]);
 
     // The `confirm` phase (returning user) is separate from the OTP flow, so
     // it carries its own in-flight + error state rather than the hook's.
     const [isConfirming, setIsConfirming] = useState(false);
     const [confirmError, setConfirmError] = useState<string | null>(null);
-
-    // No session-cookie step here.
-    //
-    // Do not `POST /auth/session` after a successful verify. That path is in
-    // `SAME_ORIGIN_PATHS`, so it resolves to apps/public's OWN origin — an
-    // Astro app with no `/api/v1/*` routes at all — and would 404. This
-    // surface's adapter holds an opaque BFF OTP session, and the reply is
-    // submitted with that bearer token.
 
     // Handle returning user confirmation
     const handleConfirm = useCallback(async () => {
@@ -163,7 +198,6 @@ export function AuthGate({
         if (result.ok) {
             setPhase('otp');
         }
-        // On failure the hook sets `otpError`, rendered below the dialpad.
     }, [sendOtp, phoneDigits]);
 
     // AT Protocol sign-in: stage the recording (the page is about to be left),
@@ -172,12 +206,13 @@ export function AuthGate({
     const [atprotoHandle, setAtprotoHandle] = useState('');
     const [atprotoBusy, setAtprotoBusy] = useState(false);
     const [atprotoError, setAtprotoError] = useState<string | null>(null);
-    const canUseAtproto = !!replyTarget?.creatorHandle;
 
     const handleAtprotoContinue = useCallback(async () => {
         if (!replyTarget?.creatorHandle) return;
         setAtprotoBusy(true);
         setAtprotoError(null);
+        rememberMethod('atproto');
+        emitAuthGateMetric('auth_completed', 'atproto', defaultMethod);
         try {
             const current = new URLSearchParams(window.location.search).get('pending');
             const pendingId = audioBlob
@@ -193,24 +228,22 @@ export function AuthGate({
             setAtprotoError(stageErr instanceof Error ? stageErr.message : "Couldn't save your recording.");
             setAtprotoBusy(false);
         }
-    }, [audioBlob, replyTarget, atprotoHandle]);
+    }, [audioBlob, replyTarget, atprotoHandle, defaultMethod]);
 
-    // Handle OTP verification. The hook confirms the code (atomically signing
-    // in / creating the account and storing the bearer session), then we
-    // proceed to the caller's post-auth action.
+    // Handle OTP verification.
     const handleVerifyOtp = useCallback(async (code: string) => {
         const res = await verifyOtp(code);
         if (!res.ok) return; // `otpError` is set by the hook.
 
+        rememberMethod('phone');
+        if (canUseAtproto) emitAuthGateMetric('auth_completed', 'phone', defaultMethod);
         setPhase('ready');
-        // onAuthenticated triggers reply submission — run in its own
-        // try/catch so submission errors don't mask as a verify failure.
         try {
             onAuthenticated();
         } catch (submitErr) {
             console.error('Post-auth action failed:', submitErr);
         }
-    }, [verifyOtp, onAuthenticated]);
+    }, [verifyOtp, onAuthenticated, canUseAtproto, defaultMethod]);
 
     return (
         <div className="w-full h-full grow flex flex-col items-center justify-center">
@@ -376,6 +409,7 @@ export function AuthGate({
                                 type="button"
                                 onClick={() => {
                                     setDialpadRequested(true);
+                                    emitAuthGateMetric('method_selected', 'atproto', defaultMethod);
                                     setPhase('atproto');
                                 }}
                                 className="text-xs text-ink-subtle hover:text-ink-strong transition-colors"
@@ -386,9 +420,7 @@ export function AuthGate({
                     </motion.div>
                 )}
 
-                {/* AT PROTOCOL — a handle instead of a phone number. The
-                    reply is still kept by the prompt's owner; the replier's
-                    DID goes on it as its author. */}
+                {/* AT PROTOCOL — default on prompt pages (`atproto-first-replies.md` § 2). */}
                 {phase === 'atproto' && replyTarget && (
                     <motion.div
                         key="atproto"
@@ -397,6 +429,9 @@ export function AuthGate({
                         exit={{ opacity: 0, y: -8 }}
                         className="flex flex-col gap-3 w-full"
                     >
+                        {notice && (
+                            <p role="alert" className="text-xs text-destructive text-center">{notice}</p>
+                        )}
                         <form
                             className="flex flex-col gap-3"
                             onSubmit={(e) => {
@@ -405,7 +440,7 @@ export function AuthGate({
                             }}
                         >
                             <label htmlFor="atproto-handle" className="text-xs text-ink-subtle">
-                                Your handle
+                                Reply as your atproto account
                             </label>
                             <input
                                 id="atproto-handle"
@@ -462,11 +497,15 @@ export function AuthGate({
                         </p>
                         <button
                             type="button"
-                            onClick={() => setPhase('dialpad')}
+                            onClick={() => {
+                                setDialpadRequested(true);
+                                emitAuthGateMetric('method_selected', 'phone', defaultMethod);
+                                setPhase('dialpad');
+                            }}
                             disabled={atprotoBusy}
                             className="min-h-11 inline-flex items-center justify-center px-2 text-xs text-ink-subtle hover:text-ink-strong transition-colors"
                         >
-                            Use a text code instead
+                            No account? Use your phone number
                         </button>
                     </motion.div>
                 )}

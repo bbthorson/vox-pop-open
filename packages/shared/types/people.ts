@@ -119,6 +119,55 @@ export function peopleSortFromParam(raw: string | null | undefined): PeopleSortK
         : DEFAULT_PEOPLE_SORT;
 }
 
+export type PeopleRelationshipFilter = 'all' | 'mutual' | 'follows_you' | 'you_follow';
+
+export const PEOPLE_RELATIONSHIP_OPTIONS: readonly { value: PeopleRelationshipFilter; label: string }[] = [
+    { value: 'all', label: 'Everyone' },
+    { value: 'mutual', label: 'Mutual' },
+    { value: 'follows_you', label: 'Follows you' },
+    { value: 'you_follow', label: 'You follow' },
+];
+
+export const DEFAULT_PEOPLE_FILTER: PeopleRelationshipFilter = 'all';
+
+/** Parse a relationship filter value off a URL, falling back to `'all'`. */
+export function peopleFilterFromParam(raw: string | null | undefined): PeopleRelationshipFilter {
+    return PEOPLE_RELATIONSHIP_OPTIONS.some((o) => o.value === raw)
+        ? (raw as PeopleRelationshipFilter)
+        : DEFAULT_PEOPLE_FILTER;
+}
+
+/** Does a person's cached AT Protocol relationship satisfy the selected filter? */
+export function matchesRelationshipFilter(
+    filter: PeopleRelationshipFilter,
+    relationship?: { followsYou: boolean; youFollow: boolean } | null,
+): boolean {
+    if (filter === 'all') return true;
+    if (!relationship) return false;
+    switch (filter) {
+        case 'mutual':
+            return relationship.followsYou && relationship.youFollow;
+        case 'follows_you':
+            return relationship.followsYou;
+        case 'you_follow':
+            return relationship.youFollow;
+        default:
+            return true;
+    }
+}
+
+/** Badge copy for an AT Protocol relationship (no follower counts). */
+export function relationshipBadgeLabel(
+    relationship?: { followsYou: boolean; youFollow: boolean } | null,
+    isOrg = false,
+): string | null {
+    if (!relationship) return null;
+    if (relationship.followsYou && relationship.youFollow) return 'Mutual';
+    if (relationship.followsYou) return isOrg ? 'Follows org' : 'Follows you';
+    if (relationship.youFollow) return isOrg ? 'Org follows' : 'You follow';
+    return null;
+}
+
 /**
  * What ordering a person needs, projected by the caller.
  *

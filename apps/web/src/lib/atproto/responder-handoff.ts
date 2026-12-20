@@ -105,3 +105,71 @@ export async function storeResponderHandoff(
     }
     return { ok: true, code };
 }
+
+/**
+ * Redeem a single-use ticket minted by the BFF's
+ * `POST /api/v1/auth/atproto/responder/link-ticket` for the replier's UID.
+ */
+export async function consumeResponderLinkTicket(
+    ticket: string,
+): Promise<{ ok: true; uid: string } | { ok: false; reason: 'invalid' | 'misconfig' | 'transport' }> {
+    const base = atprotoSystemBase();
+    const systemToken = resolveSystemAuthToken(['web']);
+    if (!base || !systemToken) return { ok: false, reason: 'misconfig' };
+
+    const url = `${base.replace(/\/$/, '')}/api/v1/system/atproto-handoff/responder-link/consume`;
+    let res: Response;
+    try {
+        res = await fetch(url, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${systemToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticket }),
+            signal: AbortSignal.timeout(SYSTEM_CALL_TIMEOUT_MS),
+        });
+    } catch (err) {
+        logger.error({ err }, '[AT Proto] responder link ticket consume HTTP failed');
+        return { ok: false, reason: 'transport' };
+    }
+
+    if (!res.ok) return { ok: false, reason: 'invalid' };
+    const body = (await res.json().catch(() => null)) as { data?: { uid?: unknown } } | null;
+    const uid = body?.data?.uid;
+    return typeof uid === 'string' && uid.length > 0 ? { ok: true, uid } : { ok: false, reason: 'invalid' };
+}
+
+/**
+ * Link an authenticated AT Protocol DID + handle onto an existing phone-verified
+ * replier account (`PUT /api/v1/system/users/:uid/bluesky-identity`).
+ *
+ * Returns `already_in_use` on 409 (`DID_ALREADY_LINKED`) — capture-page linking
+ * never merges two accounts (`specs/future/replier-atproto-identity.md` § 3.1).
+ */
+export async function linkResponderAtprotoIdentity(
+    uid: string,
+    did: string,
+    handle: string,
+): Promise<{ ok: true } | { ok: false; reason: 'already_in_use' | 'not_found' | 'failed' }> {
+    const base = atprotoSystemBase();
+    const systemToken = resolveSystemAuthToken(['web']);
+    if (!base || !systemToken) return { ok: false, reason: 'failed' };
+
+    const url = `${base.replace(/\/$/, '')}/api/v1/system/users/${encodeURIComponent(uid)}/bluesky-identity`;
+    let res: Response;
+    try {
+        res = await fetch(url, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${systemToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ did, handle: handle || did }),
+            signal: AbortSignal.timeout(SYSTEM_CALL_TIMEOUT_MS),
+        });
+    } catch (err) {
+        logger.error({ err, uid, did }, '[AT Proto] responder identity link HTTP failed');
+        return { ok: false, reason: 'failed' };
+    }
+
+    if (res.ok) return { ok: true };
+    if (res.status === 409) return { ok: false, reason: 'already_in_use' };
+    if (res.status === 404) return { ok: false, reason: 'not_found' };
+    logger.error({ status: res.status, uid, did }, '[AT Proto] responder identity link rejected');
+    return { ok: false, reason: 'failed' };
+}

@@ -60,6 +60,21 @@ export interface PromptAppState {
      * reader who has the link: the prompt is still live and takes replies.
      */
     unlisted?: true;
+    /**
+     * The creator's Bluesky two-post thread for this prompt (migration 0030,
+     * `specs/future/bluesky-posting.md` § 2.4). Present only once posted.
+     */
+    blueskyPost?: PromptBlueskyPostState;
+}
+
+export interface PromptBlueskyPostState {
+    postUri: string;
+    postCid: string;
+    replyUri: string;
+    replyCid: string;
+    did: string;
+    postedAt: string;
+    showReplies: boolean;
 }
 
 /** The reach events `incrementPromptReach` knows how to record. */

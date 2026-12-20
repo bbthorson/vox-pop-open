@@ -48,7 +48,11 @@ async function seedExpiredEverything(): Promise<void> {
     await harness.db.query(`UPDATE refresh_tokens SET expires_at = now() - interval '1 day'`);
 
     await atproto.writeOAuthState('state-1', { a: 1 });
-    await harness.db.query(`UPDATE atproto_oauth_states SET created_at = now() - interval '1 hour'`);
+    await harness.db.query(
+        `UPDATE atproto_oauth_states
+         SET created_at = now() - interval '1 hour',
+             expires_at = now() - interval '1 hour'`,
+    );
 
     await atproto.writeHandoffCode('code-1', {
         uid: 'u-1',

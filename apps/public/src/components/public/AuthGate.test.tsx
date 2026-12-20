@@ -44,14 +44,19 @@ const TARGET = { promptId: 'p1', creatorHandle: 'creator', creatorName: 'Creator
 
 beforeEach(() => {
     authState.current = { status: 'signed-out' };
+    localStorage.clear();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, data: null }))));
 });
 
-describe('AuthGate — AT Protocol', () => {
-    it('offers AT Protocol only when there is a prompt to return to', () => {
-        const { rerender } = render(<AuthGate onAuthenticated={vi.fn()} replyTarget={TARGET} />);
-        expect(screen.getByText(/Sign in with Bluesky or AT Protocol instead/)).toBeTruthy();
+describe('AuthGate — AT Protocol first', () => {
+    it('opens on AT Protocol for prompt pages and phone OTP without a prompt', () => {
+        const { unmount } = render(<AuthGate onAuthenticated={vi.fn()} replyTarget={TARGET} />);
+        expect(screen.getByLabelText('Reply as your atproto account')).toBeTruthy();
+        expect(screen.getByText('No account? Use your phone number')).toBeTruthy();
 
-        rerender(<AuthGate onAuthenticated={vi.fn()} />);
+        unmount();
+        render(<AuthGate onAuthenticated={vi.fn()} />);
+        expect(screen.queryByLabelText('Reply as your atproto account')).toBeNull();
         expect(screen.queryByText(/Sign in with Bluesky or AT Protocol instead/)).toBeNull();
     });
 
@@ -60,16 +65,21 @@ describe('AuthGate — AT Protocol', () => {
         const blob = new Blob(['x']);
         render(<AuthGate onAuthenticated={vi.fn()} replyTarget={TARGET} audioBlob={blob} />);
 
-        fireEvent.click(screen.getByText(/Sign in with Bluesky or AT Protocol instead/));
         // The consent line names who keeps the reply and what they see.
-        // `findBy`: AnimatePresence lets the dialpad leave before this mounts.
-        expect(await screen.findByText(/Creator sees your handle with it/)).toBeTruthy();
-        fireEvent.change(screen.getByLabelText('Your handle'), { target: { value: 'me.bsky.social' } });
+        expect(screen.getByText(/Creator sees your handle with it/)).toBeTruthy();
+        fireEvent.change(screen.getByLabelText('Reply as your atproto account'), { target: { value: 'me.bsky.social' } });
         fireEvent.click(screen.getByText('Continue'));
 
         await vi.waitFor(() => expect(startAtprotoSignIn).toHaveBeenCalled());
         expect(stageRecording).toHaveBeenCalledWith(blob, 'p1');
         expect(startAtprotoSignIn).toHaveBeenCalledWith('me.bsky.social', '/@creator/p1?pending=pend_1');
+        expect(localStorage.getItem('voxpop:reply-auth-method')).toBe('atproto');
+    });
+
+    it('remembers phone when previously used on this device', () => {
+        localStorage.setItem('voxpop:reply-auth-method', 'phone');
+        render(<AuthGate onAuthenticated={vi.fn()} replyTarget={TARGET} />);
+        expect(screen.getByText(/Sign in with Bluesky or AT Protocol instead/)).toBeTruthy();
     });
 
     it('asks a replier signed in with AT Protocol to confirm by handle', () => {

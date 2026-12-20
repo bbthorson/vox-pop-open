@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
+import { requireAuth } from '../../../middleware/auth.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
 import {
@@ -8,7 +10,11 @@ import {
 } from '../../../lib/identity/issue-session.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
-import { consumeResponderHandoff, loadUserProfile } from '../../../lib/ports/bindings.js';
+import {
+    consumeResponderHandoff,
+    loadUserProfile,
+    writeOAuthState,
+} from '../../../lib/ports/bindings.js';
 import { VerifyOtpDataSchema } from './auth-otp.js';
 
 /**
@@ -137,5 +143,42 @@ authAtprotoResponderRouter.openapi(
             },
             200,
         );
+    },
+);
+
+const RESPONDER_LINK_TICKET_TTL_SECONDS = 300;
+const RESPONDER_LINK_KEY_PREFIX = 'responder-link:';
+
+const LinkTicketDataSchema = z.object({
+    ticket: z.string().openapi({
+        description: 'Single-use ticket passed to apps/web authorize-responder-link.',
+    }),
+});
+
+authAtprotoResponderRouter.openapi(
+    createAppRoute({
+        method: 'post',
+        path: '/link-ticket',
+        operationId: 'createAtprotoResponderLinkTicket',
+        summary: 'Mint a single-use ticket to link an AT Protocol account to the signed-in replier',
+        description:
+            'Called from the thank-you screen after a phone-verified reply (`specs/future/replier-atproto-identity.md` § 3.1). ' +
+            'The ticket binds the OAuth `link-responder` ceremony to this session UID without exposing a session token in a form POST.',
+        tags: ['Auth'],
+        middleware: [requireAuth({ audiences: ['responder', 'creator'] }), rateLimit(RATE_LIMITS.auth)],
+        responses: {
+            200: jsonResponse(LinkTicketDataSchema, 'Ticket minted'),
+            401: errorResponse('Not authenticated'),
+        },
+    }),
+    async (c) => {
+        const uid = c.get('viewerUid')!;
+        const ticket = randomBytes(32).toString('base64url');
+        await writeOAuthState(
+            `${RESPONDER_LINK_KEY_PREFIX}${ticket}`,
+            { uid },
+            RESPONDER_LINK_TICKET_TTL_SECONDS,
+        );
+        return c.json({ success: true as const, data: { ticket } }, 200);
     },
 );

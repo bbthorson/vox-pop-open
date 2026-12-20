@@ -55,6 +55,11 @@ export const ensureUserForPhone = (
 ): Promise<{ uid: string; created: boolean }> =>
     postgresIdentityWrite.ensureUserForPhone(phoneNumber);
 
+export const ensureUnverifiedCallerForPhone = (
+    phoneNumber: string,
+): Promise<{ uid: string; created: boolean }> =>
+    postgresIdentityWrite.ensureUnverifiedCallerForPhone(phoneNumber);
+
 export const linkPhoneToUser = (uid: string, phoneNumber: string): Promise<void> =>
     postgresIdentityWrite.linkPhoneToUser(uid, phoneNumber);
 

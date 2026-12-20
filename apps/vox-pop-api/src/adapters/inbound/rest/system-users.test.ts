@@ -15,6 +15,7 @@ vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
 
 vi.mock('../../outbound/postgres/user-identity-write.js', () => ({
     ensureUserForPhone: vi.fn(),
+    ensureUnverifiedCallerForPhone: vi.fn(),
     setUserTier: vi.fn(),
 }));
 
@@ -25,7 +26,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { loadUserProfile } = await import('../../outbound/postgres/user-profile-read.js');
-const { ensureUserForPhone, setUserTier } = await import(
+const { ensureUserForPhone, ensureUnverifiedCallerForPhone, setUserTier } = await import(
     '../../outbound/postgres/user-identity-write.js'
 );
 
@@ -77,8 +78,20 @@ describe('POST /system/users/by-phone', () => {
         const body = await res.json();
 
         expect(res.status).toBe(200);
-        expect(body.data).toEqual({ uid: 'uid_phone', isNewUser: false });
+        expect(body.data).toEqual({ uid: 'uid_phone', isNewUser: false, phoneVerified: true });
         expect(ensureUserForPhone).toHaveBeenCalledWith('+15551234567');
+    });
+
+    it('routes unverified callers to ensureUnverifiedCallerForPhone', async () => {
+        vi.mocked(ensureUnverifiedCallerForPhone).mockResolvedValue({ uid: 'uid_unverified', created: true });
+
+        const res = await byPhone({ phoneNumber: '+15551234567', trustLevel: 'unverified' });
+        const body = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(body.data).toEqual({ uid: 'uid_unverified', isNewUser: true, phoneVerified: false });
+        expect(ensureUnverifiedCallerForPhone).toHaveBeenCalledWith('+15551234567');
+        expect(ensureUserForPhone).not.toHaveBeenCalled();
     });
 
     it('reports the first sight of a number, which is what gates the SMS invite', async () => {
@@ -91,7 +104,7 @@ describe('POST /system/users/by-phone', () => {
 
         const res = await byPhone({ phoneNumber: '+15551234567' });
 
-        expect((await res.json()).data).toEqual({ uid: 'uid_new', isNewUser: true });
+        expect((await res.json()).data).toEqual({ uid: 'uid_new', isNewUser: true, phoneVerified: true });
     });
 
     // Normalizing a malformed number could resolve it to a DIFFERENT person's

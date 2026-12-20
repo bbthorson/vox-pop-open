@@ -5,9 +5,11 @@ last_validated: 2026-12-20
 
 # Repliers' atproto identities and follow graphs in People
 
-> **Status: P1 and § 7 built (2026-12-20); P2 and P3 are design.** People on web
-> and mobile shows a replier's linked atproto account, linked out to bsky.app
-> (§ 3.3), and creators' public URLs are their atproto handles (§ 7).
+> **Status: P1, P2, P3, and § 7 built (2026-12-20).** People on web and mobile
+> shows a replier's linked atproto account linked out to bsky.app (§ 3.3),
+> phone repliers can link their atproto account once from the thank-you screen
+> (§ 3.1), People shows follow-graph badges and filters without follower counts
+> (§ 3.4–3.5), and creators' public URLs are their atproto handles (§ 7).
 > Read
 > [`contact-creation.md`](contact-creation.md) § 3 first: its invariants A to D
 > (no directory reads, reachability from replies only, no notification,
@@ -177,15 +179,15 @@ read "follows the org".
 
 Each phase gets its `docs/features.yaml` entry when it ships.
 
-## 6. Open questions for the maintainer
+## 6. Open questions for the maintainer (resolved 2026-12-20)
 
 1. § 3.2 drops the phone number from the creator's view when a replier links
-   an atproto account. A creator who calls people back would lose that.
-   Keep the rule, or ask the replier whether to keep sharing their number?
+   an atproto account. **Decided:** keep the rule — phone number disappears from
+   the creator's view once linked.
 2. Should the reply-sent prompt in § 3.1 appear every time, or only once per
-   replier?
-3. Is follower count worth showing, or does it push creators to rank their
-   audience by status? Mutuals and "follows you" are the useful part.
+   replier? **Decided:** once per replier (`localStorage` key per UID).
+3. Is follower count worth showing? **Decided:** no — show relationship badges
+   only (**Follows you**, **You follow**, **Mutual**) and omit follower counts.
 
 ## 7. Should the Vox Pop handle exist at all?
 

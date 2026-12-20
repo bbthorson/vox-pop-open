@@ -102,6 +102,17 @@ export const PromptSummaryWireSchema = AudioPostViewSchema.extend({
             gated: z.number().int().min(0),
         })
         .optional(),
+    blueskyPost: z
+        .object({
+            postUri: z.string(),
+            postCid: z.string(),
+            replyUri: z.string(),
+            replyCid: z.string(),
+            did: z.string(),
+            postedAt: z.string(),
+            showReplies: z.boolean(),
+        })
+        .optional(),
 });
 
 /**
@@ -210,6 +221,7 @@ export function promptSummaryToPromptView(v: PromptSummaryWire): PromptView {
         visibility: v.visibility,
         ...(v.organization ? { organization: v.organization } : {}),
         ...(v.following !== undefined ? { following: v.following } : {}),
+        ...(v.blueskyPost ? { blueskyPost: v.blueskyPost } : {}),
         // Transcript is the one enrichment Antiphony lifts into the embed view.
         transcription: v.embed?.transcript?.text,
         // Carried for the prompt OG card's "0:12 voice prompt" line — already

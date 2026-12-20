@@ -5,6 +5,7 @@ import {
     writeHandoffCode,
     consumeHandoffCode,
     writeResponderHandoff,
+    consumeOAuthState,
 } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 
@@ -132,6 +133,41 @@ app.put('/:code', requireSystemAuth({ callers: ['web'] }), async (c) => {
     await writeHandoffCode(codeResult.data, validation.data);
 
     return c.json({ success: true, data: null });
+});
+
+const RESPONDER_LINK_KEY_PREFIX = 'responder-link:';
+const ResponderLinkConsumeSchema = z.object({
+    ticket: z.string().min(16).max(256),
+});
+
+// Registered before `/:code/consume` so Hono matches the static path first.
+app.post('/responder-link/consume', requireSystemAuth({ callers: ['web'] }), async (c) => {
+    let body: unknown;
+    try {
+        body = await c.req.json();
+    } catch {
+        return c.json(errorEnvelope(c, 'Invalid JSON body'), 400);
+    }
+
+    const parsed = ResponderLinkConsumeSchema.safeParse(body);
+    if (!parsed.success) {
+        return c.json(
+            errorEnvelope(c, 'Invalid request body', { issues: parsed.error.issues }),
+            400,
+        );
+    }
+
+    const lookup = await consumeOAuthState(`${RESPONDER_LINK_KEY_PREFIX}${parsed.data.ticket}`);
+    if (lookup.status !== 'found') {
+        return c.json(errorEnvelope(c, 'Invalid or expired link ticket'), 404);
+    }
+
+    const stateParsed = z.object({ uid: z.string().min(1).max(128) }).safeParse(lookup.state);
+    if (!stateParsed.success) {
+        return c.json(errorEnvelope(c, 'Invalid link ticket payload'), 404);
+    }
+
+    return c.json({ success: true as const, data: { uid: stateParsed.data.uid } }, 200);
 });
 
 app.post('/:code/consume', requireSystemAuth({ callers: ['web'] }), async (c) => {

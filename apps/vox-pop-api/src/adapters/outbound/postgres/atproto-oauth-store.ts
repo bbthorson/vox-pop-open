@@ -35,6 +35,8 @@ import { logger } from '../../../lib/logger.js';
  */
 
 const STATE_TTL_MS = 10 * 60 * 1000;
+/** Upper bound matching `@bbthorson/atproto-cf-auth`'s `OAUTH_SESSION_TTL_SECONDS` (180 days). */
+export const MAX_OAUTH_STATE_TTL_SECONDS = 180 * 24 * 60 * 60;
 const HANDOFF_TTL_MS = 120_000;
 
 // ---------------------------------------------------------------------------
@@ -73,16 +75,29 @@ async function evictState(key: string, context: string): Promise<void> {
  * becomes null rather than a throw, so the row is evicted as `invalid` below
  * instead of failing every sign-in that hits it.
  */
-const StateRowSchema = z.object({ state: z.unknown(), created_at: sqlDate.nullable().catch(null) });
+const StateRowSchema = z.object({
+    state: z.unknown(),
+    created_at: sqlDate.nullable().catch(null),
+    expires_at: sqlDate.nullable().catch(null),
+});
 
 /** Fetch a state value, evicting and reporting it if expired or unusable. */
 export async function readOAuthState(key: string): Promise<OAuthStateLookup> {
     const rows = parseRows(StateRowSchema, await getSql()`
-        SELECT state, created_at FROM atproto_oauth_states WHERE key = ${key}
+        SELECT state, created_at, expires_at FROM atproto_oauth_states WHERE key = ${key}
     `);
 
     const row = rows[0];
     if (!row) return { status: 'missing' };
+
+    const expiresAt = row.expires_at?.getTime() ?? null;
+    if (expiresAt !== null) {
+        if (Date.now() > expiresAt) {
+            await evictState(key, 'atproto-state TTL');
+            return { status: 'expired' };
+        }
+        return { status: 'found', state: row.state };
+    }
 
     const createdAt = row.created_at?.getTime() ?? null;
     if (createdAt === null || Date.now() - createdAt > STATE_TTL_MS) {
@@ -94,21 +109,40 @@ export async function readOAuthState(key: string): Promise<OAuthStateLookup> {
 }
 
 /**
- * Store a state value, stamping `created_at` for the TTL.
+ * Store a state value, stamping `created_at` and `expires_at` for the TTL.
  *
- * The value is opaque: its shape is owned by `@atproto/oauth-client-node` and
+ * The value is opaque: its shape is owned by `@bbthorson/atproto-cf-auth` and
  * may change with a library upgrade, so it round-trips through `jsonb`
  * untouched — the same contract `connector_configs.settings` has.
  *
  * An upsert, matching Firestore's `set()`. Re-issuing a state under an existing
  * key restarts its TTL, which is what a `set` did.
+ *
+ * `ttlSeconds` is passed by the OAuth library for kept extra-scope sessions
+ * (e.g. Atmosphere posting, up to 180 days). When omitted, rows expire after
+ * the default 10-minute window.
  */
-export async function writeOAuthState(key: string, state: unknown): Promise<void> {
+export async function writeOAuthState(
+    key: string,
+    state: unknown,
+    ttlSeconds?: number,
+): Promise<void> {
+    const effectiveTtl =
+        ttlSeconds !== undefined
+            ? Math.min(MAX_OAUTH_STATE_TTL_SECONDS, Math.max(1, Math.floor(ttlSeconds)))
+            : STATE_TTL_MS / 1000;
     await getSql()`
-        INSERT INTO atproto_oauth_states (key, state, created_at)
-        VALUES (${key}, ${JSON.stringify(state)}::jsonb, now())
+        INSERT INTO atproto_oauth_states (key, state, created_at, expires_at)
+        VALUES (
+            ${key},
+            ${JSON.stringify(state)}::jsonb,
+            now(),
+            now() + make_interval(secs => ${effectiveTtl})
+        )
         ON CONFLICT (key) DO UPDATE
-            SET state = EXCLUDED.state, created_at = now()
+            SET state      = EXCLUDED.state,
+                created_at = now(),
+                expires_at = now() + make_interval(secs => ${effectiveTtl})
     `;
 }
 
@@ -117,20 +151,55 @@ export async function deleteOAuthState(key: string): Promise<void> {
     await getSql()`DELETE FROM atproto_oauth_states WHERE key = ${key}`;
 }
 
+/**
+ * Atomically read and delete a state row, enforcing its TTL.
+ * Used for single-use tickets (e.g. responder AT Protocol account linking).
+ */
+export async function consumeOAuthState(key: string): Promise<OAuthStateLookup> {
+    const rows = parseRows(StateRowSchema, await getSql()`
+        DELETE FROM atproto_oauth_states
+        WHERE key = ${key}
+        RETURNING state, created_at, expires_at
+    `);
+    const row = rows[0];
+    if (!row) return { status: 'missing' };
+
+    const expiresAt = row.expires_at?.getTime() ?? null;
+    if (expiresAt !== null) {
+        return Date.now() > expiresAt ? { status: 'expired' } : { status: 'found', state: row.state };
+    }
+
+    const createdAt = row.created_at?.getTime() ?? null;
+    if (createdAt === null || Date.now() - createdAt > STATE_TTL_MS) {
+        return { status: createdAt === null ? 'invalid' : 'expired' };
+    }
+    return { status: 'found', state: row.state };
+}
+
+/**
+ * Remove any kept `@bbthorson/atproto-cf-auth` OAuth session for a DID.
+ *
+ * The library keeps extra-scope sessions under `oauth:${did}` (and temporary
+ * identity-mode sign-ins under `oauth-signin:${did}`). Called when a user
+ * disconnects their AT Proto identity or during account erasure.
+ */
+export async function deleteOAuthSessionForDid(did: string): Promise<void> {
+    if (!did) return;
+    await getSql()`
+        DELETE FROM atproto_oauth_states
+        WHERE key = ANY(${[`oauth:${did}`, `oauth-signin:${did}`]}::text[])
+    `;
+}
+
 /** Housekeeping only. Called by `lib/ttl-sweep.ts`; see the module header. */
 export async function deleteExpiredOAuthStates(): Promise<number> {
     const rows: unknown[] = await getSql()`
         DELETE FROM atproto_oauth_states
-        WHERE created_at < now() - make_interval(secs => ${STATE_TTL_MS / 1000})
+        WHERE COALESCE(expires_at, created_at + make_interval(secs => ${STATE_TTL_MS / 1000})) < now()
         RETURNING 1
     `;
     return rows.length;
 }
-
-// There is no session store. `atproto_oauth_sessions` held the long-lived DPoP
-// sessions `@atproto/oauth-client-node` kept for apps/web; sign-in now runs
-// `@bbthorson/atproto-cf-auth` in identity mode, which keeps none, and migration
-// 0019 dropped the table.
 
 // ---------------------------------------------------------------------------
 // Mobile handoff store — `atproto_handoff_codes`.

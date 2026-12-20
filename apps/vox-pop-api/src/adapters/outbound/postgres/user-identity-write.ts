@@ -6,6 +6,7 @@ import { logger } from '../../../lib/logger.js';
 import {
     bindPhoneToAuthUser,
     findOrCreateAuthUserByPhone,
+    findOrCreateUnverifiedCallerByPhone,
     revokeUserSessions,
 } from './user-auth.js';
 
@@ -154,6 +155,16 @@ export async function ensureUserForPhone(
     phoneNumber: string,
 ): Promise<{ uid: string; created: boolean }> {
     return findOrCreateAuthUserByPhone(phoneNumber);
+}
+
+/**
+ * Find (or mint) the separate unverified caller row behind an inbound call's
+ * unverified `From` number (`specs/future/atproto-first-replies.md` § 3.2).
+ */
+export async function ensureUnverifiedCallerForPhone(
+    phoneNumber: string,
+): Promise<{ uid: string; created: boolean }> {
+    return findOrCreateUnverifiedCallerByPhone(phoneNumber);
 }
 
 /**

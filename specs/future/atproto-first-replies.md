@@ -165,11 +165,14 @@ not the number.
 
 Phase 2 is the one that closes a real hole, and it does not depend on § 2.
 
-## 5. Open questions for the maintainer
+## 5. Resolved decisions (2026-12-20)
 
-1. Should the creator be told a reply came from an unverified number, or should
-   unverified replies simply be grouped by number with no label?
-2. Is the post-call text acceptable on cost and consent grounds? If not, calls
-   stay unverified until the person uses the web gate.
-3. Does atproto-first apply to the embed too, where the page's own visitors may
-   be even less likely to have an account?
+1. **Unverified label:** Yes — separate unverified callers and show
+   **"Caller ID not verified"** in People.
+2. **Post-call text:** Yes — send one transactional confirmation SMS after
+   unverified calls with `STOP`/`START` opt-out handling and a `/c/<token>`
+   confirmation page.
+3. **Embed:** Prompt page only (`apps/public`) — keep phone first in
+   `apps/embed`, remember the last method in `localStorage`, and measure gate
+   opens, method switches, and completions before making the flip permanent.
+

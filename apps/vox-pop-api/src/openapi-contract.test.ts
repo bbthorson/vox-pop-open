@@ -388,6 +388,7 @@ describe('OpenAPI contract', () => {
             // first, and `prompts-audio.test.ts` asserts `/by-author/audio`
             // still reaches it.
             '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/audio',
+            '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/bluesky-post',
             '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/replies',
             '/api/v1/prompts/by-author/{authorId} ⟷ /api/v1/prompts/{postId}/status',
             // POST, against `by-author`'s GET: Hono routes by method as well, so

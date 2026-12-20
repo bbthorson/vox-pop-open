@@ -207,36 +207,36 @@ waits for org settings.
 - **P2, replies on the page.** § 3.1 to § 3.3.
 - **P3, reach.** § 3.4.
 
-## 6.1 Spike results so far (2026-12-20)
+## 6.1 Spike results (2026-12-20)
 
-- **The library change is written:** `@bbthorson/atproto-cf-auth` 0.8.0, on the
-  library's `claude/keen-dijkstra-xirh6z` branch. In identity mode, a sign-in
-  granted one of `extraScopes` keeps its session (`restore(did)`), and
-  `onSignIn` is told `keptSession` and the granted scope. Sign-ins are stored
-  under their own key until the callback decides, so an ordinary sign-in can't
-  overwrite or revoke a kept session for the same DID, which a plain
-  "skip the revoke" would have done. Not published to npm yet.
+- **The library change shipped:** `@bbthorson/atproto-cf-auth` 0.8.0 (installed).
+  In identity mode, a sign-in granted one of `extraScopes` keeps its session
+  under `oauth:${did}` (180-day store TTL, available from `restore(did)`), and
+  `onSignIn` receives `keptSession`. Temporary identity-mode sign-ins live under
+  `oauth-signin:${did}`.
 - **The permission strings parse and grant what § 2.1 says,** checked against
-  `@atproto/oauth-scopes` 0.6.0: post create and delete, `video/mp4`,
-  `image/jpeg` and `text/vtt` uploads, the service-auth token for `uploadBlob`;
-  and not a profile update, an audio upload or a follow.
-- **The video service path is understood.** The PDS hands out the service-auth
-  token only to a session holding `rpc:com.atproto.repo.uploadBlob` for that
-  audience (`getServiceAuth` in Bluesky's PDS). `app.bsky.embed.video` takes an
-  mp4 up to 300 MB with up to 20 caption files.
-- **Not yet answered, and needs a real account:** whether a direct
-  `uploadBlob` plays in Bluesky, and whether either path works from a
-  non-Bluesky PDS. `apps/web/scripts/bluesky-post-spike.mjs` posts a share
-  video both ways from a test account with an app password, and deletes the
-  posts afterwards.
+  `@atproto/oauth-scopes` 0.6.0.
+- **Direct `uploadBlob` works end-to-end on Bluesky's PDS.** Tested against
+  `voxpop.audio` (`did:plc:zp6xkzxo5uzgstgiy77iiz5j`) on
+  `phellinus.us-west.host.bsky.network` with 5 s 720×720 H.264 Baseline 3.1 +
+  96 kbps AAC clips and WebVTT captions:
+  - `--mode direct`: uploaded in **1.0 s**; Bluesky's AppView automatically
+    transcoded it to `video.bsky.app` HLS (`360x360`, `720x720`, and
+    `subtitles/en.m3u8`). Auto-played and looped on `bsky.app` with captions
+    and `ALT` badge visible, no errors.
+  - `--mode service`: uploaded + transcoded in **4.7 s**; also auto-played
+    with captions and `ALT` badge visible.
+  - All 4 test posts were deleted immediately after verification.
+  - Because direct `uploadBlob` works on Bluesky's PDS, P1 uses direct upload
+    and omits `rpc:com.atproto.repo.uploadBlob?aud=*` from the requested scope.
+  - Non-Bluesky PDS testing remains open.
 
-## 7. Open questions for the maintainer
+## 7. Resolved decisions (2026-12-20)
 
-1. Is "Hide here" (§ 3.3) worth building in P2, or is honouring the creator's
-   own Bluesky hides enough to start?
-2. Should the dialog offer only the square format for Bluesky, or let the
-   creator choose vertical too?
-3. Does the "Post to Bluesky" button appear only for creators who signed in
-   with Bluesky, or also offer "connect a Bluesky account" to anyone? Every
-   creator signs in with atproto today, so the question is really about
-   accounts on non-Bluesky PDSes, whose posts Bluesky still shows.
+1. **"Hide here" in P2:** Skip for now; honour the creator's Bluesky
+   threadgate (`hiddenReplies`), `!hide`/`!takedown`, and adult-content labels.
+2. **Video format:** Let the creator choose **square or vertical** (matching
+   whichever format they rendered in the share dialog).
+3. **Who sees the button:** Show **"Post to the Atmosphere"** (generic label)
+   to all personal atproto creators, including accounts on non-Bluesky PDSes.
+

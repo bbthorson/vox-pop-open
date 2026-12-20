@@ -58,13 +58,17 @@ const KeySchema = z
         message: 'Key must not begin and end with double underscores',
     });
 
+const MAX_TTL_SECONDS = 180 * 24 * 60 * 60;
+
 const PutBodySchema = z
     .object({
         // Treat the state value as an opaque JSON object — the shape
-        // comes from `@atproto/oauth-client-node` and may evolve with
+        // comes from `@bbthorson/atproto-cf-auth` and may evolve with
         // library upgrades. We store it as-is and round-trip it through
         // JSON.
         state: z.unknown(),
+        /** Optional TTL in seconds (positive int, capped at 180 days for kept sessions). */
+        ttlSeconds: z.number().int().min(1).max(MAX_TTL_SECONDS).optional(),
     })
     // `z.unknown()` accepts missing keys by default — `{}` and
     // `{ state: undefined }` both parse. We need the key present (any
@@ -120,7 +124,7 @@ app.put('/:key', requireSystemAuth({ callers: ['web'] }), async (c) => {
         );
     }
 
-    await writeOAuthState(key, validation.data.state);
+    await writeOAuthState(key, validation.data.state, validation.data.ttlSeconds);
 
     return c.json({ success: true, data: null });
 });

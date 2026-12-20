@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Vox Pop API",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "description": "Programmatic access to your Vox Pop account, and the public reads and upload\nthe embed widget makes.\n\nCreate a personal API key in Settings, exchange it at `POST /api/v1/auth/token`\nfor a short-lived access token, and send that token as `Authorization: Bearer <token>`.\nOperations marked with no security requirement take no credential at all.\n\nEvery response uses the envelope `{ success, data }` on success and\n`{ success, error, requestId }` on failure.\n\n**Preview.** This surface is pre-1.0 and may change between minor versions."
   },
   "servers": [
@@ -4013,6 +4013,42 @@
               "unlisted"
             ],
             "description": "`unlisted` when the asker keeps this prompt off their public profile. It is still open to anyone with its link, and still takes replies. A page that shows it should ask search engines not to index it."
+          },
+          "blueskyPost": {
+            "type": "object",
+            "properties": {
+              "postUri": {
+                "type": "string"
+              },
+              "postCid": {
+                "type": "string"
+              },
+              "replyUri": {
+                "type": "string"
+              },
+              "replyCid": {
+                "type": "string"
+              },
+              "did": {
+                "type": "string"
+              },
+              "postedAt": {
+                "type": "string"
+              },
+              "showReplies": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "postUri",
+              "postCid",
+              "replyUri",
+              "replyCid",
+              "did",
+              "postedAt",
+              "showReplies"
+            ],
+            "description": "The asker’s Bluesky two-post thread for this prompt, when posted."
           }
         },
         "required": [

@@ -152,3 +152,69 @@ export function describeAtprotoError(reason: string): string {
             return 'Signing in with AT Protocol didn’t work. Try again, or use a text code.';
     }
 }
+
+/** apps/web's route that starts the `link-responder` ceremony. */
+function authorizeResponderLinkUrl(): string {
+    return `${APP_CONFIG.INBOX_BASE_URL}/api/v1/atproto/authorize-responder-link`;
+}
+
+/**
+ * Leave for the replier's PDS to link their AT Protocol account onto their
+ * existing phone-verified Vox Pop account.
+ */
+export function startAtprotoLink(handle: string, ticket: string, returnTo: string): void {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = authorizeResponderLinkUrl();
+    for (const [name, value] of Object.entries({
+        handle: handle.replace(/^@/, '').trim(),
+        ticket,
+        returnTo,
+    })) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+    }
+    document.body.appendChild(form);
+    form.submit();
+}
+
+export type AtprotoLinkReturn = { linked: string } | { error: string };
+
+/**
+ * Read and strip `#atproto_linked=` or `#atproto_link_error=` from the URL fragment.
+ */
+export function takeAtprotoLinkReturn(): AtprotoLinkReturn | null {
+    if (typeof window === 'undefined' || !window.location.hash) return null;
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const linked = params.get('atproto_linked');
+    const error = params.get('atproto_link_error');
+    if (!linked && !error) return null;
+
+    const url = new URL(window.location.href);
+    url.hash = '';
+    window.history.replaceState(null, '', url.toString());
+
+    return linked ? { linked } : { error: error ?? 'link_failed' };
+}
+
+/** User-facing message for each `#atproto_link_error=` reason. */
+export function describeAtprotoLinkError(reason: string): string {
+    switch (reason) {
+        case 'already_in_use':
+            return 'That AT Protocol account is already linked to another Vox Pop account.';
+        case 'session_expired':
+            return 'Your session expired. Reply again to link your account.';
+        case 'handle_not_found':
+            return "We couldn't find that account. Check the handle, e.g. you.bsky.social.";
+        case 'rate_limited':
+            return 'Too many attempts. Wait a minute and try again.';
+        case 'access_denied':
+        case 'callback_failed':
+            return 'Linking was cancelled or didn’t finish.';
+        default:
+            return 'Could not link your AT Protocol account right now. Please try again later.';
+    }
+}

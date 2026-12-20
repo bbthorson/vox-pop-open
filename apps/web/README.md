@@ -58,10 +58,17 @@ These endpoints are internal helper APIs for the Creator Dashboard BFF:
 *   **AT Protocol (Bluesky integration) OAuth**:
     *   `POST /api/v1/atproto/authorize-login`: Initiates OAuth authorization flow with Bluesky/AT Protocol.
     *   `POST /api/v1/atproto/authorize-responder`: Starts AT Protocol sign-in for a **replier** on the capture surface (apps/public). A form POST answered with a redirect; the callback hands a one-time code back to the prompt page, which redeems it at the BFF's `POST /api/v1/auth/atproto/responder`. See `apps/web/src/lib/atproto/responder-handoff.ts`.
+    *   `POST /api/v1/atproto/authorize-responder-link`: Starts the `link-responder` OAuth ceremony so a phone-verified replier can link their own AT Protocol account from the reply-sent screen using a single-use link ticket.
     *   `GET /api/v1/atproto/callback`: OAuth callback endpoint that handles authorization code swap.
     *   `GET /api/v1/atproto/callback/mobile`: apps/mobile's OAuth callback, redirecting to `voxpop://auth/callback`.
     *   `GET /api/v1/atproto/client-metadata.json`: Exposes the AT Protocol OAuth client metadata document.
     *   `POST /api/v1/atproto/exchange-code`: apps/mobile redeems the one-time handoff code from its `voxpop://auth/callback` deep link for the session JWT pair. The browser login needs no such step: the callback sets the session cookie itself.
+    *   `GET /api/v1/atproto/posting/status`: Returns whether the signed-in creator has connected optional Atmosphere posting permissions.
+    *   `POST /api/v1/atproto/posting/connect`: Starts the `connect-posting` OAuth flow to request narrow video/post publishing permissions.
+    *   `POST /api/v1/atproto/posting/disconnect`: Revokes and deletes the creator's stored Atmosphere posting session.
+    *   `POST /api/v1/atproto/posting/prompts/{promptId}`: Uploads a rendered square or vertical video (with optional captions and alt text) and publishes the two-post thread to the creator's AT Protocol account.
+    *   `DELETE /api/v1/atproto/posting/prompts/{promptId}`: Deletes the published Bluesky thread for `{promptId}` and clears its stored state.
+    *   `GET /api/v1/atproto/posting/prompts/{promptId}/engagement`: Fetches advisory Bluesky engagement counts (likes, reposts, quotes, replies) for a published prompt thread.
 *   **oEmbed**:
     *   `GET /api/oembed`: Implements the oEmbed provider specification to return iframe embed codes for voice prompts.
 *   **Observability & Diagnostics**:

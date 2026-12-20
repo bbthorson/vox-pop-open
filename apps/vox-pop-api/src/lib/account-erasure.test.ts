@@ -12,6 +12,8 @@ vi.mock('./account-deactivation.js', () => ({ listOwnedPromptIds: vi.fn() }));
 vi.mock('./reply-space.js', () => ({ deleteReplySpace: vi.fn() }));
 vi.mock('./ports/bindings.js', () => ({
     avatarStore: { deleteByPrefix: vi.fn() },
+    getLinkedDid: vi.fn(async () => 'did:plc:erased'),
+    deleteOAuthSessionForDid: vi.fn(async () => undefined),
     deletePostAppState: vi.fn(async () => undefined),
     detachKeptReplies: vi.fn(async () => undefined),
     deleteUserRows: vi.fn(async () => ({ users: 1 })),

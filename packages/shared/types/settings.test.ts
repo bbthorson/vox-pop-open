@@ -110,6 +110,7 @@ describe('settings descriptors', () => {
         expect(getSettingsSection('account').items.map((i) => i.id)).toEqual([
             'identity',
             'phone-number',
+            'atmosphere-posting',
             'delete-account',
         ]);
         expect(getSettingsSection('web-capture').items.map((i) => i.id)).toEqual([

@@ -156,6 +156,7 @@ function serverOnlyShim() {
 export default defineConfig({
   site: publicEnv.NEXT_PUBLIC_BASE_URL || 'https://voxpop.audio',
   output: 'server',
+  devToolbar: { enabled: !process.env.CI },
   // No sessions in this app, and saying so keeps infrastructure from appearing.
   //
   // @astrojs/cloudflare 13+ configures Astro's session store on Cloudflare KV by

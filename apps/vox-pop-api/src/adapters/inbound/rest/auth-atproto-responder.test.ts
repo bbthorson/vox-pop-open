@@ -137,3 +137,40 @@ describe('POST /api/v1/auth/atproto/responder', () => {
         expect((await redeem({ code: CODE })).status).toBe(400);
     });
 });
+
+describe('responder AT Protocol link tickets', () => {
+    it('401s without authentication', async () => {
+        const res = await app().request('/api/v1/auth/atproto/responder/link-ticket', {
+            method: 'POST',
+        });
+        expect(res.status).toBe(401);
+    });
+
+    it('mints a single-use ticket and consumes it once for the session uid', async () => {
+        const { asResponder } = await import('../../../testing/requests.js');
+        const mintRes = await app().request('/api/v1/auth/atproto/responder/link-ticket', {
+            method: 'POST',
+            headers: asResponder('u1'),
+        });
+        expect(mintRes.status).toBe(200);
+        const { data } = (await mintRes.json()) as { data: { ticket: string } };
+        expect(data.ticket).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+
+        // First consume succeeds with the minted uid.
+        const first = await app().request('/api/v1/system/atproto-handoff/responder-link/consume', {
+            method: 'POST',
+            headers: { ...sys, 'content-type': 'application/json' },
+            body: JSON.stringify({ ticket: data.ticket }),
+        });
+        expect(first.status).toBe(200);
+        expect((await first.json()).data).toEqual({ uid: 'u1' });
+
+        // Second consume is rejected (single-use).
+        const second = await app().request('/api/v1/system/atproto-handoff/responder-link/consume', {
+            method: 'POST',
+            headers: { ...sys, 'content-type': 'application/json' },
+            body: JSON.stringify({ ticket: data.ticket }),
+        });
+        expect(second.status).toBe(404);
+    });
+});

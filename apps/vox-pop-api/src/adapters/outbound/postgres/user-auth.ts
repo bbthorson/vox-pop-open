@@ -149,8 +149,62 @@ export async function findOrCreateAuthUserByPhone(
     const sql = getSql();
     const phoneHash = await blindIndex('users.phone', phoneNumber);
 
+    const verified = parseRows(UidRowSchema, await sql`
+        SELECT uid FROM users WHERE phone_hash = ${phoneHash} AND phone_verified = true
+    `);
+    const unverified = parseRows(UidRowSchema, await sql`
+        SELECT uid FROM users WHERE phone_hash = ${phoneHash} AND phone_verified = false
+    `);
+
+    if (verified[0]) {
+        if (unverified[0]) {
+            await mergeUnverifiedCallerIntoVerified(unverified[0].uid, verified[0].uid);
+        }
+        return { uid: verified[0].uid, created: false };
+    }
+
+    if (unverified[0]) {
+        await sql`
+            UPDATE users
+                SET phone_verified = true, updated_at = now()
+            WHERE uid = ${unverified[0].uid}
+        `;
+        return { uid: unverified[0].uid, created: false };
+    }
+
+    const uid = newUid();
+    const phone = await sealPii('users.phone', uid, phoneNumber);
+    try {
+        await sql`
+            INSERT INTO users (uid, phone_hash, phone_ciphertext, phone_verified)
+            VALUES (${uid}, ${phone.hash}, ${phone.ciphertext}, true)
+        `;
+        return { uid, created: true };
+    } catch (err) {
+        if (!isUniqueViolation(err, 'users_phone_hash_verified_key')) throw err;
+        const winner = parseRows(UidRowSchema, await sql`
+            SELECT uid FROM users WHERE phone_hash = ${phoneHash} AND phone_verified = true
+        `);
+        if (!winner[0]) throw err;
+        return { uid: winner[0].uid, created: false };
+    }
+}
+
+/**
+ * Find or create an UNVERIFIED caller record keyed to `phoneNumber` (E.164).
+ *
+ * Kept apart from any verified owner holding the same number
+ * (`specs/future/atproto-first-replies.md` § 3.2) so a spoofed `From` header
+ * never files a voicemail under someone else's verified identity.
+ */
+export async function findOrCreateUnverifiedCallerByPhone(
+    phoneNumber: string,
+): Promise<{ uid: string; created: boolean }> {
+    const sql = getSql();
+    const phoneHash = await blindIndex('users.phone', phoneNumber);
+
     const existing = parseRows(UidRowSchema, await sql`
-        SELECT uid FROM users WHERE phone_hash = ${phoneHash}
+        SELECT uid FROM users WHERE phone_hash = ${phoneHash} AND phone_verified = false
     `);
     if (existing[0]) return { uid: existing[0].uid, created: false };
 
@@ -158,21 +212,96 @@ export async function findOrCreateAuthUserByPhone(
     const phone = await sealPii('users.phone', uid, phoneNumber);
     try {
         await sql`
-            INSERT INTO users (uid, phone_hash, phone_ciphertext)
-            VALUES (${uid}, ${phone.hash}, ${phone.ciphertext})
+            INSERT INTO users (uid, phone_hash, phone_ciphertext, phone_verified)
+            VALUES (${uid}, ${phone.hash}, ${phone.ciphertext}, false)
         `;
         return { uid, created: true };
     } catch (err) {
-        if (!isUniqueViolation(err, 'users_phone_hash_key')) throw err;
+        if (!isUniqueViolation(err, 'users_phone_hash_verified_key')) throw err;
         const winner = parseRows(UidRowSchema, await sql`
-            SELECT uid FROM users WHERE phone_hash = ${phoneHash}
+            SELECT uid FROM users WHERE phone_hash = ${phoneHash} AND phone_verified = false
         `);
         if (!winner[0]) throw err;
-        // Lost the race, so somebody else created it — `created: false` is
-        // correct for the caller's question ("is this the first time we have
-        // seen this number?"), which is about the number and not about who won.
         return { uid: winner[0].uid, created: false };
     }
+}
+
+/**
+ * Fold an unverified caller's `people` and `org_people` projection rows into
+ * the verified owner of the same phone number, and clear the unverified row's
+ * phone columns while recording `merged_into_uid`.
+ */
+export async function mergeUnverifiedCallerIntoVerified(
+    unverifiedUid: string,
+    verifiedUid: string,
+): Promise<void> {
+    if (!unverifiedUid || !verifiedUid || unverifiedUid === verifiedUid) return;
+    const sql = getSql();
+
+    await sql`
+        INSERT INTO people (owner_uid, person_uid, total_replies, first_reply_at, last_reply_at)
+        SELECT owner_uid, ${verifiedUid}, total_replies, first_reply_at, last_reply_at
+        FROM people
+        WHERE person_uid = ${unverifiedUid}
+        ON CONFLICT (owner_uid, person_uid) DO UPDATE
+            SET total_replies  = people.total_replies + EXCLUDED.total_replies,
+                first_reply_at = LEAST(people.first_reply_at, EXCLUDED.first_reply_at),
+                last_reply_at  = GREATEST(people.last_reply_at, EXCLUDED.last_reply_at)
+    `;
+    await sql`DELETE FROM people WHERE person_uid = ${unverifiedUid}`;
+
+    await sql`
+        INSERT INTO org_people (org_id, person_uid, total_replies, first_reply_at, last_reply_at, member_counts)
+        SELECT org_id, ${verifiedUid}, total_replies, first_reply_at, last_reply_at, member_counts
+        FROM org_people
+        WHERE person_uid = ${unverifiedUid}
+        ON CONFLICT (org_id, person_uid) DO UPDATE
+            SET total_replies  = org_people.total_replies + EXCLUDED.total_replies,
+                first_reply_at = LEAST(org_people.first_reply_at, EXCLUDED.first_reply_at),
+                last_reply_at  = GREATEST(org_people.last_reply_at, EXCLUDED.last_reply_at)
+    `;
+    await sql`DELETE FROM org_people WHERE person_uid = ${unverifiedUid}`;
+
+    await sql`
+        UPDATE users
+            SET merged_into_uid  = ${verifiedUid},
+                phone_hash       = NULL,
+                phone_ciphertext = NULL,
+                updated_at       = now()
+        WHERE uid = ${unverifiedUid}
+    `;
+}
+
+/**
+ * Promote or merge the unverified caller record associated with `phoneHash`
+ * once the real owner confirms via SMS YES or the `/c/:token` link.
+ */
+export async function promoteOrMergeByPhoneHash(
+    phoneHash: string,
+): Promise<{ uid: string | null }> {
+    const sql = getSql();
+    const verified = parseRows(UidRowSchema, await sql`
+        SELECT uid FROM users WHERE phone_hash = ${phoneHash} AND phone_verified = true
+    `);
+    const unverified = parseRows(UidRowSchema, await sql`
+        SELECT uid FROM users WHERE phone_hash = ${phoneHash} AND phone_verified = false
+    `);
+
+    if (verified[0]) {
+        if (unverified[0]) {
+            await mergeUnverifiedCallerIntoVerified(unverified[0].uid, verified[0].uid);
+        }
+        return { uid: verified[0].uid };
+    }
+    if (unverified[0]) {
+        await sql`
+            UPDATE users
+                SET phone_verified = true, updated_at = now()
+            WHERE uid = ${unverified[0].uid}
+        `;
+        return { uid: unverified[0].uid };
+    }
+    return { uid: null };
 }
 
 /**
@@ -204,7 +333,7 @@ export async function bindPhoneToAuthUser(
     const phone = await sealPii('users.phone', uid, phoneNumber);
 
     const existing = parseRows(UidRowSchema, await sql`
-        SELECT uid FROM users WHERE phone_hash = ${phone.hash}
+        SELECT uid FROM users WHERE phone_hash = ${phone.hash} AND phone_verified = true
     `);
     if (existing[0]) {
         return existing[0].uid === uid ? { ok: true } : { ok: false, reason: 'in-use' };
@@ -213,16 +342,25 @@ export async function bindPhoneToAuthUser(
     try {
         const updated = parseRows(UidRowSchema, await sql`
             UPDATE users
-                SET phone_hash = ${phone.hash}, phone_ciphertext = ${phone.ciphertext}, updated_at = now()
+                SET phone_hash = ${phone.hash},
+                    phone_ciphertext = ${phone.ciphertext},
+                    phone_verified = true,
+                    updated_at = now()
             WHERE uid = ${uid}
             RETURNING uid
         `);
         // No row means no such account. The route treats a throw as a 500,
         // which is the right answer for a session whose uid has no record.
         if (updated.length === 0) throw new Error(`No users row for uid ${uid}`);
+        const unverified = parseRows(UidRowSchema, await sql`
+            SELECT uid FROM users WHERE phone_hash = ${phone.hash} AND phone_verified = false
+        `);
+        if (unverified[0] && unverified[0].uid !== uid) {
+            await mergeUnverifiedCallerIntoVerified(unverified[0].uid, uid);
+        }
         return { ok: true };
     } catch (err) {
-        if (isUniqueViolation(err, 'users_phone_hash_key')) return { ok: false, reason: 'in-use' };
+        if (isUniqueViolation(err, 'users_phone_hash_verified_key')) return { ok: false, reason: 'in-use' };
         throw err;
     }
 }

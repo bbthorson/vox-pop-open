@@ -42,6 +42,7 @@ import { jsonResponse, errorResponse, errorExample, envelopeValidationHook } fro
 import { registerPromptAudioRoute } from './prompts-audio.js';
 import { registerPromptTranscribeRoute } from './prompts-transcribe.js';
 import { registerPromptRepliesRoute } from './prompts-replies.js';
+import { registerPromptBlueskyRoute } from './prompts-bluesky.js';
 
 /**
  * `/api/v1/prompts` — create-prompt (Stream 4 F3, "write ops") + composed
@@ -431,6 +432,7 @@ app.openapi(listRoute, async (c) => {
             lastReplyAt: state?.lastReplyAt,
             status: state?.status ?? 'live',
             visibility: promptVisibility(state),
+            ...(state?.blueskyPost ? { blueskyPost: state.blueskyPost } : {}),
             // Absent stays absent — see `AntiphonyPromptSummarySchema`. A `?? 0`
             // here would report "seen zero times" for every prompt that predates
             // the counters.
@@ -661,6 +663,7 @@ app.openapi(getByIdRoute, async (c) => {
                 // Sent to everyone, the anonymous reader included: the capture
                 // page reads it to ask search engines not to index the prompt.
                 visibility: promptVisibility(state),
+                ...(state.blueskyPost ? { blueskyPost: state.blueskyPost } : {}),
                 // Every member of an org hears its prompts' replies, so the
                 // reply page must say whose team that is (§ 3).
                 ...(organization ? { organization } : {}),
@@ -913,6 +916,7 @@ app.openapi(byAuthorRoute, async (c) => {
                     lastReplyAt: state?.lastReplyAt,
                     status: state?.status ?? 'live',
                     visibility: promptVisibility(state),
+                    ...(state?.blueskyPost ? { blueskyPost: state.blueskyPost } : {}),
                 },
                 hidden: state?.moderationHidden === true,
             };
@@ -938,11 +942,12 @@ app.openapi(byAuthorRoute, async (c) => {
 });
 
 // Sub-resource routes live beside their test suites (`prompts-audio.ts`,
-// `prompts-transcribe.ts`, `prompts-replies.ts`) and register after
+// `prompts-transcribe.ts`, `prompts-replies.ts`, `prompts-bluesky.ts`) and register after
 // `GET /by-author/{authorId}` so `/by-author/audio` stays unambiguous.
 registerPromptAudioRoute(app);
 registerPromptTranscribeRoute(app);
 registerPromptRepliesRoute(app);
+registerPromptBlueskyRoute(app);
 
 // Referenced only from an `x-voxpop-public-response`, which the generator
 // cannot follow, so it is registered by hand.

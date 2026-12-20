@@ -8,9 +8,11 @@ import {
     avatarStore,
     beginAdminAudit,
     completeAdminAudit,
+    deleteOAuthSessionForDid,
     deletePostAppState,
     deleteUserRows,
     detachKeptReplies,
+    getLinkedDid,
     type UserRowCounts,
 } from './ports/bindings.js';
 
@@ -245,6 +247,21 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
             return { ok: false as const, status: 503 };
         }
     });
+
+    // 4b. Any stored Atmosphere posting OAuth session (keyed by DID, not uid,
+    // so the users cascade cannot remove it).
+    const linkedDid = await getLinkedDid(uid);
+    if (linkedDid) {
+        await withRetry('deleting Atmosphere posting session', async () => {
+            try {
+                await deleteOAuthSessionForDid(linkedDid);
+                return { ok: true as const, value: undefined };
+            } catch (err) {
+                log.warn({ err }, '[erasure] deleteOAuthSessionForDid failed');
+                return { ok: false as const, status: 503 };
+            }
+        });
+    }
 
     // 5. Every row keyed to the user, the `users` row last.
     const rows = await deleteUserRows(uid);

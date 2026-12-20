@@ -5,11 +5,15 @@ import { PersonNotesUpdateSchema, PersonMergeRequestSchema } from 'shared/api-co
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import {
+    getLinkedDid,
     listPeople,
     loadUserProfiles,
     personEnrichmentsService,
+    readAtprotoGraphCache,
 } from '../../../lib/ports/bindings.js';
 import { toReplierForOwner } from '../../../lib/contact-pii.js';
+import { runAfterResponse } from '../../../lib/after-response.js';
+import { refreshAtprotoGraph } from '../../../lib/atproto-follow-graph.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
@@ -80,10 +84,31 @@ app.openapi(listPeopleRoute, async (c) => {
     // The viewer's labels come from a single prefix query over their own
     // enrichment docs (same read `/merge-map` makes), joined in memory below.
     // Both reads are independent, so they go out together.
-    const [profiles, viewerLabels] = await Promise.all([
+    const [profiles, viewerLabels, actorDid] = await Promise.all([
         loadUserProfiles(rollups.map((r) => r.personUid)),
         personEnrichmentsService.getDisplayNames(uid),
+        getLinkedDid(uid),
     ]);
+
+    const targetDids: string[] = [];
+    for (const profile of profiles.values()) {
+        if (profile.bluesky?.did) targetDids.push(profile.bluesky.did);
+    }
+
+    const graphCache = await readAtprotoGraphCache(actorDid ?? null, targetDids);
+    if (
+        graphCache.staleRelationshipDids.length > 0 ||
+        graphCache.staleProfileDids.length > 0
+    ) {
+        runAfterResponse(
+            c,
+            refreshAtprotoGraph(
+                actorDid ?? null,
+                graphCache.staleRelationshipDids,
+                graphCache.staleProfileDids,
+            ),
+        );
+    }
 
     const people = rollups.flatMap((r) => {
         const profile = profiles.get(r.personUid);
@@ -116,6 +141,9 @@ app.openapi(listPeopleRoute, async (c) => {
         // `phoneNumber` is author-only data, and never beside a public identity:
         // for a replier with a handle it is dropped here (see `contact-pii.ts`).
         const { phoneNumber } = toReplierForOwner(profile);
+        const did = profile.bluesky?.did;
+        const atprotoRelationship = did ? graphCache.relationships.get(did) : undefined;
+        const atprotoProfile = did ? graphCache.profiles.get(did) : undefined;
 
         return [
             {
@@ -128,6 +156,7 @@ app.openapi(listPeopleRoute, async (c) => {
                     createdAt: profile.createdAt,
                     // The atproto identity, when linked: the replier answered as it.
                     ...(profile.bluesky ? { bluesky: profile.bluesky } : {}),
+                    ...(profile.phoneVerified === false ? { phoneVerified: false } : {}),
                 },
                 phoneNumber: phoneNumber || undefined,
                 totalReplies: r.totalReplies,
@@ -137,6 +166,8 @@ app.openapi(listPeopleRoute, async (c) => {
                 // viewer's label is their private annotation, not a fact about
                 // the target's account.
                 viewerDisplayName: viewerLabels[r.personUid],
+                ...(atprotoRelationship ? { atprotoRelationship } : {}),
+                ...(atprotoProfile ? { atprotoProfile } : {}),
             },
         ];
     });

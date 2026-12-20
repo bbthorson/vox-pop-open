@@ -61,7 +61,13 @@ export interface BffCall {
 }
 
 export function fakeBff(
-    routes: Partial<{ signin: () => Response; session: () => Response; handoff: () => Response }> = {},
+    routes: Partial<{
+        signin: () => Response;
+        session: () => Response;
+        handoff: () => Response;
+        linkConsume: () => Response;
+        blueskyIdentity: () => Response;
+    }> = {},
 ) {
     const calls: BffCall[] = [];
     const states = new Map<string, unknown>();
@@ -83,6 +89,12 @@ export function fakeBff(
         }
         if (url.endsWith('/api/v1/system/atproto/signin')) return (routes.signin ?? signinOk)();
         if (url.includes('/api/v1/system/auth/session')) return (routes.session ?? sessionOk)();
+        if (url.endsWith('/api/v1/system/atproto-handoff/responder-link/consume')) {
+            return (routes.linkConsume ?? (() => json({ success: true, data: { uid: 'phone-u1' } })))();
+        }
+        if (url.includes('/bluesky-identity')) {
+            return (routes.blueskyIdentity ?? (() => json({ success: true, data: null })))();
+        }
         // Both handoff stores: mobile's `/atproto-handoff/:code` and the replier's `/responder/:code`.
         if (url.includes('/api/v1/system/atproto-handoff/')) {
             return (routes.handoff ?? (() => json({ success: true, data: null })))();

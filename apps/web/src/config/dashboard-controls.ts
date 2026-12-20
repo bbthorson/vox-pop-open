@@ -11,8 +11,8 @@
 // options below: apps/mobile grew the same Relationships sort control, and the
 // option list travels with `personLabel` and the comparator in
 // `@vox-pop/shared/types/people`. Every existing import site keeps working.
-export type { PeopleSortKey } from 'shared/types/people';
-export { PEOPLE_SORT_OPTIONS } from 'shared/types/people';
+export type { PeopleSortKey, PeopleRelationshipFilter } from 'shared/types/people';
+export { PEOPLE_SORT_OPTIONS, PEOPLE_RELATIONSHIP_OPTIONS } from 'shared/types/people';
 
 // ── Prompts ──────────────────────────────────────────────────────────────
 // Re-exported rather than declared, closing the last gap in the pattern the

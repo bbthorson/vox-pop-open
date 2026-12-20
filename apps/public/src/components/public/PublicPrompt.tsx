@@ -14,7 +14,14 @@ import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 import { uploadAudioViaBff } from '@vox-pop/bff-client/upload-audio';
 import { ApiError } from '@vox-pop/bff-client/client';
 import { useReachBeacon } from '@/lib/reach';
-import { describeAtprotoError, finishAtprotoSignIn, takeAtprotoReturn } from '@/lib/atproto-responder';
+import {
+    describeAtprotoError,
+    describeAtprotoLinkError,
+    finishAtprotoSignIn,
+    startAtprotoLink,
+    takeAtprotoLinkReturn,
+    takeAtprotoReturn,
+} from '@/lib/atproto-responder';
 import type { AudioEmbed } from 'shared/types/audio';
 import { BlobRefSchema } from 'shared/types/blob';
 import { REPLY_MAX_DURATION_MS } from 'shared/types/audio-limits';
@@ -305,6 +312,88 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
         });
     }, []);
 
+    // Return banner from optional post-reply AT Protocol account linking.
+    const [atprotoLinkBanner, setAtprotoLinkBanner] = useState<{
+        tone: 'primary' | 'destructive';
+        message: string;
+    } | null>(null);
+    useEffect(() => {
+        const linkReturned = takeAtprotoLinkReturn();
+        if (!linkReturned) return;
+        if ('linked' in linkReturned) {
+            setAtprotoLinkBanner({
+                tone: 'primary',
+                message: `Your AT Protocol account (@${linkReturned.linked.replace(/^@/, '')}) is now linked.`,
+            });
+        } else {
+            setAtprotoLinkBanner({
+                tone: 'destructive',
+                message: describeAtprotoLinkError(linkReturned.error),
+            });
+        }
+    }, []);
+
+    // Optional post-reply link prompt — shown once per phone-only replier.
+    const [linkHandle, setLinkHandle] = useState('');
+    const [linkDismissed, setLinkDismissed] = useState(false);
+    const [linkBusy, setLinkBusy] = useState(false);
+    const [linkError, setLinkError] = useState<string | null>(null);
+    const linkPromptKey = authedUser?.uid ? `voxpop:atproto-link-prompted:${authedUser.uid}` : null;
+    const alreadyPromptedLink = useMemo(() => {
+        if (!linkPromptKey || typeof window === 'undefined') return false;
+        try {
+            return window.localStorage.getItem(linkPromptKey) === '1';
+        } catch {
+            return false;
+        }
+    }, [linkPromptKey, linkDismissed]);
+
+    const showAtprotoLinkPrompt =
+        Boolean(authedUser?.phoneNumber) &&
+        !authedUser?.atprotoHandle &&
+        !linkDismissed &&
+        !alreadyPromptedLink;
+
+    const markLinkPromptSeen = useCallback(() => {
+        if (!linkPromptKey || typeof window === 'undefined') return;
+        try {
+            window.localStorage.setItem(linkPromptKey, '1');
+        } catch {
+            // Storage unavailable — fall back to dismissing for this view.
+        }
+    }, [linkPromptKey]);
+
+    const handleDismissAtprotoLink = useCallback(() => {
+        markLinkPromptSeen();
+        setLinkDismissed(true);
+    }, [markLinkPromptSeen]);
+
+    const handleSubmitAtprotoLink = useCallback(
+        async (e: React.FormEvent) => {
+            e.preventDefault();
+            const cleaned = linkHandle.replace(/^@/, '').trim();
+            if (!cleaned) return;
+            setLinkError(null);
+            setLinkBusy(true);
+            try {
+                const res = await authenticatedApi.postData<{ ticket: string }>(
+                    '/auth/atproto/responder/link-ticket',
+                    {},
+                );
+                markLinkPromptSeen();
+                startAtprotoLink(cleaned, res.ticket, `/@${user.handle}/${prompt.record.id}`);
+            } catch (err) {
+                setLinkError(
+                    err instanceof Error && err.message
+                        ? err.message
+                        : 'Could not start account linking. Please try again.',
+                );
+                setLinkBusy(false);
+            }
+        },
+        [authenticatedApi, linkHandle, markLinkPromptSeen, prompt.record.id, user.handle],
+    );
+
     const clearPendingParam = useCallback(() => {
         if (typeof window === 'undefined') return;
         const url = new URL(window.location.href);
@@ -536,6 +625,17 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                 </Notice>
             )}
 
+            {atprotoLinkBanner && (
+                <Notice
+                    tone={atprotoLinkBanner.tone}
+                    onDismiss={() => setAtprotoLinkBanner(null)}
+                    className="mb-6 w-full max-w-prose"
+                    data-testid="atproto-link-banner"
+                >
+                    {atprotoLinkBanner.message}
+                </Notice>
+            )}
+
             {/* `initial={false}`: whatever is here on the first render starts
                 in its `animate` state, so the server HTML is visible. Without
                 it the idle block below was sent at `opacity:0` and the whole
@@ -567,6 +667,58 @@ function EditorialPublicPrompt({ user, prompt }: { user: ProfileViewBasic; promp
                             createProfileHref={`${APP_CONFIG.INBOX_BASE_URL}/settings/profile`}
                             LinkComponent={({ href, children, className }: { href: string; children?: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a>}
                         />
+                        {showAtprotoLinkPrompt && (
+                            <form
+                                onSubmit={handleSubmitAtprotoLink}
+                                data-testid="atproto-link-prompt"
+                                className="mt-8 w-full max-w-sm rounded-2xl border border-rule/80 bg-surface-raised p-4 text-left"
+                            >
+                                <p className="text-sm font-medium text-ink-strong">
+                                    Add your Bluesky account (optional)
+                                </p>
+                                <p className="mt-1 text-xs text-ink-muted">
+                                    {user.displayName || `@${user.handle}`} will see your handle and
+                                    profile in place of your phone number.
+                                </p>
+                                <div className="mt-3 flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        inputMode="url"
+                                        autoCapitalize="none"
+                                        autoCorrect="off"
+                                        spellCheck={false}
+                                        value={linkHandle}
+                                        onChange={(e) => setLinkHandle(e.target.value)}
+                                        placeholder="you.bsky.social"
+                                        aria-label="Your Bluesky or AT Protocol handle"
+                                        disabled={linkBusy}
+                                        className="flex-1 min-w-0 rounded-lg border border-rule bg-background px-3 py-2 text-sm text-ink-strong placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary/40"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={linkBusy || !linkHandle.trim()}
+                                        className="rounded-lg bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                                    >
+                                        {linkBusy ? 'Linking…' : 'Link account'}
+                                    </button>
+                                </div>
+                                {linkError && (
+                                    <p role="alert" className="mt-2 text-xs text-destructive">
+                                        {linkError}
+                                    </p>
+                                )}
+                                <div className="mt-2 flex justify-end">
+                                    <button
+                                        type="button"
+                                        onClick={handleDismissAtprotoLink}
+                                        disabled={linkBusy}
+                                        className="text-xs text-ink-muted hover:text-ink-strong"
+                                    >
+                                        Not now
+                                    </button>
+                                </div>
+                            </form>
+                        )}
                     </motion.div>
                 ) : (
                     <motion.div

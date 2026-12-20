@@ -33,6 +33,7 @@ vi.mock('@vox-pop/bff-client/rate-limit', () => ({
 import { GET } from './route';
 import { POST as authorizeLogin } from '../authorize-login/route';
 import { POST as authorizeResponder } from '../authorize-responder/route';
+import { POST as authorizeResponderLink } from '../authorize-responder-link/route';
 
 const VERIFIER = 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f';
 const RETURN_TO = '/@creator/3mi5a5dynk2n3?pending=pend_abc';
@@ -228,5 +229,54 @@ describe('replier sign-in (capture surface)', () => {
         );
         const res = await callback();
         expect(res.headers.get('location')).toBe(`https://voxpop.audio${RETURN_TO}#atproto_error=access_denied`);
+    });
+});
+
+describe('replier account linking (link-responder)', () => {
+    const TICKET = 'tK9mQ2vX9pL4nR7tW1yB3cD5fG6hJ0aS8dF2gH4jK6l';
+
+    async function startLink(): Promise<Response> {
+        return authorizeResponderLink(
+            new NextRequest('https://voxpop.app/api/v1/atproto/authorize-responder-link', {
+                method: 'POST',
+                headers: { 'content-type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams({
+                    handle: 'r.bsky.social',
+                    ticket: TICKET,
+                    returnTo: RETURN_TO,
+                }).toString(),
+            }),
+        );
+    }
+
+    it('links the authenticated DID onto the ticket uid and redirects with atproto_linked', async () => {
+        fakePds('did:plc:replier', 'r.bsky.social');
+        const bff = fakeBff();
+        const started = await startLink();
+        expect(started.status).toBe(303);
+
+        const res = await callback();
+        expect(res.headers.get('location')).toBe(
+            `https://voxpop.audio${RETURN_TO}#atproto_linked=r.bsky.social`,
+        );
+        const linkCall = bff.callsTo('/api/v1/system/users/phone-u1/bluesky-identity')[0];
+        expect(linkCall?.method).toBe('PUT');
+        expect(linkCall?.body).toEqual({ did: 'did:plc:replier', handle: 'r.bsky.social' });
+    });
+
+    it('redirects with atproto_link_error=already_in_use on 409', async () => {
+        fakePds('did:plc:taken', 'taken.bsky.social');
+        fakeBff({
+            blueskyIdentity: () =>
+                new Response(JSON.stringify({ success: false }), {
+                    status: 409,
+                    headers: { 'content-type': 'application/json' },
+                }),
+        });
+        await startLink();
+        const res = await callback();
+        expect(res.headers.get('location')).toBe(
+            `https://voxpop.audio${RETURN_TO}#atproto_link_error=already_in_use`,
+        );
     });
 });

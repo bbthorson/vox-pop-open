@@ -146,4 +146,21 @@ export const AntiphonyPromptSummarySchema = AntiphonyPostViewSchema.extend({
      * knows the org).
      */
     organization: PromptOrganizationSchema.optional(),
+    /**
+     * The creator's Bluesky two-post thread (`specs/future/bluesky-posting.md`).
+     * Present on both owner and public reads so the prompt page can show the
+     * thread's replies when `showReplies` is true.
+     */
+    blueskyPost: z
+        .object({
+            postUri: z.string(),
+            postCid: z.string(),
+            replyUri: z.string(),
+            replyCid: z.string(),
+            did: z.string(),
+            postedAt: z.string(),
+            showReplies: z.boolean(),
+        })
+        .optional()
+        .openapi('PromptBlueskyPost'),
 }).openapi('AntiphonyPromptSummary');

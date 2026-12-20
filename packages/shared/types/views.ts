@@ -45,6 +45,12 @@ export const ProfileViewBasicSchema = z.object({
     }).optional(),
     badges: z.array(z.string()).optional(),
     isVerified: z.boolean().optional(),
+    /**
+     * `false` only for an unverified inbound-call identity whose caller ID has
+     * not passed STIR/SHAKEN A or SMS confirmation
+     * (`specs/future/atproto-first-replies.md` § 3.2). Omitted when verified.
+     */
+    phoneVerified: z.boolean().optional(),
     createdAt: TimestampSchema.optional(),
 });
 export type ProfileViewBasic = z.infer<typeof ProfileViewBasicSchema>;
@@ -289,7 +295,22 @@ export const PromptViewSchema = z.object({
      * authorship fall back to comparing `record.authorId` with the session uid.
      */
     viewerIsAuthor: z.boolean().optional(),
+    /**
+     * The creator's Bluesky two-post thread for this prompt
+     * (`specs/future/bluesky-posting.md` § 2.4). Public so the prompt page can
+     * fetch and display the thread's replies when `showReplies` is true.
+     */
+    blueskyPost: z.object({
+        postUri: z.string(),
+        postCid: z.string(),
+        replyUri: z.string(),
+        replyCid: z.string(),
+        did: z.string(),
+        postedAt: z.string(),
+        showReplies: z.boolean(),
+    }).optional(),
 });
+export type PromptBlueskyPost = NonNullable<z.infer<typeof PromptViewSchema>['blueskyPost']>;
 export type PromptView = z.infer<typeof PromptViewSchema>;
 
 /**
@@ -681,6 +702,21 @@ export const OrgProfileDataSchema = z.object({
 });
 export type OrgProfileData = z.infer<typeof OrgProfileDataSchema>;
 
+/** Follow relationship between the viewer (or org) and a replier on AT Protocol. */
+export const AtprotoRelationshipSchema = z.object({
+    followsYou: z.boolean(),
+    youFollow: z.boolean(),
+});
+export type AtprotoRelationship = z.infer<typeof AtprotoRelationshipSchema>;
+
+/** Cached public AT Protocol profile fields (deliberately omits follower counts). */
+export const AtprotoCachedProfileSchema = z.object({
+    displayName: z.string().optional(),
+    avatarUrl: z.string().optional(),
+    bio: z.string().optional(),
+});
+export type AtprotoCachedProfile = z.infer<typeof AtprotoCachedProfileSchema>;
+
 /** Enriched replier with full profile data for CRM views */
 export const EnrichedReplierSchema = z.object({
     profile: ProfileViewBasicSchema,
@@ -706,6 +742,10 @@ export const EnrichedReplierSchema = z.object({
      * Absent on the personal list.
      */
     memberReplies: z.record(z.string(), z.number()).optional(),
+    /** Cached follow relationship to the creator (or org) DID, when available. */
+    atprotoRelationship: AtprotoRelationshipSchema.optional(),
+    /** Cached public AT Protocol profile fields (display name, avatar, bio). */
+    atprotoProfile: AtprotoCachedProfileSchema.optional(),
 });
 export type EnrichedReplier = z.infer<typeof EnrichedReplierSchema>;
 

@@ -26,8 +26,12 @@ test('a responder can record a reply and reach the phone-number step', async ({ 
     await expect(page.getByRole('button', { name: 'Discard recording' })).toBeVisible();
     await send.click();
 
-    // The auth gate opens on the dialpad. Its submit stays disabled until a
-    // full number is entered, which this test never does.
+    // Prompt pages now open on AT Protocol first (#5). Verify that door, then
+    // switch to the phone fallback whose submit stays disabled until a full
+    // number is entered.
+    await expect(page.getByLabel('Reply as your atproto account')).toBeVisible();
+    await page.getByRole('button', { name: 'No account? Use your phone number' }).click();
+
     const sendCode = page.getByRole('button', { name: 'Send code' });
     await expect(sendCode).toBeVisible();
     await expect(sendCode).toBeDisabled();

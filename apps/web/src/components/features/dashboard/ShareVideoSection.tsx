@@ -30,6 +30,7 @@ import {
 import type { ShareVideoInput, ShareVideoPhase } from '@/lib/share-video/render';
 import { copyText, promptPublicUrl } from '@/lib/prompt-share';
 import { segmentsToWebVtt, shareVideoAltText } from '@/lib/share-video/share-text';
+import { AtmospherePostSection } from './AtmospherePostSection';
 
 interface ShareVideoSectionProps {
     prompt: PromptView;
@@ -671,6 +672,15 @@ export function ShareVideoSection({ prompt: openedWith }: ShareVideoSectionProps
                     {state.message}
                 </p>
             )}
+
+            <AtmospherePostSection
+                prompt={prompt}
+                renderedVideo={
+                    state.kind === 'done'
+                        ? { file: state.file, format: state.format }
+                        : null
+                }
+            />
         </div>
     );
 }

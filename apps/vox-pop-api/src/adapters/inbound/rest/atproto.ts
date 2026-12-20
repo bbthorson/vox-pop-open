@@ -4,6 +4,8 @@ import { requireAuth } from '../../../middleware/auth.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import {
+    deleteOAuthSessionForDid,
+    getLinkedDid,
     removeBlueskyIdentity,
 } from '../../../lib/ports/bindings.js';
 
@@ -34,8 +36,8 @@ const disconnectRoute = createAppRoute({
     operationId: 'disconnectAtprotoIdentity',
     summary: 'Disconnect the linked AT Protocol identity',
     description:
-        "Removes the viewer's linked AT Protocol identity (DID + handle) from their profile. Does NOT revoke " +
-        "the PDS-side OAuth session — that's the PDS's to revoke, via its own logout flow.",
+        "Removes the viewer's linked AT Protocol identity (DID + handle) from their profile and deletes " +
+        "any stored Atmosphere posting session.",
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     responses: {
         200: jsonResponse(z.null(), 'AT Protocol identity disconnected'),
@@ -45,6 +47,8 @@ const disconnectRoute = createAppRoute({
 
 app.openapi(disconnectRoute, async (c) => {
     const uid = c.get('viewerUid')!;
+    const did = await getLinkedDid(uid);
+    if (did) await deleteOAuthSessionForDid(did);
     await removeBlueskyIdentity(uid);
     return c.json({ success: true as const, data: null }, 200);
 });

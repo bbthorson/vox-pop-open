@@ -4,7 +4,7 @@ import { requestId } from './middleware/request-id.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { callForwardingRoute } from './adapters/inbound/rest/call-forwarding.js';
 import { phoneLookupRoute } from './adapters/inbound/rest/phone-lookup.js';
-import { webhooksSipRoute } from './adapters/inbound/rest/webhooks-sip.js';
+import { webhooksSipRoute, webhooksSmsRoute } from './adapters/inbound/rest/webhooks-sip.js';
 
 /**
  * Hono app factory for the telephony service.
@@ -105,6 +105,7 @@ export function app(): Hono {
     a.route('/users/me/call-forwarding', callForwardingRoute);
     a.route('/users/me/phone-lookup', phoneLookupRoute);
     a.route('/webhooks/sip', webhooksSipRoute);
+    a.route('/webhooks/sms', webhooksSmsRoute);
 
     a.onError(errorHandler);
 

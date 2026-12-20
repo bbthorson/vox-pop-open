@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { getSql } from '../../../lib/neon.js';
 import { parseRows, sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
-import type { PromptAppState, PromptStatus, ReachKind } from '../../../lib/ports/prompt-app-state.js';
+import type {
+    PromptAppState,
+    PromptBlueskyPostState,
+    PromptStatus,
+    ReachKind,
+} from '../../../lib/ports/prompt-app-state.js';
 
 /**
  * Vox Pop app-enrichment for prompts, keyed by Antiphony post id — Postgres
@@ -24,10 +29,34 @@ const StateRowSchema = z.object({
     listen_count: sqlNumber.nullable(),
     moderation_hidden_at: sqlDate.nullable(),
     unlisted_at: sqlDate.nullable(),
+    bluesky_post_uri: z.string().nullable(),
+    bluesky_post_cid: z.string().nullable(),
+    bluesky_reply_uri: z.string().nullable(),
+    bluesky_reply_cid: z.string().nullable(),
+    bluesky_post_did: z.string().nullable(),
+    bluesky_posted_at: sqlDate.nullable(),
+    bluesky_show_replies: z.boolean(),
 });
 type StateRow = z.infer<typeof StateRowSchema>;
 
 function rowToState(row: StateRow): PromptAppState {
+    const blueskyPost: PromptBlueskyPostState | undefined =
+        row.bluesky_post_uri &&
+        row.bluesky_post_cid &&
+        row.bluesky_reply_uri &&
+        row.bluesky_reply_cid &&
+        row.bluesky_post_did &&
+        row.bluesky_posted_at
+            ? {
+                  postUri: row.bluesky_post_uri,
+                  postCid: row.bluesky_post_cid,
+                  replyUri: row.bluesky_reply_uri,
+                  replyCid: row.bluesky_reply_cid,
+                  did: row.bluesky_post_did,
+                  postedAt: row.bluesky_posted_at.toISOString(),
+                  showReplies: row.bluesky_show_replies,
+              }
+            : undefined;
     return {
         replyCount: row.reply_count,
         // `timestamptz` arrives as a `Date` from the driver; `NULL` as `null`,
@@ -47,6 +76,7 @@ function rowToState(row: StateRow): PromptAppState {
         ...(row.moderation_hidden_at ? { moderationHidden: true } : {}),
         // Same convention: present only when the owner unlisted the prompt.
         ...(row.unlisted_at ? { unlisted: true } : {}),
+        ...(blueskyPost ? { blueskyPost } : {}),
     };
 }
 
@@ -75,7 +105,9 @@ export async function getPromptAppStates(postIds: string[]): Promise<Map<string,
     // array parameter the way the test harness does".
     const rows = parseRows(StateRowSchema, await getSql()`
         SELECT post_id, reply_count, last_reply_at, status, view_count, listen_count,
-               moderation_hidden_at, unlisted_at
+               moderation_hidden_at, unlisted_at,
+               bluesky_post_uri, bluesky_post_cid, bluesky_reply_uri, bluesky_reply_cid,
+               bluesky_post_did, bluesky_posted_at, bluesky_show_replies
         FROM prompt_app_state
         WHERE post_id = ANY(${uniqueIds}::text[])
     `);
@@ -195,6 +227,83 @@ export async function setPromptModeration(
                 moderation_reason    = NULL,
                 moderation_by        = NULL,
                 updated_at           = now()
+        WHERE post_id = ${postId}
+    `;
+}
+
+/**
+ * Record the creator's Bluesky two-post thread for a prompt (migration 0030,
+ * `specs/future/bluesky-posting.md` § 2.4). Upsert because a prompt with no
+ * replies yet may have no `prompt_app_state` row.
+ */
+export async function setPromptBlueskyPost(
+    postId: string,
+    post: {
+        postUri: string;
+        postCid: string;
+        replyUri: string;
+        replyCid: string;
+        did: string;
+        postedAt: string;
+    },
+): Promise<void> {
+    await getSql()`
+        INSERT INTO prompt_app_state (
+            post_id,
+            bluesky_post_uri,
+            bluesky_post_cid,
+            bluesky_reply_uri,
+            bluesky_reply_cid,
+            bluesky_post_did,
+            bluesky_posted_at,
+            bluesky_show_replies
+        )
+        VALUES (
+            ${postId},
+            ${post.postUri},
+            ${post.postCid},
+            ${post.replyUri},
+            ${post.replyCid},
+            ${post.did},
+            ${post.postedAt}::timestamptz,
+            true
+        )
+        ON CONFLICT (post_id) DO UPDATE
+            SET bluesky_post_uri     = EXCLUDED.bluesky_post_uri,
+                bluesky_post_cid     = EXCLUDED.bluesky_post_cid,
+                bluesky_reply_uri    = EXCLUDED.bluesky_reply_uri,
+                bluesky_reply_cid    = EXCLUDED.bluesky_reply_cid,
+                bluesky_post_did     = EXCLUDED.bluesky_post_did,
+                bluesky_posted_at    = EXCLUDED.bluesky_posted_at,
+                bluesky_show_replies = true,
+                updated_at           = now()
+    `;
+}
+
+/** Toggle whether the public prompt page shows Bluesky replies. */
+export async function setPromptBlueskyShowReplies(
+    postId: string,
+    showReplies: boolean,
+): Promise<void> {
+    await getSql()`
+        UPDATE prompt_app_state
+            SET bluesky_show_replies = ${showReplies},
+                updated_at           = now()
+        WHERE post_id = ${postId}
+    `;
+}
+
+/** Clear the stored Bluesky post URIs/CIDs after removing the thread from Bluesky. */
+export async function clearPromptBlueskyPost(postId: string): Promise<void> {
+    await getSql()`
+        UPDATE prompt_app_state
+            SET bluesky_post_uri  = NULL,
+                bluesky_post_cid  = NULL,
+                bluesky_reply_uri = NULL,
+                bluesky_reply_cid = NULL,
+                bluesky_post_did  = NULL,
+                bluesky_posted_at = NULL,
+                updated_at        = now()
         WHERE post_id = ${postId}
     `;
 }

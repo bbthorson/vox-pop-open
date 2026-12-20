@@ -57,6 +57,7 @@ const UserRowSchema = z.object({
     usage_intent: z.string().nullable(),
     links: z.array(z.object({ label: z.string(), url: z.string() })).nullable(),
     phone_ciphertext: z.string().nullable(),
+    phone_verified: z.boolean().optional(),
     bluesky_handle: z.string().nullable(),
     bluesky_did: z.string().nullable(),
     show_bluesky_publicly: z.boolean().nullable(),
@@ -128,6 +129,7 @@ async function rowToProfile(row: UserRow): Promise<ProfileView> {
         usageIntent: row.usage_intent,
         links: nullToUndefined(row.links),
         phoneNumber,
+        ...(row.phone_verified === false ? { phoneVerified: false } : {}),
         // Both halves or neither. `removeBlueskyIdentity` nulls the pair, so a
         // disconnected account looks like one that never connected, rather than
         // leaving a `{did: null}` shape every read path has to defend against.
@@ -168,7 +170,7 @@ export async function loadUserProfile(uid: string): Promise<ProfileView | null> 
     if (!uid || !uid.trim()) return null;
     const rows = parseUserRows(await getSql()`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
+               phone_ciphertext, phone_verified, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users
@@ -193,7 +195,7 @@ export async function loadUserProfiles(uids: string[]): Promise<Map<string, Prof
 
     const rows = parseUserRows(await getSql()`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
+               phone_ciphertext, phone_verified, bluesky_handle, bluesky_did, show_bluesky_publicly,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users

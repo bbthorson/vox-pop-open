@@ -31,7 +31,7 @@ describe('bffAuthStore', () => {
 
         const put = bff.calls.find((call) => call.method === 'PUT');
         expect(put?.url).toBe('http://bff.test/api/v1/system/atproto-state/state%3Aabc');
-        expect(put?.body).toEqual({ state: 'v1.sealed.value' });
+        expect(put?.body).toEqual({ state: 'v1.sealed.value', ttlSeconds: 3600 });
         const [, init] = vi.mocked(fetch).mock.calls[0] ?? [];
         expect(new Headers(init?.headers).get('authorization')).toBe('Bearer test-system-token');
     });
@@ -109,5 +109,50 @@ describe('onSignIn', () => {
         });
         expect(res.headers.get('location')).toBe('https://voxpop.app/login?error=atproto_unknown_mode');
         expect(bff.calls).toHaveLength(0);
+    });
+
+    it('redirects back with atmosphere_posting=connected when keptSession is true and DID matches', async () => {
+        const res = await onSignIn({
+            user: { did: 'did:plc:abc', signedInAt: 't' },
+            request: new Request('https://voxpop.app/api/v1/atproto/callback'),
+            flow: {
+                callbackPath: '/callback',
+                context: { mode: 'connect-posting', did: 'did:plc:abc', returnTo: '/settings/account' },
+            },
+            keptSession: true,
+        });
+        expect(res.headers.get('location')).toBe(
+            'https://voxpop.app/settings/account?atmosphere_posting=connected',
+        );
+    });
+
+    it('redirects back with atmosphere_posting=unsupported when keptSession is false', async () => {
+        const res = await onSignIn({
+            user: { did: 'did:plc:abc', signedInAt: 't' },
+            request: new Request('https://voxpop.app/api/v1/atproto/callback'),
+            flow: {
+                callbackPath: '/callback',
+                context: { mode: 'connect-posting', did: 'did:plc:abc', returnTo: '/prompts?tab=1' },
+            },
+            keptSession: false,
+        });
+        expect(res.headers.get('location')).toBe(
+            'https://voxpop.app/prompts?tab=1&atmosphere_posting=unsupported',
+        );
+    });
+
+    it('rejects connect-posting when the authenticated DID does not match the signed-in account', async () => {
+        const res = await onSignIn({
+            user: { did: 'did:plc:other', signedInAt: 't' },
+            request: new Request('https://voxpop.app/api/v1/atproto/callback'),
+            flow: {
+                callbackPath: '/callback',
+                context: { mode: 'connect-posting', did: 'did:plc:abc', returnTo: '/settings/account' },
+            },
+            keptSession: false,
+        });
+        expect(res.headers.get('location')).toBe(
+            'https://voxpop.app/settings/account?atmosphere_posting=account_mismatch',
+        );
     });
 });

@@ -55,12 +55,29 @@ export type IvrAction =
 
 export type IvrResponse = IvrAction[];
 
+export type CallerTrustLevel = 'verified' | 'attested' | 'unverified';
+
+/**
+ * Map Twilio's STIR/SHAKEN `StirVerstat` header to our three trust tiers
+ * (`specs/future/atproto-first-replies.md` § 3.2–3.3).
+ */
+export function trustLevelFromStirVerstat(stirVerstat?: string): CallerTrustLevel {
+    if (!stirVerstat) return 'unverified';
+    if (stirVerstat === 'TN-Validation-Passed-A') return 'verified';
+    if (stirVerstat === 'TN-Validation-Passed-B' || stirVerstat === 'TN-Validation-Passed-C') {
+        return 'attested';
+    }
+    return 'unverified';
+}
+
 /** Parsed incoming call context, extracted from provider-specific request params */
 export interface IncomingCallContext {
     toAddress: string;          // raw SIP URI or phone number
     forwardedFrom?: string;     // ForwardedFrom header — originating phone for free tier routing
     calledNumber?: string;      // Called — the Twilio number that received the call (paid tier routing)
     callerPhoneNumber?: string; // From — caller's phone number (E.164)
+    /** Twilio's STIR/SHAKEN attestation string (`StirVerstat`). */
+    stirVerstat?: string;
     /**
      * Registers best-effort work that must outlive the response (the rendition
      * cache warm). Optional so tests and callers without a runtime context can
@@ -74,6 +91,8 @@ export interface DigitInputContext {
     userId: string;
     /** The extension the caller keyed in (variable length, `#`-terminated). */
     digits: string;
+    /** STIR/SHAKEN attestation carried from the incoming call. */
+    stirVerstat?: string;
     /**
      * Registers best-effort work that must outlive the response (the rendition
      * cache warm). Optional so tests and callers without a runtime context can
@@ -100,6 +119,8 @@ export interface RecordingCompleteContext {
     recordingSid?: string;
     callerAddress: string;  // raw SIP URI or phone number
     callerPhoneNumber?: string; // E.164 phone number if available (for SMS invite)
+    /** Twilio's STIR/SHAKEN attestation string (`StirVerstat`). */
+    stirVerstat?: string;
     /**
      * Registers best-effort work that must outlive the response (the caller
      * invite SMS). See `lib/after-response.ts`.

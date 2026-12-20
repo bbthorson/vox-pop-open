@@ -150,6 +150,18 @@ export const setPromptStatuses = (postIds: string[], status: PromptStatus): Prom
 export const setPromptUnlisted = (postId: string, unlisted: boolean): Promise<void> =>
     postgresPromptState.setPromptUnlisted(postId, unlisted);
 
+export const setPromptBlueskyPost = (
+    ...args: Parameters<typeof postgresPromptState.setPromptBlueskyPost>
+): Promise<void> => postgresPromptState.setPromptBlueskyPost(...args);
+
+export const setPromptBlueskyShowReplies = (
+    postId: string,
+    showReplies: boolean,
+): Promise<void> => postgresPromptState.setPromptBlueskyShowReplies(postId, showReplies);
+
+export const clearPromptBlueskyPost = (postId: string): Promise<void> =>
+    postgresPromptState.clearPromptBlueskyPost(postId);
+
 export const setPromptModeration = (
     ...args: Parameters<typeof postgresPromptState.setPromptModeration>
 ): Promise<void> => postgresPromptState.setPromptModeration(...args);
@@ -414,3 +426,13 @@ export {
     upsertOrgGroup,
     type UpsertOrgGroupInput,
 } from '../../adapters/outbound/postgres/organization-groups.js';
+
+// --- AT Protocol follow-graph & profile cache (migration 0032) ---
+export {
+    listStaleGraphEntries,
+    readAtprotoGraphCache,
+    upsertAtprotoProfiles,
+    upsertAtprotoRelationships,
+    type GraphCacheReadResult,
+    type StaleGraphEntries,
+} from '../../adapters/outbound/postgres/atproto-graph-cache.js';

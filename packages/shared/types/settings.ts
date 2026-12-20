@@ -244,6 +244,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
                 feature: 'identity.phone-number',
             },
             {
+                id: 'atmosphere-posting',
+                label: 'Atmosphere posting',
+                blurb: 'Allow Vox Pop to publish prompt videos you choose from the share dialog.',
+                icon: 'plug',
+                comingSoon: false,
+                platforms: ['web'],
+                feature: 'atmosphere.posting',
+            },
+            {
                 id: 'delete-account',
                 label: 'Delete account',
                 blurb: 'Deactivate your account and release your handle.',

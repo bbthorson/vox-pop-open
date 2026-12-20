@@ -4,7 +4,9 @@ export const prerender = false;
 import PublicShellLayout from '@/layouts/PublicShellLayout.astro';
 import { serverProxy } from '@vox-pop/bff-client/server-proxy';
 import { PublicPrompt } from '@/components/public/PublicPrompt';
+import { BlueskyReplies } from '@/components/public/BlueskyReplies';
 import { NotFoundNotice } from '@/components/public/NotFoundNotice';
+import { bskyPostUrl, fetchBlueskyReplies, type BlueskyReplyItem } from '@/lib/bluesky-replies';
 import {
   canonicalHandle,
   handleKey,
@@ -64,6 +66,8 @@ let ogImage: string | undefined;
 let oembedHref: string | undefined;
 /** The author unlisted this prompt — see the `noindex` meta below. */
 let noindex = false;
+let blueskyReplies: BlueskyReplyItem[] = [];
+let blueskyThreadUrl: string | undefined;
 
 if (notFound || !prompt || !targetUser) {
   Astro.response.status = 404;
@@ -88,6 +92,17 @@ if (notFound || !prompt || !targetUser) {
     `/api/oembed?format=json&url=${encodeURIComponent(pageUrl)}`,
     Astro.url,
   ).href;
+
+  if (prompt.blueskyPost?.showReplies) {
+    blueskyThreadUrl = bskyPostUrl(
+      targetUser.bluesky?.handle || prompt.blueskyPost.did,
+      prompt.blueskyPost.postUri,
+    );
+    blueskyReplies = await fetchBlueskyReplies(
+      prompt.blueskyPost.postUri,
+      prompt.blueskyPost.replyUri,
+    );
+  }
 }
 ---
 
@@ -108,6 +123,11 @@ if (notFound || !prompt || !targetUser) {
   {notFound || !prompt || !targetUser ? (
     <NotFoundNotice client:load />
   ) : (
-    <PublicPrompt user={targetUser} prompt={prompt} client:load />
+    <>
+      <PublicPrompt user={targetUser} prompt={prompt} client:load />
+      {blueskyThreadUrl && blueskyReplies.length > 0 && (
+        <BlueskyReplies replies={blueskyReplies} threadUrl={blueskyThreadUrl} />
+      )}
+    </>
   )}
 </PublicShellLayout>

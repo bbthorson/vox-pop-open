@@ -129,6 +129,9 @@ describe('the DDL', () => {
             // Org phase 6 M1 (0027): atproto_group_oauth, organization_groups.
             // Content reports (0028): content_reports.
             // Atproto handle URLs (0029): atproto_handle_aliases.
+            // Bluesky posting (0030): columns on atproto_oauth_states & prompt_app_state.
+            // Caller-ID verification (0031): caller_verifications, sms_opt_outs.
+            // AT Protocol follow graph (0032): atproto_profiles_cache, atproto_relationships.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
                 'api_keys',
@@ -136,7 +139,10 @@ describe('the DDL', () => {
                 'atproto_handle_aliases',
                 'atproto_handoff_codes',
                 'atproto_oauth_states',
+                'atproto_profiles_cache',
+                'atproto_relationships',
                 'atproto_responder_handoffs',
+                'caller_verifications',
                 'connector_configs',
                 'content_reports',
                 'handles',
@@ -161,6 +167,7 @@ describe('the DDL', () => {
                 'refresh_tokens',
                 'reply_enrichments',
                 'screening_rules',
+                'sms_opt_outs',
                 'user_app_state',
                 'user_sip',
                 'users',

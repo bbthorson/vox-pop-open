@@ -18,6 +18,17 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.5.1] — 2026-12-20
+
+Added the optional `blueskyPost` field to public prompt views when the creator has
+published the prompt as a Bluesky two-post thread. A patch bump: strictly additive
+optional response field.
+
+### Added
+
+- `PromptViewPublic.blueskyPost`: optional object containing `postUri`, `postCid`,
+  `replyUri`, `replyCid`, `did`, `postedAt`, and `showReplies`.
+
 ## [0.5.0] — 2026-12-20
 
 A user's `handle` is now their atproto identity: the atproto handle (`alice.bsky.social`),

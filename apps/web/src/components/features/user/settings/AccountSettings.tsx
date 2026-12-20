@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useCallback, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { AlertTriangle, CheckCircle, Globe, Loader2, Phone } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { AlertTriangle, CheckCircle, Globe, Loader2, Phone, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthAdapter, useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
@@ -131,7 +131,12 @@ export default function AccountSettings({ initialData }: { initialData: ProfileV
 function AccountItem({ item, initialData }: { item: SettingsItemDescriptor; initialData: ProfileView }) {
   switch (item.id) {
     case 'identity':
-      return <BlueskyIdentityRow item={item} initialData={initialData} />;
+      return (
+        <>
+          <BlueskyIdentityRow item={item} initialData={initialData} />
+          <AtmospherePostingRow initialData={initialData} />
+        </>
+      );
     case 'phone-number':
       return <PhoneNumberSection item={item} initialData={initialData} />;
     default:
@@ -180,6 +185,115 @@ function BlueskyIdentityRow({
             <span className="font-mono">@{blueskyHandle}</span>
           </span>
         ) : null
+      }
+    />
+  );
+}
+
+/**
+ * Opt-in posting connection (`specs/future/bluesky-posting.md` § 2.1).
+ * Sign-in keeps only the `atproto` scope; this row grants and revokes the
+ * narrow posting permission separately.
+ */
+function AtmospherePostingRow({ initialData }: { initialData: ProfileView }) {
+  const authenticatedApi = useAuthenticatedApi();
+  const searchParams = useSearchParams();
+  const [connected, setConnected] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const hasDid = Boolean(initialData.bluesky?.did);
+
+  useEffect(() => {
+    const outcome = searchParams.get('atmosphere_posting');
+    if (outcome === 'connected') toast.success('Atmosphere posting connected.');
+    else if (outcome === 'denied') toast.info('Posting connection cancelled.');
+    else if (outcome === 'unsupported') toast.error('Your PDS did not grant posting permissions.');
+    else if (outcome === 'account_mismatch') toast.error('Signed in with a different account than your Vox Pop login.');
+    else if (outcome === 'error') toast.error('Could not connect Atmosphere posting.');
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!hasDid) return;
+    let live = true;
+    authenticatedApi
+      .getData<{ connected: boolean }>('/atproto/posting/status')
+      .then((data) => {
+        if (live) setConnected(Boolean(data?.connected));
+      })
+      .catch(() => {
+        if (live) setConnected(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [authenticatedApi, hasDid]);
+
+  const handleConnect = useCallback(async () => {
+    setBusy(true);
+    try {
+      const data = await authenticatedApi.post<{ url: string }>('/atproto/posting/connect', {
+        returnTo: '/settings/account',
+      });
+      if (data?.url) {
+        window.location.assign(data.url);
+        return;
+      }
+      toast.error('Could not start posting connection.');
+    } catch {
+      toast.error('Could not start posting connection.');
+    } finally {
+      setBusy(false);
+    }
+  }, [authenticatedApi]);
+
+  const handleDisconnect = useCallback(async () => {
+    setBusy(true);
+    try {
+      await authenticatedApi.post('/atproto/posting/disconnect', {});
+      setConnected(false);
+      toast.success('Atmosphere posting disconnected.');
+    } catch {
+      toast.error('Could not disconnect Atmosphere posting.');
+    } finally {
+      setBusy(false);
+    }
+  }, [authenticatedApi]);
+
+  return (
+    <SettingsRow
+      icon={Send}
+      label="Atmosphere posting"
+      blurb="Allow Vox Pop to publish prompt videos you choose from the share dialog."
+      right={
+        !hasDid ? (
+          <span className="text-xs text-muted-foreground">Requires AT Protocol sign-in</span>
+        ) : connected === null ? (
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        ) : connected ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleDisconnect}
+            disabled={busy}
+            data-testid="atmosphere-posting-disconnect"
+          >
+            {busy && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
+            Disconnect
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={handleConnect}
+            disabled={busy}
+            data-testid="atmosphere-posting-connect"
+          >
+            {busy && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
+            Connect
+          </Button>
+        )
       }
     />
   );

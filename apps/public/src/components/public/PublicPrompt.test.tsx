@@ -43,14 +43,15 @@ const httpOtpMocks = vi.hoisted(() => {
   // — a fresh `{ status: 'signed-out' }` per call is a new identity every
   // render and spins into "Maximum update depth exceeded".
   const SIGNED_OUT = Object.freeze({ status: 'signed-out' as const });
+  const state: { current: unknown } = { current: SIGNED_OUT };
   const adapter = {
-    subscribe: (cb: (s: typeof SIGNED_OUT) => void) => {
-      cb(SIGNED_OUT);
+    subscribe: (cb: (s: unknown) => void) => {
+      cb(state.current);
       return () => {};
     },
-    getState: () => SIGNED_OUT,
+    getState: () => state.current,
   };
-  return { adapter, getHttpOtpAdapter: vi.fn(() => adapter) };
+  return { adapter, state, SIGNED_OUT, getHttpOtpAdapter: vi.fn(() => adapter) };
 });
 vi.mock('@vox-pop/web-auth/lib/auth/http-otp-adapter', () => ({
   getHttpOtpAdapter: httpOtpMocks.getHttpOtpAdapter,
@@ -85,6 +86,8 @@ vi.mock('@vox-pop/bff-client/upload-audio', () => ({
   uploadAudioViaBff: uploadMocks.viaBff,
 }));
 
+const twoDotsState = vi.hoisted(() => ({ mergeState: null as unknown }));
+
 // Mock the two-dots auth context. Shape covers the fields the editorial
 // prompt page reads (mergeState, resetMerge, requestAuth, dismissAuth) so
 // destructuring doesn't blow up. reCAPTCHA now lives on the auth port
@@ -95,7 +98,7 @@ vi.mock('./TwoDotsAuthContext', () => ({
     authGate: { isActive: false, handlers: null },
     requestAuth: vi.fn(),
     dismissAuth: vi.fn(),
-    mergeState: null,
+    mergeState: twoDotsState.mergeState,
     setMergeState: vi.fn(),
     resetMerge: vi.fn(),
   }),
@@ -452,6 +455,52 @@ describe('PublicPrompt', () => {
       expect(body).not.toHaveProperty('title');
       expect(body).not.toHaveProperty('audioUrl');
       expect(body).not.toHaveProperty('promptId');
+    });
+  });
+
+  describe('post-reply AT Protocol linking', () => {
+    it('shows a success banner for #atproto_linked= and clears the hash', () => {
+      window.history.replaceState(null, '', '/@creator/prompt-1#atproto_linked=alice.bsky.social');
+      render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+      expect(screen.getByTestId('atproto-link-banner').textContent).toContain('@alice.bsky.social');
+      expect(window.location.hash).toBe('');
+    });
+
+    it('shows the already-in-use error banner for #atproto_link_error=already_in_use', () => {
+      window.history.replaceState(null, '', '/@creator/prompt-1#atproto_link_error=already_in_use');
+      render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+      expect(screen.getByTestId('atproto-link-banner').textContent).toContain(
+        'already linked to another Vox Pop account',
+      );
+      expect(window.location.hash).toBe('');
+    });
+
+    it('offers linking once per phone-signed-in replier and hides it after Not now', () => {
+      localStorage.clear();
+      const signedInPhone = Object.freeze({
+        status: 'signed-in' as const,
+        user: { uid: 'phone-u1', phoneNumber: '+15551234567' },
+      });
+      httpOtpMocks.state.current = signedInPhone;
+      twoDotsState.mergeState = { phase: 'merged', isNewUser: true };
+
+      try {
+        const { unmount } = render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+        expect(screen.getByTestId('atproto-link-prompt')).toBeTruthy();
+
+        act(() => {
+          screen.getByText('Not now').click();
+        });
+        expect(screen.queryByTestId('atproto-link-prompt')).toBeNull();
+        expect(localStorage.getItem('voxpop:atproto-link-prompted:phone-u1')).toBe('1');
+
+        unmount();
+        render(<PublicPrompt user={mockUser} prompt={mockPrompt} />);
+        expect(screen.queryByTestId('atproto-link-prompt')).toBeNull();
+      } finally {
+        httpOtpMocks.state.current = httpOtpMocks.SIGNED_OUT;
+        twoDotsState.mergeState = null;
+      }
     });
   });
 });

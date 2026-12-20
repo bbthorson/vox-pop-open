@@ -1,0 +1,17 @@
+---
+export const prerender = false;
+
+import PublicShellLayout from '@/layouts/PublicShellLayout.astro';
+import { CallerVerifyCard } from '@/components/public/CallerVerifyCard';
+
+const token = Astro.params.token ?? '';
+---
+
+<PublicShellLayout
+  title="Confirm your message | Vox Pop"
+  description="Confirm that a recent voice message came from your phone number."
+  variant="utility"
+>
+  <meta slot="head" name="robots" content="noindex" />
+  <CallerVerifyCard token={token} client:load />
+</PublicShellLayout>

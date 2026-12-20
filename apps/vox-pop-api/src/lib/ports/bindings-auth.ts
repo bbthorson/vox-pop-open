@@ -34,11 +34,22 @@ export const readOAuthState = (
 ): ReturnType<typeof postgresAtproto.readOAuthState> =>
     postgresAtproto.readOAuthState(key);
 
-export const writeOAuthState = (key: string, state: unknown): Promise<void> =>
-    postgresAtproto.writeOAuthState(key, state);
+export const writeOAuthState = (
+    key: string,
+    state: unknown,
+    ttlSeconds?: number,
+): Promise<void> => postgresAtproto.writeOAuthState(key, state, ttlSeconds);
 
 export const deleteOAuthState = (key: string): Promise<void> =>
     postgresAtproto.deleteOAuthState(key);
+
+export const consumeOAuthState = (
+    key: string,
+): ReturnType<typeof postgresAtproto.consumeOAuthState> =>
+    postgresAtproto.consumeOAuthState(key);
+
+export const deleteOAuthSessionForDid = (did: string): Promise<void> =>
+    postgresAtproto.deleteOAuthSessionForDid(did);
 
 export const writeHandoffCode = (
     ...args: Parameters<typeof postgresAtproto.writeHandoffCode>

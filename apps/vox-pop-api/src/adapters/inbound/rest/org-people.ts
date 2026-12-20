@@ -6,13 +6,17 @@ import { PersonNotesUpdateSchema } from 'shared/api-codecs';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import {
+    getOrgGroup,
     getOrgPersonNotes,
     listOrgPeople,
     loadUserProfiles,
     organizationService,
     personEnrichmentsService,
+    readAtprotoGraphCache,
     setOrgPersonNotes,
 } from '../../../lib/ports/bindings.js';
+import { runAfterResponse } from '../../../lib/after-response.js';
+import { refreshAtprotoGraph } from '../../../lib/atproto-follow-graph.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse } from '../../../lib/openapi-envelopes.js';
@@ -129,10 +133,32 @@ export function registerOrgPeopleRoutes(app: OpenAPIHono): void {
         }
 
         // One batched profile read and one label read, never per person.
-        const [profiles, viewerLabels] = await Promise.all([
+        const [profiles, viewerLabels, orgGroup] = await Promise.all([
             loadUserProfiles(rollups.map((r) => r.personUid)),
             personEnrichmentsService.getDisplayNames(uid),
+            getOrgGroup(orgId).catch(() => null),
         ]);
+
+        const actorDid = orgGroup?.groupDid ?? null;
+        const targetDids: string[] = [];
+        for (const profile of profiles.values()) {
+            if (profile.bluesky?.did) targetDids.push(profile.bluesky.did);
+        }
+
+        const graphCache = await readAtprotoGraphCache(actorDid, targetDids);
+        if (
+            graphCache.staleRelationshipDids.length > 0 ||
+            graphCache.staleProfileDids.length > 0
+        ) {
+            runAfterResponse(
+                c,
+                refreshAtprotoGraph(
+                    actorDid,
+                    graphCache.staleRelationshipDids,
+                    graphCache.staleProfileDids,
+                ),
+            );
+        }
 
         const people = rollups.flatMap((r) => {
             const profile = profiles.get(r.personUid);
@@ -148,6 +174,9 @@ export function registerOrgPeopleRoutes(app: OpenAPIHono): void {
                 // is kept, any other missing profile is a deleted account.
                 return r.personUid === ANONYMOUS_REPLIER_UID ? [{ profile: { id: r.personUid }, ...counts }] : [];
             }
+            const did = profile.bluesky?.did;
+            const atprotoRelationship = did ? graphCache.relationships.get(did) : undefined;
+            const atprotoProfile = did ? graphCache.profiles.get(did) : undefined;
             return [
                 {
                     profile: {
@@ -159,8 +188,11 @@ export function registerOrgPeopleRoutes(app: OpenAPIHono): void {
                         createdAt: profile.createdAt,
                         // The atproto identity, when linked: the replier answered as it.
                         ...(profile.bluesky ? { bluesky: profile.bluesky } : {}),
+                        ...(profile.phoneVerified === false ? { phoneVerified: false } : {}),
                     },
                     ...counts,
+                    ...(atprotoRelationship ? { atprotoRelationship } : {}),
+                    ...(atprotoProfile ? { atprotoProfile } : {}),
                 },
             ];
         });

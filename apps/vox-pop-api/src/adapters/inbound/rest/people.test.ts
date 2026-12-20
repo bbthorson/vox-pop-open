@@ -26,8 +26,10 @@ import { expectNoUndeclaredFields } from '../../../testing/contract.js';
 // module for unrelated exports.
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
+    getLinkedDid: vi.fn(),
     listPeople: vi.fn(),
     recordPersonReply: vi.fn(),
+    readAtprotoGraphCache: vi.fn(),
     personEnrichmentsService: {
         getNotes: vi.fn(),
         setNotes: vi.fn(),
@@ -42,13 +44,23 @@ vi.mock('../../outbound/postgres/user-profile-read.js', () => ({
     loadUserProfiles: vi.fn(),
 }));
 
+vi.mock('../../../lib/atproto-follow-graph.js', () => ({
+    refreshAtprotoGraph: vi.fn(async () => undefined),
+}));
+
+vi.mock('../../../lib/after-response.js', () => ({
+    runAfterResponse: vi.fn(),
+}));
+
 vi.mock('../../../lib/auth/session-verifier.js', () =>
     import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
 );
 
 const { app } = await import('../../../app.js');
-const { listPeople } = await import('../../../lib/ports/bindings.js');
+const { getLinkedDid, listPeople, readAtprotoGraphCache } = await import('../../../lib/ports/bindings.js');
 const { loadUserProfiles } = await import('../../outbound/postgres/user-profile-read.js');
+const { refreshAtprotoGraph } = await import('../../../lib/atproto-follow-graph.js');
+const { runAfterResponse } = await import('../../../lib/after-response.js');
 const { personEnrichmentsService } = await import('../../../lib/ports/bindings.js');
 const { ANONYMOUS_REPLIER_UID } = await import('shared/types/records');
 const { ValidationError } = await import('shared/errors');
@@ -68,8 +80,16 @@ function mkProfile(id: string, extra: Partial<Parameters<typeof makeProfile>[0]>
 describe('GET /api/v1/people', () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        // Default: the viewer has labelled nobody. Individual tests override.
+        // Default: the viewer has labelled nobody and has no cached graph rows.
         vi.mocked(personEnrichmentsService.getDisplayNames).mockResolvedValue({});
+        vi.mocked(getLinkedDid).mockResolvedValue(null);
+        vi.mocked(readAtprotoGraphCache).mockResolvedValue({
+            relationships: new Map(),
+            profiles: new Map(),
+            staleRelationshipDids: [],
+            staleProfileDids: [],
+        });
+        vi.mocked(refreshAtprotoGraph).mockResolvedValue(undefined);
     });
 
     it('joins rollups to profiles in ONE batched read and preserves EnrichedReplier', async () => {
@@ -389,6 +409,14 @@ describe('GET /api/v1/people — phone numbers and public handles', () => {
     beforeEach(() => {
         vi.resetAllMocks();
         vi.mocked(personEnrichmentsService.getDisplayNames).mockResolvedValue({});
+        vi.mocked(getLinkedDid).mockResolvedValue(null);
+        vi.mocked(readAtprotoGraphCache).mockResolvedValue({
+            relationships: new Map(),
+            profiles: new Map(),
+            staleRelationshipDids: [],
+            staleProfileDids: [],
+        });
+        vi.mocked(refreshAtprotoGraph).mockResolvedValue(undefined);
     });
 
     it('omits the phone number whenever the replier has a handle', async () => {
@@ -431,5 +459,45 @@ describe('GET /api/v1/people — phone numbers and public handles', () => {
                 firstReplyAt: '2026-01-01T00:00:00.000Z',
             },
         ]);
+    });
+
+    it('attaches cached follow-graph data for linked DIDs, queues refresh for stale rows, and skips phone-only repliers', async () => {
+        vi.mocked(getLinkedDid).mockResolvedValue('did:plc:owner');
+        vi.mocked(listPeople).mockResolvedValue([rollup('linked-1'), rollup('phone-1')]);
+        vi.mocked(loadUserProfiles).mockResolvedValue(
+            profileMap(
+                mkProfile('linked-1', {
+                    handle: '',
+                    phoneNumber: '+15551112222',
+                    bluesky: { handle: 'alice.bsky.social', did: 'did:plc:alice' },
+                }),
+                mkProfile('phone-1', { handle: '', phoneNumber: '+15553334444' }),
+            ),
+        );
+        vi.mocked(readAtprotoGraphCache).mockResolvedValue({
+            relationships: new Map([['did:plc:alice', { followsYou: true, youFollow: true }]]),
+            profiles: new Map([['did:plc:alice', { displayName: 'Alice', bio: 'Hello' }]]),
+            staleRelationshipDids: ['did:plc:alice'],
+            staleProfileDids: [],
+        });
+
+        const res = await app().request('/api/v1/people', { headers: asUser('owner-1') });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expectNoUndeclaredFields(body, 'get', '/api/v1/people');
+
+        // Only the linked DID is looked up — never phone-only repliers.
+        expect(readAtprotoGraphCache).toHaveBeenCalledWith('did:plc:owner', ['did:plc:alice']);
+        expect(runAfterResponse).toHaveBeenCalledTimes(1);
+        expect(refreshAtprotoGraph).toHaveBeenCalledWith('did:plc:owner', ['did:plc:alice'], []);
+
+        const linked = body.data.find((p: { profile: { id: string } }) => p.profile.id === 'linked-1');
+        expect(linked.atprotoRelationship).toEqual({ followsYou: true, youFollow: true });
+        expect(linked.atprotoProfile).toEqual({ displayName: 'Alice', bio: 'Hello' });
+        expect(linked).not.toHaveProperty('phoneNumber');
+
+        const phoneOnly = body.data.find((p: { profile: { id: string } }) => p.profile.id === 'phone-1');
+        expect(phoneOnly.phoneNumber).toBe('+15553334444');
+        expect(phoneOnly).not.toHaveProperty('atprotoRelationship');
     });
 });

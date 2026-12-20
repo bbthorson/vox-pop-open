@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
 import { EmptyState } from '@vox-pop/ui/components/ui/EmptyState';
-import { Avatar, AvatarFallback } from '@vox-pop/ui/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@vox-pop/ui/components/ui/avatar';
+import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { PanelHeader } from '@/components/layout/PanelHeader';
 import { PaneSection } from '@/components/layout/PaneSection';
 import { IconButton } from '@vox-pop/ui/components/ui/icon-button';
@@ -26,7 +27,7 @@ import { personLabel } from '@/lib/person-label';
 import { adaptPromptPage, adaptReplyPage } from '@vox-pop/bff-client/bff-reads';
 import type { EnrichedReplier, ReplyView } from 'shared/types/views';
 import { maskPhoneNumber } from 'shared/utils/phone-mask';
-import { atprotoProfileUrl } from 'shared/types/people';
+import { atprotoProfileUrl, relationshipBadgeLabel } from 'shared/types/people';
 import { formatPhone } from '@vox-pop/web-auth/lib/phone-format';
 import { PersonPromptsSection, PublicPageLink } from './PersonPrompts';
 import { profilePublicUrl } from '@/lib/prompt-share';
@@ -295,11 +296,34 @@ export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOp
                 {/* Profile header */}
                 <div className="px-5 pt-6 pb-5 text-center border-b border-border">
                     <Avatar className="h-20 w-20 mx-auto mb-3">
+                        {(profile.avatarUrl || person.atprotoProfile?.avatarUrl) && (
+                            <AvatarImage
+                                src={profile.avatarUrl || person.atprotoProfile?.avatarUrl}
+                                alt=""
+                            />
+                        )}
                         <AvatarFallback className="text-2xl font-semibold bg-primary/10 text-primary">
                             {initials}
                         </AvatarFallback>
                     </Avatar>
                     <h2 className="font-semibold text-xl">{label}</h2>
+                    {(() => {
+                        const relLabel = relationshipBadgeLabel(person.atprotoRelationship, Boolean(orgId));
+                        return relLabel ? (
+                            <div className="mt-1.5">
+                                <Badge variant="secondary" data-testid="person-detail-atproto-relationship">
+                                    {relLabel}
+                                </Badge>
+                            </div>
+                        ) : null;
+                    })()}
+                    {profile.phoneVerified === false && (
+                        <div className="mt-1.5">
+                            <Badge variant="outline" data-testid="person-detail-caller-unverified">
+                                Caller ID not verified
+                            </Badge>
+                        </div>
+                    )}
                     {/* When the viewer's own label is what's shown above, keep
                         the account handle visible — otherwise there's no way to
                         tell which account a renamed contact actually is. */}
@@ -330,8 +354,10 @@ export function PersonDetailPanel({ person, onBack, onSeeAllPrompts = noop, onOp
                             {maskPhoneNumber(person.phoneNumber)}
                         </p>
                     )}
-                    {profile.bio && (
-                        <p className="text-sm text-muted-foreground mt-1">{profile.bio}</p>
+                    {(profile.bio || person.atprotoProfile?.bio) && (
+                        <p className="text-sm text-muted-foreground mt-1">
+                            {profile.bio || person.atprotoProfile?.bio}
+                        </p>
                     )}
                 </div>
 
