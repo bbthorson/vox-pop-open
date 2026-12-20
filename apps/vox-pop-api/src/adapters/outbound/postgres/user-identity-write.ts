@@ -495,21 +495,51 @@ export async function setBlueskyIdentity(
  * account linked to a different identity, and writes only when the handle
  * actually changed, so an ordinary sign-in does not bump `updated_at`.
  * Answers whether it wrote.
+ *
+ * The handle being replaced is kept in `atproto_handle_aliases` (migration
+ * 0029): it was the user's public URL, and links to it are out in the world.
+ * Whoever holds that handle next still wins the lookup — an alias is read only
+ * after current handles (`getUserProfileByHandle`). A user going back to an
+ * old handle takes its alias row away, since it is current again.
  */
 export async function refreshBlueskyHandle(
     uid: string,
     identity: { handle: string; did: string },
 ): Promise<boolean> {
-    const rows = parseRows(UidRowSchema, await getSql()`
-        UPDATE users
-            SET bluesky_handle = ${identity.handle},
-                updated_at     = now()
-        WHERE uid = ${uid}
-          AND bluesky_did = ${identity.did}
-          AND bluesky_handle IS DISTINCT FROM ${identity.handle}
-        RETURNING uid
-    `);
-    return rows.length > 0;
+    const rows = parseRows(
+        z.object({ uid: z.string(), old_handle: z.string().nullable() }),
+        await getSql()`
+            WITH prior AS (
+                SELECT uid, bluesky_handle FROM users
+                WHERE uid = ${uid}
+                  AND bluesky_did = ${identity.did}
+                  AND bluesky_handle IS DISTINCT FROM ${identity.handle}
+                FOR UPDATE
+            )
+            UPDATE users
+                SET bluesky_handle = ${identity.handle},
+                    updated_at     = now()
+            FROM prior
+            WHERE users.uid = prior.uid
+            RETURNING users.uid, prior.bluesky_handle AS old_handle
+        `,
+    );
+    const changed = rows[0];
+    if (!changed) return false;
+
+    const sql = getSql();
+    await sql`
+        DELETE FROM atproto_handle_aliases
+        WHERE handle = ${identity.handle.toLowerCase()} AND uid = ${uid}
+    `;
+    if (changed.old_handle && changed.old_handle.toLowerCase() !== identity.handle.toLowerCase()) {
+        await sql`
+            INSERT INTO atproto_handle_aliases (handle, uid)
+            VALUES (${changed.old_handle.toLowerCase()}, ${uid})
+            ON CONFLICT (handle) DO UPDATE SET uid = EXCLUDED.uid, retired_at = now()
+        `;
+    }
+    return true;
 }
 
 /**

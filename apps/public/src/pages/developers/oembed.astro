@@ -15,7 +15,7 @@ const page = developerGuides.find((g) => g.slug === 'oembed')!;
 const base = APP_CONFIG.PUBLIC_BASE_URL;
 const embedBase = APP_CONFIG.EMBED_BASE_URL;
 const endpoint = `${base}/api/oembed`;
-const sample = { handle: 'myshow', promptId: '3mi5a5dynk2n3' };
+const sample = { handle: 'myshow.bsky.social', promptId: '3mi5a5dynk2n3' };
 const promptUrl = promptPublicUrl(sample, base);
 
 const request = `curl "${endpoint}?url=${encodeURIComponent(promptUrl)}&maxwidth=400"`;

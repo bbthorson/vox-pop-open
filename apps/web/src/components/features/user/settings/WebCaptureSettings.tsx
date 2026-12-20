@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 import { getSettingsSection, settingsItemsFor, type SettingsItemDescriptor } from 'shared/types/settings';
+import { promptEmbedCode } from 'shared/types/prompt-share';
 import { SETTINGS_ICONS, SettingsRow, publicPageUrl } from './primitives';
 
 /**
@@ -138,7 +139,10 @@ function EmbedWidgetCard({
 }) {
   const [copied, setCopied] = useState(false);
   const handleDisplay = handle || 'your-handle';
-  const snippet = `<script type="module" src="${APP_CONFIG.EMBED_BASE_URL}/vox-pop-prompt.js"></script>\n<vox-pop-prompt src="${APP_CONFIG.EMBED_BASE_URL}/@${handleDisplay}/PROMPT_ID"></vox-pop-prompt>`;
+  // The same builder as a prompt's Share dialog and the developer guide. This
+  // used to be a hand-written string naming a `vox-pop-prompt.js` the embed
+  // app never served and a `src` attribute the widget never read.
+  const snippet = promptEmbedCode({ handle: handleDisplay, promptId: 'PROMPT_ID' }, APP_CONFIG.EMBED_BASE_URL);
   const docsUrl = `${APP_CONFIG.PUBLIC_BASE_URL}/developers/embed`;
 
   const copySnippet = async () => {

@@ -21124,7 +21124,7 @@
         ],
         "operationId": "updateCurrentUser",
         "summary": "Update the authenticated viewer's profile",
-        "description": "Partial update of profile fields (display name, bio, handle, links, …). A handle change is a transactional claim-and-release against the `handles` index. Returns `data: null`.",
+        "description": "Partial update of profile fields (display name, bio, handle, links, …). A handle change is a transactional claim-and-release against the `handles` index. An account with a linked atproto account goes by that handle, so a `handle` sent for it is ignored. Returns `data: null`.",
         "security": [
           {
             "bearerAuth": []
@@ -21141,9 +21141,7 @@
                 "properties": {
                   "handle": {
                     "type": "string",
-                    "minLength": 3,
-                    "maxLength": 20,
-                    "pattern": "^[a-z0-9_]+$"
+                    "maxLength": 253
                   },
                   "displayName": {
                     "type": "string",
@@ -23618,11 +23616,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "The handle to look up, without a leading `@`",
-              "example": "voxpop"
+              "description": "The handle to look up, without a leading `@`: an atproto handle or a DID",
+              "example": "myshow.bsky.social"
             },
             "required": true,
-            "description": "The handle to look up, without a leading `@`",
+            "description": "The handle to look up, without a leading `@`: an atproto handle or a DID",
             "name": "handle",
             "in": "path"
           }
@@ -23636,7 +23634,7 @@
                   "success": true,
                   "data": {
                     "id": "u_8f3k2m9q",
-                    "handle": "myshow",
+                    "handle": "myshow.bsky.social",
                     "displayName": "My Show",
                     "avatarUrl": null,
                     "bio": "A weekly show about the questions our listeners send in."
@@ -26273,7 +26271,7 @@
         ],
         "operationId": "resolveHandle",
         "summary": "Resolve a handle to a user or org (public)",
-        "description": "Looks a handle up across the unified handle space — it may name a user or an org slug, users first. Public and unauthenticated; the user case is projected to the PII-free basic profile shape. A handle matching neither resolves to `data: null` with a 200, not a 404, so callers can distinguish \"no such handle\" from a transport failure.",
+        "description": "Looks a handle up across the unified handle space — it may name a user or an org slug, users first. A user is found by their atproto handle, their DID, or a handle they used to have; the profile's `handle` is the current, canonical one. Public and unauthenticated; the user case is projected to the PII-free basic profile shape. A handle matching neither resolves to `data: null` with a 200, not a 404, so callers can distinguish \"no such handle\" from a transport failure.",
         "security": [],
         "x-voxpop-audiences": [
           "anonymous"
@@ -26282,11 +26280,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "The handle to resolve, without a leading `@`",
-              "example": "voxpop"
+              "description": "The handle to resolve, without a leading `@`: an atproto handle, a DID, or an org slug",
+              "example": "voxpop.audio"
             },
             "required": true,
-            "description": "The handle to resolve, without a leading `@`",
+            "description": "The handle to resolve, without a leading `@`: an atproto handle, a DID, or an org slug",
             "name": "handle",
             "in": "path"
           }

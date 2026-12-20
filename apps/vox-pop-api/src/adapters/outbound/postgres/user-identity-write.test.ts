@@ -292,6 +292,21 @@ describe('refreshBlueskyHandle', () => {
         expect(await blueskyHandle('u-1')).toBe('alice.example.com');
     });
 
+    it('keeps the replaced handle as an alias, so old links still resolve', async () => {
+        await write.setBlueskyIdentity('u-1', { handle: 'brad.bsky.social', did: 'did:plc:abc' });
+        await write.refreshBlueskyHandle('u-1', { handle: 'brad.example.com', did: 'did:plc:abc' });
+
+        expect((await read.getUserProfileByHandle('brad.bsky.social'))?.id).toBe('u-1');
+
+        // Going back makes it current again, so the alias goes.
+        await write.refreshBlueskyHandle('u-1', { handle: 'brad.bsky.social', did: 'did:plc:abc' });
+        const { rows } = await harness.db.query<{ handle: string }>(
+            'SELECT handle FROM atproto_handle_aliases WHERE uid = $1 ORDER BY handle',
+            ['u-1'],
+        );
+        expect(rows.map((r) => r.handle)).toEqual(['brad.example.com']);
+    });
+
     it('never writes a handle onto an account linked to a different DID', async () => {
         await write.setBlueskyIdentity('u-1', { handle: 'brad.bsky.social', did: 'did:plc:abc' });
 

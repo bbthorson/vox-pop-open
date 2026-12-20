@@ -6,6 +6,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { HandleValueSchema } from '../../../lib/handle-validation.js';
+import type { ErrorCode } from '../../../lib/error-codes.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { deactivateAccount } from '../../../lib/account-deactivation.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
@@ -53,8 +54,15 @@ import {
 // `handle` is overridden with the one handle rule. The shared schema's own
 // pattern allows mixed case and knows nothing of RESERVED_HANDLES, so this
 // route used to accept `Me` or `handles` — names `POST /me/handle` refuses.
+//
+// Checked in the handler rather than here, because the rule depends on the
+// account: a user with a linked atproto account goes by that handle
+// (specs/future/replier-atproto-identity.md § 7) and has no Vox Pop handle to
+// edit, so their `handle` is dropped. Clients built before that still send
+// the handle field back on every save, holding the atproto handle the profile
+// now reports, and the save has to go through rather than 400 on its dots.
 const UpdateUserSchema = UpdateProfileRequestSchema.partial().extend({
-    handle: HandleValueSchema.optional(),
+    handle: z.string().max(253).optional(),
 });
 
 // Shared with the atproto sign-in derive path — see `lib/handle-validation.ts`
@@ -112,7 +120,8 @@ const patchMeRoute = createAppRoute({
     summary: "Update the authenticated viewer's profile",
     description:
         'Partial update of profile fields (display name, bio, handle, links, …). A handle change is a ' +
-        'transactional claim-and-release against the `handles` index. Returns `data: null`.',
+        'transactional claim-and-release against the `handles` index. An account with a linked atproto ' +
+        'account goes by that handle, so a `handle` sent for it is ignored. Returns `data: null`.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
     request: {
         body: { content: { 'application/json': { schema: UpdateUserSchema } } },
@@ -134,6 +143,25 @@ app.openapi(patchMeRoute, async (c) => {
     const cleanUpdates = Object.fromEntries(
         Object.entries(updates).filter(([, v]) => v !== undefined),
     );
+
+    if (cleanUpdates.handle !== undefined) {
+        const current = await loadUserProfile(uid);
+        // A DID-only account (its handle never verified) goes by its DID.
+        if (current?.bluesky || current?.handle?.startsWith('did:')) {
+            delete cleanUpdates.handle;
+        } else {
+            const handle = HandleValueSchema.safeParse(cleanUpdates.handle);
+            if (!handle.success) {
+                return c.json(
+                    errorEnvelope(c, handle.error.issues[0]?.message ?? 'Invalid handle', {
+                        code: 'validation_failed' satisfies ErrorCode,
+                    }),
+                    400,
+                );
+            }
+            cleanUpdates.handle = handle.data;
+        }
+    }
 
     if (Object.keys(cleanUpdates).length === 0) {
         return c.json({ success: true as const, data: null }, 200);

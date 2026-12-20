@@ -6,7 +6,9 @@ import type { FrameLocator, Page } from '@playwright/test';
  * fresh e2e database. Change those and these move with them.
  */
 export const SEED = {
-    handle: 'devtester',
+    handle: 'devtester.test',
+    /** The DID seed-dev links to the creator; an embed may name it instead. */
+    did: 'did:plc:devadmin00000000000000000',
     displayName: 'Dev Test User',
     audioPrompt: 'seed-prompt-audio',
     audioPromptTitle: "What's the worst first-date story you can bear to share?",

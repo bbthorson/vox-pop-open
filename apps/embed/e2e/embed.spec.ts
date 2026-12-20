@@ -33,6 +33,20 @@ test.describe('embed in a creator page', () => {
         });
     }
 
+    // Embeds name the creator's atproto identity since 2026-12-20. A DID never
+    // changes, so it is the link that survives a handle change.
+    test('an embed that names the creator by DID shows their handle', async ({ page }) => {
+        const frame = await embedOnHostPage(page, { path: `/@${SEED.did}/${SEED.audioPrompt}` });
+        await expect(frame.getByRole('heading', { level: 1, name: SEED.audioPromptTitle })).toBeVisible();
+        await expect(frame.getByText(`@${SEED.handle}`)).toBeVisible();
+    });
+
+    test('an old Vox Pop handle no longer resolves', async ({ page }) => {
+        const frame = await embedOnHostPage(page, { path: `/@devtester/${SEED.audioPrompt}` });
+        await expect(frame.getByRole('heading', { level: 1, name: SEED.audioPromptTitle })).toHaveCount(0);
+        await expect(frame.getByText(/not found/i)).toBeVisible();
+    });
+
     test('an unknown prompt says so', async ({ page }) => {
         const frame = await embedOnHostPage(page, { path: `/${SEED.handle}/no-such-prompt` });
         await expect(frame.getByText('Prompt not found.')).toBeVisible();

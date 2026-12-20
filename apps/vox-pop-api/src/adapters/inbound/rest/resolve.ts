@@ -40,7 +40,9 @@ const resolveHandleRoute = createAppRoute({
     summary: 'Resolve a handle to a user or org (public)',
     description:
         'Looks a handle up across the unified handle space — it may name a user or an org slug, ' +
-        'users first. Public and unauthenticated; the user case is projected to the PII-free basic ' +
+        'users first. A user is found by their atproto handle, their DID, or a handle they used to ' +
+        'have; the profile\'s `handle` is the current, canonical one. Public and unauthenticated; ' +
+        'the user case is projected to the PII-free basic ' +
         'profile shape. A handle matching neither resolves to `data: null` with a 200, not a 404, ' +
         'so callers can distinguish "no such handle" from a transport failure.',
     // No auth of any kind: this is a public identity lookup. Anonymous callers
@@ -50,8 +52,8 @@ const resolveHandleRoute = createAppRoute({
     request: {
         params: z.object({
             handle: z.string().openapi({
-                description: 'The handle to resolve, without a leading `@`',
-                example: 'voxpop',
+                description: 'The handle to resolve, without a leading `@`: an atproto handle, a DID, or an org slug',
+                example: 'voxpop.audio',
             }),
         }),
     },

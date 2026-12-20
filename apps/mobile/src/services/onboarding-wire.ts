@@ -1,4 +1,4 @@
-import { ProfileFormSchema, normalizeHandle } from '@vox-pop/shared/types/settings';
+import { ProfileFormSchema, ProfileHandleSchema, normalizeHandle } from '@vox-pop/shared/types/settings';
 import type { ProfileViewSelf } from '@vox-pop/shared/types/views';
 import { fieldErrorsFromZod, type FieldErrors } from '@/lib/form-errors';
 
@@ -216,7 +216,7 @@ export function toOnboardingDraft(profile: ProfileViewSelf | null | undefined): 
 }
 
 /** Just the handle rule, lifted off the shared form schema. */
-const HandleSchema = ProfileFormSchema.shape.handle;
+const HandleSchema = ProfileHandleSchema;
 
 /** Just the two step-2 fields, lifted off the shared form schema. */
 const DetailsSchema = ProfileFormSchema.pick({ displayName: true, bio: true });

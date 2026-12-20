@@ -738,11 +738,16 @@
 
 - id: identity.public-profile
   name: Public profile page
-  description: Your public page listing live prompts and letting anyone reply.
+  description: >-
+    Your public page listing live prompts and letting anyone reply. It lives at
+    your atproto handle (/@alice.bsky.social) or your DID, and an atproto
+    handle you used to have redirects there.
   layer: client
   surfaces:
     - apps/public/src/pages/[handle]/index.astro
     - apps/public/src/pages/[handle]/[promptId].astro
+    - apps/public/src/lib/public-routes.ts
+    - apps/vox-pop-api/src/adapters/outbound/postgres/user-profile-read.ts
   status: shipped
   paid: false
   ties_into: [prompts.authoring, identity.atproto]

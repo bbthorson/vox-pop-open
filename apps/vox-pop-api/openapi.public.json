@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Vox Pop API",
-    "version": "0.4.6",
+    "version": "0.5.0",
     "description": "Programmatic access to your Vox Pop account, and the public reads and upload\nthe embed widget makes.\n\nCreate a personal API key in Settings, exchange it at `POST /api/v1/auth/token`\nfor a short-lived access token, and send that token as `Authorization: Bearer <token>`.\nOperations marked with no security requirement take no credential at all.\n\nEvery response uses the envelope `{ success, data }` on success and\n`{ success, error, requestId }` on failure.\n\n**Preview.** This surface is pre-1.0 and may change between minor versions."
   },
   "servers": [
@@ -631,11 +631,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "The handle to look up, without a leading `@`",
-              "example": "voxpop"
+              "description": "The handle to look up, without a leading `@`: an atproto handle or a DID",
+              "example": "myshow.bsky.social"
             },
             "required": true,
-            "description": "The handle to look up, without a leading `@`",
+            "description": "The handle to look up, without a leading `@`: an atproto handle or a DID",
             "name": "handle",
             "in": "path"
           }

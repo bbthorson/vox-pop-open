@@ -14,8 +14,8 @@ import { api, ApiError } from '@vox-pop/bff-client/client';
  * ships. Mirrors `DEV_USERS` in the route and the seed script.
  */
 const DEV_USERS = [
-    { key: 'free', uid: 'dev-test-user-001', handle: '@devtester', label: 'Login as Dev User', tier: 'free' },
-    { key: 'pro', uid: 'dev-pro-user-001', handle: '@devpro', label: 'Login as Creator Pro', tier: 'creator_pro' },
+    { key: 'free', uid: 'dev-test-user-001', handle: '@devtester.test', label: 'Login as Dev User', tier: 'free' },
+    { key: 'pro', uid: 'dev-pro-user-001', handle: '@devpro.test', label: 'Login as Creator Pro', tier: 'creator_pro' },
 ] as const;
 
 export default function DevLoginPage() {

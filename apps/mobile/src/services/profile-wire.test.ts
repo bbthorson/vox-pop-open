@@ -56,6 +56,19 @@ describe('toProfileFormValues', () => {
     });
 });
 
+describe('an account that goes by its atproto handle', () => {
+    it('has no handle to edit, and saves without one', () => {
+        const values = toProfileFormValues(
+            profileFixture({
+                handle: 'brad.example.com',
+                bluesky: { handle: 'brad.example.com', did: 'did:plc:abc' },
+            }),
+        );
+        expect(values.handle).toBeUndefined();
+        expect('handle' in buildProfilePatch(values)).toBe(false);
+    });
+});
+
 describe('buildProfilePatch', () => {
     const values = toProfileFormValues(profileFixture());
 

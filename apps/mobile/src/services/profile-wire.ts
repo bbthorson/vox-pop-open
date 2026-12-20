@@ -3,7 +3,7 @@ import {
     isAllowedAvatarType,
     type ProfileFormValues,
 } from '@vox-pop/shared/types/settings';
-import type { ProfileViewSelf } from '@vox-pop/shared/types/views';
+import { atprotoName, type ProfileViewSelf } from '@vox-pop/shared/types/views';
 
 /**
  * Profile projections — the pure half of the Public profile screen.
@@ -38,7 +38,10 @@ import type { ProfileViewSelf } from '@vox-pop/shared/types/views';
  */
 export function toProfileFormValues(profile: ProfileViewSelf): ProfileFormValues {
     return {
-        handle: profile.handle || '',
+        // An account with an atproto handle goes by it and has no Vox Pop
+        // handle to edit (specs/future/replier-atproto-identity.md § 7), so the
+        // field is left out; the screen shows the atproto handle instead.
+        handle: atprotoName(profile) ? undefined : profile.handle || '',
         displayName: profile.displayName || '',
         bio: profile.bio || '',
         website: profile.website || '',
@@ -48,7 +51,8 @@ export function toProfileFormValues(profile: ProfileViewSelf): ProfileFormValues
 
 /** The `PATCH /users/me` body this screen sends. Mirrors apps/web's `onSubmit`. */
 export interface ProfilePatch {
-    handle: string;
+    /** Absent for an account that goes by its atproto handle. */
+    handle?: string;
     displayName: string;
     bio: string;
     website: string;
@@ -70,7 +74,7 @@ export function buildProfilePatch(
     avatarUrl?: string | null,
 ): ProfilePatch {
     return {
-        handle: values.handle,
+        ...(values.handle !== undefined ? { handle: values.handle } : {}),
         displayName: values.displayName,
         bio: values.bio,
         website: values.website || '',

@@ -101,8 +101,8 @@ const getPublicProfileRoute = createAppRoute({
     request: {
         params: z.object({
             handle: z.string().openapi({
-                description: 'The handle to look up, without a leading `@`',
-                example: 'voxpop',
+                description: 'The handle to look up, without a leading `@`: an atproto handle or a DID',
+                example: 'myshow.bsky.social',
             }),
         }),
     },
@@ -112,7 +112,7 @@ const getPublicProfileRoute = createAppRoute({
                 success: true,
                 data: {
                     id: 'u_8f3k2m9q',
-                    handle: 'myshow',
+                    handle: 'myshow.bsky.social',
                     displayName: 'My Show',
                     avatarUrl: null,
                     bio: 'A weekly show about the questions our listeners send in.',

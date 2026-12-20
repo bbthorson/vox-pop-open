@@ -86,7 +86,9 @@ test.describe('Dashboard Smoke Test (via data-testid)', () => {
 
     // Drill into the public-profile section — the fields moved here.
     await clickUntilUrl(page, page.getByTestId('settings-section-profile'), /\/settings\/profile/);
-    await expect(page.getByTestId('settings-handle-input')).toBeVisible();
+    // The seeded creator signs in with an atproto account, which is their
+    // handle, so it is shown rather than edited.
+    await expect(page.getByTestId('settings-handle-atproto')).toHaveText('@devtester.test');
     await expect(page.getByTestId('settings-bio-input')).toBeVisible();
     await expect(page.getByTestId('settings-save-button')).toBeVisible();
 

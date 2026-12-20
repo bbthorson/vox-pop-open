@@ -719,4 +719,14 @@ export interface ContactCrmData {
 
 // #endregion
 
-
+/**
+ * The atproto name a profile goes by, when it has one: the handle, or the DID
+ * when the handle never verified. Such an account has no Vox Pop handle to
+ * edit (specs/future/replier-atproto-identity.md § 7), so settings show this
+ * read-only instead.
+ */
+export function atprotoName(profile: { handle?: string | null; bluesky?: { handle: string } | null }): string | undefined {
+    if (profile.bluesky?.handle) return profile.bluesky.handle;
+    if (profile.handle?.startsWith('did:')) return profile.handle;
+    return undefined;
+}

@@ -140,6 +140,21 @@ describe('loadUserProfile', () => {
         await setColumns('u-1', { status: 'deactivated' });
         expect(await read.loadUserProfile('u-1')).toBeNull();
     });
+
+    it('goes by the atproto handle once one is linked, lower-cased', async () => {
+        await setColumns('u-1', { bluesky_handle: 'Brad.Example.com', bluesky_did: 'did:plc:abc' });
+        expect((await read.loadUserProfile('u-1'))?.handle).toBe('brad.example.com');
+    });
+
+    it('goes by the DID when the atproto handle never verified', async () => {
+        await setColumns('u-1', { handle: 'brad', bluesky_did: 'did:plc:abc' });
+        expect((await read.loadUserProfile('u-1'))?.handle).toBe('did:plc:abc');
+    });
+
+    it('keeps its Vox Pop handle as a label when it has no atproto identity', async () => {
+        await setColumns('u-1', { handle: 'brad' });
+        expect((await read.loadUserProfile('u-1'))?.handle).toBe('brad');
+    });
 });
 
 describe('loadUserProfiles', () => {
@@ -161,36 +176,68 @@ describe('loadUserProfiles', () => {
 
 describe('getUserProfileByHandle', () => {
     beforeEach(async () => {
-        await setColumns('u-1', { handle: 'brad', display_name: 'Brad' });
+        await setColumns('u-1', {
+            handle: 'brad',
+            display_name: 'Brad',
+            bluesky_handle: 'brad.example.com',
+            bluesky_did: 'did:plc:abc',
+        });
         await harness.db.query(`INSERT INTO handles (handle, uid) VALUES ('brad', 'u-1')`);
     });
 
-    it('resolves through the reservation index, case-insensitively', async () => {
-        expect((await read.getUserProfileByHandle('BRAD'))?.id).toBe('u-1');
-        expect((await read.getUserProfileByHandle('  brad  '))?.id).toBe('u-1');
+    it('resolves a current atproto handle, case-insensitively, with or without the @', async () => {
+        expect((await read.getUserProfileByHandle('Brad.Example.com'))?.id).toBe('u-1');
+        expect((await read.getUserProfileByHandle('  @brad.example.com  '))?.id).toBe('u-1');
     });
 
-    it('falls back to the users.handle column for rows predating the index', async () => {
-        await setColumns('u-2', { handle: 'legacy' });
-        expect((await read.getUserProfileByHandle('legacy'))?.id).toBe('u-2');
+    it('resolves a DID, case-preserved', async () => {
+        expect((await read.getUserProfileByHandle('did:plc:abc'))?.id).toBe('u-1');
+        expect(await read.getUserProfileByHandle('did:plc:ABC')).toBeNull();
+        expect(await read.getUserProfileByHandle('did:plc:nobody')).toBeNull();
     });
 
-    it('falls back to treating the input as a raw uid, case-preserved', async () => {
-        // Uids are case-sensitive, so this step must NOT lowercase.
-        expect((await read.getUserProfileByHandle('u-1'))?.id).toBe('u-1');
+    it('gives a shared stale handle to whoever confirmed it last', async () => {
+        // u-2 moved off the handle but has not signed in since; u-1 holds it now.
+        await setColumns('u-2', {
+            bluesky_handle: 'brad.example.com',
+            bluesky_did: 'did:plc:two',
+            updated_at: '2020-01-01T00:00:00Z',
+        });
+        expect((await read.getUserProfileByHandle('brad.example.com'))?.id).toBe('u-1');
     });
 
-    it('never resolves the empty handle to an unonboarded user', async () => {
-        // Eight of the thirteen live users store `handle = ''`. A blank input
-        // returns before the query, but the query itself also excludes them.
+    it('resolves a former atproto handle, unless someone holds it now', async () => {
+        await harness.db.query(
+            `INSERT INTO atproto_handle_aliases (handle, uid) VALUES ('brad.bsky.social', 'u-1')`,
+        );
+        expect((await read.getUserProfileByHandle('brad.bsky.social'))?.id).toBe('u-1');
+
+        await setColumns('u-2', { bluesky_handle: 'brad.bsky.social', bluesky_did: 'did:plc:new' });
+        expect((await read.getUserProfileByHandle('brad.bsky.social'))?.id).toBe('u-2');
+    });
+
+    it('no longer resolves a Vox Pop handle or a uid', async () => {
+        // Public URLs name atproto identities since 2026-12-20; only the few
+        // `LEGACY_HANDLES` with shared links are kept.
+        expect(await read.getUserProfileByHandle('brad')).toBeNull();
+        expect(await read.getUserProfileByHandle('u-1')).toBeNull();
+    });
+
+    it('still resolves a legacy handle whose prompt links were shared', async () => {
+        await setColumns('u-2', { bluesky_handle: 'bbthorson.bsky.social', bluesky_did: 'did:plc:txpgv6pdn4vr5rnbiv4uveo4' });
+        expect((await read.getUserProfileByHandle('bbthorson'))?.handle).toBe('bbthorson.bsky.social');
+    });
+
+    it('reads a deactivated account as absent', async () => {
+        await setColumns('u-1', { status: 'deactivated' });
+        expect(await read.getUserProfileByHandle('brad.example.com')).toBeNull();
+        expect(await read.getUserProfileByHandle('did:plc:abc')).toBeNull();
+    });
+
+    it('resolves nothing for blank or slash-bearing input', async () => {
         expect(await read.getUserProfileByHandle('')).toBeNull();
         expect(await read.getUserProfileByHandle('   ')).toBeNull();
-    });
-
-    it('treats a slash-bearing handle as unresolvable', async () => {
-        // A parameterized equality has no path reading, so a slash is just part
-        // of a handle nobody holds — no guard to remember.
-        expect(await read.getUserProfileByHandle('brad/../admin')).toBeNull();
+        expect(await read.getUserProfileByHandle('brad.example.com/../admin')).toBeNull();
     });
 });
 
@@ -221,11 +268,17 @@ describe('getLinkedDid', () => {
 });
 
 describe('listAllHandles', () => {
-    it('enumerates the reservation index for the sitemap', async () => {
+    it('lists the URL each public page lives at, plus org slugs', async () => {
+        await harness.seedUsers('u-3', 'u-4');
         await harness.db.query(
-            `INSERT INTO handles (handle, uid) VALUES ('brad', 'u-1'), ('acme', 'system')`,
+            `INSERT INTO handles (handle, uid) VALUES
+                ('brad', 'u-1'), ('nodid', 'u-2'), ('didonly', 'u-3'), ('gone', 'u-4'), ('acme', 'system')`,
         );
-        expect(await read.listAllHandles()).toEqual(['acme', 'brad']);
+        await setColumns('u-1', { bluesky_handle: 'Brad.Example.com', bluesky_did: 'did:plc:abc' });
+        await setColumns('u-3', { bluesky_did: 'did:plc:xyz' });
+        await setColumns('u-4', { bluesky_handle: 'gone.example.com', bluesky_did: 'did:plc:gone', status: 'deactivated' });
+
+        expect(await read.listAllHandles()).toEqual(['acme', 'brad.example.com', 'did:plc:xyz']);
     });
 });
 

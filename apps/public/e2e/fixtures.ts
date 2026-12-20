@@ -6,7 +6,9 @@ import { expect, type Page } from '@playwright/test';
  * fresh e2e database. Change those and these move with them.
  */
 export const SEED = {
-    handle: 'devtester',
+    handle: 'devtester.test',
+    /** The DID seed-dev links to the creator. */
+    did: 'did:plc:devadmin00000000000000000',
     displayName: 'Dev Test User',
     /** A prompt with recorded audio: the Listen dot is live. */
     audioPrompt: 'seed-prompt-audio',

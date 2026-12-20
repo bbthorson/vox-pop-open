@@ -85,6 +85,23 @@ describe('syntactic route guards (scanner probe filter)', () => {
         expect(isPlausibleHandle('')).toBe(false);
     });
 
+    it('accepts atproto handles and DIDs, and still turns away scanner filenames', () => {
+        expect(isPlausibleHandle('alice.bsky.social')).toBe(true);
+        expect(isPlausibleHandle('voxpop.audio')).toBe(true);
+        expect(isPlausibleHandle('my-show.example.co.uk')).toBe(true);
+        expect(isPlausibleHandle('did:plc:ewvi7nxzyoun6zhxrhs64oiz')).toBe(true);
+        expect(isPlausibleHandle('did:web:alice.example.com')).toBe(true);
+
+        expect(isPlausibleHandle('config.json')).toBe(false);
+        expect(isPlausibleHandle('backup.sql')).toBe(false);
+        expect(isPlausibleHandle('alice..bsky.social')).toBe(false);
+        expect(isPlausibleHandle('alice.bsky.social.')).toBe(false);
+        expect(isPlausibleHandle('-alice.bsky.social')).toBe(false);
+        expect(isPlausibleHandle('alice.123')).toBe(false);
+        expect(isPlausibleHandle('did:plc:short')).toBe(false);
+        expect(isPlausibleHandle('did:key:z6Mk')).toBe(false);
+    });
+
     it('accepts valid prompt ids and rejects dotfiles / scanner filenames', () => {
         expect(isPlausiblePromptId('3mi5a5dynk2n3')).toBe(true);
         expect(isPlausiblePromptId('prompt_abc-123')).toBe(true);

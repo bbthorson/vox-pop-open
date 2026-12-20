@@ -10,8 +10,8 @@ import { logger } from '../../../lib/logger.js';
  * The user-profile read surface.
  *
  * Five reads, and between them they answer every "who is this?" the BFF asks:
- * a uid, a batch of uids, a handle, a linked DID, and the sitemap's handle
- * enumeration.
+ * a uid, a batch of uids, a public URL's handle or DID, a linked DID, and the
+ * sitemap's handle enumeration.
  *
  * ## What the row mapper does NOT emit
  *
@@ -34,14 +34,11 @@ import { logger } from '../../../lib/logger.js';
  * `.optional()` and **not** nullable, so a Postgres NULL has to arrive as
  * `undefined` or the parse fails. `nullToUndefined` marks each of those.
  *
- * ## The legacy `username` fallback is gone
+ * ## Only atproto identities resolve publicly
  *
- * `getUserProfileByHandle` had a four-step chain, and step three queried a
- * `users.username` field left over from before `handles` existed. Not one of the
- * thirteen live documents carries it (surveyed 2026-08-17). Reproducing it would
- * mean adding a column for a field that exists nowhere and then querying it on
- * every handle miss — migrating an intention rather than data. The other three
- * steps are unchanged, including the order.
+ * `getUserProfileByHandle` used to try the `handles` index, the `users.handle`
+ * column and finally a raw uid. Since 2026-12-20 a public URL names an atproto
+ * handle or DID, and that chain is gone; see the function for what is left.
  */
 
 /**
@@ -86,6 +83,29 @@ function nullToUndefined<T>(value: T | null): T | undefined {
 }
 
 /**
+ * The handle a profile goes by, and the one its public URLs carry.
+ *
+ * Since 2026-12-20 a public URL names an atproto identity
+ * (specs/future/replier-atproto-identity.md § 7): the atproto handle when one
+ * is linked and verified, else the DID. Every creator signs in with atproto,
+ * so the Vox Pop handle derived at sign-in (`alice` from `alice.bsky.social`,
+ * `alice_2` on a collision) was a second name for the same person, and it no
+ * longer resolves publicly (see `getUserProfileByHandle`).
+ *
+ * An account with no atproto identity at all — a replier who answered by
+ * phone — keeps whatever Vox Pop handle it has, as a label. It has no public
+ * page.
+ *
+ * Lower-cased because atproto handles are case-insensitive and a URL wants one
+ * spelling. A DID is left as it is: its method-specific part is not.
+ */
+function publicHandle(row: Pick<UserRow, 'handle' | 'bluesky_handle' | 'bluesky_did'>): string | null {
+    if (row.bluesky_did && row.bluesky_handle) return row.bluesky_handle.toLowerCase();
+    if (row.bluesky_did) return row.bluesky_did;
+    return row.handle;
+}
+
+/**
  * Build the `ProfileView` a row describes, then validate it.
  *
  * The validation is not ceremony even though this constructs the object it is
@@ -100,7 +120,7 @@ async function rowToProfile(row: UserRow): Promise<ProfileView> {
     const phoneNumber = await openPii('users.phone', row.uid, row.phone_ciphertext);
     const candidate = {
         id: row.uid,
-        handle: row.handle,
+        handle: publicHandle(row),
         displayName: row.display_name,
         bio: row.bio,
         avatarUrl: row.avatar_url,
@@ -185,47 +205,72 @@ export async function loadUserProfiles(uids: string[]): Promise<Map<string, Prof
 }
 
 /**
- * Resolve a handle string to a full `ProfileView`, or null.
+ * Vox Pop handles that still resolve, each to the DID it now redirects to.
  *
- * The fallback chain, minus the dead `username` step (see the header):
- *   1. `handles` (lowercased) → uid → profile. The source of truth.
- *   2. legacy `users.handle` match, for rows written before `handles` existed.
- *   3. treat the input as a raw uid — case-preserved, NOT lowercased, because
- *      uids are case-sensitive.
+ * Public URLs moved to atproto identities on 2026-12-20 and the Vox Pop
+ * handle stopped resolving. When that happened only two accounts had posted
+ * prompts: `voxpop.audio`, whose two handles were already the same, and
+ * `bbthorson`, whose prompt links had been shared. This keeps those links
+ * working and nothing else. Add to it only for a link known to be out in the
+ * world; the general case is the DID link.
+ */
+const LEGACY_HANDLES: ReadonlyMap<string, string> = new Map([
+    ['bbthorson', 'did:plc:txpgv6pdn4vr5rnbiv4uveo4'],
+]);
+
+/**
+ * Resolve what a public URL names to a full `ProfileView`, or null.
  *
- * There is no slash guard: a parameterized `WHERE handle = $1` treats a
- * slash-bearing handle as simply a handle nobody holds, so the query is
- * incapable of the alternative rather than relying on a check.
+ * Takes, in this order:
+ *   1. a DID (`did:plc:…`), the link that survives a handle change.
+ *   2. a current atproto handle (`alice.bsky.social`). The most recently
+ *      confirmed holder wins: a stored handle is only as fresh as its owner's
+ *      last sign-in, so two rows can briefly share one after it changes hands.
+ *   3. `atproto_handle_aliases`: a handle the user used to have, so a handle
+ *      change does not break their links. After step 2, so whoever holds a
+ *      handle now always beats whoever held it before.
+ *   4. one of the `LEGACY_HANDLES`.
  *
- * Step 2 excludes the empty string explicitly. Eight of the thirteen live users
- * store `handle = ''` as the unonboarded marker, and `''` cannot reach here
- * (a blank input returns above) — but a future caller passing whitespace that
- * trims to nothing must not resolve to whichever unonboarded user sorts first.
+ * Nothing else resolves: not a Vox Pop handle, not a uid. An account with no
+ * atproto identity has no public page (see `publicHandle`).
+ *
+ * There is no slash guard: a parameterized equality treats a slash-bearing
+ * input as simply a handle nobody holds.
  */
 export async function getUserProfileByHandle(handle: string): Promise<ProfileView | null> {
-    const trimmedInput = handle ? handle.trim() : '';
+    const trimmedInput = handle ? handle.trim().replace(/^@/, '') : '';
     if (!trimmedInput) return null;
     const sanitized = trimmedInput.toLowerCase();
 
     const sql = getSql();
+    const UidRows = z.array(z.object({ uid: z.string() }));
 
-    const owner = z
-        .array(z.object({ uid: z.string() }))
-        .parse(await sql`SELECT uid FROM handles WHERE handle = ${sanitized}`);
-    if (owner[0]?.uid) return loadUserProfile(owner[0].uid);
+    const did = sanitized.startsWith('did:') ? trimmedInput : LEGACY_HANDLES.get(sanitized);
+    if (did) {
+        // DIDs are case-sensitive in their method-specific part, so match as given.
+        const byDid = UidRows.parse(await sql`
+            SELECT uid FROM users WHERE bluesky_did = ${did} AND status <> 'deactivated'
+        `);
+        return byDid[0]?.uid ? loadUserProfile(byDid[0].uid) : null;
+    }
 
-    const byHandle = parseUserRows(await sql`
-        SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               phone_ciphertext, bluesky_handle, bluesky_did, show_bluesky_publicly,
-               is_verified, stats_followers, stats_following, stats_prompts, tier,
-               new_replier_count, unread_reply_count, last_seen_at, created_at
-        FROM users
-        WHERE handle = ${sanitized} AND handle <> '' AND status <> 'deactivated'
+    // An atproto handle has a dot; nothing else this could name does.
+    if (!sanitized.includes('.')) return null;
+
+    const current = UidRows.parse(await sql`
+        SELECT uid FROM users
+        WHERE lower(bluesky_handle) = ${sanitized}
+          AND bluesky_did IS NOT NULL
+          AND status <> 'deactivated'
+        ORDER BY updated_at DESC
         LIMIT 1
     `);
-    if (byHandle[0]) return rowToProfile(byHandle[0]);
+    if (current[0]?.uid) return loadUserProfile(current[0].uid);
 
-    return loadUserProfile(trimmedInput);
+    const former = UidRows.parse(await sql`
+        SELECT uid FROM atproto_handle_aliases WHERE handle = ${sanitized}
+    `);
+    return former[0]?.uid ? loadUserProfile(former[0].uid) : null;
 }
 
 /**
@@ -259,11 +304,28 @@ export async function getLinkedDid(uid: string): Promise<string | null> {
 /**
  * Every public handle — sitemap enumeration.
  *
- * One column off one index.
+ * The URL each page lives at (see `publicHandle`): the atproto handle, or the
+ * DID when the handle never verified, for every onboarded account with an
+ * atproto identity; plus every org slug. A row in `handles` is what marks an
+ * account as onboarded.
  */
 export async function listAllHandles(): Promise<string[]> {
     const rows = z
         .array(z.object({ handle: z.string() }))
-        .parse(await getSql()`SELECT handle FROM handles ORDER BY handle`);
+        .parse(await getSql()`
+            SELECT DISTINCT
+                CASE
+                    WHEN h.uid = 'system' THEN h.handle
+                    WHEN u.bluesky_handle IS NOT NULL THEN lower(u.bluesky_handle)
+                    ELSE u.bluesky_did
+                END AS handle
+            FROM handles h
+            LEFT JOIN users u
+                   ON u.uid = h.uid
+                  AND u.status <> 'deactivated'
+                  AND u.bluesky_did IS NOT NULL
+            WHERE h.uid = 'system' OR u.uid IS NOT NULL
+            ORDER BY handle
+        `);
     return rows.map((r) => r.handle);
 }

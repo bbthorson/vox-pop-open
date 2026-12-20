@@ -662,18 +662,29 @@ export const ProfileLinkSchema = z.object({
 export type ProfileLink = z.infer<typeof ProfileLinkSchema>;
 
 /**
+ * A Vox Pop handle as the user types it: the onboarding step and the settings
+ * field for an account with no atproto handle.
+ */
+export const ProfileHandleSchema = z
+    .string()
+    .min(PROFILE_LIMITS.handleMinLength, `Handle must be at least ${PROFILE_LIMITS.handleMinLength} characters`)
+    .max(PROFILE_LIMITS.handleMaxLength, `Handle must be under ${PROFILE_LIMITS.handleMaxLength} characters`)
+    // Stricter than the server's `/^[a-zA-Z0-9_]+$/` on purpose: handles are
+    // rendered lowercase everywhere, so `normalizeHandle` lowercases on input
+    // and this rejects anything that slipped past it.
+    .regex(HANDLE_PATTERN, 'Only lowercase letters, numbers, and underscores');
+
+/**
  * Exactly the fields that appear on the public profile — the "Save public
  * profile" submit writes these and nothing else.
+ *
+ * `handle` is optional because an account with a linked atproto account goes
+ * by that handle and has nothing to edit (specs/future/replier-atproto-identity.md
+ * § 7): the form leaves the field out for it. For anyone else the form starts
+ * it at `''`, which fails the minimum length, so it is still required there.
  */
 export const ProfileFormSchema = z.object({
-    handle: z
-        .string()
-        .min(PROFILE_LIMITS.handleMinLength, `Handle must be at least ${PROFILE_LIMITS.handleMinLength} characters`)
-        .max(PROFILE_LIMITS.handleMaxLength, `Handle must be under ${PROFILE_LIMITS.handleMaxLength} characters`)
-        // Stricter than the server's `/^[a-zA-Z0-9_]+$/` on purpose: handles are
-        // rendered lowercase everywhere, so `normalizeHandle` lowercases on input
-        // and this rejects anything that slipped past it.
-        .regex(HANDLE_PATTERN, 'Only lowercase letters, numbers, and underscores'),
+    handle: ProfileHandleSchema.optional(),
     displayName: z
         .string()
         .max(PROFILE_LIMITS.displayNameMaxLength, `Display name must be under ${PROFILE_LIMITS.displayNameMaxLength} characters`)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toReplyViewPublic, ReplyViewPublicSchema, toProfileViewBasic } from './views';
+import { toReplyViewPublic, ReplyViewPublicSchema, toProfileViewBasic, atprotoName } from './views';
 import type { ReplyView } from './views';
 
 /**
@@ -208,5 +208,14 @@ describe('ReplyViewPublicSchema', () => {
             expect(keys).not.toContain('aiSummary');
             expect(keys).not.toContain('enhancedStoragePath');
         }
+    });
+});
+
+describe('atprotoName', () => {
+    it('is the atproto handle, else a DID the profile goes by, else nothing', () => {
+        expect(atprotoName({ handle: 'a.example.com', bluesky: { handle: 'a.example.com' } })).toBe('a.example.com');
+        expect(atprotoName({ handle: 'did:plc:abc' })).toBe('did:plc:abc');
+        expect(atprotoName({ handle: 'buck' })).toBeUndefined();
+        expect(atprotoName({ handle: null })).toBeUndefined();
     });
 });

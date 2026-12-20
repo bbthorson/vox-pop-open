@@ -1,6 +1,7 @@
 import { closeNeonPool, isNeonConfigured } from '../src/lib/neon.js';
 import {
     ensureDevUser,
+    setBlueskyIdentity,
     updateUserProfile,
     setUserTier,
     replyAppEnrichmentService,
@@ -52,6 +53,14 @@ interface SeedUser {
     displayName: string;
     bio: string;
     tier: 'free' | 'creator_pro';
+    /**
+     * The atproto identity a creator signs in with. Public URLs name it
+     * (`/@devtester.test`) since 2026-12-20, so a creator fixture without one
+     * has no public page and no embed. The DIDs are the ones
+     * `apps/web/src/app/api/auth/dev-login/route.ts` writes, which it leaves
+     * alone once set; `.test` is the TLD atproto keeps for development.
+     */
+    atproto?: { handle: string; did: string };
 }
 
 /**
@@ -63,6 +72,7 @@ interface SeedUser {
 const TEST_USER: SeedUser = {
     uid: 'dev-test-user-001',
     handle: 'devtester',
+    atproto: { handle: 'devtester.test', did: 'did:plc:devadmin00000000000000000' },
     displayName: 'Dev Test User',
     bio: 'Audio-first conversations with listeners. Seeded for local dev and Playwright.',
     tier: 'free',
@@ -76,6 +86,7 @@ const TEST_USER: SeedUser = {
 const PRO_USER: SeedUser = {
     uid: 'dev-pro-user-001',
     handle: 'devpro',
+    atproto: { handle: 'devpro.test', did: 'did:plc:devpro0000000000000000000' },
     displayName: 'Dev Pro User',
     bio: 'Seeded Creator Pro account — use this one to see gated features unlocked.',
     tier: 'creator_pro',
@@ -193,6 +204,7 @@ async function seedUser(user: SeedUser): Promise<void> {
     await ensureDevUser({ uid: user.uid, handle: user.handle, displayName: user.displayName });
 
     await updateUserProfile(user.uid, { displayName: user.displayName, bio: user.bio });
+    if (user.atproto) await setBlueskyIdentity(user.uid, user.atproto);
 
     // Provenance travels with the tier — `setUserTier` is the one real writer,
     // and it always writes them together. A fixture setting a bare `tier` would
@@ -253,9 +265,9 @@ async function main(): Promise<void> {
     console.log(`[seed] ${PEOPLE_ROLLUPS.length} people rollups`);
 
     console.log('[seed] done — try:');
-    console.log(`       /@${TEST_USER.handle}`);
+    console.log(`       /@${TEST_USER.atproto?.handle ?? TEST_USER.handle}`);
     for (const postId of Object.keys(PROMPT_REPLY_COUNTS)) {
-        console.log(`       /@${TEST_USER.handle}/${postId}`);
+        console.log(`       /@${TEST_USER.atproto?.handle ?? TEST_USER.handle}/${postId}`);
     }
     console.log('[seed] gate testing, switchable at /dev-login:');
     console.log(`       ${TEST_USER.uid}  tier=free        → gates closed, upsells render`);

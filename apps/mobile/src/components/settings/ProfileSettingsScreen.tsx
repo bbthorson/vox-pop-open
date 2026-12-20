@@ -4,7 +4,7 @@ import {
     normalizeHandle,
     type ProfileFormValues,
 } from '@vox-pop/shared/types/settings';
-import type { ProfileViewSelf } from '@vox-pop/shared/types/views';
+import { atprotoName, type ProfileViewSelf } from '@vox-pop/shared/types/views';
 import * as ImagePicker from 'expo-image-picker';
 import { AlertCircle, Camera, ExternalLink, Link as LinkIcon, X } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
@@ -102,12 +102,13 @@ function ProfileForm({ profile }: { profile: ProfileViewSelf }) {
     const [avatarPick, setAvatarPick] = useState<AvatarPick | null>(null);
     const [isUploading, setUploading] = useState(false);
 
-    const handleStatus = useHandleAvailability(values.handle, profile.handle);
-
     // Bluesky is the sign-in identity (login is Bluesky-only, PR #642), so it is
-    // never "connected" from settings — it is simply present. Only the
-    // publish-it toggle belongs on this screen.
+    // never "connected" from settings — it is simply present. Since 2026-12-20
+    // it is also the handle (§ 7 of specs/future/replier-atproto-identity.md).
     const blueskyHandle = profile.bluesky?.handle;
+    /** The atproto handle or DID the account goes by; nothing to edit then. */
+    const fixedHandle = atprotoName(profile);
+    const handleStatus = useHandleAvailability(values.handle ?? '', profile.handle);
     const isSubmitting = isUploading || save.isPending;
 
     const setField = useCallback(
@@ -301,33 +302,44 @@ function ProfileForm({ profile }: { profile: ProfileViewSelf }) {
                     />
                 </Field>
 
-                <Field
-                    label="Handle"
-                    help={`Your public URL is ${PUBLIC_HOST}/@${values.handle || 'yourhandle'}. Lowercase letters, numbers, underscores.`}
-                    error={
-                        errorFor(errors, 'handle') ??
-                        (handleStatus === 'taken' ? 'This handle is already taken.' : undefined)
-                    }
-                >
-                    <Input
-                        accessibilityLabel="Handle"
-                        value={values.handle}
-                        // Normalize per-keystroke so the visible value is always
-                        // one the schema accepts, rather than silently rewriting
-                        // it on save.
-                        onChangeText={(text) => setField('handle', normalizeHandle(text))}
-                        placeholder="username"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        maxLength={PROFILE_LIMITS.handleMaxLength}
-                        testID="settings-handle-input"
-                        leftSlot={<Text className="text-base text-muted-foreground">@</Text>}
-                        rightSlot={<HandleStatusIcon status={handleStatus} />}
-                    />
-                    {handleStatus === 'available' && !errorFor(errors, 'handle') ? (
-                        <Text className="mt-1 text-xs text-success">Handle is available!</Text>
-                    ) : null}
-                </Field>
+                {fixedHandle ? (
+                    <Field
+                        label="Handle"
+                        help="Your handle is the atproto account you sign in with. Change it where that account lives and your Vox Pop links follow; old links keep working."
+                    >
+                        <Text className="font-mono text-base text-foreground" testID="settings-handle-atproto">
+                            {`@${fixedHandle}`}
+                        </Text>
+                    </Field>
+                ) : (
+                    <Field
+                        label="Handle"
+                        help={`Your public URL is ${PUBLIC_HOST}/@${values.handle || 'yourhandle'}. Lowercase letters, numbers, underscores.`}
+                        error={
+                            errorFor(errors, 'handle') ??
+                            (handleStatus === 'taken' ? 'This handle is already taken.' : undefined)
+                        }
+                    >
+                        <Input
+                            accessibilityLabel="Handle"
+                            value={values.handle ?? ''}
+                            // Normalize per-keystroke so the visible value is always
+                            // one the schema accepts, rather than silently rewriting
+                            // it on save.
+                            onChangeText={(text) => setField('handle', normalizeHandle(text))}
+                            placeholder="username"
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            maxLength={PROFILE_LIMITS.handleMaxLength}
+                            testID="settings-handle-input"
+                            leftSlot={<Text className="text-base text-muted-foreground">@</Text>}
+                            rightSlot={<HandleStatusIcon status={handleStatus} />}
+                        />
+                        {handleStatus === 'available' && !errorFor(errors, 'handle') ? (
+                            <Text className="mt-1 text-xs text-success">Handle is available!</Text>
+                        ) : null}
+                    </Field>
+                )}
             </SettingsGroup>
 
             <SettingsGroup

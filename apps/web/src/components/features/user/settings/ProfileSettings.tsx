@@ -16,7 +16,7 @@ import { Input } from '@vox-pop/ui/components/ui/input';
 import { Textarea } from '@vox-pop/ui/components/ui/textarea';
 import { CharacterCount } from '@vox-pop/ui/components/ui/field';
 import { Notice } from '@vox-pop/ui/components/ui/notice';
-import type { ProfileView } from 'shared/types/views';
+import { atprotoName, type ProfileView } from 'shared/types/views';
 import {
   AVATAR_MIME_TYPES,
   PROFILE_LIMITS,
@@ -55,6 +55,9 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
   // never "connected" from settings — it's simply present. The read-only fact
   // lives under Account; only the publish-it toggle belongs on this screen.
   const blueskyHandle = initialData.bluesky?.handle;
+  // What the account goes by when that is its atproto identity: the handle,
+  // or the DID if the handle never verified. Then there is no handle to edit.
+  const fixedHandle = atprotoName(initialData);
 
   const {
     register,
@@ -65,7 +68,10 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
   } = useForm<z.input<typeof ProfileFormSchema>, unknown, ProfileFormValues>({
     resolver: zodResolver(ProfileFormSchema),
     defaultValues: {
-      handle: initialData.handle || '',
+      // An account with an atproto handle goes by it and has no Vox Pop handle
+      // to edit, so the field is left out of the form entirely (§ 7 of
+      // specs/future/replier-atproto-identity.md).
+      handle: fixedHandle ? undefined : initialData.handle || '',
       displayName: initialData.displayName || '',
       bio: initialData.bio || '',
       website: initialData.website || '',
@@ -91,7 +97,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
   const identityItem = getSettingsItem('profile', 'identity');
   const linksItem = getSettingsItem('profile', 'links');
 
-  const handleStatus = useHandleAvailability(handle, initialData.handle);
+  const handleStatus = useHandleAvailability(fixedHandle ? '' : (handle ?? ''), initialData.handle);
 
   // Avatar state.
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -140,7 +146,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
       }
 
       await authenticatedApi.patchData('/users/me', {
-        handle: data.handle,
+        ...(data.handle !== undefined && { handle: data.handle }),
         displayName: data.displayName,
         bio: data.bio,
         website: data.website || '',
@@ -150,8 +156,8 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
 
       // The way to check a change is to look at it, so the confirmation offers
       // the live page. `data.handle` is the handle just saved, which is the one
-      // the page now answers on.
-      const savedHandle = data.handle;
+      // the page now answers on; an atproto handle never changes here.
+      const savedHandle = data.handle ?? initialData.handle;
       toast.success('Profile updated!', {
         action: savedHandle
           ? {
@@ -201,7 +207,7 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
         </div>
       )}
       <ProfilePreview
-        handle={handle}
+        handle={fixedHandle ?? handle ?? ''}
         displayName={displayName}
         bio={bio}
         avatarUrl={initialData.avatarUrl}
@@ -295,21 +301,32 @@ export default function ProfileSettings({ initialData }: { initialData: ProfileV
             />
           </Field>
 
-          <Field label="Handle" htmlFor="settings-handle">
-            <HandleInput
-              id="settings-handle"
-              handle={handle}
-              status={handleStatus}
-              error={errors.handle?.message}
-              onHandleChange={(next) => setValue('handle', next)}
-              inputProps={{
-                ...register('handle'),
-                className: 'bg-background',
-                placeholder: 'username',
-              }}
-              testId="settings-handle-input"
-            />
-          </Field>
+          {fixedHandle ? (
+            <Field
+              label="Handle"
+              help="Your handle is the atproto account you sign in with. Change it where that account lives and your Vox Pop links follow; old links keep working."
+            >
+              <p className="font-mono text-sm text-foreground" data-testid="settings-handle-atproto">
+                @{fixedHandle}
+              </p>
+            </Field>
+          ) : (
+            <Field label="Handle" htmlFor="settings-handle">
+              <HandleInput
+                id="settings-handle"
+                handle={handle ?? ''}
+                status={handleStatus}
+                error={errors.handle?.message}
+                onHandleChange={(next) => setValue('handle', next)}
+                inputProps={{
+                  ...register('handle'),
+                  className: 'bg-background',
+                  placeholder: 'username',
+                }}
+                testId="settings-handle-input"
+              />
+            </Field>
+          )}
         </SettingsGroup>
 
         <SettingsGroup title={linksItem.label} description={linksItem.blurb}>

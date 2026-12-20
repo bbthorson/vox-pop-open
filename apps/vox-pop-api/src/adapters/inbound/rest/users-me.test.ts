@@ -166,6 +166,29 @@ describe('PATCH /api/v1/users/me', () => {
         expect(updateUserProfile).not.toHaveBeenCalled();
     });
 
+    it('ignores a handle sent for an account that goes by its atproto handle', async () => {
+        // Older clients send the field back on every save, holding the atproto
+        // handle the profile now reports. The rest of the save goes through.
+        vi.mocked(loadUserProfile).mockResolvedValue(
+            makeProfile({ id: 'u-brad', handle: 'brad.example.com', bluesky: { handle: 'brad.example.com', did: 'did:plc:abc' } }),
+        );
+        const res = await app().request(
+            '/api/v1/users/me',
+            authed('PATCH', { handle: 'brad.example.com', displayName: 'Brad' }),
+        );
+
+        expect(res.status).toBe(200);
+        expect(vi.mocked(updateUserProfile).mock.calls[0][1]).toEqual({ displayName: 'Brad' });
+    });
+
+    it('ignores a handle sent for an account that goes by its DID', async () => {
+        vi.mocked(loadUserProfile).mockResolvedValue(makeProfile({ id: 'u-brad', handle: 'did:plc:abc' }));
+        const res = await app().request('/api/v1/users/me', authed('PATCH', { handle: 'did:plc:abc', bio: 'hi' }));
+
+        expect(res.status).toBe(200);
+        expect(vi.mocked(updateUserProfile).mock.calls[0][1]).toEqual({ bio: 'hi' });
+    });
+
     it('lowercases the handle', async () => {
         const res = await app().request('/api/v1/users/me', authed('PATCH', { handle: 'BRAD' }));
 

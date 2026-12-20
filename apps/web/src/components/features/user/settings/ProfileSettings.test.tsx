@@ -1,4 +1,4 @@
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import ProfileSettings from './ProfileSettings';
 import { ProfileView } from 'shared/types/views';
@@ -22,10 +22,11 @@ vi.mock('@vox-pop/web-auth/components/auth/auth-adapter-scope', () => ({
   }),
 }));
 
+const patchData = vi.fn().mockResolvedValue(undefined);
 vi.mock('@vox-pop/web-auth/components/auth/use-authenticated-api', () => ({
   useAuthenticatedApi: () => ({
     getData: vi.fn().mockResolvedValue({ available: true }),
-    patchData: vi.fn().mockResolvedValue(undefined),
+    patchData,
     raw: vi.fn(),
   }),
 }));
@@ -88,5 +89,26 @@ describe('ProfileSettings', () => {
 
     expect(screen.queryByTestId('settings-email-input')).toBeNull();
     expect(screen.queryByTestId('settings-logout-button')).toBeNull();
+  });
+
+  it('shows the atproto handle in place of an editable one, and saves without it', async () => {
+    const linked: ProfileView = {
+      ...mockProfile,
+      handle: 'test.example.com',
+      bluesky: { handle: 'test.example.com', did: 'did:plc:abc' },
+    };
+    await act(async () => {
+      render(<ProfileSettings initialData={linked} />);
+    });
+
+    expect(screen.queryByTestId('settings-handle-input')).toBeNull();
+    expect(screen.getByTestId('settings-handle-atproto').textContent).toBe('@test.example.com');
+    expect(screen.getByTestId('profile-view-public-page').getAttribute('href')).toMatch(/\/@test\.example\.com$/);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('settings-save-button'));
+    });
+    expect(patchData).toHaveBeenCalledTimes(1);
+    expect(patchData.mock.calls[0][1]).not.toHaveProperty('handle');
   });
 });

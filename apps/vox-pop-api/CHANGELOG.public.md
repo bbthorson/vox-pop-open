@@ -18,6 +18,23 @@ contract is `0.x`:
 At `1.0` the contract moves to strict semver. Breaking items are marked
 **BREAKING**. The URL major (`/api/v1`) is unchanged by every entry below.
 
+## [0.5.0] — 2026-12-20
+
+A user's `handle` is now their atproto identity: the atproto handle (`alice.bsky.social`),
+or the DID when the handle never verified, in place of the Vox Pop handle derived from it
+at sign-in (`alice`). A minor bump: the shapes are unchanged but the field means
+something different, and lookups by the old handle stop working.
+
+### Changed
+
+- **BREAKING (meaning):** `handle` on every profile shape is the atproto handle when one
+  is linked, lower-cased, else the DID. An account with no atproto identity keeps its Vox
+  Pop handle as a label and has no public page. Public URLs follow it:
+  `https://voxpop.audio/@alice.bsky.social`.
+- **BREAKING:** `GET /api/v1/users/{handle}` (`getPublicProfile`) takes an atproto
+  handle, a DID, or an atproto handle the user used to have. A Vox Pop handle or a uid
+  no longer resolves, except the few kept so links already shared keep working.
+
 ## [0.4.6] — 2026-12-16
 
 Documented `multipart/form-data` request body schemas on audio upload and inbound webhook

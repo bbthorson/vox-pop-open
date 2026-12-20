@@ -5,8 +5,9 @@ last_validated: 2026-12-20
 
 # Repliers' atproto identities and follow graphs in People
 
-> **Status: P1 built (2026-12-20); P2 and P3 are design.** People on web and
-> mobile shows a replier's linked atproto account, linked out to bsky.app (§ 3.3).
+> **Status: P1 and § 7 built (2026-12-20); P2 and P3 are design.** People on web
+> and mobile shows a replier's linked atproto account, linked out to bsky.app
+> (§ 3.3), and creators' public URLs are their atproto handles (§ 7).
 > Read
 > [`contact-creation.md`](contact-creation.md) § 3 first: its invariants A to D
 > (no directory reads, reachability from replies only, no notification,
@@ -189,7 +190,15 @@ Each phase gets its `docs/features.yaml` entry when it ships.
 ## 7. Should the Vox Pop handle exist at all?
 
 Raised 2026-12-20, with the decision to show atproto accounts publicly: "do we
-really want a new user ID? I don't think so." This is design, not built.
+really want a new user ID? I don't think so." **Built the same day** as
+described below: `publicHandle` and `getUserProfileByHandle` in
+`apps/vox-pop-api/src/adapters/outbound/postgres/user-profile-read.ts`,
+migration `apps/vox-pop-api/migrations/0029_atproto_handle_urls.sql`, and
+`isPlausibleHandle` in `apps/public/src/lib/public-routes.ts`. The handle
+setting is read-only for an account with an atproto identity rather than
+removed, since the onboarding and phone paths still write Vox Pop handles.
+Making atproto the default way to reply is in
+[`atproto-first-replies.md`](atproto-first-replies.md).
 
 **Where it stands.** Every creator signs in with atproto, so every creator
 already has a DID and a handle. On top of that, sign-in derives a second,
@@ -215,16 +224,18 @@ verified by DNS or the PDS.
   the profile is found by resolving handle → DID, with the handle refreshed
   at sign-in as it is now (`refreshBlueskyHandle`). A `/@did:plc:…` URL should
   also resolve, as the permalink that survives a handle change.
-- Old URLs keep working. Prompt links are printed, texted and spoken on air,
-  so `/@alice` and `/@alice/<promptId>` must 301 to the new form for good.
-  Keep the old handles as aliases in the `handles` table rather than deleting
-  them, and keep past atproto handles the same way, so a domain move does not
-  break links either.
+- Old URLs: as built, only the Vox Pop handles whose prompt links were already
+  shared keep resolving (`LEGACY_HANDLES`; on 2026-12-20 only two accounts had
+  posted prompts, and one of them already had matching handles). Those redirect
+  permanently (308) to the new form. Every other Vox Pop handle and raw uid
+  stopped resolving. Past atproto handles are kept in
+  `atproto_handle_aliases`, so a domain move does not break links.
+- An account whose atproto handle never verified goes by its DID.
 - Nothing new is claimed. The handle settings field and `POST /users/me/handle`
   go away; the reserved-handle list stays only to guard org slugs.
 
 **What it does not touch.** Repliers who answer by phone have no public page
-and need no URL. Orgs keep their slugs until they get their own DID
+and need no URL; one with a Vox Pop handle keeps it as a label. Orgs keep their slugs until they get their own DID
 (`specs/organizations.md`), at which point the same rule applies to them.
 
 **Open:** whether a bare `/@alice` that is not an old alias should guess at

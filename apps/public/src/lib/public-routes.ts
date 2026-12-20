@@ -60,18 +60,48 @@ export function isCanonicalSegment(raw: string, handle: string): boolean {
 }
 
 /**
- * Cheap syntactic filter for a normalized `[handle]` segment (user handle or
- * org slug) BEFORE calling the BFF.
+ * Cheap syntactic filter for a normalized `[handle]` segment BEFORE calling
+ * the BFF.
  *
- * User handles are `[a-z0-9_]{3,20}` and org slugs are `[a-z0-9-]{3,30}`, so
- * anything outside `[a-z0-9_-]{3,30}` — notably vulnerability-scanner probes
- * like `.env`, `wp-login.php`, `config.json`, or malformed escapes — cannot
- * possibly resolve and should 404 immediately without spending a BFF call.
+ * Three shapes can resolve:
+ *
+ * - a Vox Pop handle (`[a-z0-9_]{3,20}`) or org slug (`[a-z0-9-]{3,30}`) — the
+ *   old URLs, kept as aliases;
+ * - an atproto handle (`alice.bsky.social`), the canonical form since
+ *   2026-12-20 (specs/future/replier-atproto-identity.md § 7);
+ * - a DID (`did:plc:…`, `did:web:…`), the link that survives a handle change.
+ *
+ * The point is to 404 scanner probes without spending a BFF call. Before
+ * atproto handles, nothing with a dot could resolve, so `.env` and
+ * `wp-login.php` failed the character class. Now a dot is legal, so the probes
+ * are caught by their last label instead: no top-level domain is named `php`,
+ * `json` or `env`, and an atproto handle has to end in one.
  */
-const PLAUSIBLE_HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
+const PLAUSIBLE_LEGACY_RE = /^[a-z0-9_-]{3,30}$/;
+const ATPROTO_HANDLE_RE = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/;
+// Loose on `did:plc` on purpose: real ones are 24 base32 characters, but the
+// dev fixtures' synthetic DIDs are not, and this only filters probes.
+const DID_RE = /^did:(plc:[a-z0-9]{8,64}|web:[a-z0-9.-]{1,253}(%3a[0-9]{1,5})?)$/;
+
+/**
+ * Last labels that are file extensions a scanner asks for, not top-level
+ * domains. `.zip` and `.mov` are real TLDs but no one's handle, and the cost of
+ * a wrong guess is a 404 for an account that can still use its DID link.
+ */
+const PROBE_TLDS = new Set([
+    'php', 'json', 'xml', 'txt', 'js', 'mjs', 'css', 'map', 'html', 'htm', 'asp', 'aspx', 'jsp',
+    'cgi', 'env', 'bak', 'old', 'orig', 'sql', 'db', 'sqlite', 'yml', 'yaml', 'ini', 'cfg', 'conf',
+    'config', 'log', 'git', 'svn', 'zip', 'gz', 'tgz', 'tar', 'rar', 'png', 'jpg', 'jpeg', 'gif',
+    'ico', 'svg', 'webp', 'mov', 'mp4', 'pem', 'key', 'crt', 'swp', 'sh', 'py', 'rb', 'pl', 'action',
+    'do', 'local', 'localhost', 'internal', 'invalid', 'arpa', 'onion',
+]);
 
 export function isPlausibleHandle(normalizedHandle: string): boolean {
-    return PLAUSIBLE_HANDLE_RE.test(normalizedHandle);
+    if (PLAUSIBLE_LEGACY_RE.test(normalizedHandle)) return true;
+    if (normalizedHandle.startsWith('did:')) return DID_RE.test(normalizedHandle);
+    if (normalizedHandle.length > 253 || !ATPROTO_HANDLE_RE.test(normalizedHandle)) return false;
+    const tld = normalizedHandle.slice(normalizedHandle.lastIndexOf('.') + 1);
+    return !PROBE_TLDS.has(tld);
 }
 
 /**
