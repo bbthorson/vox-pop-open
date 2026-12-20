@@ -71,9 +71,24 @@ jobs:
           docker run --rm -v "$RUNNER_TEMP/out:/scan:ro" \
             ghcr.io/gitleaks/gitleaks:v8.28.0 dir /scan --no-banner --redact --exit-code 1
 
+      # `--allow-remote=all` is for this one step, and is not a loosening.
+      #
+      # npm 12 defaults `allow-remote` to `none`. Resolving a lockfile from
+      # scratch (`--package-lock-only` with no lockfile, which is always the
+      # case here) opens every package that bundles dependencies to read them,
+      # and it fetches that package by its tarball URL. A URL is a "remote"
+      # spec to npm, so it refuses with EALLOWREMOTE even though the tarball is
+      # on registry.npmjs.org. @tailwindcss/oxide-wasm32-wasi bundles its
+      # deps, and this step has failed on it since the npm 12 pin. Still true
+      # of npm 12.2.3 (2026-12-20). The main repo never hits it because its
+      # lockfile already exists.
+      #
+      # The guard is kept by the next step: `npm ci` there runs with npm's
+      # default, so a dependency that really is a URL still fails before
+      # anything is pushed.
       - name: Resolve the mirror's own lockfile
         working-directory: ${{ runner.temp }}/out
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --allow-remote=all
 
       # A COPY, so node_modules and build output never reach the push below.
       - name: Build and test a copy, exactly as a fresh clone would
