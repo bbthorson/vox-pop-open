@@ -374,6 +374,9 @@ This feature must not land on top of that gap. At minimum:
 
 ## 11. Relationship to other specs
 
+- [`replier-atproto-identity.md`](replier-atproto-identity.md) adds repliers'
+  own atproto identities and follow graphs to People, under this spec's
+  invariants.
 - **`mobile-app.md` § 7** — bulk contact sync and the opt-in `HMAC(e164) → uid`
   discovery directory. This spec deliberately does **not** touch that directory;
   the two meet only if § 3.3 is ever taken up.

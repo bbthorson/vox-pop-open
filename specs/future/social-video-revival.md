@@ -1,6 +1,6 @@
 ---
 status: design
-last_validated: 2026-12-10
+last_validated: 2026-12-20
 ---
 
 # Social video — posting a prompt to Bluesky as something that plays
@@ -339,7 +339,9 @@ most of the risk for a small fraction of the value lost.
 > Antiphony server-side — see § 8 for why not from the browser. This is the
 > first cut; the 2026-11-13 rework is described at the top.
 
-**Phase 3 — post it for them.** One-click "Share to Bluesky", composing the
+**Phase 3 — post it for them.** Designed in full in
+[`bluesky-posting.md`](bluesky-posting.md) (2026-12-20), which supersedes the
+rest of this paragraph. One-click "Share to Bluesky", composing the
 two-post thread. The session plumbing has gone backwards: since 2026-11-22
 sign-in runs `@bbthorson/atproto-cf-auth` in identity mode
 (`apps/web/src/lib/atproto/auth.ts`), which revokes the OAuth tokens once the DID

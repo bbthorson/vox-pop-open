@@ -105,6 +105,7 @@ describe('onSignIn', () => {
             user: { did: 'did:plc:abc', signedInAt: 't' },
             request: new Request('https://voxpop.app/api/v1/atproto/callback'),
             flow: { callbackPath: '/callback', context: { mode: 'connect' } },
+            keptSession: false,
         });
         expect(res.headers.get('location')).toBe('https://voxpop.app/login?error=atproto_unknown_mode');
         expect(bff.calls).toHaveLength(0);
