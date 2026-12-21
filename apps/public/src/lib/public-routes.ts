@@ -20,14 +20,14 @@ import type { HandleResolution, PromptView } from 'shared/types/views';
  */
 export function promptBelongsTo(resolution: HandleResolution, prompt: PromptView): boolean {
     if (resolution.type === 'user') return prompt.record.authorId === resolution.profile.id;
-    return false;
+    return prompt.organization?.id === resolution.org.record.id;
 }
 
 /** The handle as it belongs in a URL: the stored one, else what was asked for. */
 export function canonicalHandle(resolution: HandleResolution, requested: string): string {
     return resolution.type === 'user'
         ? (resolution.profile.handle || requested)
-        : resolution.org.record.slug;
+        : (resolution.org.groupHandle || resolution.org.record.slug);
 }
 
 /**

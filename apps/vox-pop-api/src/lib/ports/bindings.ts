@@ -435,6 +435,7 @@ export {
     deleteOrgGroup,
     getOrgGroup,
     getOrgGroupByDid,
+    getOrgGroupByHandle,
     updateOrgGroupSessionStatus,
     upsertOrgGroup,
     type UpsertOrgGroupInput,

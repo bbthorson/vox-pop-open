@@ -15,18 +15,19 @@ function userResolution(id: string, handle?: string): HandleResolution {
     return { type: 'user', profile: { id, handle } };
 }
 
-function orgResolution(slug: string): HandleResolution {
+function orgResolution(slug: string, groupHandle?: string): HandleResolution {
     return {
         type: 'org',
         org: {
             id: `at://org/${slug}`,
             record: { id: 'org-1', name: 'An Org', slug },
+            ...(groupHandle ? { groupHandle } : {}),
         },
     } as unknown as HandleResolution;
 }
 
-function prompt(authorId: string): PromptView {
-    return { record: { id: 'p1', authorId } } as unknown as PromptView;
+function prompt(authorId: string, organization?: { id: string; name: string; slug: string }): PromptView {
+    return { record: { id: 'p1', authorId }, ...(organization ? { organization } : {}) } as unknown as PromptView;
 }
 
 describe('promptBelongsTo', () => {
@@ -40,7 +41,13 @@ describe('promptBelongsTo', () => {
         expect(promptBelongsTo(userResolution('u2'), prompt('u1'))).toBe(false);
     });
 
-    it('refuses every org handle until posts carry an org facet', () => {
+    it('accepts prompts belonging to the org and refuses others', () => {
+        expect(
+            promptBelongsTo(orgResolution('acme'), prompt('u1', { id: 'org-1', name: 'Acme', slug: 'acme' })),
+        ).toBe(true);
+        expect(
+            promptBelongsTo(orgResolution('acme'), prompt('u1', { id: 'org-2', name: 'Other', slug: 'other' })),
+        ).toBe(false);
         expect(promptBelongsTo(orgResolution('acme'), prompt('u1'))).toBe(false);
     });
 });
@@ -50,6 +57,9 @@ describe('canonical handles', () => {
         expect(canonicalHandle(userResolution('u1', 'alice'), 'ALICE')).toBe('alice');
         expect(canonicalHandle(userResolution('u1'), 'alice')).toBe('alice');
         expect(canonicalHandle(orgResolution('acme'), 'Acme')).toBe('acme');
+        expect(canonicalHandle(orgResolution('acme', 'acme.orgs.voxpop.audio'), 'acme')).toBe(
+            'acme.orgs.voxpop.audio',
+        );
     });
 
     it('normalizes a raw segment into a lookup key', () => {

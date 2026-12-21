@@ -67,6 +67,9 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     getFollowedOrgPromptIds: vi.fn(async () => new Set<string>()),
     setOrgPromptFollow: vi.fn(async () => undefined),
     getOrgPromptOwnership: vi.fn(async () => null),
+    getOrgGroup: async () => null,
+    getOrgGroupByDid: async () => null,
+    getOrgGroupByHandle: async () => null,
     getOrgSettings: vi.fn(),
     setOrgSettings: vi.fn(),
     organizationService: {

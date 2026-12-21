@@ -30,7 +30,7 @@ import { logger } from '../../../lib/logger.js';
  * are `.nullable()` because the settings form stores `null` when it clears
  * them — a distinction the wire has to keep, and one that already
  * broke dashboard rendering once when transport-layer validation started
- * enforcing it. `isVerified`, `showBlueskyPublicly` and `lastSeenAt` are
+ * enforcing it. `isVerified` and `lastSeenAt` are
  * `.optional()` and **not** nullable, so a Postgres NULL has to arrive as
  * `undefined` or the parse fails. `nullToUndefined` marks each of those.
  *
@@ -60,7 +60,6 @@ const UserRowSchema = z.object({
     phone_verified: z.boolean().optional(),
     bluesky_handle: z.string().nullable(),
     bluesky_did: z.string().nullable(),
-    show_bluesky_publicly: z.boolean().nullable(),
     is_verified: z.boolean().nullable(),
     stats_followers: sqlNumber,
     stats_following: sqlNumber,
@@ -137,7 +136,6 @@ async function rowToProfile(row: UserRow): Promise<ProfileView> {
             row.bluesky_did && row.bluesky_handle
                 ? { handle: row.bluesky_handle, did: row.bluesky_did }
                 : undefined,
-        showBlueskyPublicly: nullToUndefined(row.show_bluesky_publicly),
         isVerified: nullToUndefined(row.is_verified),
         stats: {
             followers: row.stats_followers,
@@ -170,7 +168,7 @@ export async function loadUserProfile(uid: string): Promise<ProfileView | null> 
     if (!uid || !uid.trim()) return null;
     const rows = parseUserRows(await getSql()`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               phone_ciphertext, phone_verified, bluesky_handle, bluesky_did, show_bluesky_publicly,
+               phone_ciphertext, phone_verified, bluesky_handle, bluesky_did,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users
@@ -195,7 +193,7 @@ export async function loadUserProfiles(uids: string[]): Promise<Map<string, Prof
 
     const rows = parseUserRows(await getSql()`
         SELECT uid, handle, display_name, bio, avatar_url, website, usage_intent, links,
-               phone_ciphertext, phone_verified, bluesky_handle, bluesky_did, show_bluesky_publicly,
+               phone_ciphertext, phone_verified, bluesky_handle, bluesky_did,
                is_verified, stats_followers, stats_following, stats_prompts, tier,
                new_replier_count, unread_reply_count, last_seen_at, created_at
         FROM users

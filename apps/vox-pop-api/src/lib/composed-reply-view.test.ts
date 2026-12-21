@@ -68,7 +68,6 @@ describe('composeReplyViews — identity', () => {
             lastSeenAt: new Date('2026-06-01T00:00:00Z'),
             unreadReplyCount: 4,
             newReplierCount: 2,
-            showBlueskyPublicly: false,
             bluesky: { handle: 'r.bsky.social', did: 'did:plc:abc' },
             settings: { theme: 'dark' },
         } as ProfileView;
@@ -79,7 +78,7 @@ describe('composeReplyViews — identity', () => {
         const wireAuthor = JSON.parse(JSON.stringify(view.author));
         for (const field of [
             'usageIntent', 'lastSeenAt', 'unreadReplyCount', 'newReplierCount',
-            'showBlueskyPublicly', 'settings', 'tier',
+            'settings', 'tier',
         ]) {
             expect(wireAuthor).not.toHaveProperty(field);
         }

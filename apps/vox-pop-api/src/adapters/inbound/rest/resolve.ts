@@ -8,6 +8,9 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import {
+    getOrgGroup,
+    getOrgGroupByDid,
+    getOrgGroupByHandle,
     getUserProfileByHandle,
     organizationService,
 } from '../../../lib/ports/bindings.js';
@@ -21,7 +24,7 @@ import {
  * client-facing identity surface: it resolves the USER half natively over its
  * own `handles`/`users` collections and composes the ORG half on top via the
  * (hosted) OrganizationService. Handle space is unified — `@name` may be a user
- * or an org slug — so it tries users first, then orgs.
+ * or an org slug/group handle/group DID — so it tries users first, then orgs.
  *
  * Public (no auth), rate-limited per `RATE_LIMITS.read`. The user case projects
  * to the PII-free basic shape (see `HandleResolutionSchema`), so nothing
@@ -39,7 +42,7 @@ const resolveHandleRoute = createAppRoute({
     operationId: 'resolveHandle',
     summary: 'Resolve a handle to a user or org (public)',
     description:
-        'Looks a handle up across the unified handle space — it may name a user or an org slug, ' +
+        'Looks a handle up across the unified handle space — it may name a user or an org slug / group handle / group DID, ' +
         'users first. A user is found by their atproto handle, their DID, or a handle they used to ' +
         'have; the profile\'s `handle` is the current, canonical one. Public and unauthenticated; ' +
         'the user case is projected to the PII-free basic ' +
@@ -82,12 +85,22 @@ app.openapi(resolveHandleRoute, async (c) => {
         );
     }
 
-    const org = await organizationService.getOrganizationBySlug(handle);
+    let org = await organizationService.getOrganizationBySlug(handle);
+    let group = null;
+    if (!org) {
+        group = handle.startsWith('did:')
+            ? await getOrgGroupByDid(handle)
+            : await getOrgGroupByHandle(handle);
+        if (group) {
+            org = await organizationService.getOrganization(group.orgId);
+        }
+    }
     if (org) {
+        const resolvedGroup = group ?? (await getOrgGroup(org.record.id));
         // Projected, exactly as the user branch above is — see
         // `toOrganizationViewPublic`. This is an anonymous route.
         return c.json(
-            { success: true as const, data: { type: 'org' as const, org: toOrganizationViewPublic(org) } },
+            { success: true as const, data: { type: 'org' as const, org: toOrganizationViewPublic(org, resolvedGroup) } },
             200,
         );
     }

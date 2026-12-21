@@ -34,6 +34,7 @@ interface OrgPublicProfileProps {
  */
 export function OrgPublicProfile({ org, prompts }: OrgPublicProfileProps) {
     const { record } = org;
+    const orgHandle = org.groupHandle || record.slug;
     const hasPrompts = prompts.length > 0;
 
     const [featuredPrompt, ...restPrompts] = prompts;
@@ -54,7 +55,7 @@ export function OrgPublicProfile({ org, prompts }: OrgPublicProfileProps) {
                         name: record.name,
                         description: record.description,
                         image: record.avatarUrl,
-                        url: `${APP_CONFIG.PUBLIC_BASE_URL}/@${record.slug}`,
+                        url: `${APP_CONFIG.PUBLIC_BASE_URL}/@${orgHandle}`,
                         ...(record.websiteUrl && { sameAs: record.websiteUrl }),
                     }),
                 }}
@@ -84,7 +85,7 @@ export function OrgPublicProfile({ org, prompts }: OrgPublicProfileProps) {
                     </div>
 
                     <div className="flex flex-col gap-2 max-w-prose">
-                        <EditorialMeta>@{record.slug}</EditorialMeta>
+                        <EditorialMeta>@{orgHandle}</EditorialMeta>
                         <EditorialDisplay as="h1" className="max-w-full">
                             {record.name}
                         </EditorialDisplay>

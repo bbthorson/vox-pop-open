@@ -77,7 +77,6 @@ export interface ProfileWriteDto {
     website?: string | null;
     usageIntent?: string | null;
     links?: { label: string; url: string }[];
-    showBlueskyPublicly?: boolean;
     /**
      * Linked AT Proto identity. Written in the same transaction as the handle
      * claim (see the signin flow) so a handle is never claimed without its
@@ -570,7 +569,6 @@ const SETTERS: Record<string, string> = {
     avatarUrl: 'avatar_url',
     website: 'website',
     usageIntent: 'usage_intent',
-    showBlueskyPublicly: 'show_bluesky_publicly',
 };
 
 /**

@@ -95,7 +95,7 @@ person replied to. The maintainer retired the opt-in: every creator signs in
 with atproto, the account is public on the network, and the people who answer
 with one are people a creator may know by it. `toProfileViewBasic` now always
 carries a linked identity, the settings switch is gone on web and mobile, and
-the `show_bluesky_publicly` column is kept, unread, so the change can be undone.
+the `show_bluesky_publicly` column was dropped in migration `0034`.
 
 A linked identity also counts as a public handle for the phone rule
 (`apps/vox-pop-api/src/lib/contact-pii.ts`): a creator never sees a phone

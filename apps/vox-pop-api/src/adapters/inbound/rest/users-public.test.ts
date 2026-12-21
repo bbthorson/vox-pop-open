@@ -68,7 +68,6 @@ describe('GET /api/v1/users/:handle', () => {
                 links: [{ label: 'Show', url: 'https://example.com' }],
                 phoneNumber: '+15550100',
                 bluesky: { handle: 'brad.bsky.social', did: 'did:plc:brad' },
-                showBlueskyPublicly: false,
                 stats: { followers: 0, following: 0, prompts: 0 },
                 tier: 'creator_pro',
                 createdAt: new Date('2026-01-02T03:04:05.000Z'),

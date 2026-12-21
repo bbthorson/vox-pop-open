@@ -7,6 +7,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const getUserProfileByHandle = vi.fn();
 const getOrganizationBySlug = vi.fn();
+const getOrganization = vi.fn();
+const getOrgGroup = vi.fn();
+const getOrgGroupByDid = vi.fn();
+const getOrgGroupByHandle = vi.fn();
 
 // Mocked at `lib/ports/bindings.js` — the seam the route imports — rather than
 // at the Postgres binding, so the test needs no
@@ -17,7 +21,13 @@ const getOrganizationBySlug = vi.fn();
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     getUserProfileByHandle: (h: string) => getUserProfileByHandle(h),
-    organizationService: { getOrganizationBySlug: (s: string) => getOrganizationBySlug(s) },
+    getOrgGroup: (id: string) => getOrgGroup(id),
+    getOrgGroupByDid: (did: string) => getOrgGroupByDid(did),
+    getOrgGroupByHandle: (h: string) => getOrgGroupByHandle(h),
+    organizationService: {
+        getOrganizationBySlug: (s: string) => getOrganizationBySlug(s),
+        getOrganization: (id: string) => getOrganization(id),
+    },
 }));
 
 
@@ -26,6 +36,9 @@ const { app } = await import('../../../app.js');
 describe('GET /api/v1/resolve/:handle', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        getOrgGroup.mockResolvedValue(null);
+        getOrgGroupByDid.mockResolvedValue(null);
+        getOrgGroupByHandle.mockResolvedValue(null);
     });
 
     it('resolves a user to the PII-stripped basic projection', async () => {
@@ -106,6 +119,59 @@ describe('GET /api/v1/resolve/:handle', () => {
         const body = await res.json();
         expect(body.data.type).toBe('org');
         expect(body.data.org.record.id).toBe('org-1');
+    });
+
+    it('resolves an org by its Atmosphere Group handle and exposes groupHandle/groupDid', async () => {
+        getUserProfileByHandle.mockResolvedValueOnce(null);
+        getOrganizationBySlug.mockResolvedValueOnce(null);
+        getOrgGroupByHandle.mockResolvedValueOnce({
+            orgId: 'org-1',
+            groupDid: 'did:plc:acmegrp',
+            groupHandle: 'acme.orgs.voxpop.audio',
+        });
+        getOrganization.mockResolvedValueOnce({
+            record: { id: 'org-1', slug: 'acme', name: 'Acme' },
+            memberCount: 4,
+        });
+
+        const res = await app().request('/api/v1/resolve/acme.orgs.voxpop.audio');
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data).toMatchObject({
+            type: 'org',
+            org: {
+                record: { id: 'org-1', slug: 'acme', name: 'Acme' },
+                groupHandle: 'acme.orgs.voxpop.audio',
+                groupDid: 'did:plc:acmegrp',
+            },
+        });
+    });
+
+    it('resolves an org by its Atmosphere Group DID', async () => {
+        getUserProfileByHandle.mockResolvedValueOnce(null);
+        getOrganizationBySlug.mockResolvedValueOnce(null);
+        getOrgGroupByDid.mockResolvedValueOnce({
+            orgId: 'org-1',
+            groupDid: 'did:plc:acmegrp',
+            groupHandle: 'acme.orgs.voxpop.audio',
+        });
+        getOrganization.mockResolvedValueOnce({
+            record: { id: 'org-1', slug: 'acme', name: 'Acme' },
+            memberCount: 4,
+        });
+
+        const res = await app().request('/api/v1/resolve/did%3Aplc%3Aacmegrp');
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data).toMatchObject({
+            type: 'org',
+            org: {
+                record: { id: 'org-1', slug: 'acme' },
+                groupHandle: 'acme.orgs.voxpop.audio',
+                groupDid: 'did:plc:acmegrp',
+            },
+        });
+        expect(getOrgGroupByHandle).not.toHaveBeenCalled();
     });
 
     it('short-circuits a slash-bearing handle to null WITHOUT touching the database', async () => {

@@ -58,13 +58,14 @@ if (!resolution) {
     ogImage = new URL(`/og/${profileUser.handle || handle}.png`, Astro.url).href;
   }
 } else {
-  orgData = await serverProxy.feeds.getCachedOrgProfileData(handle);
+  orgData = await serverProxy.feeds.getCachedOrgProfileData(resolution.org.record.slug);
   if (!orgData) {
     notFound = true;
   } else {
+    const orgHandle = orgData.org.groupHandle || orgData.org.record.slug;
     title = `${orgData.org.record.name} | Vox Pop`;
     description = orgData.org.record.description || `${orgData.org.record.name} on Vox Pop.`;
-    ogImage = new URL(`/og/${orgData.org.record.slug}.png`, Astro.url).href;
+    ogImage = new URL(`/og/${orgHandle}.png`, Astro.url).href;
   }
 }
 

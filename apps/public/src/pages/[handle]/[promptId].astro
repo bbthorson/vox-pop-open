@@ -34,8 +34,21 @@ const [prompt, resolution] =
  * canonical-handle case below stays a redirect — that one IS a redirect.
  */
 const notFound = !resolution || !prompt || !promptBelongsTo(resolution, prompt);
-const targetUser = resolution?.type === 'user' ? resolution.profile : null;
 const canonical = resolution ? canonicalHandle(resolution, handle) : handle;
+const targetUser = !resolution
+  ? null
+  : resolution.type === 'user'
+    ? resolution.profile
+    : {
+        id: resolution.org.record.id,
+        handle: canonical,
+        displayName: resolution.org.record.name,
+        avatarUrl: resolution.org.record.avatarUrl ?? null,
+        bio: resolution.org.record.description ?? null,
+        ...(resolution.org.groupDid && resolution.org.groupHandle
+          ? { bluesky: { did: resolution.org.groupDid, handle: resolution.org.groupHandle } }
+          : {}),
+      };
 
 if (!notFound && !isCanonicalSegment(rawHandle, canonical)) {
   // `/handle/id` and `/@Handle/id` → `/@handle/id`, the one form the sitemap,

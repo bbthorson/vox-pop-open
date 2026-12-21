@@ -74,8 +74,6 @@ export function toProfileViewBasic(profile: {
     website?: string | null;
     links?: Array<{ label: string; url: string }>;
     bluesky?: { handle: string; did: string };
-    /** Ignored since 2026-12-20, when the linked identity became public. Accepted so callers needn't change. */
-    showBlueskyPublicly?: boolean;
     stats?: { followers: number; following: number; prompts: number };
     badges?: string[];
     isVerified?: boolean;
@@ -142,12 +140,6 @@ export const ProfileViewSelfSchema = ProfileViewDetailedSchema.extend({
      * so a viewer never learns another user's plan.
      */
     tier: z.enum(['free', 'creator_pro']).default('free'),
-    /**
-     * Deprecated 2026-12-20 and ignored: the linked identity is always public
-     * (`toProfileViewBasic`). Still read and written so older app builds that
-     * send it keep working; nothing decides anything on it.
-     */
-    showBlueskyPublicly: z.boolean().optional(),
 });
 export type ProfileViewSelf = z.infer<typeof ProfileViewSelfSchema>;
 
@@ -545,6 +537,8 @@ export type OrganizationRecordPublic = z.infer<typeof OrganizationRecordPublicSc
 export const OrganizationViewPublicSchema = z.object({
     record: OrganizationRecordPublicSchema,
     memberCount: z.number().default(1),
+    groupHandle: z.string().optional(),
+    groupDid: z.string().optional(),
 });
 export type OrganizationViewPublic = z.infer<typeof OrganizationViewPublicSchema>;
 
@@ -559,7 +553,10 @@ export type OrganizationViewPublic = z.infer<typeof OrganizationViewPublicSchema
  *
  * Does not re-validate with Zod, matching the sibling projections.
  */
-export function toOrganizationViewPublic(org: OrganizationView): OrganizationViewPublic {
+export function toOrganizationViewPublic(
+    org: OrganizationView,
+    group?: { groupHandle?: string; groupDid?: string } | null,
+): OrganizationViewPublic {
     /* eslint-disable @typescript-eslint/no-unused-vars */
     const {
         ownerId,
@@ -572,7 +569,12 @@ export function toOrganizationViewPublic(org: OrganizationView): OrganizationVie
         ...publicRecord
     } = org.record;
     /* eslint-enable @typescript-eslint/no-unused-vars */
-    return { record: publicRecord, memberCount: org.memberCount };
+    return {
+        record: publicRecord,
+        memberCount: org.memberCount,
+        ...(group?.groupHandle ? { groupHandle: group.groupHandle } : {}),
+        ...(group?.groupDid ? { groupDid: group.groupDid } : {}),
+    };
 }
 
 export const OrganizationMemberViewSchema = z.object({

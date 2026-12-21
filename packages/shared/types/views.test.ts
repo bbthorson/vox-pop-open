@@ -136,7 +136,6 @@ describe('toProfileViewBasic', () => {
             website: 'https://alice.example',
             links: [{ label: 'site', url: 'https://alice.example' }],
             bluesky: { handle: 'alice.bsky.social', did: 'did:plc:abc' },
-            showBlueskyPublicly: true,
             stats: { followers: 1, following: 2, prompts: 3 },
             badges: ['founder'],
             isVerified: true,
@@ -178,14 +177,11 @@ describe('toProfileViewBasic', () => {
         expect(out.links).toEqual([{ label: 'site', url: 'https://alice.example' }]);
     });
 
-    it('carries a linked atproto identity whatever the old opt-in says', () => {
-        // The opt-in was retired 2026-12-20; the field is accepted and ignored.
-        for (const showBlueskyPublicly of [true, false, undefined]) {
-            expect(toProfileViewBasic(fullAdminProfile({ showBlueskyPublicly })).bluesky).toEqual({
-                handle: 'alice.bsky.social',
-                did: 'did:plc:abc',
-            });
-        }
+    it('always carries a linked atproto identity', () => {
+        expect(toProfileViewBasic(fullAdminProfile()).bluesky).toEqual({
+            handle: 'alice.bsky.social',
+            did: 'did:plc:abc',
+        });
         expect(toProfileViewBasic(fullAdminProfile({ bluesky: undefined })).bluesky).toBeUndefined();
     });
 });

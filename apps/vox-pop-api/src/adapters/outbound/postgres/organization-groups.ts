@@ -131,6 +131,22 @@ export async function getOrgGroupByDid(groupDid: string): Promise<OrgGroupConnec
     return rows[0] ? rowToOrgGroup(rows[0]) : null;
 }
 
+export async function getOrgGroupByHandle(groupHandle: string): Promise<OrgGroupConnection | null> {
+    const cleaned = groupHandle.trim().replace(/^@/, '').toLowerCase();
+    if (!cleaned) return null;
+    const raw = await getSql()`
+        SELECT org_id, group_did, group_handle, group_host_url, dialect,
+               authorized_by_user_id, authorized_by_did, granted_scope,
+               session_status, session_error, last_verified_at,
+               connected_at, updated_at
+        FROM organization_groups
+        WHERE LOWER(group_handle) = LOWER(${cleaned})
+        LIMIT 1
+    `;
+    const rows = parseRows(OrgGroupRowSchema, raw);
+    return rows[0] ? rowToOrgGroup(rows[0]) : null;
+}
+
 export interface UpsertOrgGroupInput {
     orgId: string;
     groupDid: string;

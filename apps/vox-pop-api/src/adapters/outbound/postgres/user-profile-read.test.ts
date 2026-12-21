@@ -242,14 +242,11 @@ describe('getUserProfileByHandle', () => {
 });
 
 describe('getLinkedDid', () => {
-    it('returns the DID regardless of the public-display flag', async () => {
+    it('returns the linked DID', async () => {
         await setColumns('u-1', {
             bluesky_handle: 'brad.bsky.social',
             bluesky_did: 'did:plc:abc',
-            show_bluesky_publicly: false,
         });
-        // Going through the view would strip `bluesky` here and stamp the wrong
-        // `authorDid` on every post that user creates.
         expect(await read.getLinkedDid('u-1')).toBe('did:plc:abc');
     });
 

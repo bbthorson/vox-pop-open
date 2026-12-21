@@ -37,6 +37,9 @@ import {
 import {
     deleteOrgPrompts,
     findUserByDid,
+    getOrgGroup,
+    getOrgGroupByDid,
+    getOrgGroupByHandle,
     getPromptAppStates,
     getPromptEnrichmentRollups,
     getFollowedOrgPromptIds,
@@ -140,14 +143,31 @@ const orgProfileRoute = createAppRoute({
     },
 });
 
+async function resolveOrgByHandleOrSlug(slugOrHandle: string, requesterId?: string) {
+    let org = await organizationService.getOrganizationBySlug(slugOrHandle, requesterId);
+    let group = null;
+    if (!org) {
+        group = slugOrHandle.startsWith('did:')
+            ? await getOrgGroupByDid(slugOrHandle)
+            : await getOrgGroupByHandle(slugOrHandle);
+        if (group) {
+            org = await organizationService.getOrganization(group.orgId, requesterId);
+        }
+    }
+    if (!org) return null;
+    const resolvedGroup = group ?? (await getOrgGroup(org.record.id));
+    return { org, group: resolvedGroup };
+}
+
 app.openapi(orgProfileRoute, async (c) => {
     const { slug } = c.req.valid('param');
     // No requester: this is the anonymous public page, so `currentUserRole` on
     // the view is intentionally absent.
-    const org = await organizationService.getOrganizationBySlug(slug);
-    if (!org) {
+    const resolved = await resolveOrgByHandleOrSlug(slug);
+    if (!resolved) {
         return c.json(errorEnvelope(c, 'Organization not found'), 404);
     }
+    const { org, group } = resolved;
     // PROJECTED, never the raw view. `OrganizationView.record` is the whole
     // `OrganizationRecord` — billing email, Stripe customer id, subscription
     // status, owner uid, and the DNS verification token that proves control of
@@ -185,7 +205,7 @@ app.openapi(orgProfileRoute, async (c) => {
         .map(({ item }) => item);
 
     return c.json(
-        { success: true as const, data: { org: toOrganizationViewPublic(org), prompts } },
+        { success: true as const, data: { org: toOrganizationViewPublic(org, group), prompts } },
         200,
     );
 });
@@ -212,10 +232,11 @@ const resolveSlugRoute = createAppRoute({
 app.openapi(resolveSlugRoute, async (c) => {
     const { slug } = c.req.valid('param');
     const requesterId = c.get('viewerUid');
-    const org = await organizationService.getOrganizationBySlug(slug, requesterId ?? undefined);
-    if (!org) {
+    const resolved = await resolveOrgByHandleOrSlug(slug, requesterId ?? undefined);
+    if (!resolved) {
         return c.json(errorEnvelope(c, 'Organization not found'), 404);
     }
+    const { org, group } = resolved;
     // Projected for EVERY caller, member or not — see the note on the profile
     // route above. A member who needs the full record has `GET /{orgId}`, which
     // is membership-gated; this one is reachable anonymously, so a per-viewer
@@ -225,7 +246,7 @@ app.openapi(resolveSlugRoute, async (c) => {
     // `currentUserRole` goes with it. The signed-in caller who wants their own
     // role has `GET /organizations` (their memberships) — this route is the
     // public slug resolver, and it now answers only what a public page asks.
-    return c.json({ success: true as const, data: toOrganizationViewPublic(org) }, 200);
+    return c.json({ success: true as const, data: toOrganizationViewPublic(org, group) }, 200);
 });
 
 // ---------------------------------------------------------------------------

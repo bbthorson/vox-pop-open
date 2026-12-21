@@ -27,7 +27,6 @@ function profile(overrides: Record<string, unknown> = {}) {
         bio: '',
         website: '',
         links: [],
-        showBlueskyPublicly: false,
         tier: 'free',
         ...overrides,
     };

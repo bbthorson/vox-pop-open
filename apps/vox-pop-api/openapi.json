@@ -800,6 +800,12 @@
           "memberCount": {
             "type": "number",
             "default": 1
+          },
+          "groupHandle": {
+            "type": "string"
+          },
+          "groupDid": {
+            "type": "string"
           }
         },
         "required": [
@@ -1805,9 +1811,6 @@
               "creator_pro"
             ],
             "default": "free"
-          },
-          "showBlueskyPublicly": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -21324,9 +21327,6 @@
                       ]
                     },
                     "maxItems": 5
-                  },
-                  "showBlueskyPublicly": {
-                    "type": "boolean"
                   }
                 }
               }
@@ -26636,7 +26636,7 @@
         ],
         "operationId": "resolveHandle",
         "summary": "Resolve a handle to a user or org (public)",
-        "description": "Looks a handle up across the unified handle space — it may name a user or an org slug, users first. A user is found by their atproto handle, their DID, or a handle they used to have; the profile's `handle` is the current, canonical one. Public and unauthenticated; the user case is projected to the PII-free basic profile shape. A handle matching neither resolves to `data: null` with a 200, not a 404, so callers can distinguish \"no such handle\" from a transport failure.",
+        "description": "Looks a handle up across the unified handle space — it may name a user or an org slug / group handle / group DID, users first. A user is found by their atproto handle, their DID, or a handle they used to have; the profile's `handle` is the current, canonical one. Public and unauthenticated; the user case is projected to the PII-free basic profile shape. A handle matching neither resolves to `data: null` with a 200, not a 404, so callers can distinguish \"no such handle\" from a transport failure.",
         "security": [],
         "x-voxpop-audiences": [
           "anonymous"
@@ -26875,6 +26875,12 @@
                                 "memberCount": {
                                   "type": "number",
                                   "default": 1
+                                },
+                                "groupHandle": {
+                                  "type": "string"
+                                },
+                                "groupDid": {
+                                  "type": "string"
                                 }
                               },
                               "required": [

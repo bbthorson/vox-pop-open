@@ -7,7 +7,7 @@ import { promptCard, fallbackCard } from '@/lib/og/cards';
 import { assetFetcherFor, renderOrFallback } from '@/lib/og/render-card';
 import { normalizeHandle } from '@/lib/og/handle';
 import { inlineAvatar } from '@/lib/og/avatar';
-import { isPlausibleHandle, isPlausiblePromptId, promptBelongsTo } from '@/lib/public-routes';
+import { canonicalHandle, isPlausibleHandle, isPlausiblePromptId, promptBelongsTo } from '@/lib/public-routes';
 
 export const prerender = false;
 
@@ -58,10 +58,7 @@ async function buildCard(handle: string, promptId: string) {
     // anyone's prompt to anyone's profile.
     if (!promptBelongsTo(resolution, prompt)) return fallbackCard();
 
-    const canonicalHandle =
-        resolution.type === 'user'
-            ? resolution.profile.handle || handle
-            : resolution.org.record.slug;
+    const cardHandle = canonicalHandle(resolution, handle);
 
     // The avatar comes from the handle resolution already in hand — the same
     // profile the page renders — so the only extra request is the image
@@ -75,7 +72,7 @@ async function buildCard(handle: string, promptId: string) {
 
     return promptCard({
         title: prompt.record.title,
-        handle: canonicalHandle,
+        handle: cardHandle,
         avatarDataUri: await inlineAvatar(avatarUrl ?? null),
         // Both ride on the prompt read above; neither costs a request.
         durationMs: prompt.durationMs ?? null,
