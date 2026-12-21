@@ -23,6 +23,8 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
 vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     getPromptAppState: vi.fn(),
+    getOrgPromptOwnership: vi.fn(async () => null),
+    getOrgRemoteReply: vi.fn(async () => null),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>

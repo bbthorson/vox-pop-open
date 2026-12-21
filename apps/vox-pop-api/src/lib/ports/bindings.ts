@@ -399,8 +399,11 @@ export type {
     OrgPersonRollup,
     OrgPersonNotes,
     OrgSettings,
+    OrgRemoteReply,
+    OrgGroupQueuedWrite,
 } from '../../adapters/outbound/postgres/org-content.js';
 export const recordOrgPrompt = postgresOrgContent.recordOrgPrompt;
+export const setOrgPromptReplySpaceUri = postgresOrgContent.setOrgPromptReplySpaceUri;
 export const getOrgPromptOwnership = postgresOrgContent.getOrgPromptOwnership;
 export const getOrgPromptOwnerships = postgresOrgContent.getOrgPromptOwnerships;
 export const listOrgPrompts = postgresOrgContent.listOrgPrompts;
@@ -414,6 +417,16 @@ export const getFollowedOrgPromptIds = postgresOrgContent.getFollowedOrgPromptId
 export const listOrgPromptFollowers = postgresOrgContent.listOrgPromptFollowers;
 export const getOrgSettings = postgresOrgContent.getOrgSettings;
 export const setOrgSettings = postgresOrgContent.setOrgSettings;
+export const recordOrgRemoteReply = postgresOrgContent.recordOrgRemoteReply;
+export const getOrgRemoteReply = postgresOrgContent.getOrgRemoteReply;
+export const getOrgRemoteRepliesByUris = postgresOrgContent.getOrgRemoteRepliesByUris;
+export const listOrgRemoteRepliesByAuthor = postgresOrgContent.listOrgRemoteRepliesByAuthor;
+export const deleteOrgRemoteReply = postgresOrgContent.deleteOrgRemoteReply;
+export const enqueueOrgGroupWrite = postgresOrgContent.enqueueOrgGroupWrite;
+export const listOrgGroupWrites = postgresOrgContent.listOrgGroupWrites;
+export const markOrgGroupWriteAttempt = postgresOrgContent.markOrgGroupWriteAttempt;
+export const deleteOrgGroupWrite = postgresOrgContent.deleteOrgGroupWrite;
+export const countOrgGroupWrites = postgresOrgContent.countOrgGroupWrites;
 
 // --- Atmosphere Groups OAuth & org <-> group link (phase 6 M1, migration 0027) ---
 export {

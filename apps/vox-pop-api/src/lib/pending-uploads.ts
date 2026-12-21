@@ -4,7 +4,7 @@ import type { AudioEmbed } from 'shared/types/audio';
 import { pendingUploadStore, stagedAudioStore } from './ports/bindings.js';
 import type { PendingUploadRecord } from './ports/pending-uploads.js';
 import { uploadBlobToAntiphony } from './antiphony-client.js';
-import { replySpaceForParent } from './reply-space.js';
+import { resolveReplyUploadTarget } from './reply-space.js';
 import { logger } from './logger.js';
 
 /**
@@ -217,8 +217,8 @@ export async function resolvePendingEmbed(
     // Into the prompt's reply space, where the reply will be written. Fail
     // closed if the space cannot be ensured so private reply audio is never
     // permanently uploaded flat/public.
-    const space = await replySpaceForParent(c, input.parentPostId, input.actingActor);
-    if (!space) {
+    const uploadTarget = await resolveReplyUploadTarget(c, input.parentPostId, input.actingActor);
+    if (!uploadTarget) {
         return { ok: false, status: 502, message: 'Reply space unavailable' };
     }
     const upload = await uploadBlobToAntiphony(c, {
@@ -226,7 +226,7 @@ export async function resolvePendingEmbed(
         filename: `reply.${mimeTypeToExtension(pending.mimeType)}`,
         actingActor: input.actingActor,
         contentType: pending.mimeType,
-        space,
+        ...(uploadTarget.kind === 'hosted' ? { space: uploadTarget.space } : { remoteSpace: uploadTarget.remoteSpace }),
     });
 
     if (!upload.ok || !upload.data) {

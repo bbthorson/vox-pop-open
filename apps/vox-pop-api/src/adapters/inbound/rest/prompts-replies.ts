@@ -4,6 +4,8 @@ import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/com
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { getAntiphonyPost, getAntiphonyThread } from '../../../lib/antiphony-client.js';
+import { getRemoteThread, remotePostViewToAntiphonyPostView } from '../../../lib/antiphony-remote-posts.js';
+import { getOrgPromptOwnership, getOrgRemoteRepliesByUris } from '../../../lib/ports/bindings.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { canHearReplies, orgMemberAccess } from '../../../lib/reply-access.js';
@@ -58,6 +60,36 @@ export function registerPromptRepliesRoute(app: OpenAPIHono): void {
         const { postId } = c.req.valid('param');
         const { limit, cursor } = c.req.valid('query');
         const effectiveLimit = limit ?? 50;
+
+        const ownership = await getOrgPromptOwnership(postId);
+        if (ownership?.remoteUri) {
+            const remoteRes = await getRemoteThread(c, {
+                root: ownership.remoteUri,
+                limit: effectiveLimit,
+                cursor,
+            });
+            if (!remoteRes.ok) {
+                const status = remoteRes.kind === 'invalid' ? 502 : remoteRes.status || 502;
+                const message = remoteRes.kind === 'xrpc' ? remoteRes.message : 'Antiphony upstream error';
+                return c.json(errorEnvelope(c, message), narrowUpstreamStatus(status, [401, 404, 503] as const));
+            }
+            const rawReplies = remoteRes.data.replies;
+            const attributionMap = await getOrgRemoteRepliesByUris(rawReplies.map((r) => r.uri));
+            const replies = rawReplies.map((r) => {
+                const attr = attributionMap.get(r.uri);
+                return remotePostViewToAntiphonyPostView(r, {
+                    authorId: attr?.authorUid ?? 'unknown',
+                    authorDid: attr?.authorDid ?? r.authorDid,
+                    viewerUid: uid,
+                    canReply: false,
+                });
+            });
+            const isRootAuthor = ownership.authorUid === uid;
+            const hearsAll = isRootAuthor || canHearReplies(await orgMemberAccess(postId, uid));
+            const visible = hearsAll ? replies : replies.filter((reply) => reply.viewer?.isAuthor === true);
+            const items = await composeRepliesForView(visible, { isRootAuthor, viewerUid: uid });
+            return c.json({ success: true as const, data: { items, nextCursor: remoteRes.data.cursor ?? null } }, 200);
+        }
 
         const result = await getAntiphonyThread(
             c,

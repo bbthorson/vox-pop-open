@@ -10,7 +10,7 @@ import {
 import { listAntiphonyPosts, uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
 import { postIdFromUri } from '../../../lib/antiphony-post-view.js';
 import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
-import { replySpaceForParent } from '../../../lib/reply-space.js';
+import { resolveReplyUploadTarget } from '../../../lib/reply-space.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
 import {
@@ -317,8 +317,8 @@ app.openapi(ingestRoute, async (c) => {
             return c.json(errorEnvelope(c, target.message, { code: target.code }), target.status);
         }
 
-        const space = await replySpaceForParent(c, target.promptId, authorUid);
-        if (!space) {
+        const uploadTarget = await resolveReplyUploadTarget(c, target.promptId, authorUid);
+        if (!uploadTarget) {
             await failIdempotency(c, idemScope);
             return c.json(errorEnvelope(c, 'Reply space unavailable', { code: 'service_unavailable' }), 502);
         }
@@ -328,7 +328,7 @@ app.openapi(ingestRoute, async (c) => {
             filename: file.name || 'recording',
             actingActor: authorUid,
             contentType: validAudio.mimeType,
-            space,
+            ...(uploadTarget.kind === 'hosted' ? { space: uploadTarget.space } : { remoteSpace: uploadTarget.remoteSpace }),
         });
         if (!upload.ok || !upload.data) {
             await failIdempotency(c, idemScope);

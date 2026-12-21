@@ -53,7 +53,9 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     setPromptUnlisted: vi.fn(),
     recordOrgPrompt: vi.fn(),
     getOrgPromptOwnership: vi.fn(),
+    getOrgRemoteReply: vi.fn(async () => null),
     getOrgSettings: vi.fn(),
+    getOrgGroup: vi.fn(async () => null),
     // Author hydration reads through here too (`lib/prompt-author.ts`). Mocked
     // at the same seam as the app-state reads rather than at `prompt-author.ts`,
     // so these tests still exercise the real PII-stripping projection.

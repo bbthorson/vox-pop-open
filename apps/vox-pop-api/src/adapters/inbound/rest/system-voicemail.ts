@@ -1,7 +1,8 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { getAntiphonyPost, listAntiphonyPosts } from '../../../lib/antiphony-client.js';
+import { listAntiphonyPosts } from '../../../lib/antiphony-client.js';
+import { getPostById } from '../../../lib/antiphony-remote-posts.js';
 import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import {
     getOrgPromptOwnerships,
@@ -74,7 +75,7 @@ function toTarget(post: AntiphonyPostView, orgName?: string): VoicemailTarget {
 }
 
 async function fetchPost(c: Context, postId: string, uid: string): Promise<AntiphonyPostView | null> {
-    const res = await getAntiphonyPost(c, postId, { actingActor: uid });
+    const res = await getPostById(c, postId, { actingActor: uid });
     return res.ok ? (res.data ?? null) : null;
 }
 

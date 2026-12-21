@@ -132,6 +132,7 @@ describe('the DDL', () => {
             // Bluesky posting (0030): columns on atproto_oauth_states & prompt_app_state.
             // Caller-ID verification (0031): caller_verifications, sms_opt_outs.
             // AT Protocol follow graph (0032): atproto_profiles_cache, atproto_relationships.
+            // Org phase 6 M2 (0033): org_group_write_queue, org_remote_replies.
             expect(rows.map((r) => r.tablename)).toEqual([
                 'admin_audit',
                 'api_keys',
@@ -148,10 +149,12 @@ describe('the DDL', () => {
                 'handles',
                 'idempotency_keys',
                 'inbound_webhooks',
+                'org_group_write_queue',
                 'org_people',
                 'org_person_enrichments',
                 'org_prompt_follows',
                 'org_prompts',
+                'org_remote_replies',
                 'org_settings',
                 'organization_groups',
                 'organization_invites',

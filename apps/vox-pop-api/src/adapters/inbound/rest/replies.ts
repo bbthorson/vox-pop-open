@@ -13,7 +13,8 @@ import {
 import { ComposedReplyViewSchema, composeRepliesForView } from '../../../lib/composed-reply-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
-import { getAntiphonyPost, listAntiphonyPosts } from '../../../lib/antiphony-client.js';
+import { listAntiphonyPosts } from '../../../lib/antiphony-client.js';
+import { getPostById } from '../../../lib/antiphony-remote-posts.js';
 import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
 import { resolvePendingEmbed, consumePendingUpload } from '../../../lib/pending-uploads.js';
 import {
@@ -452,7 +453,7 @@ app.openapi(getByIdRoute, async (c) => {
     // The target post. Antiphony gates visibility by the acting actor, so a
     // reply this viewer can't see (foreign private thread) returns 404 here,
     // which the web `getById` maps back to `null` (its "gone" deep-link state).
-    const target = await getAntiphonyPost(c, replyId, { actingActor: uid });
+    const target = await getPostById(c, replyId, { actingActor: uid });
     if (!target.ok || !target.data) {
         return c.json(
             target.errorBody ?? errorEnvelope(c, 'Reply not found'),
@@ -485,7 +486,7 @@ app.openapi(getByIdRoute, async (c) => {
         // replier's own `isAuthor` grant owner-tier. Fall back to non-owner.
         isRootAuthor = false;
     } else {
-        const root = await getAntiphonyPost(c, rootId, { actingActor: uid });
+        const root = await getPostById(c, rootId, { actingActor: uid });
         if (!root.ok || !root.data) {
             return c.json(
                 root.errorBody ?? errorEnvelope(c, 'Antiphony upstream error'),

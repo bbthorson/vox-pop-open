@@ -13,12 +13,21 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { checkCreatorPro } from '../../../middleware/require-tier.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { getAntiphonyPost, listAntiphonyPosts } from '../../../lib/antiphony-client.js';
+import {
+    buildRemoteAudioPostRecord,
+    getRemotePost,
+    registerRemotePost,
+    remotePostViewToAntiphonyPostView,
+} from '../../../lib/antiphony-remote-posts.js';
 import { callAntiphonyXrpc } from '../../../lib/antiphony-xrpc.js';
+import { createGroupPromptRecord, ensureGroupReplySpace } from '../../../lib/atmosphere-groups/client.js';
+import { recordGroupWriteError, restoreGroupSession } from '../../../lib/atmosphere-groups/oauth.js';
 import { ensureReplySpace } from '../../../lib/reply-space.js';
 import { actingIdentity } from '../../../lib/acting-identity.js';
 import { checkPromptManagement } from '../../../lib/reply-access.js';
 import { isPromptGoneToPublic } from '../../../lib/public-prompt.js';
 import {
+    getOrgGroup,
     getPromptAppState,
     getPromptAppStates,
     getPromptEnrichmentRollups,
@@ -255,6 +264,121 @@ app.openapi(createRouteDef, async (c) => {
         ...postInput,
         processing: { ...postInput.processing, transcribe: true, trim: true },
     };
+
+    const orgGroup = orgId ? await getOrgGroup(orgId) : null;
+    if (orgId && orgGroup) {
+        if (orgGroup.sessionStatus !== 'active') {
+            await failIdempotency(c, uid);
+            return c.json(
+                errorEnvelope(c, "Organization's Atmosphere Group session needs re-authorization"),
+                503,
+            );
+        }
+        const origin = new URL(c.req.url).origin;
+        const groupSession = await restoreGroupSession(orgGroup.groupDid, { origin });
+        if (!groupSession) {
+            await recordGroupWriteError(orgId, 401, 'Group OAuth session missing or expired');
+            await failIdempotency(c, uid);
+            return c.json(
+                errorEnvelope(c, "Organization's Atmosphere Group session needs re-authorization"),
+                503,
+            );
+        }
+        const record = buildRemoteAudioPostRecord(postInput);
+        const created = await createGroupPromptRecord({
+            session: groupSession,
+            orgId,
+            groupDid: orgGroup.groupDid,
+            record,
+        });
+        if (!created.ok) {
+            await failIdempotency(c, uid);
+            return c.json(
+                errorEnvelope(c, created.message),
+                created.sessionBroken ? 503 : 502,
+            );
+        }
+        const registered = await registerRemotePost(
+            c,
+            {
+                uri: created.data.uri,
+                cid: created.data.cid,
+                record,
+                bytesFrom: 'upload',
+                processing: body.processing,
+            },
+            { idempotencyKey: c.req.header('idempotency-key') },
+        );
+        if (!registered.ok) {
+            await failIdempotency(c, uid);
+            const status = (registered.kind === 'invalid' ? 502 : registered.status || 502) as
+                | 400
+                | 401
+                | 403
+                | 404
+                | 409
+                | 429
+                | 500
+                | 502
+                | 503;
+            const message = registered.kind === 'xrpc' ? registered.message : 'Antiphony upstream error';
+            return c.json(errorEnvelope(c, message), status);
+        }
+
+        const postId = postIdFromUri(created.data.uri);
+        const ensuredSpace = await ensureGroupReplySpace({
+            session: groupSession,
+            orgId,
+            groupDid: orgGroup.groupDid,
+            promptRkey: postId,
+        });
+        const replySpaceUri = ensuredSpace.ok ? ensuredSpace.data.spaceUri : undefined;
+        if (!ensuredSpace.ok) {
+            logger.warn(
+                { requestId: c.get('requestId'), postId, orgId, error: ensuredSpace.message },
+                '[prompts/createPrompt] group reply space creation failed; reply path will retry lazily',
+            );
+        }
+
+        try {
+            await recordOrgPrompt({
+                orgId,
+                postId,
+                authorUid: uid,
+                groupDid: orgGroup.groupDid,
+                remoteUri: created.data.uri,
+                remoteCid: created.data.cid,
+                ...(replySpaceUri ? { replySpaceUri } : {}),
+            });
+        } catch (err) {
+            logger.error(
+                { requestId: c.get('requestId'), postId, orgId, err },
+                "[prompts/createPrompt] org index write failed; the group prompt exists but is not the org's",
+            );
+            await failIdempotency(c, uid);
+            return c.json(
+                errorEnvelope(c, `The prompt was created (${postId}) but could not be added to the organization`),
+                500,
+            );
+        }
+
+        let visibility: 'public' | 'unlisted' = 'public';
+        if (requestedVisibility === 'unlisted') {
+            try {
+                await setPromptUnlisted(postId, true);
+                visibility = 'unlisted';
+            } catch (err) {
+                logger.error(
+                    { requestId: c.get('requestId'), postId, err },
+                    '[prompts/createPrompt] could not record unlisted; the prompt is public',
+                );
+            }
+        }
+
+        const responseBody = { success: true as const, data: { postId, visibility, orgId } };
+        await saveIdempotencyResult(c, uid, responseBody);
+        return c.json(responseBody, 200);
+    }
 
     const result = await callAntiphonyXrpc(
         c,
@@ -597,7 +721,30 @@ app.openapi(getByIdRoute, async (c) => {
     const uid = c.get('viewerUid');
     const { postId } = c.req.valid('param');
 
-    const result = await getAntiphonyPost(c, postId, { actingActor: uid ?? undefined });
+    const ownership = await getOrgPromptOwnership(postId);
+    let result: Awaited<ReturnType<typeof getAntiphonyPost>>;
+    if (ownership?.remoteUri) {
+        const remoteRes = await getRemotePost(c, ownership.remoteUri);
+        if (!remoteRes.ok) {
+            const upstreamStatus = remoteRes.kind === 'invalid' ? 502 : remoteRes.status || 502;
+            result = {
+                ok: false,
+                status: upstreamStatus,
+                errorBody: errorEnvelope(c, remoteRes.kind === 'xrpc' ? remoteRes.message : 'Antiphony upstream error'),
+            };
+        } else {
+            result = {
+                ok: true,
+                status: 200,
+                data: remotePostViewToAntiphonyPostView(remoteRes.data, {
+                    authorId: ownership.authorUid,
+                    viewerUid: uid ?? undefined,
+                }),
+            };
+        }
+    } else {
+        result = await getAntiphonyPost(c, postId, { actingActor: uid ?? undefined });
+    }
     if (!result.ok || !result.data) {
         const status = narrowUpstreamStatus(result.status, [401, 404, 503] as const);
         if (status >= 500) {

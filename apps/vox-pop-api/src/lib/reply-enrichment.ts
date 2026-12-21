@@ -1,5 +1,5 @@
 import { AntiphonyPostViewSchema, postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
-import { getAntiphonyPost } from './antiphony-client.js';
+import { getPostById } from './antiphony-remote-posts.js';
 import { logger } from './logger.js';
 import {
     deletePostAppState,
@@ -114,7 +114,7 @@ async function resolveOwnerTier(post: AntiphonyPostView): Promise<'free' | 'crea
         }
 
         const rootId = postIdFromUri(rootUri);
-        const root = await getAntiphonyPost(null, rootId);
+        const root = await getPostById(null, rootId);
         const parsedRoot = root.ok ? AntiphonyPostViewSchema.safeParse(root.data) : null;
         if (!parsedRoot?.success) {
             logger.error(
@@ -211,7 +211,7 @@ export async function runReplyEnrichment(
     // console's "Retrying after failure" count and the Ops queue read.
     await replyAppEnrichmentService.update(postId, { aiAttemptedAt: new Date(), aiError: null });
 
-    const result = await getAntiphonyPost(null, postId);
+    const result = await getPostById(null, postId);
     if (!result.ok) {
         if (result.deleted) {
             // Authoritative 410 POST_DELETED tombstone from Antiphony: this

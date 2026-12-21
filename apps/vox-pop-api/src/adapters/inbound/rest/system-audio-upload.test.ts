@@ -15,6 +15,7 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
 vi.mock('../../../lib/reply-space.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/reply-space.js')>()),
     replySpaceForParent: vi.fn(),
+    resolveReplyUploadTarget: vi.fn(),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>
@@ -24,7 +25,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { uploadBlobToAntiphony } = await import('../../../lib/antiphony-client.js');
-const { replySpaceForParent } = await import('../../../lib/reply-space.js');
+const { resolveReplyUploadTarget } = await import('../../../lib/reply-space.js');
 
 const BLOB = {
     $type: 'blob' as const,
@@ -59,14 +60,14 @@ beforeEach(() => {
 describe('POST /system/audio/upload', () => {
     it("stores a voicemail in its prompt's reply space, acting as the caller", async () => {
         const space = { type: 'audio.voxpop.space.replies', skey: 'post_ext' };
-        vi.mocked(replySpaceForParent).mockResolvedValue(space);
+        vi.mocked(resolveReplyUploadTarget).mockResolvedValue({ kind: 'hosted', space });
         const fd = form();
         fd.append('parentPostId', 'post_ext');
 
         const res = await post(fd);
 
         expect(res.status).toBe(200);
-        expect(replySpaceForParent).toHaveBeenCalledWith(expect.anything(), 'post_ext', 'uid_caller');
+        expect(resolveReplyUploadTarget).toHaveBeenCalledWith(expect.anything(), 'post_ext', 'uid_caller');
         expect(uploadBlobToAntiphony).toHaveBeenCalledWith(
             expect.anything(),
             expect.objectContaining({ actingActor: 'uid_caller', space }),

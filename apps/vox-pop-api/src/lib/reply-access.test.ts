@@ -7,7 +7,7 @@ import { Hono, type Context } from 'hono';
  */
 
 vi.mock('./antiphony-client.js', () => ({ getAntiphonyPost: vi.fn() }));
-vi.mock('./ports/bindings.js', () => ({ getOrgPromptOwnership: vi.fn() }));
+vi.mock('./ports/bindings.js', () => ({ getOrgPromptOwnership: vi.fn(), getOrgRemoteReply: async () => null }));
 vi.mock('./ports/bindings-identity.js', () => ({ organizationService: { getMemberRole: vi.fn() } }));
 
 const { resolveReplyAccess, canHearReplies, checkPromptManagement } = await import('./reply-access.js');

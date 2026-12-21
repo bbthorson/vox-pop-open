@@ -1,21 +1,38 @@
+import { randomBytes } from 'node:crypto';
 import type { Context } from 'hono';
 import { XRPC_NSID } from 'shared/nsid';
 import { StrongRefSchema, type AudioEmbed, type ReplyRef, type StrongRef } from 'shared/types/audio';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { postIdFromUri } from './space-uri.js';
 import { getAntiphonyPost, type AntiphonyResult } from './antiphony-client.js';
+import {
+    buildRemoteAudioPostRecord,
+    getRemotePost,
+    registerRemotePost,
+    remotePostViewToAntiphonyPostView,
+} from './antiphony-remote-posts.js';
 import { callAntiphonyXrpc } from './antiphony-xrpc.js';
+import {
+    createGroupReplyRecord,
+    ensureGroupReplySpace,
+    replySpaceUriForGroup,
+} from './atmosphere-groups/client.js';
+import { recordGroupWriteError, restoreGroupSession } from './atmosphere-groups/oauth.js';
 import { errorEnvelope } from './error-envelope.js';
 import { actingIdentity } from './acting-identity.js';
 import { ensureReplySpace } from './reply-space.js';
 import { runAfterResponse } from './after-response.js';
 import { notifyNewReply } from '../adapters/outbound/push/reply-notifications.js';
 import {
+    enqueueOrgGroupWrite,
+    getOrgGroup,
     getOrgPromptOwnership,
     getPromptAppState,
     incrementPromptReplyCount,
     recordOrgPersonReply,
+    recordOrgRemoteReply,
     listOrgPromptFollowers,
+    setOrgPromptReplySpaceUri,
     setReplyRootPostId,
 } from '../lib/ports/bindings.js';
 import {
@@ -72,12 +89,39 @@ function replyDisabledMessage(reason: AntiphonyPostView['viewer']['replyDisabled
     return 'You cannot reply to this post';
 }
 
+const BASE32_SORTABLE = '234567abcdefghijklmnopqrstuvwxyz';
+let lastTidUs = 0n;
+
+function nextTid(): string {
+    const nowUs = BigInt(Date.now()) * 1000n;
+    lastTidUs = nowUs > lastTidUs ? nowUs : lastTidUs + 1n;
+    const clockId = BigInt(randomBytes(2).readUInt16BE(0) & 0x3ff);
+    let value = (lastTidUs << 10n) | clockId;
+    let out = '';
+    for (let i = 0; i < 13; i++) {
+        out = BASE32_SORTABLE[Number(value & 0x1fn)] + out;
+        value >>= 5n;
+    }
+    return out;
+}
+
 export async function createReplyOrchestrated(
     c: Context,
     input: CreateReplyInput,
 ): Promise<AntiphonyResult<{ postId: string }>> {
     const { authorUid, parentPostId, text, embed, langs, selfLabels, idempotencyKey } = input;
     const requestId = c.get('requestId');
+
+    const ownership = await getOrgPromptOwnership(parentPostId);
+    if (ownership?.remoteUri && ownership.groupDid) {
+        return createGroupReplyOrchestrated(c, input, {
+            orgId: ownership.orgId,
+            authorUid: ownership.authorUid,
+            groupDid: ownership.groupDid,
+            remoteUri: ownership.remoteUri,
+            replySpaceUri: ownership.replySpaceUri,
+        });
+    }
 
     const parentResult = await getAntiphonyPost(c, parentPostId, { actingActor: authorUid });
     if (!parentResult.ok) {
@@ -374,4 +418,218 @@ async function notifyRecipientBestEffort(recipientUid: string, authorUid: string
         clickUrl: `${baseUrl}/`,
         postId,
     });
+}
+
+/**
+ * Reply creation path for group-hosted org prompts (Phase 6 M2).
+ *
+ * Writes the reply record into the org prompt's private reply space on the
+ * group host (`com.atproto.space.createRecord` with `repo: groupDid`), then
+ * push-registers it with Antiphony (`bytesFrom: 'upload'`) and stores reply
+ * attribution in `org_remote_replies`.
+ *
+ * If the org's group session is unavailable or returns `401`/`403` on write
+ * (spike finding #5), the reply is durably queued in `org_group_write_queue`
+ * so listener replies are never lost while an admin re-authorizes.
+ */
+async function createGroupReplyOrchestrated(
+    c: Context,
+    input: CreateReplyInput,
+    prompt: {
+        orgId: string;
+        authorUid: string;
+        groupDid: string;
+        remoteUri: string;
+        replySpaceUri?: string;
+    },
+): Promise<AntiphonyResult<{ postId: string }>> {
+    const { authorUid, parentPostId, text, embed, langs, selfLabels, idempotencyKey } = input;
+    const requestId = c.get('requestId');
+
+    const remoteParent = await getRemotePost(c, prompt.remoteUri);
+    if (!remoteParent.ok) {
+        const status = remoteParent.kind === 'invalid' ? 502 : remoteParent.status || 502;
+        const message = remoteParent.kind === 'xrpc' ? remoteParent.message : 'Antiphony upstream error';
+        return { ok: false, status, errorBody: errorEnvelope(c, message) };
+    }
+
+    const parentView = remotePostViewToAntiphonyPostView(remoteParent.data, {
+        authorId: prompt.authorUid,
+        viewerUid: authorUid,
+        canReply: true,
+    });
+
+    if (parentView.kind === 'reply') {
+        return {
+            ok: false,
+            status: 403,
+            errorBody: {
+                success: false,
+                error: { message: 'Replies can only be made to prompts', code: REPLY_TO_REPLY_NOT_SUPPORTED },
+                requestId,
+            },
+        };
+    }
+
+    const reply = resolveReplyRefs(parentView);
+    const rootPostId = postIdFromUri(reply.root.uri);
+
+    try {
+        const rootState = await getPromptAppState(rootPostId);
+        if (isPromptGoneToPublic(rootState)) {
+            return {
+                ok: false,
+                status: 404,
+                errorBody: { success: false, error: { message: 'Post not found' }, requestId },
+            };
+        }
+    } catch (err) {
+        logger.error({ err, requestId, parentPostId }, '[reply-creation] prompt-state check failed; allowing the reply');
+    }
+
+    const identity = await actingIdentity(authorUid);
+    const record = buildRemoteAudioPostRecord({ text, embed, reply, langs, selfLabels });
+    const rkey = nextTid();
+    let spaceUri = prompt.replySpaceUri ?? replySpaceUriForGroup(prompt.groupDid, rootPostId);
+
+    const queueAndAccept = async (reason: string): Promise<AntiphonyResult<{ postId: string }>> => {
+        logger.warn({ requestId, orgId: prompt.orgId, parentPostId, rkey, reason }, '[reply-creation] queueing group reply');
+        await enqueueOrgGroupWrite({
+            id: rkey,
+            orgId: prompt.orgId,
+            promptPostId: rootPostId,
+            kind: 'reply',
+            payload: {
+                rkey,
+                authorUid,
+                ...(identity.actingActorDid ? { authorDid: identity.actingActorDid } : {}),
+                parentPostId,
+                spaceUri,
+                record,
+                ...(idempotencyKey ? { idempotencyKey } : {}),
+            },
+        });
+        return { ok: true, status: 200, data: { postId: rkey } };
+    };
+
+    const group = await getOrgGroup(prompt.orgId);
+    if (!group || group.sessionStatus !== 'active') {
+        return queueAndAccept(group ? `group session status is ${group.sessionStatus}` : 'group disconnected');
+    }
+
+    const origin = new URL(c.req.url).origin;
+    const session = await restoreGroupSession(group.groupDid, { origin });
+    if (!session) {
+        await recordGroupWriteError(prompt.orgId, 401, 'Group OAuth session missing or expired');
+        return queueAndAccept('group session missing or expired');
+    }
+
+    if (!prompt.replySpaceUri) {
+        const ensured = await ensureGroupReplySpace({
+            session,
+            orgId: prompt.orgId,
+            groupDid: prompt.groupDid,
+            promptRkey: rootPostId,
+        });
+        if (!ensured.ok) {
+            if (ensured.sessionBroken) {
+                return queueAndAccept(`ensureGroupReplySpace failed with ${ensured.status}`);
+            }
+            return { ok: false, status: 502, errorBody: errorEnvelope(c, 'Reply space unavailable') };
+        }
+        spaceUri = ensured.data.spaceUri;
+        await setOrgPromptReplySpaceUri(rootPostId, spaceUri).catch(() => undefined);
+    }
+
+    const created = await createGroupReplyRecord({
+        session,
+        orgId: prompt.orgId,
+        groupDid: prompt.groupDid,
+        spaceUri,
+        rkey,
+        record,
+    });
+    if (!created.ok) {
+        if (created.sessionBroken) {
+            return queueAndAccept(`createGroupReplyRecord failed with ${created.status}`);
+        }
+        return { ok: false, status: 502, errorBody: errorEnvelope(c, created.message) };
+    }
+
+    const registered = await registerRemotePost(
+        c,
+        {
+            uri: created.data.uri,
+            cid: created.data.cid,
+            record,
+            bytesFrom: 'upload',
+            processing: { transcribe: true, denoise: true },
+        },
+        { idempotencyKey },
+    );
+    if (!registered.ok) {
+        const status = registered.kind === 'invalid' ? 502 : registered.status || 502;
+        const message = registered.kind === 'xrpc' ? registered.message : 'Antiphony upstream error';
+        return { ok: false, status, errorBody: errorEnvelope(c, message) };
+    }
+
+    const postId = postIdFromUri(created.data.uri);
+    await recordOrgRemoteReply({
+        postId,
+        orgId: prompt.orgId,
+        promptPostId: rootPostId,
+        groupDid: prompt.groupDid,
+        spaceUri,
+        remoteUri: created.data.uri,
+        remoteCid: created.data.cid,
+        authorUid,
+        ...(identity.actingActorDid ? { authorDid: identity.actingActorDid } : {}),
+    });
+
+    const recipientUid = parentView.authorId;
+    if (recipientUid && recipientUid !== authorUid) {
+        runAfterResponse(
+            c,
+            notifyRecipientBestEffort(recipientUid, authorUid, postId).catch((err) => {
+                logger.error({ err, requestId, recipientUid, postId }, '[reply-creation] notification failed');
+            }),
+        );
+    }
+
+    runAfterResponse(
+        c,
+        notifyFollowersBestEffort(rootPostId, authorUid, recipientUid, postId).catch((err) => {
+            logger.error({ err, requestId, postId }, '[reply-creation] follower notification failed');
+        }),
+    );
+
+    runAfterResponse(
+        c,
+        enqueueReplyEnrichment({ postId, parentUri: parentView.uri, authorId: authorUid }).catch((err) => {
+            logger.error({ err, requestId, postId }, '[reply-creation] enrichment enqueue failed');
+        }),
+    );
+
+    runAfterResponse(
+        c,
+        incrementPromptReplyCount(rootPostId).catch((err) => {
+            logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] prompt-app-state increment failed');
+        }),
+    );
+
+    runAfterResponse(
+        c,
+        setReplyRootPostId(postId, rootPostId).catch((err) => {
+            logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] reply root write failed');
+        }),
+    );
+
+    runAfterResponse(
+        c,
+        recordAudienceReplyBestEffort(c, { parentView, reply, authorUid }).catch((err) => {
+            logger.error({ err, requestId, postId }, '[reply-creation] people projection failed');
+        }),
+    );
+
+    return { ok: true, status: 200, data: { postId } };
 }

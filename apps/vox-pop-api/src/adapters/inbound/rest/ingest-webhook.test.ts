@@ -26,6 +26,8 @@ vi.mock('../../../lib/ports/bindings.js', () => ({
     getAccountBlock,
     getVoicemailRouting,
     findOrCreateAuthUserByPhone,
+    getOrgPromptOwnership: vi.fn(async () => null),
+    getOrgRemoteReply: vi.fn(async () => null),
 }));
 
 vi.mock('../../../lib/antiphony-client.js', () => ({
@@ -36,6 +38,10 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
 
 vi.mock('../../../lib/reply-space.js', () => ({
     replySpaceForParent,
+    resolveReplyUploadTarget: async () => {
+        const space = await replySpaceForParent();
+        return space ? { kind: 'hosted', space } : null;
+    },
 }));
 
 vi.mock('../../../lib/reply-creation.js', () => ({

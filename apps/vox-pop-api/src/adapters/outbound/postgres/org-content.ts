@@ -20,6 +20,11 @@ import { parseRows, sqlDate, sqlNumber } from '../../../lib/sql-rows.js';
 export interface OrgPromptOwnership {
     orgId: string;
     authorUid: string;
+    /** Present when the prompt lives on the org's Atmosphere Group host (Phase 6 M2). */
+    groupDid?: string;
+    remoteUri?: string;
+    remoteCid?: string;
+    replySpaceUri?: string;
 }
 
 /**
@@ -27,15 +32,47 @@ export interface OrgPromptOwnership {
  * of the same create (same post id) is a no-op rather than an error, and the
  * first org recorded for a post wins.
  */
-export async function recordOrgPrompt(input: { orgId: string; postId: string; authorUid: string }): Promise<void> {
+export async function recordOrgPrompt(input: {
+    orgId: string;
+    postId: string;
+    authorUid: string;
+    groupDid?: string;
+    remoteUri?: string;
+    remoteCid?: string;
+    replySpaceUri?: string;
+}): Promise<void> {
     await getSql()`
-        INSERT INTO org_prompts (post_id, org_id, author_uid)
-        VALUES (${input.postId}, ${input.orgId}, ${input.authorUid})
+        INSERT INTO org_prompts (post_id, org_id, author_uid, group_did, remote_uri, remote_cid, reply_space_uri)
+        VALUES (
+            ${input.postId},
+            ${input.orgId},
+            ${input.authorUid},
+            ${input.groupDid ?? null},
+            ${input.remoteUri ?? null},
+            ${input.remoteCid ?? null},
+            ${input.replySpaceUri ?? null}
+        )
         ON CONFLICT (post_id) DO NOTHING
     `;
 }
 
-const OwnershipRowSchema = z.object({ post_id: z.string(), org_id: z.string(), author_uid: z.string() });
+export async function setOrgPromptReplySpaceUri(postId: string, replySpaceUri: string): Promise<void> {
+    await getSql()`
+        UPDATE org_prompts
+        SET reply_space_uri = ${replySpaceUri}
+        WHERE post_id = ${postId}
+    `;
+}
+
+const OwnershipRowSchema = z.object({
+    post_id: z.string(),
+    org_id: z.string(),
+    author_uid: z.string(),
+    group_did: z.string().nullable(),
+    remote_uri: z.string().nullable(),
+    remote_cid: z.string().nullable(),
+    reply_space_uri: z.string().nullable(),
+});
 
 /**
  * The reverse pointer for many prompts at once. Prompts that belong to no org
@@ -46,11 +83,20 @@ export async function getOrgPromptOwnerships(postIds: string[]): Promise<Map<str
     const uniqueIds = [...new Set(postIds)];
     if (uniqueIds.length === 0) return result;
     const rows = parseRows(OwnershipRowSchema, await getSql()`
-        SELECT post_id, org_id, author_uid
+        SELECT post_id, org_id, author_uid, group_did, remote_uri, remote_cid, reply_space_uri
         FROM org_prompts
         WHERE post_id = ANY(${uniqueIds}::text[])
     `);
-    for (const row of rows) result.set(row.post_id, { orgId: row.org_id, authorUid: row.author_uid });
+    for (const row of rows) {
+        result.set(row.post_id, {
+            orgId: row.org_id,
+            authorUid: row.author_uid,
+            ...(row.group_did ? { groupDid: row.group_did } : {}),
+            ...(row.remote_uri ? { remoteUri: row.remote_uri } : {}),
+            ...(row.remote_cid ? { remoteCid: row.remote_cid } : {}),
+            ...(row.reply_space_uri ? { replySpaceUri: row.reply_space_uri } : {}),
+        });
+    }
     return result;
 }
 
@@ -59,11 +105,27 @@ export async function getOrgPromptOwnership(postId: string): Promise<OrgPromptOw
     return (await getOrgPromptOwnerships([postId])).get(postId) ?? null;
 }
 
-const IndexRowSchema = z.object({ post_id: z.string(), author_uid: z.string(), created_at: sqlDate });
+const IndexRowSchema = z.object({
+    post_id: z.string(),
+    author_uid: z.string(),
+    created_at: sqlDate,
+    group_did: z.string().nullable(),
+    remote_uri: z.string().nullable(),
+    remote_cid: z.string().nullable(),
+    reply_space_uri: z.string().nullable(),
+});
 
 /** One page of an org's prompts, newest first, before hydration. */
 export interface OrgPromptPage {
-    items: { postId: string; authorUid: string; createdAt: Date }[];
+    items: {
+        postId: string;
+        authorUid: string;
+        createdAt: Date;
+        groupDid?: string;
+        remoteUri?: string;
+        remoteCid?: string;
+        replySpaceUri?: string;
+    }[];
     nextCursor: string | null;
 }
 
@@ -96,7 +158,7 @@ export async function listOrgPrompts(orgId: string, limit: number, cursor?: stri
         IndexRowSchema,
         after
             ? await sql`
-                SELECT post_id, author_uid, created_at
+                SELECT post_id, author_uid, created_at, group_did, remote_uri, remote_cid, reply_space_uri
                 FROM org_prompts
                 WHERE org_id = ${orgId}
                   AND (created_at, post_id) < (${after.createdAt}, ${after.postId})
@@ -104,7 +166,7 @@ export async function listOrgPrompts(orgId: string, limit: number, cursor?: stri
                 LIMIT ${limit + 1}
             `
             : await sql`
-                SELECT post_id, author_uid, created_at
+                SELECT post_id, author_uid, created_at, group_did, remote_uri, remote_cid, reply_space_uri
                 FROM org_prompts
                 WHERE org_id = ${orgId}
                 ORDER BY created_at DESC, post_id DESC
@@ -114,7 +176,15 @@ export async function listOrgPrompts(orgId: string, limit: number, cursor?: stri
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
     return {
-        items: page.map((r) => ({ postId: r.post_id, authorUid: r.author_uid, createdAt: r.created_at })),
+        items: page.map((r) => ({
+            postId: r.post_id,
+            authorUid: r.author_uid,
+            createdAt: r.created_at,
+            ...(r.group_did ? { groupDid: r.group_did } : {}),
+            ...(r.remote_uri ? { remoteUri: r.remote_uri } : {}),
+            ...(r.remote_cid ? { remoteCid: r.remote_cid } : {}),
+            ...(r.reply_space_uri ? { replySpaceUri: r.reply_space_uri } : {}),
+        })),
         nextCursor: rows.length > limit && last ? encodeCursor(last.created_at, last.post_id) : null,
     };
 }
@@ -345,4 +415,211 @@ export async function setOrgSettings(orgId: string, update: Partial<OrgSettings>
     `);
     if (!row) throw new Error('org_settings upsert returned no row');
     return { allowMemberUnlisting: row.allow_member_unlisting };
+}
+
+// ---------------------------------------------------------------------------
+// org_remote_replies — attribution for group-hosted reply spaces (Phase 6 M2)
+// ---------------------------------------------------------------------------
+
+export interface OrgRemoteReply {
+    postId: string;
+    orgId: string;
+    promptPostId: string;
+    groupDid: string;
+    spaceUri: string;
+    remoteUri: string;
+    remoteCid: string;
+    authorUid: string;
+    authorDid?: string;
+    createdAt: Date;
+}
+
+const RemoteReplyRowSchema = z.object({
+    post_id: z.string(),
+    org_id: z.string(),
+    prompt_post_id: z.string(),
+    group_did: z.string(),
+    space_uri: z.string(),
+    remote_uri: z.string(),
+    remote_cid: z.string(),
+    author_uid: z.string(),
+    author_did: z.string().nullable(),
+    created_at: sqlDate,
+});
+
+function rowToOrgRemoteReply(row: z.infer<typeof RemoteReplyRowSchema>): OrgRemoteReply {
+    return {
+        postId: row.post_id,
+        orgId: row.org_id,
+        promptPostId: row.prompt_post_id,
+        groupDid: row.group_did,
+        spaceUri: row.space_uri,
+        remoteUri: row.remote_uri,
+        remoteCid: row.remote_cid,
+        authorUid: row.author_uid,
+        ...(row.author_did ? { authorDid: row.author_did } : {}),
+        createdAt: row.created_at,
+    };
+}
+
+export async function recordOrgRemoteReply(input: {
+    postId: string;
+    orgId: string;
+    promptPostId: string;
+    groupDid: string;
+    spaceUri: string;
+    remoteUri: string;
+    remoteCid: string;
+    authorUid: string;
+    authorDid?: string;
+}): Promise<void> {
+    await getSql()`
+        INSERT INTO org_remote_replies (
+            post_id, org_id, prompt_post_id, group_did, space_uri,
+            remote_uri, remote_cid, author_uid, author_did
+        )
+        VALUES (
+            ${input.postId},
+            ${input.orgId},
+            ${input.promptPostId},
+            ${input.groupDid},
+            ${input.spaceUri},
+            ${input.remoteUri},
+            ${input.remoteCid},
+            ${input.authorUid},
+            ${input.authorDid ?? null}
+        )
+        ON CONFLICT (post_id) DO NOTHING
+    `;
+}
+
+export async function getOrgRemoteReply(postId: string): Promise<OrgRemoteReply | null> {
+    const [row] = parseRows(RemoteReplyRowSchema, await getSql()`
+        SELECT post_id, org_id, prompt_post_id, group_did, space_uri,
+               remote_uri, remote_cid, author_uid, author_did, created_at
+        FROM org_remote_replies
+        WHERE post_id = ${postId}
+    `);
+    return row ? rowToOrgRemoteReply(row) : null;
+}
+
+export async function getOrgRemoteRepliesByUris(uris: string[]): Promise<Map<string, OrgRemoteReply>> {
+    const result = new Map<string, OrgRemoteReply>();
+    const uniqueUris = [...new Set(uris)];
+    if (uniqueUris.length === 0) return result;
+    const rows = parseRows(RemoteReplyRowSchema, await getSql()`
+        SELECT post_id, org_id, prompt_post_id, group_did, space_uri,
+               remote_uri, remote_cid, author_uid, author_did, created_at
+        FROM org_remote_replies
+        WHERE remote_uri = ANY(${uniqueUris}::text[])
+    `);
+    for (const row of rows) {
+        result.set(row.remote_uri, rowToOrgRemoteReply(row));
+    }
+    return result;
+}
+
+export async function listOrgRemoteRepliesByAuthor(authorUid: string): Promise<OrgRemoteReply[]> {
+    const rows = parseRows(RemoteReplyRowSchema, await getSql()`
+        SELECT post_id, org_id, prompt_post_id, group_did, space_uri,
+               remote_uri, remote_cid, author_uid, author_did, created_at
+        FROM org_remote_replies
+        WHERE author_uid = ${authorUid}
+        ORDER BY created_at
+    `);
+    return rows.map(rowToOrgRemoteReply);
+}
+
+export async function deleteOrgRemoteReply(postId: string): Promise<void> {
+    await getSql()`DELETE FROM org_remote_replies WHERE post_id = ${postId}`;
+}
+
+// ---------------------------------------------------------------------------
+// org_group_write_queue — durable queue when group session is unavailable
+// ---------------------------------------------------------------------------
+
+export interface OrgGroupQueuedWrite {
+    id: string;
+    orgId: string;
+    promptPostId: string;
+    kind: 'reply';
+    payload: Record<string, unknown>;
+    attempts: number;
+    lastError: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+const QueuedWriteRowSchema = z.object({
+    id: z.string(),
+    org_id: z.string(),
+    prompt_post_id: z.string(),
+    kind: z.literal('reply'),
+    payload: z.record(z.string(), z.unknown()),
+    attempts: sqlNumber,
+    last_error: z.string().nullable(),
+    created_at: sqlDate,
+    updated_at: sqlDate,
+});
+
+function rowToQueuedWrite(row: z.infer<typeof QueuedWriteRowSchema>): OrgGroupQueuedWrite {
+    return {
+        id: row.id,
+        orgId: row.org_id,
+        promptPostId: row.prompt_post_id,
+        kind: row.kind,
+        payload: row.payload,
+        attempts: row.attempts,
+        lastError: row.last_error,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+    };
+}
+
+export async function enqueueOrgGroupWrite(input: {
+    id: string;
+    orgId: string;
+    promptPostId: string;
+    kind: 'reply';
+    payload: Record<string, unknown>;
+}): Promise<void> {
+    await getSql()`
+        INSERT INTO org_group_write_queue (id, org_id, prompt_post_id, kind, payload)
+        VALUES (${input.id}, ${input.orgId}, ${input.promptPostId}, ${input.kind}, ${JSON.stringify(input.payload)}::jsonb)
+        ON CONFLICT (id) DO NOTHING
+    `;
+}
+
+export async function listOrgGroupWrites(orgId: string, limit = 50): Promise<OrgGroupQueuedWrite[]> {
+    const rows = parseRows(QueuedWriteRowSchema, await getSql()`
+        SELECT id, org_id, prompt_post_id, kind, payload, attempts, last_error, created_at, updated_at
+        FROM org_group_write_queue
+        WHERE org_id = ${orgId}
+        ORDER BY created_at ASC, id ASC
+        LIMIT ${limit}
+    `);
+    return rows.map(rowToQueuedWrite);
+}
+
+export async function markOrgGroupWriteAttempt(id: string, lastError: string): Promise<void> {
+    await getSql()`
+        UPDATE org_group_write_queue
+        SET attempts = attempts + 1,
+            last_error = ${lastError},
+            updated_at = now()
+        WHERE id = ${id}
+    `;
+}
+
+export async function deleteOrgGroupWrite(id: string): Promise<void> {
+    await getSql()`DELETE FROM org_group_write_queue WHERE id = ${id}`;
+}
+
+export async function countOrgGroupWrites(orgId: string): Promise<number> {
+    const [row] = parseRows(z.object({ count: sqlNumber }), await getSql()`
+        SELECT COUNT(*)::int AS count
+        FROM org_group_write_queue
+        WHERE org_id = ${orgId}
+    `);
+    return row?.count ?? 0;
 }

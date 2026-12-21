@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import { getAntiphonyPost } from './antiphony-client.js';
+import { getPostById } from './antiphony-remote-posts.js';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 import { postIdFromUri } from './space-uri.js';
 import { errorEnvelope } from './error-envelope.js';
@@ -82,7 +82,7 @@ async function loadThreadContext(
     viewerUid: string,
     opts: { allowOrgMembers: boolean },
 ): Promise<ThreadContextResult> {
-    const target = await getAntiphonyPost(c, postId, { actingActor: viewerUid });
+    const target = await getPostById(c, postId, { actingActor: viewerUid });
     if (!target.ok || !target.data) {
         return {
             ok: false,
@@ -107,7 +107,7 @@ async function loadThreadContext(
 
     let rootView = target.data;
     if (rootId !== postId) {
-        const root = await getAntiphonyPost(c, rootId, { actingActor: viewerUid });
+        const root = await getPostById(c, rootId, { actingActor: viewerUid });
         if (!root.ok || !root.data) {
             return {
                 ok: false,

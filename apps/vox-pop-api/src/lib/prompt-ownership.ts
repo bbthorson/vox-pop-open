@@ -1,5 +1,5 @@
 import { type Context } from 'hono';
-import { getAntiphonyPost } from './antiphony-client.js';
+import { getPostById } from './antiphony-remote-posts.js';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 
 /**
@@ -40,7 +40,7 @@ export async function checkPromptOwnership(
     promptId: string,
     uid: string,
 ): Promise<PromptOwnership> {
-    const res = await getAntiphonyPost(c, promptId, { actingActor: uid });
+    const res = await getPostById(c, promptId, { actingActor: uid });
     if (!res.ok || !res.data) {
         return { ok: false, status: 404, reason: 'not_found' };
     }

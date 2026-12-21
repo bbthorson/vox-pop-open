@@ -2,11 +2,21 @@ import type { Context } from 'hono';
 import { XRPC_NSID } from 'shared/nsid';
 import { DeletePostResultSchema, type DeletedPostRef } from 'shared/types/deletion';
 import { getAntiphonyPost } from './antiphony-client.js';
+import { unregisterRemotePost } from './antiphony-remote-posts.js';
 import { callAntiphonyXrpc } from './antiphony-xrpc.js';
 import { postIdFromUri } from './antiphony-post-view.js';
+import { deleteGroupReplyRecord } from './atmosphere-groups/client.js';
+import { restoreGroupSession } from './atmosphere-groups/oauth.js';
 import { errorEnvelope } from './error-envelope.js';
 import { logger } from './logger.js';
-import { deletePostAppState, forgetReplyCounters } from './ports/bindings.js';
+import {
+    deleteOrgRemoteReply,
+    deletePostAppState,
+    forgetReplyCounters,
+    getOrgGroup,
+    getOrgPromptOwnership,
+    getOrgRemoteReply,
+} from './ports/bindings.js';
 
 /**
  * A listener deletes their own reply (`specs/drafts/partner-readiness.md`
@@ -49,6 +59,50 @@ type ReplyDeletionResult =
     | { ok: false; status: number; errorBody: ErrorEnvelope };
 
 export async function deleteOwnReply(c: Context, replyId: string, uid: string): Promise<ReplyDeletionResult> {
+    const remoteReply = await getOrgRemoteReply(replyId);
+    if (remoteReply) {
+        if (remoteReply.authorUid !== uid) {
+            return {
+                ok: false,
+                status: 403,
+                errorBody: errorEnvelope(c, 'Only the person who recorded a reply can delete it'),
+            };
+        }
+        const unreg = await unregisterRemotePost(c, remoteReply.remoteUri);
+        const alreadyAbsent =
+            !unreg.ok && unreg.kind === 'xrpc' && (unreg.status === 404 || unreg.error === 'RemotePostNotFound');
+        if (!unreg.ok && !alreadyAbsent) {
+            return {
+                ok: false,
+                status: unreg.kind === 'invalid' ? 502 : unreg.status || 502,
+                errorBody: errorEnvelope(c, unreg.kind === 'xrpc' ? unreg.message : 'Antiphony upstream error'),
+            };
+        }
+        try {
+            const group = await getOrgGroup(remoteReply.orgId);
+            if (group && group.sessionStatus === 'active') {
+                const session = await restoreGroupSession(group.groupDid);
+                if (session) {
+                    await deleteGroupReplyRecord({
+                        session,
+                        orgId: remoteReply.orgId,
+                        groupDid: remoteReply.groupDid,
+                        spaceUri: remoteReply.spaceUri,
+                        rkey: replyId,
+                    });
+                }
+            }
+        } catch (err) {
+            logger.warn({ err, replyId, orgId: remoteReply.orgId }, '[reply-deletion] group host delete failed (best-effort)');
+        }
+        await deleteOrgRemoteReply(replyId);
+        await deletePostAppState([replyId]);
+        const ownership = await getOrgPromptOwnership(remoteReply.promptPostId).catch(() => null);
+        await forgetCountersBestEffort(c, remoteReply.promptPostId, uid, ownership?.authorUid);
+        logger.info({ requestId: c.get('requestId'), replyId }, '[reply-deletion] listener deleted their remote reply');
+        return { ok: true, status: alreadyAbsent ? 'already-deleted' : 'deleted' };
+    }
+
     const target = await getAntiphonyPost(c, replyId, { actingActor: uid });
 
     if (!target.ok || !target.data) {
@@ -128,14 +182,25 @@ export async function deleteOwnReply(c: Context, replyId: string, uid: string): 
  * already gone, and a counter one too high is a cosmetic defect that must not
  * turn a successful delete into an error the listener would retry.
  */
-async function forgetCountersBestEffort(c: Context, rootPostId: string, uid: string): Promise<void> {
+async function forgetCountersBestEffort(
+    c: Context,
+    rootPostId: string,
+    uid: string,
+    knownOwnerUid?: string,
+): Promise<void> {
     try {
         // The People row belongs to the prompt owner, whose uid only the root
-        // carries. A deleted root (410, now 404) just skips that half.
-        const root = await getAntiphonyPost(c, rootPostId, { actingActor: uid });
+        // carries. Remote org replies already supply `knownOwnerUid` from
+        // `org_prompts`. A deleted hosted root (410, now 404) skips that half.
+        const ownerUid =
+            knownOwnerUid !== undefined
+                ? knownOwnerUid
+                : await getAntiphonyPost(c, rootPostId, { actingActor: uid }).then((root) =>
+                      root.ok ? root.data?.authorId : undefined,
+                  );
         await forgetReplyCounters({
             rootPostId,
-            ownerUid: root.ok ? root.data?.authorId : undefined,
+            ownerUid,
             replierUid: uid,
         });
     } catch (err) {

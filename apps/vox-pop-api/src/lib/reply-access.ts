@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import { getAntiphonyPost } from './antiphony-client.js';
+import { getPostById } from './antiphony-remote-posts.js';
 import { postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
 import { getOrgPromptOwnership } from './ports/bindings.js';
 import { organizationService } from './ports/bindings-identity.js';
@@ -77,7 +77,7 @@ export type PromptManagement =
     | { ok: false; status: 400; reason: 'not_a_prompt' };
 
 export async function checkPromptManagement(c: Context, promptId: string, uid: string): Promise<PromptManagement> {
-    const res = await getAntiphonyPost(c, promptId, { actingActor: uid });
+    const res = await getPostById(c, promptId, { actingActor: uid });
     if (!res.ok || !res.data) return { ok: false, status: 404, reason: 'not_found' };
     const post = res.data;
     const isAuthor = post.viewer?.isAuthor === true;

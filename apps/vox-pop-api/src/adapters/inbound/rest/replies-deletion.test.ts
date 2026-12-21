@@ -28,6 +28,9 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     deletePostAppState: vi.fn(async () => undefined),
     detachKeptReplies: vi.fn(async () => undefined),
     forgetReplyCounters: vi.fn(async () => undefined),
+    getOrgRemoteReply: vi.fn(async () => null),
+    deleteOrgRemoteReply: vi.fn(async () => undefined),
+    getOrgGroup: vi.fn(async () => null),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>
@@ -72,6 +75,7 @@ const del = (uid: string, headers = asResponder(uid)) =>
 
 beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(store.getOrgRemoteReply).mockResolvedValue(null);
 });
 
 describe('DELETE /api/v1/replies/{replyId}', () => {

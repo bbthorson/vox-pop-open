@@ -2,7 +2,7 @@ import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
-import { getAntiphonyPost } from '../../../lib/antiphony-client.js';
+import { getPostById } from '../../../lib/antiphony-remote-posts.js';
 import { bumpPromptReach, startPromptReach } from '../../../lib/ports/bindings.js';
 import { logger } from '../../../lib/logger.js';
 
@@ -118,7 +118,7 @@ app.openapi(recordReachRoute, async (c) => {
         return c.json({ success: true as const, data: { recorded: true } }, 200);
     }
 
-    const result = await getAntiphonyPost(c, promptId);
+    const result = await getPostById(c, promptId);
 
     // Not a real post, or not a prompt (a reply has its own reach story and this
     // panel is not it). Either way: write nothing.

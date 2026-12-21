@@ -19,6 +19,8 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     bumpPromptReach: (id: string, kind: string) => bumpPromptReach(id, kind),
     startPromptReach: (id: string, kind: string) => startPromptReach(id, kind),
+    getOrgPromptOwnership: async () => null,
+    getOrgRemoteReply: async () => null,
 }));
 
 vi.mock('../../../lib/antiphony-client.js', async (orig) => ({

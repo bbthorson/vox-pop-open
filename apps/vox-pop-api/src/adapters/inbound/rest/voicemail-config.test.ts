@@ -22,6 +22,8 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     getVoicemailRouting: vi.fn(),
     setDefaultPrompt: vi.fn(),
     setPromptExtension: vi.fn(),
+    getOrgPromptOwnership: async () => null,
+    getOrgRemoteReply: async () => null,
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>

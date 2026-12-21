@@ -10,7 +10,7 @@ import { Hono, type Context } from 'hono';
 
 vi.mock('./antiphony-client.js', () => ({ getAntiphonyPost: vi.fn() }));
 // The org half of the reply access check (`reply-access.ts`).
-vi.mock('./ports/bindings.js', () => ({ getOrgPromptOwnership: vi.fn() }));
+vi.mock('./ports/bindings.js', () => ({ getOrgPromptOwnership: vi.fn(), getOrgRemoteReply: async () => null }));
 vi.mock('./ports/bindings-identity.js', () => ({ organizationService: { getMemberRole: vi.fn() } }));
 
 const { assertViewerOwnsThreadRoot, loadOwnedThreadContext, loadHearableThreadContext } = await import(
@@ -222,6 +222,6 @@ describe('loadHearableThreadContext', () => {
         const result = await loadOwnedThreadContext(c, 'r1', 'teammate');
 
         expect(result.ok).toBe(false);
-        expect(getOrgPromptOwnership).not.toHaveBeenCalled();
+        expect(organizationService.getMemberRole).not.toHaveBeenCalled();
     });
 });

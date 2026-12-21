@@ -13,6 +13,8 @@ vi.mock('./ports/bindings.js', async (orig) => ({
     replyAppEnrichmentService: { get, update },
     readReplyEnrichmentCreatedAt,
     deletePostAppState,
+    getOrgPromptOwnership: async () => null,
+    getOrgRemoteReply: async () => null,
 }));
 vi.mock('../adapters/outbound/postgres/user-profile-read.js', () => ({
     loadUserProfile,

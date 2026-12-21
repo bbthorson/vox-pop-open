@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
 import { uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
-import { readParentPostIdField, replySpaceForParent } from '../../../lib/reply-space.js';
+import { readParentPostIdField, resolveReplyUploadTarget } from '../../../lib/reply-space.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 
@@ -71,10 +71,10 @@ app.post('/', requireSystemAuth({ callers: ['telephony'] }), async (c) => {
     if (!parentPostId.ok) {
         return c.json(errorEnvelope(c, 'Invalid "parentPostId" field'), 400);
     }
-    let space: Awaited<ReturnType<typeof replySpaceForParent>> = null;
+    let uploadTarget: Awaited<ReturnType<typeof resolveReplyUploadTarget>> = null;
     if (parentPostId.value) {
-        space = await replySpaceForParent(c, parentPostId.value, parsedUid.data);
-        if (!space) {
+        uploadTarget = await resolveReplyUploadTarget(c, parentPostId.value, parsedUid.data);
+        if (!uploadTarget) {
             return c.json(errorEnvelope(c, 'Reply space unavailable'), 502);
         }
     }
@@ -84,7 +84,8 @@ app.post('/', requireSystemAuth({ callers: ['telephony'] }), async (c) => {
         filename: file.name || 'audio',
         actingActor: parsedUid.data,
         contentType: valid.mimeType,
-        ...(space ? { space } : {}),
+        ...(uploadTarget?.kind === 'hosted' ? { space: uploadTarget.space } : {}),
+        ...(uploadTarget?.kind === 'remote' ? { remoteSpace: uploadTarget.remoteSpace } : {}),
     });
 
     if (!result.ok || !result.data) {

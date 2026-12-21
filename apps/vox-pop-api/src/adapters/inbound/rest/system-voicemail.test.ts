@@ -26,6 +26,8 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     getVoicemailRouting: vi.fn(),
     getOrgPromptOwnerships: vi.fn(),
+    getOrgPromptOwnership: async () => null,
+    getOrgRemoteReply: async () => null,
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>

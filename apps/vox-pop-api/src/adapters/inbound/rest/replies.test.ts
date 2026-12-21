@@ -54,6 +54,7 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     // Not an org prompt: the org half of the reply access check
     // (`lib/reply-access.ts`) finds nothing and falls through.
     getOrgPromptOwnership: vi.fn(async () => null),
+    getOrgRemoteReply: vi.fn(async () => null),
 }));
 
 vi.mock('../../../lib/idempotency.js', () => ({

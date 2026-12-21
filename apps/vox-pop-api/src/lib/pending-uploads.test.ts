@@ -40,7 +40,16 @@ vi.mock('../adapters/outbound/r2/staged-audio-store.js', () => ({
 }));
 
 vi.mock('./antiphony-client.js', () => ({ uploadBlobToAntiphony: vi.fn() }));
-vi.mock('./reply-space.js', () => ({ replySpaceForParent: vi.fn() }));
+vi.mock('./reply-space.js', () => {
+    const replySpaceForParent = vi.fn();
+    return {
+        replySpaceForParent,
+        resolveReplyUploadTarget: async (...args: unknown[]) => {
+            const space = await replySpaceForParent(...args);
+            return space ? { kind: 'hosted', space } : null;
+        },
+    };
+});
 
 // `bindings.ts` picks the staged-audio store at import: R2 when configured, an
 // in-memory map otherwise. These make it pick R2 — which the mock above stands

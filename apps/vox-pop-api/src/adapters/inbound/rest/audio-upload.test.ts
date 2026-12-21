@@ -15,6 +15,7 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
 vi.mock('../../../lib/reply-space.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/reply-space.js')>()),
     replySpaceForParent: vi.fn(),
+    resolveReplyUploadTarget: vi.fn(),
 }));
 
 vi.mock('../../../lib/auth/session-verifier.js', () =>
@@ -23,7 +24,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { uploadBlobToAntiphony } = await import('../../../lib/antiphony-client.js');
-const { replySpaceForParent } = await import('../../../lib/reply-space.js');
+const { replySpaceForParent, resolveReplyUploadTarget } = await import('../../../lib/reply-space.js');
 
 const SPACE = { type: 'audio.voxpop.space.replies', skey: 'p1' };
 
@@ -60,12 +61,12 @@ beforeEach(() => {
 
 describe('POST /api/v1/audio/upload', () => {
     it("stores a reply's audio in its prompt's reply space when it names its parent", async () => {
-        vi.mocked(replySpaceForParent).mockResolvedValue(SPACE);
+        vi.mocked(resolveReplyUploadTarget).mockResolvedValue({ kind: 'hosted', space: SPACE });
 
         const res = await upload(audioFile(2048), { parentPostId: 'p1' });
 
         expect(res.status).toBe(200);
-        expect(replySpaceForParent).toHaveBeenCalledWith(expect.anything(), 'p1', 'u-1');
+        expect(resolveReplyUploadTarget).toHaveBeenCalledWith(expect.anything(), 'p1', 'u-1');
         expect(uploadBlobToAntiphony).toHaveBeenCalledWith(
             expect.anything(),
             expect.objectContaining({ actingActor: 'u-1', space: SPACE }),
@@ -73,7 +74,7 @@ describe('POST /api/v1/audio/upload', () => {
     });
 
     it('fails closed with 502 when the reply space cannot be had', async () => {
-        vi.mocked(replySpaceForParent).mockResolvedValue(null);
+        vi.mocked(resolveReplyUploadTarget).mockResolvedValue(null);
 
         const res = await upload(audioFile(2048), { parentPostId: 'p1' });
 

@@ -310,6 +310,12 @@ async function finishGroupOAuthSignIn(
         '[group-oauth] Connected Atmosphere Group to organization',
     );
 
+    void import('./queue.js')
+        .then(({ drainOrgGroupWriteQueue }) => drainOrgGroupWriteQueue(ctx.orgId, { origin: reqOrigin }))
+        .catch((err) => {
+            logger.warn({ err, orgId: ctx.orgId }, '[group-oauth] Best-effort write queue drain failed after sign-in');
+        });
+
     return redirect302(settingsRedirectUrl(ctx.orgSlug, { group: 'connected' }));
 }
 
@@ -388,10 +394,16 @@ export async function verifyOrgGroupSession(
             });
         }
         await session.getTokenInfo();
-        return updateOrgGroupSessionStatus(orgId, 'active', {
+        const updated = await updateOrgGroupSessionStatus(orgId, 'active', {
             sessionError: null,
             lastVerifiedAt: new Date(),
         });
+        void import('./queue.js')
+            .then(({ drainOrgGroupWriteQueue }) => drainOrgGroupWriteQueue(orgId, options))
+            .catch((err) => {
+                logger.warn({ err, orgId }, '[group-oauth] Best-effort write queue drain failed after verify');
+            });
+        return updated;
     } catch (err) {
         const msg = err instanceof Error ? err.message : 'Group OAuth session verification failed';
         logger.warn({ err, orgId, groupDid: existing.groupDid }, '[group-oauth] Session verification failed');

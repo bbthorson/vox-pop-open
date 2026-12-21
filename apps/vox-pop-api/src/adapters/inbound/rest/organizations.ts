@@ -24,6 +24,7 @@ import { registerOrgFollowSettingsRoutes } from './org-follows-settings.js';
 import { registerOrgGroupRoutes } from './org-group.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 import { getAntiphonyPosts } from '../../../lib/antiphony-client.js';
+import { getRemotePosts, remotePostViewToAntiphonyPostView } from '../../../lib/antiphony-remote-posts.js';
 import type { Context } from 'hono';
 import { logger } from '../../../lib/logger.js';
 import { resolveAtprotoIdentifier } from '../../../lib/atproto-identity.js';
@@ -42,6 +43,7 @@ import {
     listOrgPrompts,
     loadUserProfile,
     organizationService,
+    type OrgPromptPage,
 } from '../../../lib/ports/bindings.js';
 
 /**
@@ -152,7 +154,7 @@ app.openapi(orgProfileRoute, async (c) => {
     // the org's domain. This route has no auth at all, so returning the view as
     // hydrated published every one of them to anyone who could guess a slug.
     const page = await listOrgPrompts(org.record.id, ORG_PROFILE_PROMPTS);
-    const hydrated = await hydrateOrgPrompts(c, page.items.map((item) => item.postId), undefined);
+    const hydrated = await hydrateOrgPrompts(c, page.items, undefined);
     if (!hydrated.ok) {
         return c.json(errorEnvelope(c, 'Antiphony upstream error'), 502);
     }
@@ -283,25 +285,75 @@ type HydratedOrgPrompts =
 
 async function hydrateOrgPrompts(
     c: Context,
-    postIds: string[],
+    items: OrgPromptPage['items'],
     actingActor: string | undefined,
 ): Promise<HydratedOrgPrompts> {
-    const result = await getAntiphonyPosts(c, postIds, { actingActor });
-    if (!result.ok || !result.data) {
+    if (items.length === 0) return { ok: true, items: [] };
+
+    const hostedItems = items.filter((item) => !item.remoteUri);
+    const remoteItems = items.filter((item): item is OrgPromptPage['items'][number] & { remoteUri: string } =>
+        Boolean(item.remoteUri),
+    );
+
+    const [hostedResult, remoteResult] = await Promise.all([
+        hostedItems.length > 0
+            ? getAntiphonyPosts(c, hostedItems.map((i) => i.postId), { actingActor })
+            : Promise.resolve({ ok: true as const, status: 200, data: { posts: [], missing: [] as string[] } }),
+        remoteItems.length > 0
+            ? getRemotePosts(c, remoteItems.map((i) => i.remoteUri))
+            : Promise.resolve({ ok: true as const, status: 200, data: { posts: [] } }),
+    ]);
+
+    if (!hostedResult.ok || !hostedResult.data) {
         logger.warn(
-            { requestId: c.get('requestId'), upstreamStatus: result.status },
+            { requestId: c.get('requestId'), upstreamStatus: hostedResult.status },
             '[organizations/prompts] org prompt read failed',
         );
-        return { ok: false, status: result.status };
+        return { ok: false, status: hostedResult.status };
     }
-    const { posts, missing } = result.data;
+    if (!remoteResult.ok) {
+        const status = remoteResult.kind === 'invalid' ? 502 : remoteResult.status || 502;
+        logger.warn(
+            { requestId: c.get('requestId'), upstreamStatus: status },
+            '[organizations/prompts] remote org prompt read failed',
+        );
+        return { ok: false, status };
+    }
+
+    const byPostId = new Map<string, AntiphonyPostView & { postId: string }>();
+    for (const p of hostedResult.data.posts) {
+        const postId = postIdFromUri(p.uri);
+        byPostId.set(postId, { ...p, postId });
+    }
+    const remoteByUri = new Map(remoteResult.data.posts.map((p) => [p.uri, p]));
+    const missingRemote: string[] = [];
+    for (const item of remoteItems) {
+        const remoteView = remoteByUri.get(item.remoteUri);
+        if (!remoteView) {
+            missingRemote.push(item.postId);
+            continue;
+        }
+        const adapted = remotePostViewToAntiphonyPostView(remoteView, {
+            authorId: item.authorUid,
+            viewerUid: actingActor,
+        });
+        byPostId.set(item.postId, { ...adapted, postId: item.postId });
+    }
+
+    const missing = [...hostedResult.data.missing, ...missingRemote];
     if (missing.length > 0) {
         // Best effort: a failed prune only means the next read prunes again.
         await deleteOrgPrompts(missing).catch((err: unknown) =>
             logger.warn({ requestId: c.get('requestId'), missing, err }, '[organizations/prompts] prune failed'),
         );
     }
-    return { ok: true, items: posts.map((p) => ({ ...p, postId: postIdFromUri(p.uri) })) };
+
+    const ordered: (AntiphonyPostView & { postId: string })[] = [];
+    for (const item of items) {
+        const found = byPostId.get(item.postId);
+        if (found) ordered.push(found);
+    }
+    return { ok: true, items: ordered };
 }
 
 // ---------------------------------------------------------------------------
@@ -378,7 +430,7 @@ app.openapi(orgPromptsRoute, async (c) => {
     }
 
     const page = await listOrgPrompts(orgId, limit ?? 20, cursor);
-    const hydrated = await hydrateOrgPrompts(c, page.items.map((item) => item.postId), uid);
+    const hydrated = await hydrateOrgPrompts(c, page.items, uid);
     if (!hydrated.ok) {
         return c.json(errorEnvelope(c, 'Antiphony upstream error'), 502);
     }

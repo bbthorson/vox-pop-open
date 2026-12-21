@@ -20,6 +20,11 @@ vi.mock('../../../lib/antiphony-xrpc.js', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../lib/antiphony-xrpc.js')>();
     return { ...actual, callAntiphonyXrpc: vi.fn() };
 });
+vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
+    ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
+    getOrgPromptOwnership: vi.fn(async () => null),
+    getOrgRemoteReply: vi.fn(async () => null),
+}));
 vi.mock('../../../lib/auth/session-verifier.js', () =>
     import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
 );

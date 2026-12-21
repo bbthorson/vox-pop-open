@@ -827,10 +827,19 @@ const UploadXrpcErrorSchema = z.object({
 
 export async function uploadBlobToAntiphony(
     c: Context,
-    input: { file: Blob; filename: string; actingActor: string; contentType?: string; space?: SpaceKey },
+    input: {
+        file: Blob;
+        filename: string;
+        actingActor: string;
+        contentType?: string;
+        space?: SpaceKey;
+        remoteSpace?: string;
+    },
 ): Promise<AntiphonyResult<{ blob: BlobRef; space?: SpaceKey }>> {
     const query = new URLSearchParams();
-    if (input.space) {
+    if (input.remoteSpace) {
+        query.set('remoteSpace', input.remoteSpace);
+    } else if (input.space) {
         query.set('spaceType', input.space.type);
         query.set('skey', input.space.skey);
     }

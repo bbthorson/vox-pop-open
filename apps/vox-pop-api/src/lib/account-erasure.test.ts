@@ -19,6 +19,9 @@ vi.mock('./ports/bindings.js', () => ({
     deleteUserRows: vi.fn(async () => ({ users: 1 })),
     beginAdminAudit: vi.fn(async () => '42'),
     completeAdminAudit: vi.fn(async () => undefined),
+    listOrgRemoteRepliesByAuthor: vi.fn(async () => []),
+    deleteOrgRemoteReply: vi.fn(async () => undefined),
+    getOrgGroup: vi.fn(async () => null),
 }));
 
 const { eraseAccount, ErasureIncompleteError } = await import('./account-erasure.js');

@@ -3,7 +3,7 @@ import { BlobRefSchema } from 'shared/types/blob';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
-import { readParentPostIdField, replySpaceForParent } from '../../../lib/reply-space.js';
+import { readParentPostIdField, resolveReplyUploadTarget } from '../../../lib/reply-space.js';
 import { validateAudioFile } from '../../../lib/audio-validation.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -151,10 +151,10 @@ app.openapi(uploadRoute, async (c) => {
     if (!parentPostId.ok) {
         return c.json(errorEnvelope(c, 'Invalid "parentPostId" field'), 400);
     }
-    let space: Awaited<ReturnType<typeof replySpaceForParent>> = null;
+    let uploadTarget: Awaited<ReturnType<typeof resolveReplyUploadTarget>> = null;
     if (parentPostId.value) {
-        space = await replySpaceForParent(c, parentPostId.value, uid);
-        if (!space) {
+        uploadTarget = await resolveReplyUploadTarget(c, parentPostId.value, uid);
+        if (!uploadTarget) {
             return c.json(errorEnvelope(c, 'Reply space unavailable'), 502);
         }
     }
@@ -168,7 +168,8 @@ app.openapi(uploadRoute, async (c) => {
         filename: file.name || 'audio',
         actingActor: uid,
         contentType: valid.mimeType,
-        ...(space ? { space } : {}),
+        ...(uploadTarget?.kind === 'hosted' ? { space: uploadTarget.space } : {}),
+        ...(uploadTarget?.kind === 'remote' ? { remoteSpace: uploadTarget.remoteSpace } : {}),
     });
 
     if (!result.ok || !result.data) {

@@ -4,6 +4,8 @@ import type { SpaceKey } from 'shared/types/spaces';
 import { DeleteSpaceResultSchema } from 'shared/types/deletion';
 import { deleteAntiphonySpace, getAntiphonyPost, putAntiphonySpace } from './antiphony-client.js';
 import { postIdFromUri, type AntiphonyPostView } from './antiphony-post-view.js';
+import { replySpaceUriForGroup } from './atmosphere-groups/client.js';
+import { getOrgPromptOwnership } from './ports/bindings.js';
 import { logger } from './logger.js';
 
 /**
@@ -124,6 +126,31 @@ export async function replySpaceForParent(
     }
     const rootId = rootPromptIdOf(parent.data);
     return rootId ? ensureReplySpace(c, rootId) : null;
+}
+
+export type ReplyUploadTarget =
+    | { kind: 'hosted'; space: SpaceKey }
+    | { kind: 'remote'; remoteSpace: string };
+
+/**
+ * Resolve where a reply's audio blob should be stored in Antiphony:
+ *   - For a group-hosted org prompt: its `remoteSpace` URI on the org's group host.
+ *   - For a hosted prompt: its Antiphony `space` key (ensuring it exists).
+ */
+export async function resolveReplyUploadTarget(
+    c: Context,
+    parentPostId: string,
+    actingActor: string,
+): Promise<ReplyUploadTarget | null> {
+    const ownership = await getOrgPromptOwnership(parentPostId);
+    if (ownership?.groupDid && ownership.remoteUri) {
+        return {
+            kind: 'remote',
+            remoteSpace: ownership.replySpaceUri ?? replySpaceUriForGroup(ownership.groupDid, parentPostId),
+        };
+    }
+    const space = await replySpaceForParent(c, parentPostId, actingActor);
+    return space ? { kind: 'hosted', space } : null;
 }
 
 /**

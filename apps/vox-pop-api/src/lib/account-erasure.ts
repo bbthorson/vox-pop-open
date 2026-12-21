@@ -1,6 +1,9 @@
 import { XRPC_NSID } from 'shared/nsid';
 import { EraseAuthorResultSchema, type EraseAuthorResult, type RepliesPolicy } from 'shared/types/deletion';
 import { callAntiphonyXrpc } from './antiphony-xrpc.js';
+import { unregisterRemotePost } from './antiphony-remote-posts.js';
+import { deleteGroupReplyRecord } from './atmosphere-groups/client.js';
+import { restoreGroupSession } from './atmosphere-groups/oauth.js';
 import { listOwnedPromptIds } from './account-deactivation.js';
 import { deleteReplySpace } from './reply-space.js';
 import { logger } from './logger.js';
@@ -9,10 +12,13 @@ import {
     beginAdminAudit,
     completeAdminAudit,
     deleteOAuthSessionForDid,
+    deleteOrgRemoteReply,
     deletePostAppState,
     deleteUserRows,
     detachKeptReplies,
     getLinkedDid,
+    getOrgGroup,
+    listOrgRemoteRepliesByAuthor,
     type UserRowCounts,
 } from './ports/bindings.js';
 
@@ -261,6 +267,46 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
                 return { ok: false as const, status: 503 };
             }
         });
+    }
+
+    // 4c. Remote replies stored in org Atmosphere Group reply spaces.
+    const remoteReplies = await withRetry('listing remote replies', async () => {
+        try {
+            return { ok: true as const, value: await listOrgRemoteRepliesByAuthor(uid) };
+        } catch (err) {
+            log.warn({ err }, '[erasure] listOrgRemoteRepliesByAuthor failed');
+            return { ok: false as const, status: 503 };
+        }
+    });
+    for (const r of remoteReplies) {
+        await withRetry('unregistering remote reply', async () => {
+            const unreg = await unregisterRemotePost(null, r.remoteUri);
+            if (unreg.ok) return { ok: true as const, value: undefined };
+            if (unreg.kind === 'xrpc' && (unreg.status === 404 || unreg.error === 'RemotePostNotFound')) {
+                return { ok: true as const, value: undefined };
+            }
+            return { ok: false as const, status: unreg.kind === 'invalid' ? 502 : unreg.status || 502 };
+        });
+        try {
+            const group = await getOrgGroup(r.orgId);
+            if (group && group.sessionStatus === 'active') {
+                const session = await restoreGroupSession(group.groupDid);
+                if (session) {
+                    await deleteGroupReplyRecord({
+                        session,
+                        orgId: r.orgId,
+                        groupDid: r.groupDid,
+                        spaceUri: r.spaceUri,
+                        rkey: r.postId,
+                    });
+                }
+            }
+        } catch (err) {
+            log.warn({ err, postId: r.postId, orgId: r.orgId }, '[erasure] group host reply delete failed (best-effort)');
+        }
+        await deleteOrgRemoteReply(r.postId);
+        await deletePostAppState([r.postId]);
+        deletedUris.push(r.remoteUri);
     }
 
     // 5. Every row keyed to the user, the `users` row last.

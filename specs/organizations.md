@@ -14,10 +14,13 @@ last_validated: 2026-12-15
 > ones they follow (§ 3, decided 2026-12-15). Org create/manage UI, AT-Proto invites, owner
 > lifecycle, and IVR org disclosure shipped (#1207, #1208). **Phase 6 Milestone 1 shipped (#1209):**
 > confidential group OAuth (`org.atgrp`) is live on `vox-pop-api` (`/api/v1/group-oauth/*`) with
-> the Atmosphere Group card in `/orgs/[slug]/settings`. **TODO:** deploy a group host (e.g.
-> `orgs.voxpop.audio` running `bluesky-social/group-host` on a VPS/Fly.io box with SQLite backups
-> to R2, then set `ATPROTO_GROUP_HOST_URL`) and build Phase 6 Milestone 2 (org prompts & reply
-> spaces on the group host + Antiphony remote-post push).
+> the Atmosphere Group card in `/orgs/[slug]/settings`. **Phase 6 Milestone 2 built:** migration
+> `0033_org_group_remote_posts.sql` (`org_prompts` remote metadata, `org_remote_replies`,
+> `org_group_write_queue`), group-host XRPC client (`apps/vox-pop-api/src/lib/atmosphere-groups/client.ts`),
+> Antiphony remote-post push/read helpers (`antiphony-remote-posts.ts`), `remoteSpace` upload routing,
+> durable reply queueing/drain on `401`/`403` write errors, and remote reply deletion/erasure.
+> **TODO:** deploy a group host (e.g. `orgs.voxpop.audio` running `bluesky-social/group-host` on a
+> VPS/Fly.io box with SQLite backups to R2, then set `ATPROTO_GROUP_HOST_URL`).
 > **Where it stands (2026-12-15):** an org is an **atmospheric group** ([Atmosphere Groups](https://www.atmospheregroups.org/spec/), since 2026-12-02), and a
 > group's host is its PDS, so an org's prompts and reply spaces will live on the group host
 > and reach Antiphony as **remote posts** (§ 5). Antiphony
