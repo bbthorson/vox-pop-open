@@ -58,13 +58,12 @@ const FEATURES = {
     // Scores only: Clef cannot write text, so summaries and quotes were dropped
     // on 2026-10-07 (#1043). See docs/features/enrichment-ai-metadata.md.
     aiScoring: f('AI reply scoring', 'Sentiment, energy and engagement scores on every reply'),
-    advancedAnalytics: f('Advanced analytics', 'Detailed engagement metrics and listener insights'),
-    customWidgetThemes: f('Custom widget branding', 'Match the widget to your brand colors and hide Vox Pop branding'),
+    customWidgetThemes: f('Widget colors & logo', 'Match the widget to your brand colors and logo'),
     csvExport: f('CSV contact export', 'Export verified listener contacts, phone numbers, and notes'),
     atprotoIdentity: f('AT Protocol identity linking', 'Connect your Bluesky or AT Protocol handle to your Vox Pop account'),
     teamMembers: f('Team members', 'Add editors, moderators, and producers to your org'),
     sharedInbox: f('Shared inbox', 'Collaborative reply management across your team'),
-    orgBranding: f('Organization branding', 'Custom logo, colors, and domain on your public pages'),
+    orgBranding: f('Organization branding', 'Custom logo, colors, and domain on your public pages, without Vox Pop branding'),
     rolePermissions: f('Role-based permissions', 'Control who can publish, moderate, and manage'),
     apiAccess: f('Public API access', 'Build custom integrations once the public Vox Pop API ships'),
     adIntegrations: f('Ad network integration', 'Sync verified listener data to Meta, Google, and other ad platforms'),
@@ -112,6 +111,10 @@ const PLANS: Plan[] = [
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
+            // Free by policy when built: export is the way out (rule 4), and
+            // widget colors cost nothing. specs/open-core-placement.md § 8.
+            comingSoon(FEATURES.csvExport),
+            comingSoon(FEATURES.customWidgetThemes),
         ],
     },
     {
@@ -141,13 +144,12 @@ const PLANS: Plan[] = [
             included(FEATURES.smsReplyBack),
             included(FEATURES.audioDenoising),
             included(FEATURES.aiScoring),
-            included(FEATURES.csvExport),
+            comingSoon(FEATURES.csvExport),
             comingSoon(FEATURES.customWidgetThemes),
             // Provisioning is off server-side (`TELEPHONY_DEDICATED_NUMBERS_ENABLED`)
             // until the flow is tested end-to-end.
             comingSoon(FEATURES.dedicatedPhone),
             comingSoon(FEATURES.atprotoIdentity),
-            comingSoon(FEATURES.advancedAnalytics),
         ],
     },
     {
@@ -215,7 +217,7 @@ const PLANS: Plan[] = [
             included(FEATURES.smsReplyBack),
             included(FEATURES.audioDenoising),
             included(FEATURES.aiScoring),
-            included(FEATURES.csvExport),
+            comingSoon(FEATURES.csvExport),
             comingSoon(FEATURES.customWidgetThemes),
             // Provisioning is off server-side (`TELEPHONY_DEDICATED_NUMBERS_ENABLED`)
             // until the flow is tested end-to-end.

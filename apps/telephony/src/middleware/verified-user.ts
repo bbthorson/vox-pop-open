@@ -95,7 +95,7 @@ export const requireVerifiedUser = (): MiddlewareHandler => {
  * apps/web and apps/mobile can branch on the id and show the right copy.
  *
  * **The BFF will need a twin of this.** The remaining gates in the catalog
- * (`organizations.create`, `enrichment.ai-metadata`) enforce in
+ * (`enrichment.ai-metadata`, `audio.voice-isolation`) enforce in
  * `apps/vox-pop-api`, which has its own `errorEnvelope` and no equivalent
  * middleware yet. When it lands, it must emit the same `TierRequiredError`
  * shape from the same shared schema — two gates that answer differently are

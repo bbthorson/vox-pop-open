@@ -47,10 +47,6 @@ export const FEATURE_UPSELL_COPY: Record<FeatureId, FeatureUpsellCopy> = {
         title: 'Noise removal',
         body: 'Strip background noise and room echo from your prompt recordings.',
     },
-    'organizations.create': {
-        title: 'Share an inbox with your team',
-        body: 'Add editors, moderators, and producers, each with their own role.',
-    },
     'mobile.capture-all-calling': {
         title: 'Never miss a call',
         body: 'Unconditional forwarding turns every unanswered call into a screened voicemail.',

@@ -14,7 +14,6 @@ import {
 import { ConflictError } from 'shared/errors';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
-import { requireCreatorPro } from '../../../middleware/require-tier.js';
 import { RESERVED_HANDLES } from '../../../lib/handle-validation.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { OrganizationView, OrganizationViewPublic } from '../../../lib/openapi-components.js';
@@ -610,8 +609,12 @@ const createOrgRoute = createAppRoute({
     tags: ['Organizations'],
     operationId: 'createOrganization',
     summary: 'Create an organization',
-    description: 'Creator Pro users can create an org and become its owner. The slug is reserved transactionally; a collision returns 409.',
-    middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive), requireCreatorPro('organizations.create')] as const,
+    // Free on every plan since 2026-12-22 (specs/open-core-placement.md, decision 2):
+    // the org code is open source, so a self-hoster has orgs anyway, and the
+    // organization plans charge for proprietary manager features, not for the org.
+    // The `sensitive` rate limit is what bounds slug squatting.
+    description: 'Any signed-in user can create an org and become its owner. The slug is reserved transactionally; a collision returns 409.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive)] as const,
     request: jsonBody(CreateOrgRequestSchema),
     responses: {
         200: jsonResponse(OrganizationView, 'The created organization'),

@@ -71,8 +71,6 @@ const UPSELL_COPY: Record<FeatureId, string> = {
         'AI summaries and insights are a Creator Pro feature. Upgrade to get sentiment, energy, and tags on every reply.',
     'audio.voice-isolation':
         'Noise removal is a Creator Pro feature. Upgrade to strip background noise and room echo from your prompts.',
-    'organizations.create':
-        'Organizations are a Creator Pro feature. Upgrade to share an inbox with your team.',
     'mobile.capture-all-calling':
         'Capture-all calling is a Creator Pro feature. Upgrade to turn every missed call into a screened voicemail.',
     'mobile.scheduled-callbacks':

@@ -59,10 +59,11 @@ export class OrganizationService {
             // tier: 'business' — and any org-tier gate reading that field would
             // have waved through every org ever created.
             //
-            // `organizations.create` is a paid feature in `docs/features.yaml`.
-            // A paid feature whose own record defaults to the paid tier is not a
-            // gate, so this had to flip before one could be built. Billing
-            // promotes an org from here; nothing else should.
+            // Creating an org is free (`organizations.create` in
+            // `docs/features.yaml`); what an org plan buys is the proprietary
+            // manager features in specs/open-core-placement.md § 6. Those gate
+            // on this field, so an org must start at `free`. Billing promotes
+            // an org from here; nothing else should.
             //
             // Note this is `OrganizationRecord.tier` — the ORG's plan — not
             // `UserRecord.tier` (what the individual gates check) and not

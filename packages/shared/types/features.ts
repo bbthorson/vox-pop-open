@@ -46,7 +46,6 @@ export const FeatureIdSchema = z.enum([
     'telephony.dedicated-numbers',
     'enrichment.ai-metadata',
     'audio.voice-isolation',
-    'organizations.create',
     'mobile.capture-all-calling',
     'mobile.scheduled-callbacks',
 ]);
@@ -79,7 +78,6 @@ export const FEATURE_REQUIRED_PLAN: Record<FeatureId, RequiredPlan> = {
     'telephony.dedicated-numbers': 'creator_pro',
     'enrichment.ai-metadata': 'creator_pro',
     'audio.voice-isolation': 'creator_pro',
-    'organizations.create': 'creator_pro',
     'mobile.capture-all-calling': 'creator_pro',
     'mobile.scheduled-callbacks': 'creator_pro',
 };

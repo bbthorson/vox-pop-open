@@ -58,3 +58,11 @@ By contributing, you agree that your contribution is licensed under the
 [MIT licence](LICENSE). The Vox Pop name and logo are not covered by it: see
 [TRADEMARKS.md](TRADEMARKS.md). Participation is covered by the
 [Code of Conduct](CODE_OF_CONDUCT.md).
+
+**Sign off every commit** under the
+[Developer Certificate of Origin](https://developercertificate.org/): add a
+`Signed-off-by: Your Name <you@example.com>` line (`git commit -s` does it),
+which certifies you have the right to contribute the change under the MIT
+licence. Vox Pop is open core (`specs/open-core-placement.md`): everything here
+is MIT, and any future source-available code would live under a `proprietary/`
+directory with its own licence, maintained in-house.

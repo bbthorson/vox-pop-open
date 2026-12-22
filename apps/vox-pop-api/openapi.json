@@ -11189,7 +11189,7 @@
         ],
         "operationId": "createOrganization",
         "summary": "Create an organization",
-        "description": "Creator Pro users can create an org and become its owner. The slug is reserved transactionally; a collision returns 409.",
+        "description": "Any signed-in user can create an org and become its owner. The slug is reserved transactionally; a collision returns 409.",
         "security": [
           {
             "bearerAuth": []
@@ -11361,7 +11361,7 @@
             }
           },
           "403": {
-            "description": "Session audience not permitted (requires creator); or Requires creator_pro tier (code: TIER_REQUIRED, feature: organizations.create)",
+            "description": "Session audience not permitted (requires creator)",
             "content": {
               "application/json": {
                 "schema": {

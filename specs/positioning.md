@@ -139,7 +139,7 @@ should not drift. All four rungs already exist in
 | Level | Plan (`id`) | Shown as | Today |
 | --- | --- | --- | --- |
 | User — hobby | Hobby (`free`) · $0 | a price | **Live.** Unlimited prompts and replies, widget, SMS verification, transcription, basic CRM, playback and raw download, public profile. |
-| User — working operation | Creator Pro (`creator_pro`) | Coming Soon | Not purchasable. SMS reply-back, denoising, AI scoring (sentiment, energy, engagement), CSV export, custom branding. |
+| User — working operation | Creator Pro (`creator_pro`) | Coming Soon | Not purchasable. SMS reply-back, noise removal, AI scoring (sentiment, energy, engagement): each a cost pass-through ([`open-core-placement.md`](./open-core-placement.md)). CSV export and widget colours are free on every plan when built. |
 | Space — managed | Business & Networks (`business`) | Coming Soon | Not purchasable. Org prompts, member reply access, shared audience/notes/tags, public org profiles, and Atmosphere Group OAuth (Phases 1–5 + Phase 6 M1) are built; group-host org reply spaces (Phase 6 M2) remain unbuilt. |
 | PDS — hosted | Enterprise & Telecoms (`enterprise`) | Coming Soon | Not purchasable. Tagline already reads "dedicated tenant infrastructure for carriers & enterprise self-hosters". |
 

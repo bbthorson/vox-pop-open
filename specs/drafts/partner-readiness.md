@@ -271,13 +271,13 @@ contract says so.
 - **Rendering:** `EmbedPrompt` applies them as CSS variable overrides on its
   editorial theme. No arbitrary CSS, for the same reason as the design-token
   lint rules.
-- **Phone line:** the "powered by Vox Pop" sign-off becomes optional on the
-  paid tier.
-- **Gate:** this is the paid `customWidgetThemes` feature already listed as
-  coming soon in `apps/public/src/copy/plans.ts`. It lands with its gate, per
-  the six steps in `docs/feature-gates.md`: a `features.yaml` entry, a
-  `FeatureIdSchema` member, a feature doc, a server-side check on the settings
-  route, and the shared upsell.
+- **No gate on colours and logo.** *Changed 2026-12-22*
+  ([`../open-core-placement.md`](../open-core-placement.md), decision 5):
+  they are free on every plan (`capture.embed-branding`), because they cost
+  nothing to serve.
+- **Removing the "powered by Vox Pop" sign-off** (widget and phone line) is
+  org white-label, a proprietary feature on the organization plans, and lands
+  as an `org-tier` gate per `docs/feature-gates.md` § Two tracks.
 
 ## 7. Phase 5: organizations
 

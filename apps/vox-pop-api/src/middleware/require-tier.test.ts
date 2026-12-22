@@ -86,12 +86,12 @@ describe('requireCreatorPro', () => {
             c.set('viewerUid', 'uid1');
             return next();
         });
-        app.post('/org', requireCreatorPro('organizations.create'), (c) => c.json({ ok: true }));
+        app.post('/scores', requireCreatorPro('enrichment.ai-metadata'), (c) => c.json({ ok: true }));
 
-        const body = await (await app.request('/org', { method: 'POST' })).json();
+        const body = await (await app.request('/scores', { method: 'POST' })).json();
 
-        expect(body.error.feature).toBe('organizations.create');
-        expect(body.error.message).toMatch(/organizations/i);
+        expect(body.error.feature).toBe('enrichment.ai-metadata');
+        expect(body.error.message).toMatch(/insights/i);
     });
 
     // Fails closed. A legacy doc predating the `tier` field must read as free —

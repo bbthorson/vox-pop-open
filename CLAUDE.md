@@ -367,6 +367,10 @@ Before touching `.github/workflows/ci.yml`:
     pages in `specs/design-system-public.md`
 *   **Positioning (the four buyers, the pricing ladder):** `specs/positioning.md`
     — the internal three-level model, deliberately not the site IA
+*   **Open core (what is open, what may be proprietary, what plans charge for):**
+    `specs/open-core-placement.md`. Individual plans charge for cost only;
+    org plans may charge for proprietary manager features
+    (`docs/feature-gates.md` § Two tracks)
 *   **Marketing copy voice:** `docs/voice.md`
 *   **Testing strategy:** `specs/testing-strategy.md`
 *   **Apps catalog:** `apps/README.md` · **Lexicons:** `lexicons/README.md`

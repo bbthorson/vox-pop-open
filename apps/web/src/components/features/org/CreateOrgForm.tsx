@@ -6,12 +6,10 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { ArrowLeft } from 'lucide-react';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
-import { ApiError } from '@vox-pop/bff-client/client';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { Input } from '@vox-pop/ui/components/ui/input';
 import { Textarea } from '@vox-pop/ui/components/ui/textarea';
 import { Label } from '@vox-pop/ui/components/ui/label';
-import { FeatureUpsell } from '@/components/features/billing/FeatureUpsell';
 
 function slugify(name: string): string {
     return name
@@ -40,7 +38,6 @@ export default function CreateOrgForm() {
     const [websiteUrl, setWebsiteUrl] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [gated, setGated] = useState(false);
 
     const handleNameChange = (value: string) => {
         setName(value);
@@ -76,30 +73,11 @@ export default function CreateOrgForm() {
             router.push(`/orgs/${encodeURIComponent(created.record.slug)}/settings`);
             router.refresh();
         } catch (err) {
-            if (err instanceof ApiError && err.status === 403 && err.code === 'TIER_REQUIRED') {
-                setGated(true);
-                return;
-            }
             setError(err instanceof Error ? err.message : 'Could not create organization');
         } finally {
             setSubmitting(false);
         }
     };
-
-    if (gated) {
-        return (
-            <div className="space-y-6">
-                <Link
-                    href="/settings/organizations"
-                    className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-                >
-                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                    Back to organizations
-                </Link>
-                <FeatureUpsell feature="organizations.create" />
-            </div>
-        );
-    }
 
     return (
         <div className="space-y-6">

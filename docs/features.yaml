@@ -77,6 +77,11 @@
   status: planned
   paid: false
   ties_into: [capture.embed-widget]
+  note: >-
+    Free on every plan when built (specs/open-core-placement.md, decision 5):
+    colours and a logo cost nothing to serve. Removing the "powered by Vox Pop"
+    attribution is not part of this; it belongs to org white-label, a
+    proprietary candidate on the organization plans.
 
 - id: capture.sms-verification
   name: SMS verification on capture
@@ -560,6 +565,21 @@
   paid: false
   ties_into: [inbox.replies]
 
+- id: crm.contact-export
+  name: Contact export
+  description: Download every listener you have, with their verified phone number and your notes, as CSV.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/people.ts
+  status: planned
+  paid: false
+  ties_into: [crm.people, inbox.bulk-export]
+  note: >-
+    Free on every plan when built (specs/open-core-placement.md, decision 4):
+    it is the way out for listener data the creator collected, and exporting
+    your own data is never gated. plans.ts listed it under Creator Pro until
+    2026-12-22.
+
 - id: crm.replier-atproto-identity
   name: Repliers' atproto accounts
   description: >-
@@ -766,26 +786,25 @@
     - apps/web/src/hooks/use-org-settings.ts
     - packages/hosted/services/organizations.ts
   status: building
-  paid: true
-  tier: creator_pro
-  rationale: willingness_to_pay
+  paid: false
   ties_into: [identity.public-profile]
-  doc: docs/features/organizations-create.md
   note: >-
+    Free on every plan since 2026-12-22: the org code is open source, and the
+    organization plans charge for the proprietary manager features in
+    specs/open-core-placement.md § 6, not for creating an org (decision 2 there).
+    This was the catalog's last willingness_to_pay entry, and the
+    requireCreatorPro gate on POST /organizations is gone.
     Phases 1-4 of specs/organizations.md built 2026-12-15: prompts posted as an
     org, the org's prompt list and public profile, its shared audience, and
-    shared notes and tags, behind the dashboard's org switcher. The spend is
-    gated where it starts, at POST /organizations (requireCreatorPro); every
+    shared notes and tags, behind the dashboard's org switcher. Every
     org-scoped route is membership-gated. Phase 5 built the same day: every
     member hears every org prompt's replies; the dashboard filters to "Mine and
     followed" with the whole org one pick away; members follow teammates'
     prompts and are notified of their replies; owners and admins manage any org
     prompt; unlisting is an org setting, off by default; the capture surface
     says the org's team hears the reply.
-    Still blocked on UI for create/manage — there is no create/manage surface. The record default is FIXED (2026-08-13): createOrganization
-    minted every org at tier 'business', the entry PAID tier, with no
-    subscription behind it, so an org-tier gate would have admitted all of them.
-    Now 'free'. The gate itself waits on the UI.
+    Orgs are minted at OrganizationRecord.tier 'free' (fixed 2026-08-13), which
+    is what any future org-tier gate reads.
 
 - id: billing.subscriptions
   name: Subscription billing

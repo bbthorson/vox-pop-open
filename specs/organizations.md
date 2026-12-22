@@ -795,11 +795,12 @@ opensocial.fyi.
 2. **Departure.** *Decided 2026-12-15:* a leaving member's contribution stays in
    `memberCounts`, their org-scoped notes stay with the org (they were written to it), and their
    org prompts and replies stay with the org (§ 3, "Who controls an org prompt").
-3. **Billing.** Org creation is ungated (`organizations.create` in
-   [`docs/features.yaml`](../docs/features.yaml) is `planned`). Orgs written before 2026-08-13
+3. **Billing.** *Decided 2026-12-22:* creating an org is free on every plan
+   ([`open-core-placement.md`](./open-core-placement.md), decision 2); org plans charge for
+   proprietary manager features instead. Orgs written before 2026-08-13
    still carry `tier: 'business'` and need the backfill in
-   [`docs/tech-debt.md`](../docs/tech-debt.md) § Org tier billing reconciliation. Whether
-   claiming an org's DID is part of a paid tier is undecided.
+   [`docs/tech-debt.md`](../docs/tech-debt.md) § Org tier billing reconciliation. The org's DID comes with
+   creating it, so it is free too.
 4. **Identity merge across the org.** Person merge-maps are per-viewer; if two members merged
    the same phone ↔ uid pair differently, the org view has to pick one.
 5. **Export.** An org leaving with its prompts and replies gets opaque reply ids. Whether Vox Pop

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-12-04
+last_validated: 2026-12-22
 ---
 
 # Feature gates
@@ -30,10 +30,10 @@ The catalog records this as `rationale` on every paid entry:
 | :--- | :--- | :--- |
 | `recurring_cost` | A real invoice arrives whether or not the feature is used | Phone lines: ~$1.15/mo per dedicated number, plus per-minute PSTN and per-call Lookup |
 | `compute_cost` | Variable cost that scales with usage | Per-reply LLM inference, audio denoising |
-| `willingness_to_pay` | No cost story — priced because it's valuable | **One left, unbuilt:** `organizations.create` (`status: planned`). The two before it were dropped rather than built |
+| `willingness_to_pay` | No cost story — priced because it's valuable | **None.** Not allowed on an individual plan; on an organization plan only for a proprietary feature (§ Two tracks). All three the catalog ever held were dropped |
 
-The first two `willingness_to_pay` entries the catalog held were dropped rather
-than built, which is the pattern this column exists to make visible:
+Every `willingness_to_pay` entry the catalog held was dropped rather than
+built, which is the pattern this column exists to make visible:
 
 - **`prompts.live-limit`** — capping free accounts at one live prompt. Proposed
   twice, built never; a second live prompt costs nothing to serve. Superseded by
@@ -45,10 +45,31 @@ than built, which is the pattern this column exists to make visible:
   by `compute_cost`. Splitting it that way left counts free for everyone and
   removed the last gate with no invoice behind it.
 
-Every **shipped** paid entry now has a real bill. The one exception in the
-catalog is planned, not shipped: `organizations.create`, whose paid tier is
-still undecided ([`specs/organizations.md`](../specs/organizations.md) § 10,
-question 3). Expect it to go the same way unless a cost appears.
+- **`organizations.create`** — Creator Pro to create an org. Dropped
+  2026-12-22: the org code is open source, so a self-hoster has orgs anyway,
+  and the organization plans now have something honest to charge for instead
+  (§ Two tracks).
+
+Every paid entry now has a real bill.
+
+## Two tracks: individual plans and organization plans
+
+Decided 2026-12-22 with the open-core placement
+([`specs/open-core-placement.md`](../specs/open-core-placement.md)). Vox Pop is
+open core: everything an individual wants is open source, and new features only
+a manager or executive wants may be proprietary.
+
+- **Individual plans (Hobby, Creator Pro) charge for cost only.** Everything
+  above holds: every gate is `recurring_cost` or `compute_cost`.
+- **Organization plans (Business & Networks, Enterprise & Telecoms) may also
+  charge for proprietary manager features** — custom roles, the audit log, SSO,
+  org white-label, network reporting (the candidates are in the spec's § 6).
+  That is the one place `willingness_to_pay` is legitimate, because the code
+  itself is the product there. Those gates are `org-tier` gates on
+  `OrganizationRecord.tier`, never `UserRecord.tier`.
+- **An open feature is never gated for willingness to pay**, on any plan.
+- **The way out is always free**: deleting, erasing, deactivating and exporting
+  your own data.
 
 **Free by policy, regardless of tier:** web recording, prompt creation, the embed
 widget, speech-to-text transcription (it runs on Antiphony, not our compute), and
@@ -142,11 +163,7 @@ resolver, same 403, for a route that is free by policy and only spends on an
 opt-in. Refusing the whole route there would lock free accounts out of a free
 feature.
 
-One row remains ungated, and it is not pending work:
-
-- **`organizations.create`** — `status: planned`. No create/manage UI, so there
-  is nothing for a client gate to attach to. The record default was the other
-  blocker and is fixed (see the catalog note).
+No paid row is ungated.
 
 ### Checklist, for the next gate
 
