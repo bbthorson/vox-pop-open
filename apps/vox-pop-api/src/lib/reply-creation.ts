@@ -40,6 +40,7 @@ import {
     recordPersonReply,
 } from './ports/bindings.js';
 import { enqueueReplyEnrichment } from './enrichment-queue.js';
+import { denoiseClassForOrg, denoiseClassForUser } from './denoise-class.js';
 import { logger } from './logger.js';
 import { isPromptGoneToPublic } from './public-prompt.js';
 
@@ -210,10 +211,10 @@ export async function createReplyOrchestrated(
     // `denoise` matters most for the channel that produces the worst audio: a
     // phone call. Telephony replies arrive as 8kHz µ-law over whatever line the
     // caller happened to be on. Nothing in THIS repo denoises; the platform
-    // does, when asked. Every reply asks, regardless of tier: the reply's
-    // author is the audience member, who can never be the payer. Prompt
-    // denoise is the paid half (`audio.voice-isolation`, gated in
-    // `adapters/inbound/rest/prompts.ts`).
+    // does, when asked. Every reply asks: the reply's author is the audience
+    // member, who can never be the payer. Which denoiser follows the prompt
+    // owner's plan (`lib/denoise-class.ts`): RNNoise for Hobby, ElevenLabs for
+    // Creator Pro (`audio.voice-isolation`).
     //
     // Opting in at create time rather than via `PATCH /api/v1/posts/{postId}`:
     // that endpoint is author-only, and for a voicemail the author is the
@@ -224,7 +225,17 @@ export async function createReplyOrchestrated(
     // author is the CALLER — a phone-minted uid with no DID — so this resolves
     // to nothing extra there, which is correct (see lib/acting-identity.ts).
     const identity = await actingIdentity(authorUid);
-    const body = { text, embed, reply, langs, selfLabels, processing: { transcribe: true, denoise: true } };
+    // The parent is always the prompt (replies to replies are refused above),
+    // and its author pays for its replies.
+    const denoise = await denoiseClassForUser(parentView.authorId);
+    const body = {
+        text,
+        embed,
+        reply,
+        langs,
+        selfLabels,
+        processing: { transcribe: true, denoise: true, classes: { denoise } },
+    };
 
     // Every reply goes in its prompt's reply space (`lib/reply-space.ts`), keyed
     // by the THREAD ROOT, so a reply-to-a-reply lands where its parent is (which
@@ -563,7 +574,8 @@ async function createGroupReplyOrchestrated(
             cid: created.data.cid,
             record,
             bytesFrom: 'upload',
-            processing: { transcribe: true, denoise: true },
+            // An org prompt's replies are paid for by the org (lib/denoise-class.ts).
+            processing: { transcribe: true, denoise: true, classes: { denoise: await denoiseClassForOrg(prompt.orgId) } },
         },
         { idempotencyKey },
     );

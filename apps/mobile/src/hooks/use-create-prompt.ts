@@ -8,10 +8,8 @@ import { useProfile } from '@/hooks/use-profile';
 import {
     canSubmitPrompt,
     createPromptReducer,
-    DENOISE_REFUSED_MESSAGE,
     describeCreatePromptError,
     initialCreatePromptState,
-    isDenoiseRefusal,
     isSubmitting,
     type CreatePromptState,
 } from '@/lib/create-prompt-flow';
@@ -36,11 +34,10 @@ import { clearPromptDraft, loadPromptDraft, savePromptDraft } from '@/services/p
  * transcription service, which is a new BFF route and a new cost centre rather
  * than a port. The title field is typed by hand here.
  *
- * **Noise removal** (`audio.voice-isolation`, Creator Pro) is here, as on web.
- * The viewer's tier is read from the profile this app already holds — copy, not
- * the gate: `POST /prompts` refuses `processing.denoise` for a free account
- * whatever this says. It only decides whether the screen offers the switch or
- * the upsell, so nobody turns on something that becomes a 403 at Publish.
+ * **Noise removal** (`audio.noise-removal`) is here, on every plan, as on web.
+ * The viewer's tier is read from the profile this app already holds, and only
+ * changes the caption: the BFF picks the denoiser from the plan, ElevenLabs
+ * voice isolation for Creator Pro (`audio.voice-isolation`), RNNoise otherwise.
  */
 
 /** How long typing settles before the draft is rewritten to disk. */
@@ -70,11 +67,13 @@ interface UseCreatePromptResult {
     denoise: boolean;
     setDenoise: (value: boolean) => void;
     /**
-     * Offer the switch (`'toggle'`), the upsell in its place (`'upsell'`), or
-     * nothing while the tier is still unknown (`'loading'`). Also `'upsell'`
-     * after a submit-time refusal, when the tier read was stale.
+     * Which denoiser the switch turns on, which only changes its caption:
+     * noise removal is free on every plan, and the BFF picks the denoiser from
+     * the plan (`apps/vox-pop-api/src/lib/denoise-class.ts`). `'isolation'` for
+     * Creator Pro, `'standard'` for everyone else (shown with the upsell to
+     * isolation), nothing while the tier is still unknown (`'loading'`).
      */
-    denoiseOffer: 'loading' | 'toggle' | 'upsell';
+    denoiseOffer: 'loading' | 'isolation' | 'standard';
 }
 
 export function useCreatePrompt(): UseCreatePromptResult {
@@ -88,17 +87,15 @@ export function useCreatePrompt(): UseCreatePromptResult {
     // Not saved with the draft: it is a one-tap choice, and a restored draft
     // re-offering it unticked is safer than silently re-sending a paid request.
     const [denoise, setDenoise] = useState(false);
-    const [denoiseRefused, setDenoiseRefused] = useState(false);
 
-    // Fails to the upsell on error, like web's `useViewerTier`: showing an
-    // upsell to someone who paid is a visible annoyance, hiding it from someone
-    // who hasn't is a dead end that ends in a 403.
+    // Fails to `'standard'` on error, like web's `useViewerTier`: the switch
+    // still works, and the server decides the denoiser either way.
     const profile = useProfile();
     const denoiseOffer: UseCreatePromptResult['denoiseOffer'] = profile.isPending
         ? 'loading'
-        : profile.data?.tier === 'creator_pro' && !denoiseRefused
-          ? 'toggle'
-          : 'upsell';
+        : profile.data?.tier === 'creator_pro'
+          ? 'isolation'
+          : 'standard';
 
     const [state, dispatch] = useReducer(createPromptReducer, undefined, () =>
         initialCreatePromptState(randomUUID()),
@@ -205,7 +202,7 @@ export function useCreatePrompt(): UseCreatePromptResult {
                 blob,
                 durationMs,
                 idempotencyKey: state.idempotencyKey,
-                denoise: denoiseOffer === 'toggle' && denoise,
+                denoise: denoiseOffer !== 'loading' && denoise,
             });
             if (submitGenRef.current !== gen) return;
             dispatch({ type: 'CREATED', postId });
@@ -215,15 +212,6 @@ export function useCreatePrompt(): UseCreatePromptResult {
             toast.success('Prompt published');
         } catch (err) {
             if (submitGenRef.current !== gen) return;
-            // The noise-removal gate, not a failure: swap the switch for the
-            // upsell and let the next press publish without it. The blob is
-            // kept, so that press does not re-upload.
-            if (isDenoiseRefusal(err)) {
-                setDenoise(false);
-                setDenoiseRefused(true);
-                dispatch({ type: 'FAILED', message: DENOISE_REFUSED_MESSAGE });
-                return;
-            }
             dispatch({ type: 'FAILED', message: describeCreatePromptError(err, 'create') });
         }
     }, [recorder.recording, title, description, state, queryClient, denoise, denoiseOffer]);

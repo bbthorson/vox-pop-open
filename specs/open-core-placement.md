@@ -110,7 +110,8 @@ Every entry in `docs/features.yaml` that is shipped, building or planned, sorted
 | :--- | :--- | :--- | :--- |
 | Transcription (`enrichment.transcription`) | individual | open | **Free by policy** (`specs/positioning.md` § 5) |
 | Silence trim (`audio.silence-trim`) | individual | open | Free |
-| Noise removal (`audio.voice-isolation`) | individual | open | Creator Pro (ElevenLabs, `compute_cost`). RNNoise on Hobby once Antiphony can pick the denoiser per request (decision 3) |
+| Noise removal (`audio.noise-removal`) | individual | open | Free: RNNoise, on prompts and replies (decision 3) |
+| Voice isolation (`audio.voice-isolation`) | individual | open | Creator Pro (ElevenLabs, `compute_cost`), on prompts and on replies to them |
 | AI reply scoring (`enrichment.ai-metadata`) | individual | open | Creator Pro — `compute_cost` |
 | Share video (`enrichment.social-video`) | individual | open | Free |
 
@@ -225,11 +226,10 @@ entry; and a public page stating rules 1–4 in the buyer's words (`docs/voice.m
 2. **Creating an org is free on hosted.** The code is already MIT, a two-person show with an editor
    is an individual buyer at heart, and the organization plans now have the § 6 features to charge
    for. This also answers `specs/organizations.md` § 10, question 3.
-3. **Free denoise: adopted, blocked upstream.** Hobby gets Antiphony's RNNoise and Creator Pro
-   keeps ElevenLabs isolation. It cannot ship yet: Antiphony picks the denoiser per deployment or
-   per tenant, not per request, so Vox Pop cannot ask for RNNoise on one prompt and ElevenLabs on
-   another. Needs a per-request denoiser class in Antiphony first (and its RNNoise denoiser, in
-   Antiphony's PR #307, live). Until then `audio.voice-isolation` stays as it is.
+3. **Free denoise: shipped 2026-12-22.** Hobby gets Antiphony's RNNoise and Creator Pro keeps
+   ElevenLabs isolation, on prompts and on the replies to them, picked per post by Antiphony's
+   processing classes (the processing-classes spec in `bbthorson/antiphony`, contract 0.12.8). The payer's plan picks
+   the class (`apps/vox-pop-api/src/lib/denoise-class.ts`); the replier is never the payer.
 4. **CSV contact export is free** when built (`crm.contact-export`).
 5. **Hiding "powered by Vox Pop" is org white-label only.** Widget colours and logo are free.
 6. **"Advanced analytics" is removed from Creator Pro.** Per-creator analytics stay free; network

@@ -82,7 +82,6 @@ const baseMockState = {
   newPromptId: null,
   setAsGreeting: false,
   denoise: false,
-  denoiseRefused: false,
   listed: true,
   orgId: null as string | null,
 };
@@ -185,39 +184,31 @@ describe('CreatePromptForm', () => {
     });
   });
 
-  describe('noise removal (audio.voice-isolation)', () => {
+  describe('noise removal (audio.noise-removal, audio.voice-isolation)', () => {
     const withRecording = (state: Partial<typeof baseMockState> = {}) =>
       vi.mocked(usePromptCreation).mockReturnValue({
         state: { ...baseMockState, audioBlob: new Blob([''], { type: 'audio/webm' }), title: 'Test Title', ...state },
         actions: baseMockActions,
       });
 
-    it('offers the toggle to Creator Pro', async () => {
+    it('offers Creator Pro the toggle as voice isolation, with no upsell', async () => {
       mockViewerTier.mockReturnValue({ tier: 'creator_pro', isCreatorPro: true, isLoading: false });
       withRecording();
       await act(async () => {
         render(<CreatePromptForm />);
       });
       expect(screen.getByTestId('prompt-denoise-input')).toBeInTheDocument();
-      expect(screen.queryByText(/is a/)).not.toBeInTheDocument();
+      expect(screen.getByText(/Isolates your voice/)).toBeInTheDocument();
+      expect(screen.queryByText('Creator Pro')).not.toBeInTheDocument();
     });
 
-    it('shows the upsell instead of the toggle to a free account', async () => {
+    it('offers a free account the toggle too, with voice isolation as the upgrade', async () => {
       withRecording();
       await act(async () => {
         render(<CreatePromptForm />);
       });
-      expect(screen.queryByTestId('prompt-denoise-input')).not.toBeInTheDocument();
-      expect(screen.getByText('Creator Pro')).toBeInTheDocument();
-    });
-
-    it('swaps to the upsell after a submit-time refusal, even if the tier read said pro', async () => {
-      mockViewerTier.mockReturnValue({ tier: 'creator_pro', isCreatorPro: true, isLoading: false });
-      withRecording({ denoiseRefused: true });
-      await act(async () => {
-        render(<CreatePromptForm />);
-      });
-      expect(screen.queryByTestId('prompt-denoise-input')).not.toBeInTheDocument();
+      expect(screen.getByTestId('prompt-denoise-input')).toBeInTheDocument();
+      expect(screen.getByText(/Strips background noise/)).toBeInTheDocument();
       expect(screen.getByText('Creator Pro')).toBeInTheDocument();
     });
   });

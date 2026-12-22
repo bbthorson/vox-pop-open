@@ -28313,7 +28313,7 @@
         ],
         "operationId": "createPrompt",
         "summary": "Create a prompt (root audio post)",
-        "description": "Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. Use `POST /api/v1/replies` to reply to an existing prompt or reply. Every prompt is opted into Antiphony transcription and silence trimming; `processing.denoise` is the only stage a caller chooses. `visibility: \"unlisted\"` keeps it off the creator's public profile from the start (see `PATCH /prompts/{postId}/visibility`). Supports `Idempotency-Key`.",
+        "description": "Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. Use `POST /api/v1/replies` to reply to an existing prompt or reply. Every prompt is opted into Antiphony transcription and silence trimming; `processing.denoise` is the only stage a caller chooses. Noise removal is free on every plan: Creator Pro gets ElevenLabs voice isolation, every other plan RNNoise (an org prompt follows the org's plan). `visibility: \"unlisted\"` keeps it off the creator's public profile from the start (see `PATCH /prompts/{postId}/visibility`). Supports `Idempotency-Key`.",
         "security": [
           {
             "bearerAuth": []
@@ -28657,7 +28657,7 @@
             }
           },
           "403": {
-            "description": "`processing.denoise` requested by an account without Creator Pro (`TIER_REQUIRED`, feature `audio.voice-isolation`), or Antiphony rejected the write",
+            "description": "Not a member of the organization named, or Antiphony rejected the write",
             "content": {
               "application/json": {
                 "schema": {

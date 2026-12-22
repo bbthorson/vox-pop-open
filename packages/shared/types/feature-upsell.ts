@@ -44,8 +44,8 @@ export const FEATURE_UPSELL_COPY: Record<FeatureId, FeatureUpsellCopy> = {
         body: 'Sentiment, energy, and engagement scoring on every reply — so you can find the good ones without listening to all of them.',
     },
     'audio.voice-isolation': {
-        title: 'Noise removal',
-        body: 'Strip background noise and room echo from your prompt recordings.',
+        title: 'Voice isolation',
+        body: 'ElevenLabs voice isolation in place of standard noise removal, on your prompts and every reply to them.',
     },
     'mobile.capture-all-calling': {
         title: 'Never miss a call',

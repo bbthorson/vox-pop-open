@@ -304,12 +304,12 @@ telling the truth — the edit is durable, and delivery is the queue's problem.
 handling, and the Account toggle. See [Push notifications](#push-notifications).
 
 **Noise removal and captions.** The composer offers *Remove background noise*
-(`audio.voice-isolation`, Creator Pro) to accounts whose profile says
-`creator_pro`, and `FeatureUpsell` in its place to everyone else; the copy is
-`FEATURE_UPSELL_COPY` in `@vox-pop/shared`, the same strings web renders. The
-tier read is copy, not the gate — `POST /prompts` refuses `processing.denoise`
-with `TIER_REQUIRED`, which the composer turns back into the upsell and lets the
-next press publish without it (`isDenoiseRefusal` in `lib/create-prompt-flow.ts`).
+on every plan (`audio.noise-removal`). The BFF picks the denoiser from the plan:
+Creator Pro's runs as ElevenLabs voice isolation (`audio.voice-isolation`),
+everyone else's as RNNoise. The tier read only changes the switch's caption and
+adds `FeatureUpsell` for voice isolation under it for non-Creator Pro accounts;
+the copy is `FEATURE_UPSELL_COPY` in `@vox-pop/shared`, the same strings web
+renders.
 The upsell has no link to buy: store rules restrict steering to outside
 purchases, and there is no in-app purchase yet. The prompt screen's Captions
 section asks for a transcript on prompts recorded before transcription was

@@ -1,50 +1,62 @@
 ---
 status: active
-last_validated: 2026-11-14
+last_validated: 2026-12-22
 ---
 
-# Noise removal
+# Voice isolation
 
-Strips background noise and room echo from a prompt's audio, so a question
-recorded in a car sounds closer to one recorded in a booth.
+ElevenLabs voice isolation in place of standard noise removal, so a question
+recorded in a car sounds closer to one recorded in a booth. Noise removal itself
+(`audio.noise-removal`, RNNoise) is free on every plan; this is the paid
+denoiser.
 
 **Catalog entry:** `audio.voice-isolation` · **Creator Pro** · rationale: `compute_cost`
 
 ## Where it runs
 
 On Antiphony, not here. Denoise is a stage of Antiphony's processing pipeline,
-requested per post with `processing: { denoise: true }` on create. Antiphony
-writes the processed variant and reports the stage on `embed.processing`. This
-repo never touches the bytes.
+requested per post with `processing: { denoise: true }` on create, plus a
+**processing class** that picks the denoiser: `standard` (RNNoise) or `premium`
+(ElevenLabs). Antiphony writes the processed variant and reports the stage on
+`embed.processing`. This repo never touches the bytes.
 
-## What is gated, and what isn't
+## Who gets which
 
-| Post | Denoise | Who pays |
+The class follows whoever pays for the audio:
+[`denoise-class.ts`](../../apps/vox-pop-api/src/lib/denoise-class.ts) sends
+`premium` for a `creator_pro` payer and `standard` for anyone else, a missing
+profile or a failed read included.
+
+| Post | Denoise | Payer, whose plan picks the class |
 | :--- | :--- | :--- |
-| **Prompt** | Opt-in, **Creator Pro** | the creator |
-| **Reply** | Always on, every tier | Vox Pop |
+| **Prompt** | Opt-in, every plan | the creator |
+| **Org prompt** | Opt-in, every plan | the org (`OrganizationRecord.tier`; all `free` today) |
+| **Reply** | Always on | the prompt's owner, or its org |
 
-**Prompts** — `POST /api/v1/prompts`
+**Prompts.** `POST /api/v1/prompts`
 ([`prompts.ts`](../../apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts))
-accepts `processing.denoise` and, when it is set, runs `checkCreatorPro()`
-([`require-tier.ts`](../../apps/vox-pop-api/src/middleware/require-tier.ts))
-before the Antiphony write. A free account gets `TierRequiredError` with
-`feature: 'audio.voice-isolation'`. Prompt creation itself stays free by policy,
-so the gate is on the opt-in, not on the route. The request schema only accepts
-`denoise`; other Antiphony stages are a 400, not a silently forwarded spend.
+accepts `processing.denoise` from any account and adds the class. Until
+2026-12-22 it refused a free account with `TierRequiredError`; it no longer
+refuses. The request schema only accepts `denoise`, so a client can name neither
+another stage nor a class.
 
-**Replies** — [`reply-creation.ts`](../../apps/vox-pop-api/src/lib/reply-creation.ts)
-opts every reply into denoise regardless of anyone's tier. Replies are Vox
-Pop-owned audience content, their author (often a phone caller) can never be
-the one paying, and 8kHz telephony audio is what needs denoising most.
+**Replies.** [`reply-creation.ts`](../../apps/vox-pop-api/src/lib/reply-creation.ts)
+opts every reply into denoise. Its author is an audience member (often a phone
+caller on an 8kHz line) who can never be the payer, so the class follows the
+prompt owner's plan. A Creator Pro account's replies are isolated; a Hobby
+account's get RNNoise.
+
+A clip ElevenLabs cannot take (under 4.6 seconds) is denoised by RNNoise even on
+`premium`: Antiphony falls through for input a provider refuses, never for a
+failed call. If the platform cannot serve the class at all, it refuses the write
+with `PROCESSING_CLASS_UNAVAILABLE` rather than quietly downgrading.
 
 ## Client
 
 [`CreatePromptForm`](../../apps/web/src/components/features/prompt/CreatePromptForm.tsx)
-shows a "Remove background noise" toggle to Creator Pro accounts
-(`useViewerTier`) and the shared `FeatureUpsell` to everyone else. A
-submit-time `TIER_REQUIRED` (a plan lapsing mid-session) unticks the toggle and
-swaps in the upsell rather than showing an error.
+and the mobile composer show the "Remove background noise" toggle on every
+plan. The tier (`useViewerTier`) only changes its caption, and adds the shared
+`FeatureUpsell` for voice isolation under it for non-Creator Pro accounts.
 
 ## History
 
@@ -65,4 +77,5 @@ DID, and an org's DID is minted by its group host. What survives is claiming an
 
 ## Ties into
 
+`audio.noise-removal` (the free denoiser this replaces for Creator Pro) and
 `enrichment.transcription` (the same Antiphony processing pipeline).

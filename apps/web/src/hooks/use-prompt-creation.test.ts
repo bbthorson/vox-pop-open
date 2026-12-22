@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePromptCreation } from './use-prompt-creation';
-import { ApiError } from '@vox-pop/bff-client/client';
-import { TIER_REQUIRED } from 'shared/types/features';
 import { toast } from 'sonner';
 
 /**
@@ -146,29 +144,6 @@ describe('usePromptCreation', () => {
 
     expect(warning).toHaveBeenCalledWith(expect.stringContaining('it is on your profile'), expect.anything());
     expect(result.current.state.promptSubmitted).toBe(true);
-  });
-
-  it('turns a TIER_REQUIRED refusal into the upsell state, not an error, and keeps the recording', async () => {
-    mockApiPostData.mockRejectedValueOnce(
-      new ApiError(403, 'Noise removal is a Creator Pro feature.', {
-        code: TIER_REQUIRED,
-        feature: 'audio.voice-isolation',
-      }),
-    );
-    const { result } = renderHook(() => usePromptCreation());
-    await act(async () => {
-      result.current.actions.setDenoise(true);
-    });
-    const blob = new Blob(['x'], { type: 'audio/webm' });
-
-    await submit(result, blob);
-
-    expect(result.current.state.denoiseRefused).toBe(true);
-    expect(result.current.state.denoise).toBe(false);
-    expect(result.current.state.error).toBeNull();
-    expect(result.current.state.isLoading).toBe(false);
-    expect(result.current.state.audioBlob).toBe(blob);
-    expect(mockRouterPush).not.toHaveBeenCalled();
   });
 
   it('POSTs the Antiphony create shape ({title, text, embed}) with the ref Antiphony returned', async () => {

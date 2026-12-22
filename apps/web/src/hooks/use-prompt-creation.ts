@@ -3,8 +3,6 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import type { AudioEmbed } from 'shared/types/audio';
-import { TIER_REQUIRED } from 'shared/types/features';
-import { ApiError } from '@vox-pop/bff-client/client';
 
 // 1. State Interface and Action Types
 
@@ -21,15 +19,12 @@ interface PromptCreationState {
   promptSubmitted: boolean;
   newPromptId: string | null;
   setAsGreeting: boolean;
-  /** Ask Antiphony to denoise the prompt audio. Creator Pro (`audio.voice-isolation`). */
-  denoise: boolean;
   /**
-   * Set when the BFF refused `denoise` at submit with `TIER_REQUIRED`. The form
-   * pre-checks the tier with `useViewerTier`, but the two can disagree (a plan
-   * lapsing mid-session), and this is what lets the form show the upsell
-   * instead of echoing the server's 403 message.
+   * Ask Antiphony to denoise the prompt audio. Free on every plan; the BFF
+   * picks the denoiser from the plan (`audio.noise-removal`, and
+   * `audio.voice-isolation` for Creator Pro).
    */
-  denoiseRefused: boolean;
+  denoise: boolean;
   /**
    * Show the prompt on the creator's public profile. On by default; unticking
    * it publishes the prompt unlisted, so it is never on the profile at all
@@ -58,7 +53,6 @@ type PromptCreationAction =
   | { type: 'SET_DENOISE'; payload: boolean }
   | { type: 'SET_LISTED'; payload: boolean }
   | { type: 'SET_ORG'; payload: string | null }
-  | { type: 'DENOISE_REFUSED' }
   | { type: 'SUBMIT_PROMPT' }
   | { type: 'PROMPT_SUBMITTED'; payload: string }
   | { type: 'SET_ERROR'; payload: string | null }
@@ -80,7 +74,6 @@ const initialState: PromptCreationState = {
   newPromptId: null,
   setAsGreeting: false,
   denoise: false,
-  denoiseRefused: false,
   listed: true,
   orgId: null,
 };
@@ -115,10 +108,6 @@ function promptCreationReducer(state: PromptCreationState, action: PromptCreatio
       // Back to listed on every switch: a choice made for one context must not
       // carry into another whose rules differ.
       return { ...state, orgId: action.payload, listed: true };
-    case 'DENOISE_REFUSED':
-      // Untick it, so the next Publish goes through without it rather than
-      // hitting the same refusal. The recording and fields stay put.
-      return { ...state, isLoading: false, denoise: false, denoiseRefused: true, error: null };
     case 'SUBMIT_PROMPT':
       return { ...state, isLoading: true, error: null };
     case 'PROMPT_SUBMITTED':
@@ -379,13 +368,6 @@ export function usePromptCreation({
         Notification.requestPermission().catch(() => {});
       }
     } catch (error) {
-      // A paid-feature refusal is not a failure to report — it is an upsell.
-      // Branch on `code`, never on the message (server prose).
-      if (error instanceof ApiError && error.status === 403 && error.code === TIER_REQUIRED) {
-        toast.dismiss(toastId);
-        dispatch({ type: 'DENOISE_REFUSED' });
-        return;
-      }
       console.error('Error submitting prompt:', error);
       toast.error((error as Error).message || 'Failed to save prompt. Please try again.', { id: toastId });
       // Form stays mounted (no navigation has happened yet) — the

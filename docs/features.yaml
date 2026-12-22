@@ -258,37 +258,57 @@
   note: >-
     Antiphony's `trim` stage, which `POST /prompts` requests for every prompt
     (2026-11-07). It is the one edit nearly every take needs, in a creation flow
-    that deliberately has no editor. Free upstream, unlike denoise
-    (`audio.voice-isolation`), so it is not gated. Antiphony trims before it
+    that deliberately has no editor. Free upstream, unlike ElevenLabs voice
+    isolation (`audio.voice-isolation`), so it is not gated. Antiphony trims before it
     transcribes, and the read view resolves the audio URL and duration to the
     trimmed variant together, so captions stay in step. Prompts only for now;
     whether replies should be trimmed too is an open product question.
 
-- id: audio.voice-isolation
+- id: audio.noise-removal
   name: Noise removal
-  description: Strips background noise and room echo from a prompt's audio.
-  layer: hosted
+  description: Strips background noise from a prompt's audio, opted in per prompt, and from every reply.
+  layer: platform
   surfaces:
     - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
-    - apps/web/src/components/features/prompt/CreatePromptForm.tsx
     - apps/vox-pop-api/src/lib/reply-creation.ts
+    - apps/web/src/components/features/prompt/CreatePromptForm.tsx
+    - apps/mobile/app/prompts/new.tsx
+  status: shipped
+  paid: false
+  ties_into: [audio.voice-isolation]
+  note: >-
+    Antiphony's `denoise` stage in its `standard` class (RNNoise), free on
+    every plan since 2026-12-22 (specs/open-core-placement.md decision 3).
+    `lib/denoise-class.ts` sends `classes: { denoise: 'standard' }` for any
+    payer not on Creator Pro: the prompt's author, the prompt owner for a
+    reply, or the org for an org prompt and its replies.
+
+- id: audio.voice-isolation
+  name: Voice isolation
+  description: ElevenLabs voice isolation in place of standard noise removal, on a Creator Pro account's prompts and every reply to them.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/lib/denoise-class.ts
+    - apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+    - apps/vox-pop-api/src/lib/reply-creation.ts
+    - apps/web/src/components/features/prompt/CreatePromptForm.tsx
     - apps/mobile/app/prompts/new.tsx
   status: shipped
   paid: true
   tier: creator_pro
-  enforced_at: apps/vox-pop-api/src/adapters/inbound/rest/prompts.ts
+  enforced_at: apps/vox-pop-api/src/lib/denoise-class.ts
   rationale: compute_cost
-  ties_into: [enrichment.transcription]
+  ties_into: [audio.noise-removal, enrichment.transcription]
   doc: docs/features/audio-voice-isolation.md
   note: >-
-    Runs on Antiphony's processing pipeline (`processing.denoise` on post
-    create); nothing in this repo denoises. Gated 2026-09-24 on PROMPTS only:
-    `POST /prompts` refuses `processing.denoise` for a free account with
-    TierRequiredError. Replies are deliberately ungated — `reply-creation.ts`
-    opts every reply in, because a reply's author is the audience member (often
-    a phone caller on an 8kHz line) who can never be the payer, and that is the
-    audio that needs it most. The paid tier is also meant to carry the
-    "own your DID" upgrade once Antiphony can mint and hand over DIDs.
+    Antiphony's `denoise` stage in its `premium` class (ElevenLabs), requested
+    per post. Not a refusal since 2026-12-22: noise removal is free, and the
+    payer's plan picks the class (`lib/denoise-class.ts`). The payer is the
+    prompt's author, never the replier, so a Creator Pro account's replies are
+    isolated too and a Hobby account's get RNNoise. A clip ElevenLabs cannot
+    take (under 4.6 s) falls through to RNNoise upstream. The paid tier is also
+    meant to carry the "own your DID" upgrade once Antiphony can mint and hand
+    over DIDs.
 
 - id: enrichment.social-video
   name: Share video

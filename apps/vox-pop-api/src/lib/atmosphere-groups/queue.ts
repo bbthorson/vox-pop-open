@@ -14,6 +14,7 @@ import {
 } from '../ports/bindings.js';
 import { createGroupReplyRecord, ensureGroupReplySpace } from './client.js';
 import { restoreGroupSession, type GroupOAuthClientOptions } from './oauth.js';
+import { denoiseClassForOrg } from '../denoise-class.js';
 
 /**
  * Durable retry queue drain for org group replies written while the group
@@ -58,6 +59,9 @@ export async function drainOrgGroupWriteQueue(
     const items = await listOrgGroupWrites(orgId, 50);
     let drained = 0;
     let failed = 0;
+    // Queued org replies: the org pays, so its plan picks the denoiser. Read
+    // once per drain rather than per item.
+    const denoise = await denoiseClassForOrg(orgId);
 
     for (const item of items) {
         const parsed = QueuedGroupReplyPayloadSchema.safeParse(item.payload);
@@ -106,7 +110,7 @@ export async function drainOrgGroupWriteQueue(
                 cid: created.data.cid,
                 record: payload.record,
                 bytesFrom: 'upload',
-                processing: { transcribe: true, denoise: true },
+                processing: { transcribe: true, denoise: true, classes: { denoise } },
             },
             payload.idempotencyKey ? { idempotencyKey: payload.idempotencyKey } : undefined,
         );

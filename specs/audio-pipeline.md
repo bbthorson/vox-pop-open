@@ -114,9 +114,12 @@ CID. The only bytes this repo holds are staged uploads awaiting a bind (R2, see
 
 **Status:** Denoising is a stage of Antiphony's processing pipeline, requested per post
 with `processing: { denoise: true }` on create. Every reply opts in
-(`apps/vox-pop-api/src/lib/reply-creation.ts`, all tiers); prompts opt in only for Creator
-Pro accounts (`POST /api/v1/prompts`, `audio.voice-isolation`). Nothing in this repo
-touches the bytes. The rest of this section is the history of the in-repo version.
+(`apps/vox-pop-api/src/lib/reply-creation.ts`), and any prompt may (`POST /api/v1/prompts`).
+The payer's plan picks Antiphony's processing class
+(`apps/vox-pop-api/src/lib/denoise-class.ts`): `premium`, ElevenLabs voice isolation, for
+Creator Pro (`audio.voice-isolation`); `standard`, RNNoise, for everyone else
+(`audio.noise-removal`). A reply's payer is the prompt's owner. Nothing in this repo touches
+the bytes. The rest of this section is the history of the in-repo version.
 
 Silence **trimming** is the other byte-changing stage: every prompt asks for it at create
 (`trim: true`), replies do not. It is only ever requested at create. Trimming a published

@@ -1,5 +1,4 @@
 import type { BlobRef } from '@vox-pop/shared/types/blob';
-import { TIER_REQUIRED } from '@vox-pop/shared/types/features';
 import { ApiError } from './api-error';
 
 /**
@@ -210,27 +209,3 @@ export function describeCreatePromptError(error: unknown, phase: 'upload' | 'cre
     // No status at all — a DNS failure, an aeroplane-mode fetch, a timeout.
     return `No connection. ${kept} Try again when you're back online.`;
 }
-
-/**
- * Whether a failed publish was the noise-removal gate turning it away.
- *
- * `POST /prompts` answers a free account that asked for `processing.denoise`
- * with a 403 `TIER_REQUIRED` (`audio.voice-isolation`). The toggle is only
- * offered to Creator Pro, so this is the stale-tier case: the plan changed, or
- * the profile read was old. Branches on `code`, never on the message — the
- * same rule apps/web's `use-prompt-creation.ts` follows.
- *
- * Nothing was created, and the request released its idempotency key, so the
- * same draft can publish again without noise removal and keep its upload.
- */
-export function isDenoiseRefusal(error: unknown): boolean {
-    return error instanceof ApiError && error.status === 403 && error.code === TIER_REQUIRED;
-}
-
-/**
- * What the screen says after {@link isDenoiseRefusal}. Not a failure in the
- * usual sense, so it names the way forward rather than quoting the server: the
- * upsell renders where the switch was, and pressing the button again publishes.
- */
-export const DENOISE_REFUSED_MESSAGE =
-    "Noise removal needs Creator Pro, so this prompt wasn't published yet. Publish again to post it without noise removal. Your recording is saved on this phone.";

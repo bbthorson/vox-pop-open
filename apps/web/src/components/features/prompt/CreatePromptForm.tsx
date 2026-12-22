@@ -62,7 +62,6 @@ export default function CreatePromptForm({
     error,
     promptSubmitted,
     denoise,
-    denoiseRefused,
     listed,
     orgId,
   } = state;
@@ -92,9 +91,9 @@ export default function CreatePromptForm({
     const requested = new URLSearchParams(window.location.search).get("org");
     if (requested && orgs.some((o) => o.record.id === requested)) setOrgId(requested);
   }, [orgs, setOrgId]);
-  // Copy, not the gate: `POST /prompts` refuses `processing.denoise` for a
-  // free account server-side. This only decides whether to offer the toggle
-  // or the upsell, so nobody ticks a box that turns into a 403 at Publish.
+  // Copy, not a gate: noise removal is free, and the BFF picks the denoiser
+  // from the plan (`apps/vox-pop-api/src/lib/denoise-class.ts`). The tier only
+  // decides the caption, and whether to offer voice isolation as an upgrade.
   const { isCreatorPro, isLoading: tierLoading } = useViewerTier();
   // Whether the chosen org lets its prompts be unlisted. Until it answers the
   // choice is not offered, so nobody unticks a box the BFF will refuse.
@@ -512,11 +511,11 @@ export default function CreatePromptForm({
             </label>
             )}
 
-            {/* Noise removal (`audio.voice-isolation`). Creator Pro gets the
-                toggle; everyone else gets the upsell in its place — also after
-                a submit-time refusal, when the tier read was stale. */}
+            {/* Noise removal, on every plan (`audio.noise-removal`). Creator Pro's
+                runs as voice isolation (`audio.voice-isolation`); everyone else
+                sees that offered under the toggle. */}
             {!tierLoading && (
-              isCreatorPro && !denoiseRefused ? (
+              <>
                 <label className="flex cursor-pointer items-start gap-3">
                   <input
                     type="checkbox"
@@ -528,13 +527,14 @@ export default function CreatePromptForm({
                   <div>
                     <p className="text-sm font-medium text-foreground">Remove background noise</p>
                     <p className="text-xs text-muted-foreground">
-                      Strips room echo and background noise from your recording after it is published.
+                      {isCreatorPro
+                        ? "Isolates your voice from room echo and background noise after it is published. Replies get the same."
+                        : "Strips background noise from your recording after it is published. Replies get the same."}
                     </p>
                   </div>
                 </label>
-              ) : (
-                <FeatureUpsell feature="audio.voice-isolation" variant="inline" />
-              )
+                {!isCreatorPro && <FeatureUpsell feature="audio.voice-isolation" variant="inline" />}
+              </>
             )}
 
             {/* Submit */}

@@ -29,9 +29,8 @@ interface CreatePromptInput {
      */
     idempotencyKey: string;
     /**
-     * Ask Antiphony to strip background noise (`audio.voice-isolation`,
-     * Creator Pro). The BFF refuses it for a free account with a 403
-     * `TIER_REQUIRED`; the toggle that sets this is copy, not the gate.
+     * Ask Antiphony to strip background noise (`audio.noise-removal`). Free on
+     * every plan; the BFF picks the denoiser from the plan.
      */
     denoise?: boolean;
 }

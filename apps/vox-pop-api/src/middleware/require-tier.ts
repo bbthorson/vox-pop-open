@@ -70,7 +70,7 @@ const UPSELL_COPY: Record<FeatureId, string> = {
     'enrichment.ai-metadata':
         'AI summaries and insights are a Creator Pro feature. Upgrade to get sentiment, energy, and tags on every reply.',
     'audio.voice-isolation':
-        'Noise removal is a Creator Pro feature. Upgrade to strip background noise and room echo from your prompts.',
+        'Voice isolation is a Creator Pro feature. Upgrade to get ElevenLabs voice isolation in place of standard noise removal.',
     'mobile.capture-all-calling':
         'Capture-all calling is a Creator Pro feature. Upgrade to turn every missed call into a screened voicemail.',
     'mobile.scheduled-callbacks':

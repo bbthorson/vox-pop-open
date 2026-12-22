@@ -17,7 +17,7 @@ describe('FeatureUpsell', () => {
     it('renders the inline variant with coming-soon copy', () => {
         render(<FeatureUpsell feature="audio.voice-isolation" variant="inline" />);
 
-        expect(screen.getByText(/Noise removal is part of/)).toBeDefined();
+        expect(screen.getByText(/Voice isolation is part of/)).toBeDefined();
         expect(screen.getByText(/\(coming soon\)\./)).toBeDefined();
         const link = screen.getByRole('link', { name: 'Creator Pro' });
         expect(link.getAttribute('href')).toBe(`${APP_CONFIG.PUBLIC_BASE_URL}/pricing`);

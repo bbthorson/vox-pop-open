@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { z } from 'zod';
 import { XRPC_NSID } from 'shared/nsid';
-import { TierRequiredErrorSchema } from 'shared/types/features';
 import { AntiphonyPromptSummarySchema } from '../../../lib/antiphony-post-view.js';
 import { ViewerState } from '../../../lib/openapi-components.js';
 import { ProfileViewPublic, PromptViewPublic } from '../../../lib/public-views.js';
@@ -466,56 +465,66 @@ function fakePost(overrides: Parameters<typeof makeAntiphonyPost>[0] = {}) {
 const HYDRATED_AUTHOR = { id: 'author-1', handle: 'author1' };
 
 /*
- * `audio.voice-isolation`: prompt creation is free, denoising the prompt audio
- * is Creator Pro. The gate is on the opt-in, so the assertions come in a pair
- * with a third that matters as much — a free account that does NOT ask for
- * denoise still creates its prompt without a tier read at all.
+ * Noise removal is free on every plan; the plan picks Antiphony's processing
+ * class (`lib/denoise-class.ts`): `premium` (ElevenLabs, `audio.voice-isolation`)
+ * for Creator Pro, `standard` (RNNoise, `audio.noise-removal`) for everyone else.
+ * Nothing is refused any more, so the pair of class assertions comes with a
+ * third that matters as much: no denoise asked for means no tier read at all.
  */
-describe('POST /api/v1/prompts — denoise gate', () => {
+describe('POST /api/v1/prompts — denoise class', () => {
     const denoiseBody = { text: 'What should we build next?', processing: { denoise: true } };
     const profile = (tier: 'free' | 'creator_pro') =>
         makeProfile({ id: 'u-1', handle: 'u1', displayName: 'U', tier });
+    const sentProcessing = (processing: object) =>
+        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
+            expect.anything(),
+            {
+                type: 'procedure',
+                nsid: XRPC_NSID.CreatePost,
+                input: expect.objectContaining({ processing }),
+            },
+            expect.anything(),
+            expect.anything(),
+        );
 
-    it('refuses a free account with TierRequiredError, before any Antiphony write', async () => {
+    it('denoises a free account with the standard class instead of refusing', async () => {
         vi.mocked(loadUserProfile).mockResolvedValue(profile('free'));
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
 
         const res = await app().request('/api/v1/prompts', jsonInit(denoiseBody));
 
-        expect(res.status).toBe(403);
-        const body = await res.json();
-        // Same contract every other gate satisfies (require-tier.test.ts).
-        expect(TierRequiredErrorSchema.parse(body.error).feature).toBe('audio.voice-isolation');
-        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
-        // A refused request must not pin its idempotency key as in-flight.
-        expect(failIdempotency).toHaveBeenCalled();
+        expect(res.status).toBe(200);
+        sentProcessing({ denoise: true, transcribe: true, trim: true, classes: { denoise: 'standard' } });
     });
 
-    it('fails closed: no profile reads as free', async () => {
+    it('reads a missing profile as free: standard', async () => {
         vi.mocked(loadUserProfile).mockResolvedValue(null);
+        vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
 
         const res = await app().request('/api/v1/prompts', jsonInit(denoiseBody));
 
-        expect(res.status).toBe(403);
-        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
+        expect(res.status).toBe(200);
+        sentProcessing({ denoise: true, transcribe: true, trim: true, classes: { denoise: 'standard' } });
     });
 
-    it('forwards processing.denoise to Antiphony for creator_pro', async () => {
+    it('asks for the premium class for creator_pro', async () => {
         vi.mocked(loadUserProfile).mockResolvedValue(profile('creator_pro'));
         vi.mocked(callAntiphonyXrpc).mockResolvedValue(createdPost('p1'));
 
         const res = await app().request('/api/v1/prompts', jsonInit(denoiseBody));
 
         expect(res.status).toBe(200);
-        expect(callAntiphonyXrpc).toHaveBeenCalledWith(
-            expect.anything(),
-            {
-                type: 'procedure',
-                nsid: XRPC_NSID.CreatePost,
-                input: expect.objectContaining({ processing: { denoise: true, transcribe: true, trim: true } }),
-            },
-            expect.anything(),
-            expect.anything(),
+        sentProcessing({ denoise: true, transcribe: true, trim: true, classes: { denoise: 'premium' } });
+    });
+
+    it('refuses a client that names a class itself', async () => {
+        const res = await app().request(
+            '/api/v1/prompts',
+            jsonInit({ text: 'hi', processing: { denoise: true, classes: { denoise: 'premium' } } }),
         );
+
+        expect(res.status).toBe(400);
+        expect(callAntiphonyXrpc).not.toHaveBeenCalled();
     });
 
     it('does not read the tier when denoise is not requested (prompt creation stays free)', async () => {

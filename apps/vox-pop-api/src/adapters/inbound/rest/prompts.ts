@@ -10,7 +10,6 @@ import {
     postIdFromUri,
 } from '../../../lib/antiphony-post-view.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
-import { checkCreatorPro } from '../../../middleware/require-tier.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { getAntiphonyPost, listAntiphonyPosts } from '../../../lib/antiphony-client.js';
 import {
@@ -38,6 +37,7 @@ import {
     getOrgSettings,
 } from '../../../lib/ports/bindings.js';
 import { organizationService } from '../../../lib/ports/bindings-identity.js';
+import { denoiseClassForOrg, denoiseClassForUser } from '../../../lib/denoise-class.js';
 import {
     checkIdempotency,
     saveIdempotencyResult,
@@ -141,6 +141,8 @@ const createRouteDef = createAppRoute({
         'Creates a `dev.antiphony.audio.post` with no `reply` reference, authored by the viewer. ' +
         'Use `POST /api/v1/replies` to reply to an existing prompt or reply. Every prompt is opted into ' +
         'Antiphony transcription and silence trimming; `processing.denoise` is the only stage a caller chooses. ' +
+        'Noise removal is free on every plan: Creator Pro gets ElevenLabs voice isolation, every other plan RNNoise ' +
+        '(an org prompt follows the org\'s plan). ' +
         '`visibility: "unlisted"` keeps it off the creator\'s public profile from the start (see ' +
         '`PATCH /prompts/{postId}/visibility`). Supports `Idempotency-Key`.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
@@ -159,7 +161,7 @@ const createRouteDef = createAppRoute({
         400: errorResponse('Validation failed, or the body carries a reply reference'),
         401: errorResponse('Not authenticated'),
         403: errorResponse(
-            '`processing.denoise` requested by an account without Creator Pro (`TIER_REQUIRED`, feature `audio.voice-isolation`), or Antiphony rejected the write',
+            'Not a member of the organization named, or Antiphony rejected the write',
         ),
         404: errorResponse('Antiphony rejected the write'),
         409: errorResponse('Idempotency conflict — prior request still in flight'),
@@ -217,24 +219,18 @@ app.openapi(createRouteDef, async (c) => {
         }
     }
 
-    // Denoise is the paid half of this route (`audio.voice-isolation`,
-    // `docs/features.yaml`): prompt creation itself is free by policy, so the
-    // gate is on the opt-in, not on the route. Checked here, after validation
-    // and before the Antiphony write — this is where the spend is committed.
-    // `checkCreatorPro` refuses any tier but `creator_pro` (missing profile
-    // included) with `TierRequiredError`.
-    //
-    // Replies are NOT gated the same way: `reply-creation.ts` opts every reply
-    // into denoise regardless of tier. A reply's author is the audience member
-    // (often a phone caller), who can never be the one paying, and telephony
-    // audio is what needs denoise most.
-    if (postInput.processing?.denoise) {
-        const refusal = await checkCreatorPro(c, 'audio.voice-isolation');
-        if (refusal) {
-            await failIdempotency(c, uid);
-            return c.json(refusal.body, refusal.status);
-        }
-    }
+    // Noise removal is free; the denoiser is not. `processing.denoise` is
+    // honoured on every plan, and the payer's plan picks the class Antiphony
+    // runs (`lib/denoise-class.ts`): `premium` (ElevenLabs voice isolation,
+    // `audio.voice-isolation`) only for a `creator_pro` account, `standard`
+    // (RNNoise, `audio.noise-removal`) for everyone else, missing profile
+    // included. An org prompt follows the org's plan, not the member's. The
+    // spend is committed by the Antiphony write below, so this is where it is
+    // decided. Replies follow the prompt owner's plan the same way
+    // (`lib/reply-creation.ts`).
+    const denoiseClass = postInput.processing?.denoise
+        ? await (orgId ? denoiseClassForOrg(orgId) : denoiseClassForUser(uid))
+        : undefined;
 
     // `actingIdentity` rather than a bare `actingActor` — this is a post CREATE,
     // so it also asserts the author's AT Proto DID when they have one linked.
@@ -262,7 +258,12 @@ app.openapi(createRouteDef, async (c) => {
     // peaks left describing the untrimmed take.
     const body = {
         ...postInput,
-        processing: { ...postInput.processing, transcribe: true, trim: true },
+        processing: {
+            ...postInput.processing,
+            transcribe: true,
+            trim: true,
+            ...(denoiseClass ? { classes: { denoise: denoiseClass } } : {}),
+        },
     };
 
     const orgGroup = orgId ? await getOrgGroup(orgId) : null;

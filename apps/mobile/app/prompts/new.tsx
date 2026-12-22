@@ -266,10 +266,13 @@ export default function NewPromptScreen() {
                                         </Text>
                                     </View>
 
-                                    {/* Noise removal (`audio.voice-isolation`). Nothing
-                                        while the tier is unknown, so a Creator Pro
-                                        account never flashes the upsell. */}
-                                    {denoiseOffer === 'toggle' ? (
+                                    {/* Noise removal, on every plan (`audio.noise-removal`);
+                                        Creator Pro's runs as voice isolation
+                                        (`audio.voice-isolation`). Nothing while the tier
+                                        is unknown, so a Creator Pro account never
+                                        flashes the upsell. */}
+                                    {denoiseOffer !== 'loading' ? (
+                                        <View className="gap-3">
                                         <View className="flex-row items-start gap-3">
                                             <Switch
                                                 accessibilityLabel="Remove background noise"
@@ -284,17 +287,20 @@ export default function NewPromptScreen() {
                                                     Remove background noise
                                                 </Text>
                                                 <Text className="text-xs text-muted-foreground">
-                                                    Strips room echo and background noise from your
-                                                    recording after it is published.
+                                                    {denoiseOffer === 'isolation'
+                                                        ? 'Isolates your voice from room echo and background noise after it is published. Replies get the same.'
+                                                        : 'Strips background noise from your recording after it is published. Replies get the same.'}
                                                 </Text>
                                             </View>
                                         </View>
-                                    ) : denoiseOffer === 'upsell' ? (
-                                        <FeatureUpsell
-                                            feature="audio.voice-isolation"
-                                            variant="inline"
-                                            testID="prompt-denoise-upsell"
-                                        />
+                                        {denoiseOffer === 'standard' ? (
+                                            <FeatureUpsell
+                                                feature="audio.voice-isolation"
+                                                variant="inline"
+                                                testID="prompt-denoise-upsell"
+                                            />
+                                        ) : null}
+                                        </View>
                                     ) : null}
 
                                     <Button

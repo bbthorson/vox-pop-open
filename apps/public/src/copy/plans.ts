@@ -54,7 +54,11 @@ const FEATURES = {
     dedicatedPhone: f('Dedicated phone hotline', 'A dial-in number for listeners to call or text. One included with Creator Pro; additional numbers, and numbers on the free tier, are charged separately'),
     smsReplyBack: f('SMS reply-back from dashboard', 'Send up to 200 text replies per month straight from your inbox'),
     // Not "studio-quality": the adjective is banned by docs/voice.md § 6.
-    audioDenoising: f('Noise removal', 'Background noise, hum and room echo removed by Antiphony’s audio processing'),
+    // Two rows because the two denoisers cost different amounts: RNNoise is
+    // free to run, ElevenLabs voice isolation is billed per minute
+    // (docs/feature-gates.md § Two tracks: individual plans charge for cost).
+    noiseRemoval: f('Noise removal', 'Background noise and hum removed from prompts and replies by Antiphony’s audio processing'),
+    audioDenoising: f('Voice isolation', 'ElevenLabs voice isolation in place of standard noise removal, for prompts and their replies'),
     // Scores only: Clef cannot write text, so summaries and quotes were dropped
     // on 2026-10-07 (#1043). See docs/features/enrichment-ai-metadata.md.
     aiScoring: f('AI reply scoring', 'Sentiment, energy and engagement scores on every reply'),
@@ -108,6 +112,7 @@ const PLANS: Plan[] = [
             included(FEATURES.widgetEmbed),
             included(FEATURES.smsVerification),
             included(FEATURES.basicTranscriptions),
+            included(FEATURES.noiseRemoval),
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
@@ -138,6 +143,7 @@ const PLANS: Plan[] = [
             included(FEATURES.widgetEmbed),
             included(FEATURES.smsVerification),
             included(FEATURES.basicTranscriptions),
+            included(FEATURES.noiseRemoval),
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
@@ -171,6 +177,7 @@ const PLANS: Plan[] = [
             included(FEATURES.widgetEmbed),
             included(FEATURES.smsVerification),
             included(FEATURES.basicTranscriptions),
+            included(FEATURES.noiseRemoval),
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),
@@ -211,6 +218,7 @@ const PLANS: Plan[] = [
             included(FEATURES.widgetEmbed),
             included(FEATURES.smsVerification),
             included(FEATURES.basicTranscriptions),
+            included(FEATURES.noiseRemoval),
             included(FEATURES.basicCrm),
             included(FEATURES.audioPlayback),
             included(FEATURES.publicProfile),

@@ -4,8 +4,6 @@ import { ApiError } from './api-error';
 import {
     canSubmitPrompt,
     createPromptReducer,
-    DENOISE_REFUSED_MESSAGE,
-    isDenoiseRefusal,
     describeCreatePromptError,
     initialCreatePromptState,
     isSubmitting,
@@ -230,28 +228,5 @@ describe('describeCreatePromptError', () => {
         expect(
             describeCreatePromptError(new ApiError('File too large (max 25MB)', 400), 'upload'),
         ).toContain('File too large (max 25MB)');
-    });
-});
-
-describe('isDenoiseRefusal', () => {
-    it('recognises the noise-removal gate by its code', () => {
-        expect(isDenoiseRefusal(new ApiError('Creator Pro required', 403, 'TIER_REQUIRED'))).toBe(true);
-    });
-
-    it('ignores a 403 without the code, whatever its message says', () => {
-        // The message is server prose; a different gate (or a reworded one)
-        // must still reach `describeCreatePromptError` and be quoted.
-        expect(isDenoiseRefusal(new ApiError('TIER_REQUIRED', 403))).toBe(false);
-        expect(isDenoiseRefusal(new ApiError('Forbidden', 403, 'FORBIDDEN'))).toBe(false);
-    });
-
-    it('ignores the code on any other status, and non-API errors', () => {
-        expect(isDenoiseRefusal(new ApiError('x', 400, 'TIER_REQUIRED'))).toBe(false);
-        expect(isDenoiseRefusal(new Error('TIER_REQUIRED'))).toBe(false);
-    });
-
-    it('tells the creator the recording is safe and how to go on', () => {
-        expect(DENOISE_REFUSED_MESSAGE).toMatch(/saved on this phone/);
-        expect(DENOISE_REFUSED_MESSAGE).toMatch(/publish again/i);
     });
 });

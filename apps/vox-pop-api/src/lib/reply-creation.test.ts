@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Context } from 'hono';
+import { makeProfile } from '../testing/factories.js';
 import { XRPC_NSID } from 'shared/nsid';
 import type { AntiphonyPostView } from './antiphony-post-view.js';
 
@@ -435,11 +436,35 @@ describe('createReplyOrchestrated', () => {
             expect.objectContaining({
                 type: 'procedure',
                 nsid: XRPC_NSID.CreatePost,
-                input: expect.objectContaining({ processing: { transcribe: true, denoise: true } }),
+                input: expect.objectContaining({
+                    processing: { transcribe: true, denoise: true, classes: { denoise: 'standard' } },
+                }),
             }),
             expect.anything(),
             expect.anything(),
         );
+    });
+
+    // The prompt owner pays for its replies, so their plan picks the denoiser
+    // (lib/denoise-class.ts); the replier's plan never matters.
+    it.each([
+        ['creator_pro', 'premium'],
+        ['free', 'standard'],
+    ] as const)("denoises a reply to a %s owner's prompt with the %s class", async (tier, denoise) => {
+        vi.mocked(loadUserProfile).mockImplementation(async (uid: string) =>
+            uid === 'prompt-author' ? makeProfile({ id: uid, handle: 'owner', displayName: 'Owner', tier }) : null,
+        );
+        vi.mocked(getAntiphonyPost).mockResolvedValueOnce({ ok: true, status: 200, data: promptView() });
+        vi.mocked(callAntiphonyXrpc).mockResolvedValueOnce(createdPost('r-new'));
+
+        await createReplyOrchestrated(fakeContext(), {
+            authorUid: 'responder-uid',
+            parentPostId: 'p1',
+            text: 'here is my answer',
+        });
+
+        const input = vi.mocked(callAntiphonyXrpc).mock.calls[0]![1] as { input?: { processing?: unknown } };
+        expect(input.input?.processing).toEqual({ transcribe: true, denoise: true, classes: { denoise } });
     });
 
     // ---- People projection (F5). Maintained here because this orchestrator is

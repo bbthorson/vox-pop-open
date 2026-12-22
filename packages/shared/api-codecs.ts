@@ -27,10 +27,11 @@ export const CreateAudioPostRequestSchema = z.object({
    * Opt-in audio processing, forwarded to Antiphony's create as-is.
    *
    * Deliberately narrower than Antiphony's own processing request: only
-   * `denoise` is accepted, because it is the one stage this app exposes and
-   * the one it gates (`audio.voice-isolation`, Creator Pro — the BFF refuses a
-   * free account with `TierRequiredError`). `.strict()` so an unexposed stage
-   * (`waveform`) is a 400 rather than a silently-forwarded spend.
+   * `denoise` is accepted, because it is the one stage this app exposes. Free
+   * on every plan; the BFF picks which denoiser from the payer's plan
+   * (`apps/vox-pop-api/src/lib/denoise-class.ts`), so a client cannot name
+   * Antiphony's `classes`. `.strict()` so an unexposed stage (`waveform`) or a
+   * class is a 400 rather than a silently-forwarded spend.
    *
    * `transcribe` and `trim` are not here because they are not choices: the
    * BFF's `POST /prompts` sets both on every prompt, and `reply-creation.ts`
