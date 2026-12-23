@@ -22,6 +22,7 @@ These documents describe work that has **fully shipped**. They are preserved so 
 | [`cloud-functions.md`](cloud-functions.md) | Legacy Cloud Functions architecture (`functions/` deleted 2026-08-15; enrichment moved into BFF). |
 | [`dashboard-list-controls.md`](dashboard-list-controls.md) | Sort and filter controls design for dashboard feeds. |
 | [`decoupling-migration.md`](decoupling-migration.md) | Phase-by-phase migration plan for extracting core-api and Hono services. |
+| [`embed-open-source-mirror.md`](embed-open-source-mirror.md) | The one-way public mirror of the embed widget (`bbthorson/vox-pop-embed`), 2026-10-18. Retired 2026-12-23 when the whole monorepo went public. |
 | [`handle-rename-orphan-fix.md`](handle-rename-orphan-fix.md) | Fixed orphaned handle documents on rename via atomic deletes. |
 | [`organizations-2026-09.md`](organizations-2026-09.md) | The org design before 2026-10-11 (app-only orgs, the shared-audience model, the 2026-08 spaces research). Superseded by `specs/organizations.md`. |
 | [`people-enrichment-split.md`](people-enrichment-split.md) | Data separation design for CRM notes, tags, and identity merges. |

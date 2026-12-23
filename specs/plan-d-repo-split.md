@@ -8,8 +8,12 @@ last_validated: 2026-07-16
 > **Update 2026-10-18:** the `vox-pop-core` mirror this plan describes was never
 > built (the sync it assumes does not exist). The one public mirror is
 > `bbthorson/vox-pop-embed`, for the embed widget only; see
-> [`drafts/embed-open-source-mirror.md`](drafts/embed-open-source-mirror.md).
+> [`archive/embed-open-source-mirror.md`](archive/embed-open-source-mirror.md).
 > Read the `vox-pop-core` passages below as history.
+>
+> **Update 2026-12-23:** the whole monorepo is public now
+> (`bbthorson/vox-pop-open`), so the embed mirror is retired and the split this
+> plan describes has no publishing reason left.
 
 > **Status:** parked — gated on Plan A and on a real trigger · **Scope:** private
 > `vox-pop` monorepo + the package-publishing setup.

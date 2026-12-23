@@ -41,7 +41,8 @@ can be either.
 
 ## 3. Rules
 
-1. **Nothing already published moves.** The repo is public under MIT (`LICENSE`), so every built
+1. **Nothing already published moves.** The repo is public under MIT (`LICENSE`) since 2026-12-23,
+   when it moved to `bbthorson/vox-pop-open` with its history trimmed to 2026-04-12, so every built
    feature, the organization features included, stays open. Proprietary code only ever comes from
    new work. This is OCV's firmest rule and plain good faith: a fork of today's tree keeps
    everything in it anyway.

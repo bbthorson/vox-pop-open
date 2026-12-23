@@ -11,9 +11,9 @@
 # `Expires`, re-check the contact address still reaches someone) before the
 # date below, and keep it in step with `docs/SECURITY.md`.
 #
-# No `Policy:` field: the only policy document is `docs/SECURITY.md`, and this
-# repo is private, so a link to it 404s for exactly the people reading this
-# file. Add `Policy:` back only for a page researchers can open.
+# No `Policy:` field yet. The policy is `docs/SECURITY.md`, now readable in the
+# public repo; add `Policy:` pointing at it (or at a voxpop.audio page) once the
+# repository's final URL is settled.
 
 Contact: mailto:security@voxpop.audio
 Expires: 2027-09-01T00:00:00.000Z

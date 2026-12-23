@@ -72,7 +72,7 @@ updates:
     # `open-pull-requests-limit: 0` (below) is GitHub's documented switch for
     # "security updates only": it stops version-update PRs and leaves security
     # PRs, which have their own fixed limit, untouched. The reason is money,
-    # not noise. This repo is private, so every Actions minute is billed, and
+    # not noise. While this repo was private, every Actions minute was billed, and
     # every Dependabot PR pays for a full CI run (four jobs, ~17 min) plus
     # another on master after the merge. Measured for October 2026, npm
     # version updates cost ~164 min and security updates ~193 min, against a

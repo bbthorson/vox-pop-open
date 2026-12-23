@@ -179,7 +179,7 @@ nothing on workerd can read Secret Manager. Provision the second from the first
 without the value passing through a terminal:
 
 ```bash
-gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple | gh secret set DATABASE_URL --repo bbthorson/vox-pop --env production
+gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple | gh secret set DATABASE_URL --repo bbthorson/vox-pop-open --env production
 ```
 
 ### The incident this is written from

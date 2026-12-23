@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-12-18
+last_validated: 2026-12-23
 ---
 
 # Public API versioning and stability
@@ -24,14 +24,13 @@ its own webhook token rather than a bearer), and the three calls the embed
 widget makes (`getPrompt`, `getPublicProfile`, `uploadPendingAudio`). For a flagged `optionalAuth()` route only the anonymous
 call is covered; its first-party bearer branch is not part of the contract.
 
-The open-source embed (`apps/embed`, with `packages/brand-ui`, published as the
-one-way mirror [bbthorson/vox-pop-embed](https://github.com/bbthorson/vox-pop-embed);
-see `specs/drafts/embed-open-source-mirror.md`) may name only covered paths. `apps/vox-pop-api/src/embed-public-surface.test.ts` fails the
+The embed (`apps/embed`, with `packages/brand-ui`) is a third-party-facing
+client and may name only covered paths. `apps/vox-pop-api/src/embed-public-surface.test.ts` fails the
 build if its source names any other `/api/v1/` path.
 
 Outside readers see this policy at `/developers/versioning` on apps/public
-(`apps/public/src/pages/developers/versioning.astro`), because this repo is
-private. Change the two together.
+(`apps/public/src/pages/developers/versioning.astro`), which is where API
+consumers look. Change the two together.
 
 **The internal `apps/vox-pop-api/openapi.json` carries no stability promise.**
 Its own description says so. A change to an operation outside the public

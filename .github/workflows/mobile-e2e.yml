@@ -13,8 +13,8 @@ name: Mobile E2E
 # this to the ruleset; if it ever needs to gate merges, move the path filter into
 # the job (the pattern ci.yml uses) first.
 #
-# 💸 OPT-IN, BECAUSE IT IS EXPENSIVE. This repo is private, so every runner
-# minute is billed, and one run is ~25 minutes when it works and 40 when it does
+# 💸 OPT-IN, BECAUSE IT IS EXPENSIVE. It was made opt-in while this repo was
+# private and every runner minute was billed. One run is ~25 minutes when it works and 40 when it does
 # not. It first ran on push, on every matching PR and nightly: 14 runs, ~525
 # minutes and zero passes in its first two days (2026-10-15/16), because the
 # emulator never finished booting and nothing timed the wait out. So it runs

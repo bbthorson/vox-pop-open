@@ -106,8 +106,7 @@ through a path alias rather than a package dependency.
 
 ## Source
 
-This app is open-sourced as a one-way mirror,
-[bbthorson/vox-pop-embed](https://github.com/bbthorson/vox-pop-embed). The
-private Vox Pop monorepo is the source of truth. Issues are welcome on the
-mirror; pull requests are re-applied upstream with credit and come back in the
-next sync.
+This app is MIT and lives here, in the public Vox Pop monorepo. Issues and
+pull requests for it are welcome on this repo. (It was once published as a
+one-way mirror, `bbthorson/vox-pop-embed`; that mirror is retired now that the
+whole monorepo is public.)

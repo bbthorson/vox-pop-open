@@ -1,7 +1,7 @@
 # Embed Widget Carve-Out — Design Sketch
 
 > **Status:** Phase 1 shipped — `apps/embed/` (Vite + React) and `packages/brand-ui/` (shared UI) both exist. Phases 2–4 deferred.
-> **Owner:** Open-core work. ~~The embed bundle ships alongside `vox-pop-core`~~ — superseded 2026-10-18: the embed is published as its own one-way mirror, `bbthorson/vox-pop-embed`. See [`embed-open-source-mirror.md`](embed-open-source-mirror.md); the publishing parts of this sketch no longer apply.
+> **Owner:** Open-core work. ~~The embed bundle ships alongside `vox-pop-core`~~ — superseded 2026-10-18: the embed is published as its own one-way mirror, `bbthorson/vox-pop-embed`. See [`../archive/embed-open-source-mirror.md`](../archive/embed-open-source-mirror.md); the publishing parts of this sketch no longer apply. Since 2026-12-23 the whole monorepo is public and the mirror is retired.
 > **Scope:** `apps/embed/` workspace, `packages/brand-ui/` (shared UI), plus minimal apps/web changes.
 
 ---
