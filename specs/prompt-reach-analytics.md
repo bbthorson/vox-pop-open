@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-05
+last_validated: 2026-12-23
 ---
 
 # Spec: Prompt reach — views, listens, and a real performance panel
@@ -10,7 +10,8 @@ last_validated: 2026-11-05
 > Analytics Engine trend, unfurls) are still design — see § 13 for what each
 > still needs and § 13.2 for exactly what landed.
 >
-> **Revalidated 2026-11-05 against the tree.** Phase 1 is as § 13.2 describes.
+> **Revalidated 2026-12-23 against the tree** (previously 2026-11-05; nothing
+> about reach has moved between the two). Phase 1 is as § 13.2 describes.
 > Phases 2–4 have not started: no client sends `kind: 'listen'`, there is no
 > Analytics Engine binding in `apps/vox-pop-api/wrangler.jsonc`, nothing counts
 > OG renders, and `apps/embed` sends no reach beacon of any kind. §§ 1–12 are
@@ -40,7 +41,7 @@ neither. Reply count on its own is a vanity number.
 ### 1.1 The schema already has the hole
 
 `packages/shared/types/views.ts`, as it was before phase 1 (today the two
-fields are `.optional()`, at lines 204–205, for the reason § 13.2 gives):
+fields are `.optional()`, at lines 211–212, for the reason § 13.2 gives):
 
 ```ts
 analytics: z.object({
@@ -455,7 +456,7 @@ additive and independently droppable.
 | `analytics` populated at last | `packages/bff-client/antiphony-view-adapter.ts` |
 | The client beacon | `apps/public/src/lib/reach.ts` |
 | The § 10 display rules | `packages/shared/types/prompt-performance.ts` |
-| The panel section | `apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx` |
+| The panel section | `apps/web/src/components/features/dashboard/panels/PromptDetailPanel.tsx`, and since then `apps/mobile/src/components/PromptPerformance.tsx` |
 
 Three things came out differently from the design above, all of them tightenings:
 
@@ -496,7 +497,7 @@ is never counted. `https://embed.voxpop.audio` is already in the BFF's
 - ✅ `antiphony-view-adapter.ts`'s F4 comment corrected; it now says which half
   of `analytics` is live and which is still F4's.
 - ☐ AE adapter (phase 3) must ship with its memory twin so `npm run dev:stack`
-  still needs nothing but Node 22.
+  still needs nothing but Node 26.
 - **Antiphony needs no change, for any phase.** Verified, not assumed: the
   beacon only reads the existing `GET /api/v1/posts/{postId}`, and nothing in
   `packages/shared/types/` is `.strict()`, so the BFF extending the post view

@@ -7,10 +7,10 @@ Vox Pop telephony service — tier-2 backend that owns Twilio integration.
 Per [`specs/data-separation.md`](../../specs/data-separation.md) § 5,
 telephony is a **tier-2 service**: it owns one concern (Twilio / phone
 integration) and persists canonical state by HTTP-calling the **Vox Pop
-BFF** (`@vox-pop/api`), which is its only upstream. It is **proprietary**
-(private monorepo only) — the open core lives in the standalone
-[`bbthorson/antiphony`](https://github.com/bbthorson/antiphony) repo, not
-here. (`apps/core-api` + `packages/core` were deleted in Stream 4 E2;
+BFF** (`@vox-pop/api`), which is its only upstream. It is MIT, like the rest
+of this repo (`specs/open-core-placement.md`); the audio platform lives in the
+standalone [`bbthorson/antiphony`](https://github.com/bbthorson/antiphony)
+repo, not here. (`apps/core-api` + `packages/core` were deleted in Stream 4 E2;
 telephony's last `CORE_API_BASE_URL` call went with them in Stream 4 F7 C.)
 
 Owned concerns:

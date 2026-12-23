@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-05
+last_validated: 2026-12-23
 ---
 
 # Deploying the BFF by hand
@@ -23,6 +23,9 @@ deployed by hand in July 2026 and then drifted four merged PRs behind master
 before anyone noticed. The gap this file fills is the one a workflow cannot
 cover — **the workflow itself not running.** GitHub Actions has been blocked
 account-wide twice on the Actions minutes quota, each time for several days.
+That was while this repo was private and its minutes were billed; it has been
+public since 2026-12-23, where standard runners are free. What is left to plan
+for is an outage of Actions itself.
 
 ### What you can ship while Actions is down
 
@@ -36,8 +39,8 @@ prevent.
 
 ## The deploy
 
-`deploy_bff` runs five steps, and a hand deploy runs the same five. The
-migration step is the one people skip: when the workflow does not run, its
+A hand deploy follows `deploy_bff`: build, check the bundle, migrate, upload,
+then verify (§ Verify). The migration step is the one people skip: when the workflow does not run, its
 migration step does not run either.
 
 ```bash
@@ -103,10 +106,18 @@ propagation lags the upload. Check the **canonical** origin, not
 Custom Domain were misattached or its DNS record removed, which is the failure
 that takes every client down at once.
 
+The workflow then checks that sign-in codes can be sent. By hand, read the same
+`/health` response and confirm it contains `"twilioVerify":{"configured":true}`.
+The workflow also posts an unassigned 555 number to `/api/v1/auth/otp/send` and
+expects a 400 `SMS_INVALID_NUMBER`, which proves the Twilio secrets work without
+sending a text.
+
 ## What this does NOT ship
 
-**Secrets.** Fifteen of them, two of them optional (`EXPO_ACCESS_TOKEN`,
-`APP_DID_SIGNING_KEY`). They are set out-of-band with `wrangler secret put` and a
+**Secrets.** Two are optional: `EXPO_ACCESS_TOKEN` and
+`ATPROTO_GROUP_OAUTH_PRIVATE_KEYS`. `APP_DID_SIGNING_KEY` used to be, and is
+**required** now: without it every call to Antiphony is refused with a 503.
+They are set out-of-band with `wrangler secret put` and a
 deploy does not touch them. `wrangler secret list --name vox-pop-api` shows the
 names. The comment block at the end of `apps/vox-pop-api/wrangler.jsonc` has
 the list and where each value comes from.
@@ -179,7 +190,7 @@ nothing on workerd can read Secret Manager. Provision the second from the first
 without the value passing through a terminal:
 
 ```bash
-gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple | gh secret set DATABASE_URL --repo bbthorson/vox-pop --env production
+gcloud secrets versions access latest --secret=DATABASE_URL --project=vox-pop-simple | gh secret set DATABASE_URL --repo bbthorson/vox-pop-open --env production
 ```
 
 ### The incident this is written from

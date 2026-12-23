@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-06
+last_validated: 2026-12-23
 ---
 
 # Local Development Runbook
@@ -17,7 +17,7 @@ migrate and seed steps, in one command.
 
 > **The Firebase emulators are gone**, along with the JDK they needed. The BFF's
 > datastore is Postgres now, and `dev:stack` points `DATABASE_URL` at an
-> in-process PGlite database — Postgres 17 compiled to WASM, the same engine
+> in-process PGlite database — Postgres compiled to WASM, the same engine
 > that backs every adapter test. Nothing to install, nothing to sign up for, and
 > it works offline. See [PGlite](#pglite-the-default-local-database) below.
 
@@ -97,15 +97,15 @@ The monorepo root `package.json` declares `vite` as a devDependency even though
 nothing at the root imports it. That pin controls **which Vite npm hoists to
 `node_modules/vite`**: root-level direct dependencies always win the hoist, so
 `@cloudflare/vite-plugin` (hoisted to the root by `@astrojs/cloudflare`)
-resolves the same Vite 8 that Astro 7 runs `astro dev` with. Without it, the
-plugin deduped to a root-hoisted Vite 6 (pulled in by `apps/embed`/vitest),
+resolves the same Vite 8 that Astro 7 runs `astro dev` with. Before the pin, the
+plugin deduped to a root-hoisted Vite 6 (then pulled in by `apps/embed`/vitest),
 decided it was running under Vite < 7.2, and injected its **legacy** module
 runner into workerd — which speaks a different invoke protocol than the Vite 8
 dev server, crashing every `astro dev` startup with
 ``Missing field `moduleType` `` before the server became ready (`astro build`
 was unaffected — the runner worker is dev-only). Keep the root pin in step with
-the Vite major that `astro` ships; `apps/embed` keeps its own older Vite as a
-nested copy, which is fine.
+the Vite major that `astro` ships. `apps/embed` is on Vite 8 too now, so the
+lockfile holds a single copy.
 
 `VOXPOP_LOCAL_DEV` means only "this is the local stack", and it is what gates the dev-only endpoints
 (`/api/v1/system/dev/*`, `/api/v1/dev-avatars/*`) — deliberately a variable that
@@ -350,8 +350,10 @@ wrong" with a `Ref`, the table of Twilio errors and what each one means is in
   audio. Both deployables ship it as `"true"` in their `wrangler.jsonc`.
 
   **Unset is a supported state:** the download route falls back to the stored
-  blob URL (`format: 'original'`), so reply downloads still work locally without
-  reaching Antiphony — they just arrive as webm named after the content address.
+  original (`format: 'original'`). It still goes through the BFF's
+  `/api/v1/media/{token}` route, so it saves under the composed filename, with
+  an extension that matches the bytes. The stub's audio URLs do not resolve, so
+  no download returns real audio on the local stack.
 
   This used to be a chooser between two providers. `AUDIO_RENDITION_FUNCTION_URL`
   (and telephony's `TELEPHONY_AUDIO_FUNCTION_URL`) pointed at
@@ -444,7 +446,7 @@ load-bearing: change one side, change the other.**
 run automatically by `dev:stack`, and it applies pending migrations first) is
 idempotent and writes what is ours to hold, in Postgres:
 
-- `devtester` (uid `dev-test-user-001`) — the inbox owner, **tier `free`**; `dev-login` signs in as this user by default.
+- `devtester` (uid `dev-test-user-001`) — the inbox owner, **tier `free`**; `dev-login` signs in as this user by default. It has a fake AT Protocol DID that `dev:stack` lists in `ADMIN_DIDS`, so it is also how you open `/admin` locally.
 - `devpro` (uid `dev-pro-user-001`) — the same, at **tier `creator_pro`**.
 - `janereplies` (uid `seed-user-jane`) — a second person, so the Relationships tab has a non-self replier.
 - **Reply transcriptions in the reply enrichment record** (the `transcription` fallback field in the `reply_enrichments` table, with `aiStatus: 'complete'`), since there is no Antiphony transcript locally.

@@ -72,8 +72,8 @@ Run `npm run doctor` anytime to check prerequisites and free ports.
 ### Install
 
 ```bash
-git clone https://github.com/bbthorson/vox-pop.git
-cd vox-pop
+git clone https://github.com/bbthorson/vox-pop-open.git
+cd vox-pop-open
 npm install
 ```
 
@@ -153,11 +153,6 @@ npm run test
 
 ## License
 
-MIT — see [LICENSE](LICENSE) at the repo root.
-
-The embed widget (`apps/embed`, `packages/brand-ui`, `packages/design-tokens`) is
-also published as a public one-way mirror,
-[bbthorson/vox-pop-embed](https://github.com/bbthorson/vox-pop-embed), regenerated
-from this repo by `.github/workflows/sync-embed-mirror.yml`. Edit it here, never
-there.
+MIT — see [LICENSE](LICENSE) at the repo root. The Vox Pop name and logo are
+not covered by it: see [TRADEMARKS.md](TRADEMARKS.md).
 

@@ -427,8 +427,10 @@ read them as descriptions of the tree.**
 *   **Moderation (reports, takedowns, who handles them):** `docs/moderation.md`
 *   **Security:** `docs/SECURITY.md`, `docs/security-log.md` (the live record; the
     August dependency audit is archived at `docs/archive/security-audit-2026-08.md`)
-*   **Open audit findings:** `docs/ux-audit-2026-07.md` (apps/web inbox),
-    `docs/ux-audit-apps-public-2026-07.md` (capture surface)
+*   **UX audits:** `docs/ux-audit-2026-12.md` (both apps, closed out),
+    `docs/ux-audit-apps-public-2026-07.md` (capture surface),
+    `docs/ux-audit-2026-07.md` (apps/web inbox, complete; code comments cite its
+    finding ids)
 *   **Decisions:** `docs/decisions/` · **Test accounts:** `docs/testing/`
 *   **`infra/`:** deployed infrastructure that is not an app — currently
     `infra/did-web/`, the `.well-known/did.json` document backing the app DID,

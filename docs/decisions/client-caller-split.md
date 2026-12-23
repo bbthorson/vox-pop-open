@@ -6,7 +6,7 @@
 
 ## Why this decision matters
 
-The 2026-04-26 transport flip (`CORE_API_BASE_URL`, commit `9f93866`) moved RSC server-side `/api/v1/*` traffic to apps/core-api. **Client-side traffic still hits apps/web** because `apps/web/src/lib/api/client.ts:11` hardcodes `BASE = '/api/v1'` (a relative path that resolves to the apps/web origin). Until that splits, every `/api/v1/*` route handler in apps/web has to keep working — which means parallel maintenance across both backends, and any bug in apps/web that core-api already fixed (like the [PR #367](https://github.com/bbthorson/vox-pop/pull/367) private-prompt visibility leak) sits exposed until someone notices.
+The 2026-04-26 transport flip (`CORE_API_BASE_URL`, commit `9f93866`) moved RSC server-side `/api/v1/*` traffic to apps/core-api. **Client-side traffic still hits apps/web** because `apps/web/src/lib/api/client.ts:11` hardcodes `BASE = '/api/v1'` (a relative path that resolves to the apps/web origin). Until that splits, every `/api/v1/*` route handler in apps/web has to keep working — which means parallel maintenance across both backends, and any bug in apps/web that core-api already fixed (like the [PR #367](https://github.com/bbthorson/vox-pop-archive/pull/367) private-prompt visibility leak) sits exposed until someone notices.
 
 Three weeks ago the assumption was "5 client-side flows bypass the flip" (memo at `memory/project_migration_current_state.md` sub-goal #6). The 2026-04-26 audit on top of `specs/api-ledger.md` revised that to **31 distinct `(method, path)` callers** spanning the entire dashboard. The original framing — "small set of unmigrated edge cases" — doesn't match reality: the dashboard's full API consumption flows through apps/web today.
 

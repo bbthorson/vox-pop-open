@@ -1,36 +1,23 @@
 ---
 status: active
-last_validated: 2026-11-07
+last_validated: 2026-12-23
 ---
 
 # Frontend Patterns
 
 ## Dual-Register Styling
 
-The app has two coexisting visual registers — **Workspace** (dashboard, auth, settings) and **Editorial** (creator public pages). Both are defined in `apps/web/src/app/globals.css`; the Editorial register is a scoped overlay applied via a `.theme-editorial` class.
+There are two visual registers. **Workspace** is the dashboard, auth and settings: all of `apps/web`. **Editorial** is the creator's public pages: `apps/public` and the embed. The tokens for both live in `packages/design-tokens/src/tokens.css`; Editorial is a scoped overlay applied with the `.theme-editorial` class.
 
 ### How the scope is applied
 
-`AppLayout` (`apps/web/src/components/layout/AppLayout.tsx`) computes `isEditorialPublic = variant === 'public' && !!publicHandle` and passes `theme-editorial` through to `Shell`'s className. The class overrides a narrow slice of CSS variables for all descendants — consumers never branch on register, they just consume the token.
+`.theme-editorial` overrides a narrow slice of CSS variables for everything inside it, so components consume a token and never branch on register. `apps/public` sets it in `apps/public/src/layouts/RootLayout.astro` and `apps/public/src/components/layout/PublicShell.tsx`; the embed sets it in `apps/embed/src/App.tsx`.
 
-```tsx
-// In AppLayout
-const isEditorialPublic = variant === 'public' && !!publicHandle;
-
-return (
-    <Shell
-        variant={variant}
-        className={cn(isDashboard && 'flex-row', isEditorialPublic && 'theme-editorial')}
-    >
-        {/* chrome + children all inherit the register's tokens */}
-    </Shell>
-);
-```
+`apps/web` never sets it on a page. The one exception is the card body in `apps/web/src/components/features/user/ProfilePreview.tsx`, which previews the creator's public page.
 
 ### Rules
 
-- Editorial applies **only** when `publicHandle` is set. Login, onboard, focus routes stay workspace.
-- Never mix the two in a single page. If a route is ambiguous, decide the register first.
+- Never mix the two on a page, apart from that preview. If a route is ambiguous, decide the register first.
 - Consumers reference tokens (`bg-background`, `text-ink-strong`, `border-rule`) — not hex values or raw HSL.
 - For authoring details (tokens, typography, dot vocabulary) see `specs/design-system-public.md`.
 
@@ -41,8 +28,7 @@ Dashboard pages use server components to fetch data and hydrate React Query cach
 ```typescript
 // In page.tsx (Server Component)
 const queryClient = new QueryClient();
-// TODO(decoupling): Replace direct service calls with API fetch when frontend/backend are split
-const data = await someService.getData(userId);
+const data = await serverProxy.prompts.getPromptsForUser(userId);
 queryClient.setQueryData(['query-key'], data);
 
 return (
@@ -56,14 +42,16 @@ return (
 - `['people-list', currentOrg ?? null]` — people list
 - `['prompt', promptId]` — single prompt
 - `['replies', promptId, showArchived]` — replies for a prompt (note the `showArchived` boolean)
-- `['prompts', searchQuery]` — infinite query; the server seeds `['prompts', '']` and the hook fetches from the BFF for anything else (search)
+- `['prompts', searchQuery]`, or `['prompts', searchQuery, orgId]` in an org context — infinite query, seeded with an empty `searchQuery`. One "page" holds every prompt, because the tab sorts, searches and filters client-side
+- `['replies-feed', replyFeedFilterKey(filters)]` — the Inbox. Build the key with the helper in `apps/web/src/hooks/reply-feed-key.ts`, which both server and client import
+- `['reply', replyId]` — a deep-linked reply that isn't on the first feed page
 
 The dashboard page (`apps/web/src/app/(dashboard)/page.tsx`) seeds all of these.
 
 ### Authenticated data hooks: `useAuthedQuery` / `useAuthedInfiniteQuery`
 
-All dashboard data hooks (`use-reply-feed`, `use-reply-search`,
-`use-dashboard-data`, `PeoplePageClient`) fetch through the shared wrappers in
+Dashboard data hooks (`use-reply-feed`, `use-reply-search`,
+`use-dashboard-data`, `use-badge-counts`, `PeoplePageClient` and others) fetch through the shared wrappers in
 `apps/web/src/hooks/use-authed-query.ts` rather than calling `useQuery` /
 `useInfiniteQuery` directly. The wrappers bake in:
 
@@ -88,19 +76,27 @@ All navigation state lives in URL search params on the dashboard root, `/` (lega
 
 | Param | Purpose | Example |
 |-------|---------|---------|
-| `promptId` | Selected prompt (shows reply list) | `?promptId=abc123` |
-| `replyId` | Selected reply (shows detail panel) | `?promptId=abc123&replyId=xyz` |
+| `promptId` | Prompts tab: the selected prompt. Inbox: its prompt filter | `?tab=prompts&promptId=abc123` |
+| `replyId` | Selected reply (shows detail panel) | `?tab=inbox&replyId=xyz` |
 | `tab` | Active tab: `inbox` (default), `prompts`, `relationships` | `?tab=prompts` |
-| `person` | Selected contact on the Relationships tab | `?tab=relationships&person=handle` |
+| `person` | Selected contact on the Relationships tab | `?tab=relationships&person=<id>` |
+| `view`, `theirPromptId` | The drill-in to a contact's own prompts | `?tab=relationships&person=<id>&view=prompts` |
+| `org` | The org context; absent means personal | `?org=<orgId>` |
+| `q`, `status`, `readStatus` | Inbox search and filters | `?tab=inbox&status=archived` |
+| `promptSort`, `promptStatus`, `promptQ` | Prompts sort, filter and search | `?tab=prompts&promptStatus=all` |
+| `peopleSort`, `peopleQ`, `peopleFilter` | Relationships sort, search and filter | `?tab=relationships&peopleQ=sam` |
+| `share` | One-shot signal after publishing a prompt; stripped once read | `?tab=prompts&promptId=abc123&share=1` |
+
+Old tab names in links (`replies`, `performance`, `people`) still resolve, and are rewritten to the current name on landing. `?org=` is only a choice of view: the server checks it against the viewer's memberships, and switching orgs is a hard navigation so no cache seeded for the old context survives.
 
 ### Navigation Rules
 
 1. **Prompt/reply/person selection uses `window.history.pushState`** — creates history entries for back/forward without triggering server component re-render.
-2. **Tab switching uses `window.history.replaceState`** — sets the `tab` param and **clears the `replyId`/`person` selection params** so a tab tap always lands on that tab's list, never a stale detail pane.
+2. **Switching to a different tab uses `pushState`**, so Back returns to the previous tab. Re-tapping the active tab uses `replaceState`: it resets the view rather than navigating, and pushing would stack duplicate entries. Both clear the selection params (`promptId`, `replyId`, `person`, `view`, `theirPromptId`), `q` and `share`, so a tab tap always lands on that tab's list. Inbox filter changes push; typing in search replaces, so Back isn't a slow backspace.
 3. **Browser back/forward** — a `popstate` listener reads the URL and syncs React state.
 4. **Server component renders on initial load and full refresh** — reads params from `searchParams`, fetches data, and hydrates React Query cache.
-5. **Prompt list items** use `<Link>` with `onClick` interceptor — regular clicks are client-side, right-click/new-tab still works via the `href`.
-6. **Tab-tap reset-to-list** — `DashboardTabContext` carries a monotonic `resetNonce` that `switchTab` bumps on every tap (including a re-tap of the active tab). Each tab subscribes (`RepliesTab`, `PeopleClient`) and, via a mount-skip-guarded effect, clears its selection (`useUrlSyncedSelection`'s URL-silent `resetSilently`) and scrolls its list to the top. The mount-skip guard preserves deep-linked `?replyId=`/`?person=` selections on first paint (no self-clear, no extra fetch).
+5. **Sidebar and bottom-nav items** are `<Link>`s whose plain left-click is intercepted (`apps/web/src/lib/nav-click.ts`), so open-in-new-tab still works through the `href`. List rows are buttons (`DashboardListRow`), not links.
+6. **Tab-tap reset-to-list** — `DashboardTabContext` carries a monotonic `resetNonce` that `switchTab` bumps on every tap (including a re-tap of the active tab). Each tab subscribes (`RepliesTab`, `PromptsTab`, `PeopleClient`) and, via a mount-skip-guarded effect, clears its selection (`useUrlSyncedSelection`'s URL-silent `resetSilently`) and scrolls its list to the top. The mount-skip guard preserves deep-linked `?replyId=`/`?person=` selections on first paint (no self-clear, no extra fetch).
 
 ### Why Not Next.js `router.push`?
 
@@ -117,52 +113,41 @@ All navigation state lives in URL search params on the dashboard root, `/` (lega
 
 ## API Clients (client-side)
 
-**NEVER use raw `fetch('/api/...')` in components or hooks.** Two API clients exist:
+**NEVER use raw `fetch('/api/...')` in components or hooks.** Two clients exist, both in `packages/bff-client`. Both prepend the BFF base (`/api/v1`), set `Content-Type: application/json` for JSON bodies, and throw `ApiError` on non-ok responses.
 
-### `authenticatedApi` — For authenticated endpoints (preferred)
+### `authenticatedApi` — for authenticated endpoints (preferred)
 
-Available from the auth context. Auto-attaches Bearer token and retries once on 401 with a fresh token.
+Attaches the Bearer token and retries once on 401 with a fresh one.
 
 ```typescript
-const { authenticatedApi } = useAuth();
+import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 
-// Authenticated GET
-const data = await authenticatedApi.get<UserProfile>('/users/me');
+const authenticatedApi = useAuthenticatedApi();
 
-// Authenticated POST
-await authenticatedApi.post('/replies', { promptId, audioUrl });
-
-// FormData upload with auth
-const response = await authenticatedApi.raw('/uploads/audio', { method: 'POST', body: formData });
-
-// Raw token for postMessage (escape hatch — prefer API methods)
-const token = await authenticatedApi.getToken();
+// The *Data methods unwrap the `{ success, data }` envelope. Prefer them.
+const me = await authenticatedApi.getData<ProfileView>('/users/me');
+await authenticatedApi.postData('/replies', { parentPostId, embed });
 ```
 
-**Rule:** Never manually construct `Authorization: Bearer` headers. Use `authenticatedApi` instead.
+For uploads, pass `authenticatedApi.raw` to the shared helpers (`uploadAudioViaBff`, `uploadAvatarViaBff`) rather than building the request yourself.
 
-### `api` — For public/unauthenticated endpoints
+**Rule:** Never manually construct `Authorization: Bearer` headers.
 
-Auth-agnostic. Used for public endpoints, session creation in the auth provider, embed flows, and dev/internal routes.
+### `api` — for public/unauthenticated endpoints
 
 ```typescript
-import { api, ApiError } from '@/lib/api/client';
+import { api, ApiError } from '@vox-pop/bff-client/client';
 
-// Public GET (no auth needed)
-const prompt = await api.get<PromptView>('/prompts/${id}/public');
-
-// Dev/internal routes
+// Same-origin apps/web routes, outside /api/v1
 await api.internal.post('/auth/dev-login');
 ```
-
-Both clients auto-prepend `/api/v1`, set `Content-Type: application/json`, and throw `ApiError` on non-ok responses.
 
 ## Avatar Initials
 
 **NEVER inline** `handle.slice(0, 2).toUpperCase()` or `handle[0].toUpperCase()`. Use:
 
 ```typescript
-import { getInitials } from '@/lib/utils/get-initials';
+import { getInitials } from '@vox-pop/ui/lib/utils/get-initials';
 
 getInitials(handle)      // "AL" (2 chars, default)
 getInitials(handle, 1)   // "A" (1 char)
@@ -170,41 +155,38 @@ getInitials(handle, 1)   // "A" (1 char)
 
 ## Dashboard Panel Composition
 
-The dashboard list panels (Prompts / Inbox / Relationships) follow a fixed three-tier composition. The visual tokens and "what NOT to do" rules live in [`specs/design-system.md` §7](./design-system.md#7-dashboard-panel-composition); this section covers the usage patterns.
+The dashboard list panels (Prompts / Inbox / Relationships) follow a fixed two-tier composition: one header bar, then rows. The visual tokens and "what NOT to do" rules live in [`specs/design-system.md` §7](./design-system.md#7-dashboard-panel-composition); this section covers the usage patterns.
 
 ### PanelHeader
 
+A pure `left | title | right` bar that knows nothing about what fills it. A list panel puts search on the left and its pickers on the right:
+
 ```typescript
 import { PanelHeader } from '@/components/layout/PanelHeader';
+import { PanelSearch } from '@/components/layout/PanelSearch';
+import { PanelFilter } from '@/components/layout/PanelFilter';
 
-<PanelHeader title="Inbox" />
-<PanelHeader title="Reply Detail" left={<BackButton />} right={<ActionButtons />} />
+<PanelHeader
+  title={searchOpen ? undefined : 'Inbox'}
+  headingLevel="h1"
+  left={
+    <PanelSearch
+      open={searchOpen}
+      onOpenChange={setSearchOpen}
+      value={query}
+      onChange={setQuery}
+      label="Search Inbox"
+    />
+  }
+  right={searchOpen ? undefined : <PanelFilter control={viewControl} />}
+/>
 ```
 
-List panels are titled with the tab noun (`"Prompts"`, `"Inbox"`, `"Relationships"`). Detail panels are titled with the instance (the prompt's title, the contact's handle) via `titleAs="instance"`.
-
-For list panels, keep `PanelHeader.right` empty — the panel's filter/sort affordance belongs in the `PanelControls` row below. Mixing the two creates the chrome asymmetry that PR #424 fixed.
-
-### PanelControls
-
-```typescript
-import { PanelControls } from '@/components/layout/PanelControls';
-
-<PanelControls>
-  <div className="relative flex-1">
-    <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 ..." />
-    <Input placeholder="Search…" className="pl-7 h-8" aria-label="Search" />
-  </div>
-  <Select value={sortKey} onValueChange={setSortKey}>
-    <SelectTrigger className="h-8 w-40" aria-label="Sort by">
-      <SelectValue />
-    </SelectTrigger>
-    ...
-  </Select>
-</PanelControls>
-```
-
-Pattern: search input (`flex-1`) on the left, one affordance on the right (`Select` for sort, or a View filter on Replies). The search/filter inputs are fully wired — Replies has server-side reply search (`useReplySearch` → `/api/v1/replies/search`) plus a View filter; People and Performance have client-side search + sort over the loaded list.
+- **Titles:** list panels use the tab noun (`"Prompts"`, `"Inbox"`, `"Relationships"`) with `headingLevel="h1"`. Detail panels use the instance (the prompt's title, the contact's name) with `titleAs="instance"`, which keeps it in sentence case.
+- **Detail panels** put a mobile-only back button in `left` and the pane's actions in `right`.
+- **Opening search hides the title and pickers** by not rendering them, so they leave the tab order too. That is why the panel owns `searchOpen`. Closing search clears the query.
+- Inbox search runs on the server (`useReplySearch` → `/api/v1/replies/search`). Prompts and Relationships search the loaded list.
+- `PanelControls` and `ListControls`, the old second row, no longer exist.
 
 ### DashboardListRow
 
@@ -215,7 +197,6 @@ import { DashboardListRow } from '@/components/layout/DashboardListRow';
   isSelected={isSelected}
   onSelect={() => onSelect(item)}
   emphasis={isArchived ? 'subtle' : !isRead ? 'unread' : 'default'}
-  leftSlot={<Avatar className="h-9 w-9">...</Avatar>}
   title={displayName}
   titleBadges={<><UnreadDot /><Badge>Archived</Badge></>}
   metaLine={<span>{count} replies · {relative}</span>}
@@ -225,22 +206,24 @@ import { DashboardListRow } from '@/components/layout/DashboardListRow';
 
 Slot rules:
 
-- **`leftSlot`** — avatar / icon / checkbox. Standardize on `h-9 w-9` (matches shadcn `Avatar` default) for any panel that has one. Panels without an avatar concept (Performance) omit the slot entirely.
+- **`leftSlot`** — icon or checkbox. No list uses an avatar today.
 - **`title`** — pass a plain string or a single inline element (Link / span). Don't pass a flex container with nested decorations — the primitive wraps `title` in its own `text-sm font-medium line-clamp-1` span and nested layouts get clipped.
 - **`titleBadges`** — sibling decorations next to the title: unread indicators, status pills, timestamps. Renders unclamped, so this is where you put things that need to escape the title's line-clamp.
 - **`metaLine`** — inherits the primitive's `text-xs text-muted-foreground`. Don't override the font size.
-- **`extraRow`** — optional third row for things like Performance's sentiment bar. Most rows don't need this.
-- **`rightSlot`** — actions / chevron / menu. Match the visual weight to peer panels where possible (a single chevron on People, a single menu on Performance — Replies inherently carries more because of audio + engagement, that's fine).
+- **`extraRow`** — optional third row for things like the Prompts tab's sentiment bar. Most rows don't need this.
+- **`rightSlot`** — actions / chevron / menu. Match the visual weight to peer panels where possible (a chevron on Relationships, a menu on Prompts; the Inbox carries more because of audio, and that's fine).
 
-### Filter chips
+### Chips
 
 ```typescript
-import { RemovableChip } from '@/components/ui/removable-chip';
+import { Chip } from '@vox-pop/ui/components/ui/chip';
 
-<RemovableChip label={chip.label} onRemove={chip.clear} />
+<Chip>Positive</Chip>
+<Chip variant="removable" removeLabel="Remove tag news" onRemove={removeTag}>news</Chip>
+<Chip variant="toggle" pressed={on} onPressedChange={setOn}>Unread</Chip>
 ```
 
-Wraps shadcn `Badge variant="secondary"` with an inline `X` icon. Use this everywhere chips appear so they match the rest of the dashboard's badge register.
+Use it for every tag, insight and filter pill. On a removable chip the whole pill is the button, because an X on its own is too small to tap. It replaced `RemovableChip`.
 
 ## Timing Constants
 
@@ -259,14 +242,14 @@ TIMING.STALE_TIME.PEOPLE        // 60_000ms
 **NEVER hardcode** domain names, app name, or widget references:
 
 ```typescript
-import { APP_CONFIG } from '@/config/app';
+import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
 
-APP_CONFIG.DOMAIN         // 'voxpop.com'
-APP_CONFIG.NAME           // 'Vox Pop'
-APP_CONFIG.WIDGET_SCRIPT  // 'widget.js'
-APP_CONFIG.WIDGET_TAG     // 'vox-pop-prompt'
-APP_CONFIG.BASE_URL       // from env var
+APP_CONFIG.PUBLIC_BASE_URL  // share links: the public site, never the dashboard origin
+APP_CONFIG.PUBLIC_HOST      // the same host without a scheme, for display
+APP_CONFIG.BASE_URL         // the origin this app runs on
 ```
+
+Every value comes from an env var with a real host as its default (`packages/bff-client/config/app.ts`). The widget's script and tag names are `WIDGET_SCRIPT` and `WIDGET_TAG` in `packages/shared/types/prompt-share.ts`.
 
 ## Dynamic Imports for Heavy Panels
 
@@ -281,7 +264,7 @@ const ReplyDetailPanel = dynamic(
 );
 ```
 
-Currently dynamically imported: `ReplyDetailPanel`, `PersonSignalsPanel`, `PersonProfilePanel`.
+Use `DetailPaneSkeleton` (`apps/web/src/components/layout/PaneSkeleton.tsx`) as the loading state. Currently dynamically imported: `ReplyDetailPanel`, `PromptDetailPanel`, `PersonDetailPanel`, `PersonPromptsPanel` and `PersonPromptDetailPanel`.
 
 ## Server-Side Data Deduplication
 
@@ -293,19 +276,19 @@ const user = await serverProxy.users.getCachedUserByUid(userId);
 
 ## Bundle Analysis
 
-Run `npm run analyze -w @vox-pop/web` to generate a bundle visualization. Requires `ANALYZE=true` env var (the script sets it automatically).
+Run `npm run analyze -w @vox-pop/web` to generate a bundle visualization. The script sets `ANALYZE=true` and builds with webpack, because the analyzer reports nothing under Turbopack.
 
 ## PWA & Service Worker
 
 The app installs as a PWA. Three moving parts:
 
-1. **Manifest** (`apps/web/public/manifest.json`) — `name`, icons, `start_url`, `theme_color`, and `shortcuts` (Dashboard at `/dashboard/prompts`, New Prompt at `/prompts/new`). Shortcuts surface on installed-app long-press (Android) and 3D-touch (iOS).
+1. **Manifest** (`apps/web/public/manifest.json`) — `name`, icons, `start_url`, `theme_color`, and `shortcuts` (Dashboard at `/dashboard/prompts`, which redirects to `/prompts`; New Prompt at `/prompts/new`). Shortcuts surface on installed-app long-press (Android) and 3D-touch (iOS).
 
-2. **Service worker** (`apps/web/src/sw-template.js`, generated to `apps/web/public/sw.js`) — handles offline page fallback, static asset caching, and FCM background push notifications. Regenerated on every `npm run dev` / `npm run build` by `apps/web/src/scripts/generate-sw.js`, which substitutes `NEXT_PUBLIC_FIREBASE_*` env vars into the template. (This is FCM *web push* only — the Firebase Messaging compat script loaded from gstatic inside the service worker. It is the one Firebase client surface left; there is no Firebase Auth, Firestore or Storage.) The FCM init is guarded by a config-presence check (`hasFirebaseConfig`) so dev environments without Firebase env vars don't break SW evaluation — without this guard, `firebase.initializeApp({apiKey: "", ...})` throws and the SW silently fails to register, killing installability.
+2. **Service worker** (`apps/web/src/sw-template.js`, copied unchanged to `apps/web/public/sw.js` by `apps/web/src/scripts/generate-sw.js` on every dev start and build) — the offline page and its assets, and Web Push. Push is standard VAPID: the page subscribes with `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, the BFF sends, and the worker needs no config. There is no Firebase in it. Caching is an allowlist of the offline shell only. API calls, `/_next/` and RSC payloads are never cached: earlier versions cached the last two and served stale builds. Bump `STATIC_CACHE_NAME` when the cached set changes.
 
 3. **Registration** (`apps/web/src/components/ServiceWorkerRegister.tsx`, mounted in `ClientProviders`) — checks `document.readyState === "complete"` and calls the handler directly if so; otherwise attaches a `load` listener with `{ once: true }`. Without the readyState branch, the listener attaches *after* `load` already fired and SW never registers in production — don't "simplify" this back to a bare `addEventListener("load", ...)`.
 
-Update notifications surface via Sonner toast ("A new version is ready / Refresh"). The Refresh action posts `{ type: 'SKIP_WAITING' }` to the waiting SW, listens for `controllerchange`, and reloads.
+Update notifications surface via Sonner toast ("Update available / Refresh"), at most once per tab session. The Refresh action posts `{ type: 'SKIP_WAITING' }` to the waiting SW, listens for `controllerchange`, and reloads once.
 
 ## Create-Prompt Title Suggestion
 
@@ -329,20 +312,18 @@ Not wired for reply recording (`ReplyDot`) — intentional. A reply has no title
 
 ## Audio Playback & MediaSession
 
-`AudioPlayer.tsx` accepts an optional `mediaSession` prop:
+Web playback goes through `ListenDot` in `packages/brand-ui`, a plain `HTMLAudioElement` behind the brand dot. Most surfaces render it through `AudioDot`, which passes the same props down. There is no `AudioPlayer` on web; the one in `apps/mobile` is separate. The Inbox list's inline play button uses `apps/web/src/hooks/use-audio-playback.ts` instead and does not claim lockscreen controls.
 
 ```tsx
-<AudioPlayer
-  audioUrl={...}
+<AudioDot
+  // …audio props
   mediaSession={{ title: prompt.record.title, artist: prompt.author.displayName }}
 />
 ```
 
-When set, the player claims the global `navigator.mediaSession` on play — populates lockscreen metadata, wires action handlers for play/pause/seek-back/seek-forward/seek-to, and mirrors playback position via `setPositionState` so the lockscreen scrubber stays accurate. Audio survives screen lock; hardware media keys, Bluetooth, and car controls all work.
+With `mediaSession` set, the dot claims the global `navigator.mediaSession` on play: it fills in the lockscreen metadata, handles play, pause and seek-to, and reports position through `setPositionState` so the lockscreen scrubber stays accurate.
 
-Because MediaSession is a browser-global singleton, `AudioPlayer` uses a module-scoped `currentMediaSessionOwner` token: whichever instance most recently emitted `play` becomes the owner, and previous owners check ownership via identity comparison before mirroring state. Cleanup on unmount only clears the global if this instance is still the owner — otherwise it would stomp on whatever player took over.
-
-`ListenDot` (`@vox-pop/brand-ui`) accepts the **same** `mediaSession` prop shape, backed by a plain `HTMLAudioElement` instead of WaveSurfer, and uses the same owner-token pattern. The dashboard reply detail (`ReplyDetailPanel`) drives lockscreen controls through the listen-dot's `mediaSession`, not `AudioPlayer`.
+MediaSession is a browser-wide singleton, so `ListenDot` keeps a module-scoped `currentMediaSessionOwner` token. Whichever dot played last owns it, and a dot checks that it is still the owner before mirroring state or clearing the session on unmount. Otherwise it would stomp on whatever player took over.
 
 When adding a new playback surface, pass a `mediaSession` prop with a meaningful `title` (the user-visible label on the lockscreen) and `artist` (typically the speaker or "Vox Pop reply" / "Vox Pop prompt").
 
@@ -350,5 +331,5 @@ When adding a new playback surface, pass a `mediaSession` prop with a meaningful
 
 These two bite every audio/visualizer surface and show up repeatedly in code review — apply them up front:
 
-- **Read mutable values from a ref inside long-lived handlers, never close over a local.** `setActionHandler('play' | 'pause' | 'seekto', …)` (and any `requestAnimationFrame` loop or effect-scoped subscription) outlives the render that installed it. If you capture the local `audio`/`analyser`/prop value, a later `audioUrl` change swaps `audioRef.current` while the handler still drives the old, destroyed instance — lockscreen keys silently control nothing. Read `audioRef.current` (or a `latestPropRef`) at call time. Same reason `AudioPlayer` keeps `mediaSessionRef`.
+- **Read mutable values from a ref inside long-lived handlers, never close over a local.** `setActionHandler('play' | 'pause' | 'seekto', …)` (and any `requestAnimationFrame` loop or effect-scoped subscription) outlives the render that installed it. If you capture the local `audio`/`analyser`/prop value, a later `audioUrl` change swaps `audioRef.current` while the handler still drives the old, destroyed instance — lockscreen keys silently control nothing. Read `audioRef.current` (or a `latestPropRef`) at call time. Same reason `ListenDot` keeps `mediaSessionRef`.
 - **Guard bare `navigator` / `window` for SSR + test environments.** Module-level helpers and anything reachable outside a user-gesture/effect must check `typeof navigator === 'undefined'` (or `typeof window === 'undefined'`) before touching the global — `'mediaSession' in navigator` throws if `navigator` is undefined. `'use client'` is not enough: the module is still evaluated server-side, and jsdom/Vitest may lack the API.

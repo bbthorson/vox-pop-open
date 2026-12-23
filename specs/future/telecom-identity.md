@@ -185,7 +185,11 @@ answers it and it is worth restating as the load-bearing constraint on all of th
 DID is the only thing crossing deployment boundaries. Keep that true and instance-per-carrier is a
 distribution model; break it and it is N disconnected islands with a shared logo.
 
-> ⚠️ **Licensing blocks the "their own Vox Pop" option as things stand.** `bbthorson/vox-pop` is a
+> **Resolved 2026-12-23:** the repo is now public under MIT, and `specs/open-core-placement.md`
+> decides what may be proprietary (new manager features only, under `proprietary/`). The warning
+> below is kept as the record of why that decision had to be made.
+>
+> ⚠️ **Licensing blocked the "their own Vox Pop" option as things stood.** `bbthorson/vox-pop` is a
 > **private repo that nonetheless ships an MIT `LICENSE` at its root**, while `bbthorson/antiphony`
 > is public and MIT *by design* (open core — that one is correct and intentional).
 >

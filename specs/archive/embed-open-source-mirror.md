@@ -5,6 +5,11 @@ last_validated: 2026-10-18
 
 # Open-sourcing the embed widget as a one-way mirror
 
+> **Archived 2026-12-23.** Superseded when the whole monorepo went public as
+> `bbthorson/vox-pop-open`. The sync workflow and the mirror tooling were
+> deleted, and `bbthorson/vox-pop-embed` is retired. Paths below describe the
+> tree as it was.
+
 > **Status:** done, 2026-10-18. `bbthorson/vox-pop-embed` is public and MIT
 > (§ 8 decided: option (a)). The first sync was run by hand and reviewed;
 > `.github/workflows/sync-embed-mirror.yml` now runs on every push to `master`

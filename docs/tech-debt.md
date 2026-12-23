@@ -244,7 +244,7 @@ decisions** as of 2026-08-05 — the last one (bulk-export scope) was answered
    rotary pad) and everything under *Deferred Migrations* / *Deferred Features* /
    *Open Design Questions*. They're correctly deferred. **Drift #1 left this list
    by being deleted** — `functions/` was retired entirely on 2026-08-16 (#887),
-   so [#650](https://github.com/bbthorson/vox-pop/issues/650) closed 2026-08-31 as
+   so [#650](https://github.com/bbthorson/vox-pop-archive/issues/650) closed 2026-08-31 as
    obsolete rather than done, exactly as its "don't do this one" recommendation
    predicted. It is
    [in the archive](archive/tech-debt-resolved-2026H1.md#drift-1--direct-firebase-imports-in-functions-outside-the-adapter-layer--closed-2026-08-31-obsolete),
