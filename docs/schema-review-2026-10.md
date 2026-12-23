@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-10-23
+last_validated: 2026-12-23
 ---
 
 # Schema review, 2026-10-23
@@ -9,6 +9,11 @@ A read-only sweep of the Zod schemas in `packages/shared` and the places that
 produce or consume them. Nothing here has been changed except where marked
 **done**. Findings are ranked by how much damage the problem can do, not by how
 cheap it is to fix.
+
+**Rechecked against the code 2026-12-23.** Findings 2, 3 (the SQL half), 4 and 6
+are fixed; their text below is the original finding, kept for the reasoning.
+Still open: wider coverage for finding 1, the `as unknown as` casts in finding 3,
+part of finding 5, and finding 7.
 
 ## What was already fixed while doing this
 
@@ -45,7 +50,11 @@ good as the handler's discipline. Options, cheapest first:
    is a projection of a wider record.
 3. Runtime response parsing in non-production only.
 
-### 2. The profile stack still carries dead and over-wide tiers
+*2026-12-23:* option 1 exists as `expectNoUndeclaredFields`, but only two suites
+call it (`people.test.ts` and `composed-reply-view.test.ts`). Every other route
+is still unchecked.
+
+### 2. The profile stack still carries dead and over-wide tiers (fixed)
 
 `ProfileViewSchema` (the deprecated widest tier) declares `blockedUsers`,
 `reportCount`, `isBanned`, `promptAudioUrl`, `totalPrompts` and
@@ -58,7 +67,11 @@ fields. These should be deleted, then `ProfileViewSchema` collapses into
 `usageIntent` is stored, written and returned on the self profile; it should stay
 off every non-self shape (it now does for reply authors).
 
-### 3. Raw SQL casts instead of row schemas (about 40)
+*2026-12-23:* `usageIntent` is declared on `ProfileViewDetailedSchema`, not the
+self schema. Nothing but the self schema extends that tier today, so it does not
+leak, but a new user of the detailed tier would expose it.
+
+### 3. Raw SQL casts instead of row schemas (SQL half fixed)
 
 Only `api-keys.ts` and `user-profile-read.ts` validate rows with Zod. The rest
 use `as SomeRow[]` or an inline `as {…}[]`. By file, most first:
@@ -73,7 +86,12 @@ access first: `user-auth.ts`, `admin-user-directory.ts`,
 There are also ~25 `as unknown as` casts across the BFF, shared, bff-client and
 mobile (excluding tests); each one is a place a schema was skipped.
 
-### 4. Duplicate client-side schemas that can drift
+*2026-12-23:* the BFF's Postgres adapters no longer cast rows to a row type. The
+`as unknown as` casts remain, about 30 outside tests, and most are now
+`apps/mobile` reading its local SQLite rows (`contacts.ts`, `inbox.ts`,
+`screening.ts`, `outbox.ts`).
+
+### 4. Duplicate client-side schemas that can drift (fixed by contract tests)
 
 - `apps/embed/src/lib/api.ts` defines its own `AudioEmbedViewSchema`,
   `PromptViewSchema` and `ProfileViewSchema`.
@@ -100,7 +118,12 @@ array, and two member responses), `connectors-system.ts` and
 "any object". Two of them are real unknowns (connector settings differ per
 connector); the organization ones are just unwritten schemas.
 
-### 6. Exported schemas nothing uses
+*2026-12-23:* the public org `prompts` array is typed now
+(`AntiphonyPromptSummarySchema`). The two member responses in `organizations.ts`
+are still `z.record(z.string(), z.unknown())`. The admin audit `params` and
+`result` live in `packages/shared/admin-codecs.ts`.
+
+### 6. Exported schemas nothing uses (fixed)
 
 Of 102 exported `*Schema` constants in `packages/shared`, two are referenced only
 by their own file: `UpdateReplyStatusRequestSchema` and
@@ -116,9 +139,10 @@ by their own file: `UpdateReplyStatusRequestSchema` and
   separate response-side timestamp type would close this.
 - `mobile` `reply-wire.ts` `toEpochMs` still accepts numbers defensively.
 
-## Suggested order
+## Suggested order for what is left
 
-1. Finding 1(1) and the PII-returning part of finding 3 (they stop leaks).
-2. Finding 2 (pure deletion, shrinks everything else).
-3. Finding 4 (`bff-client` author first, since it was a visible default-filling bug).
-4. The remaining casts and finding 5.
+1. Finding 1: call `expectNoUndeclaredFields` from more route tests, those that
+   return PII first.
+2. Finding 5: write the two organization member response schemas.
+3. Finding 3: row schemas for mobile's local SQLite reads.
+4. Finding 7.

@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-12-23
+last_validated: 2026-12-18
 ---
 
 # Public API versioning and stability
