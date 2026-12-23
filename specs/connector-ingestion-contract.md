@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-11-02
+last_validated: 2026-12-23
 ---
 
 # Connector ingestion contract (system-auth plane)
@@ -8,7 +8,7 @@ last_validated: 2026-11-02
 > **Audience:** authors of a **connector** app (`apps/telephony`, future ingress
 > connectors). **Status:** descriptive — documents the existing `system/*` +
 > system-auth surface as a deliberate, connector-author-facing contract (Plan B,
-> B5). Private note; not part of the public OpenAPI.
+> B5). Not part of the public OpenAPI, and no stability promise.
 
 A connector bridges a non-REST modality (a phone call, an inbound webhook) into
 the core. To do that it uses the **ingestion plane**: a privileged,
@@ -67,6 +67,22 @@ POST /api/v1/system/users/by-phone            (system-auth)
 - `users/:uid` and `users/by-phone` — read an owner, and find-or-create the
   identity behind a caller's phone number so their replies share one author.
 
+### Caller verification and rate limiting
+
+```
+POST /api/v1/system/caller-verification/start     (system-auth)
+POST /api/v1/system/caller-verification/sms-reply (system-auth)
+POST /api/v1/system/rate-limit/check              (system-auth)
+```
+- `caller-verification/start` — after a call, begin confirming that the caller
+  owns the number they called from.
+- `caller-verification/sms-reply` — hand over an inbound text: STOP and START
+  words set the number's SMS opt-out, and a confirming word completes the
+  verification.
+- `rate-limit/check` — spend against the shared Postgres limiter. A Worker has
+  no memory between isolates, so a connector must not count locally. `web` and
+  `public` may call this one too.
+
 ### Lookup: resolve a routing target → uid
 
 The SIP reverse index — a connector receiving an inbound call only knows phone
@@ -76,11 +92,14 @@ numbers, and must map them to the VoxPop user before writing:
 GET /api/v1/call-forwarding/by-phone?phoneNumber=...      (system-auth)
 GET /api/v1/call-forwarding/by-dedicated?voxpopNumber=... (system-auth)
 ```
-- `by-phone` — free-tier: match an inbound caller's number to a verified+enabled
-  forwarding config.
-- `by-dedicated` — paid-tier: map a dedicated VoxPop number back to its owner.
+- `by-phone` — the shared number: match the number a call was forwarded from to
+  the owner with a verified, enabled forwarding config.
+- `by-dedicated` — map a dedicated VoxPop number (`numberKind: 'dedicated'`) back
+  to its owner. It needs verification but not `enabled`, on purpose: the number
+  still rings while forwarding is switched off.
 
-Both query the connector-config primitive (`connector_configs/{uid}/items/telephony`).
+Both read the `connector_configs` table, and both skip an owner whose account is
+deactivated.
 The former `by-uid` GET/PATCH are retired; reading config and reporting
 verification moved to the connector endpoints below.
 
@@ -93,8 +112,8 @@ POST /api/v1/system/connectors/{type}/status             (system-auth)
 ```
 - `config` — read an owner's connector config.
 - `routing` — write the connector-owned routing settings (`phoneNumber`,
-  `voxpopNumber`, `tier`, `twilioNumberSid`). The user-facing control plane
-  403s on those keys, so a user can't route someone else's number to themself.
+  `voxpopNumber`, `numberKind`, `twilioNumberSid`: `SYSTEM_OWNED_SETTINGS` in
+  `@vox-pop/hosted`). The user-facing control plane 403s on those keys, so a user can't route someone else's number to themself.
 - `status` — report connector status (e.g. verification) for an owner, and
   optionally enable the connector. Users can't write `status`.
 

@@ -362,7 +362,7 @@ Write the connector-owned settings for an owner. **Rate limit:** `write`.
 The same argument that keeps `status` off the user-facing writes applies to the
 part of `settings` that decides where a call goes. `SYSTEM_OWNED_SETTINGS` in
 `@vox-pop/hosted` lists them per connector — for telephony `phoneNumber`,
-`voxpopNumber`, `tier`, `twilioNumberSid` — and `PUT`/`PATCH
+`voxpopNumber`, `numberKind`, `twilioNumberSid` — and `PUT`/`PATCH
 /api/v1/connectors/:type/config` **403** on any of them. They were writable
 there until 2026-09-05, which meant a signed-in user could put another user's
 forwarded number in their own config and take delivery of that user's inbound

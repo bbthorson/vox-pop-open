@@ -1,9 +1,25 @@
 ---
-status: active
-last_validated: 2026-11-07
+status: complete
+last_validated: 2026-12-23
 ---
 
 # UX/UI Audit — July 2026 (apps/web, "the inbox")
+
+> **Complete; a historical record since 2026-12-23.** Every finding is closed,
+> and `docs/ux-audit-2026-12.md` is the later audit of the same app. This file
+> stays at this path because code comments cite its finding ids. What changed
+> after the close-out:
+> - **M3:** the org switcher is back and works. The context is the `?org=` search
+>   param, checked against the viewer's memberships on the server, and switching
+>   is a hard navigation
+>   (`apps/web/src/components/features/dashboard/active-org.tsx`). The
+>   `ORG_SWITCHER_ENABLED` flag described below is gone.
+> - **The `--accent` / `--accent-foreground` residual** (under D7) is resolved by
+>   the workspace recolor: dark text on the accent now computes to about 7.6:1
+>   in light mode and 5.0:1 in dark.
+> - **Two leftovers are still in the code.** `parseAllowedOrigins` still falls
+>   back to `http://localhost:9002` in the BFF and telephony (L1), and the unused
+>   multi-select props survive on `ReplyListItem` and `ReplyList`.
 
 > **Closed out 2026-11-07.** R15, S3, S6, S7, C3, C8, C12's successor and D8
 > are fixed; R11's fallback turned out to have been fixed on 2026-11-06 by
