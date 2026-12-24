@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-12-16
+last_validated: 2026-12-24
 ---
 
 # Security Incident Log
@@ -217,3 +217,26 @@ Where it lives: **(a)** ships in a deployed Worker bundle, **(b)** build/dev too
 **Prevention:** Narrowed `ReplyViewPublicSchema.author` to `ProfileViewBasicSchema` (`toProfileViewBasic()` in `toReplyViewPublic()`), narrowed `OrgProfileDataSchema.prompts` to `PromptViewPublicSchema`, scoped `storeKey()` by `${method}:${path}:${key}` with `try/catch` → `failIdempotency()` cleanup, aligned telephony's `errorHandler` with `vox-pop-api` (500 `internal_error` on uncaught `ZodError`), added Zod validation + `redirect: 'manual'` to `antiphony-client.ts`, upgraded `httpsUrl()` to emit OpenAPI-safe `pattern` + `format: "uri"`, and added regression tests in `packages/shared/types/views.test.ts`, `packages/shared/types/audio.contract.test.ts`, `apps/mobile/src/services/wire.contract.test.ts`, `apps/telephony/src/middleware/error-handler.test.ts`, `apps/vox-pop-api/src/lib/idempotency.test.ts`, and `apps/vox-pop-api/src/lib/antiphony-client.test.ts`.
 
 
+
+## 2026-12-24 - Dependabot Triage: 13 Open Alerts After the Move to a Public Repo
+**Vulnerability:** Turning Dependabot on for the new repo opened 13 alerts, all transitive: 3 high and 10 medium across 5 packages. Dependabot's one grouped fix failed because the parents hold every package below its patched major. One of the five reaches deployed code: `zod` 3.25.76, under `@atproto/*`. It is now in the BFF Worker as well as `vox-pop-inbox`, because MCP and group sign-in use `@bbthorson/atproto-cf-auth` there.
+**Learning:** Alert numbers and dismissals do not follow the code to a new repository, so accepted risks come back as new alerts. Also, one alert covers every copy of a package: removing `depcheck` drops one of the two vulnerable `minimatch` copies, but its alerts stay open for the other.
+**Prevention:** Removed `depcheck` from apps/web. It is unmaintained, nothing ran it, and `knip` (`npm run deadcode`) does its job. That drops 51 packages, including `minimatch` 7.4.9 and the unpatched `sprintf-js`. No `overrides` were added: each remaining copy is either never executed by us or has no compatible release.
+
+| Package | Where | Alerts (severity) | Action |
+|---|---|---|---|
+| `zod` 3.25.76 | **(a)** `@atproto/*` in the `vox-pop-inbox` and BFF Workers | #1 (1 high) | **Open**: no 3.x release is patched, and the newest `@atproto/*` packages still take `^3.23.8` |
+| `domutils` 3.2.2 | (b) `svgo` under astro; `css-select` under `react-native-svg` | #8 to #13 (2 high, 4 medium) | **Open**: 4.x needs `css-select` 7, which neither parent accepts |
+| `css-what` 6.2.2, 7.0.0 | same two parents | #5, #6, #7 (3 medium) | **Open**: as above |
+| `minimatch` 7.4.9 | (b) `depcheck` | #2, #3 (2 medium) | Removed |
+| `minimatch` 10.2.6 | (b) `@expo/fingerprint`, mobile build tooling | #2, #3 | **Open**: no patched 10.x |
+| `terser` 5.46.0 | (b) `@node-minify/terser` under `@opennextjs/aws`, pinned exactly | #4 (1 medium) | **Open**: the fix needs `@node-minify/terser` 11 |
+
+**Recommended GitHub dismissal reasons** (not dismissed; that is the maintainer's call):
+
+| Alert | Reason | Justification |
+|---|---|---|
+| #1 `zod` | Leave open | Same package as the 2026-10-27 entry's #105. Clears when `@atproto/*` moves to zod 4. |
+| #5 to #13 `css-what`, `domutils` | Vulnerable code not actually used | `react-native-svg` loads them only from its `react-native-svg/css` entry, which apps/mobile does not import. Astro loads `svgo` only when SVG optimisation is configured, and it is not. |
+| #2, #3 `minimatch` | Vulnerable code not actually used | `@expo/fingerprint` matches our own ignore patterns at build time and never calls `minimatch.escape()`. |
+| #4 `terser` | Vulnerable code not actually used | OpenNext's Cloudflare build sets `minify = false`, so its terser never runs. |
