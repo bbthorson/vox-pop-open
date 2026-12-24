@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { Camera, ExternalLink, Link as LinkIcon, Loader2, User, X } from 'lucide-react';
+import { Camera, ExternalLink, Link as LinkIcon, User, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthState } from '@vox-pop/web-auth/components/auth/auth-adapter-scope';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';

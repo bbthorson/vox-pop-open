@@ -31,9 +31,11 @@ vi.mock('../antiphony-client.js', async (orig) => ({
 }));
 
 const mockRestoreGroupSession = vi.fn();
+const mockHasStoredGroupSession = vi.fn();
 vi.mock('./oauth.js', async (orig) => ({
     ...(await orig<typeof import('./oauth.js')>()),
     restoreGroupSession: mockRestoreGroupSession,
+    hasStoredGroupSession: mockHasStoredGroupSession,
 }));
 
 const mockRunReplyFollowUps = vi.fn(async () => undefined);
@@ -47,7 +49,7 @@ vi.mock('../acting-identity.js', () => ({ actingIdentity: async (uid: string) =>
 const store = await import('../ports/bindings.js');
 const { createReplyOrchestrated } = await import('../reply-creation.js');
 const { deleteOwnReply } = await import('../reply-deletion.js');
-const { removeOrgGroupContent } = await import('../org-group-teardown.js');
+const { deleteOrgGroupPrompt, disconnectOrgGroupByOwner, removeOrgGroupContent } = await import('../org-group-teardown.js');
 const { drainAllOrgGroupWriteQueues, drainOrgGroupWriteQueue } = await import('./queue.js');
 
 const ORG = 'org-1';
@@ -147,6 +149,7 @@ beforeEach(async () => {
     registerFailures = [];
     mockRunReplyFollowUps.mockClear();
     mockRestoreGroupSession.mockImplementation(async () => host.session);
+    mockHasStoredGroupSession.mockResolvedValue(true);
     mockCallAntiphonyXrpc.mockImplementation(antiphony);
     await harness.db.query(
         `INSERT INTO organizations (id, name, slug, owner_id, created_at) VALUES ($1, 'Acme', 'acme', 'u-owner', now())`,
@@ -296,6 +299,18 @@ describe('the write queue', () => {
         expect(await drainAllOrgGroupWriteQueues()).toEqual({ orgs: 0, drained: 0, failed: 0 });
     });
 
+    it('keeps retrying while the host is unreachable, and gives up on a session it refused', async () => {
+        await queuedReply();
+        mockRestoreGroupSession.mockResolvedValue(null);
+
+        await drainAllOrgGroupWriteQueues();
+        expect(await store.getOrgGroup(ORG)).toMatchObject({ sessionStatus: 'active' });
+
+        mockHasStoredGroupSession.mockResolvedValue(false);
+        await drainAllOrgGroupWriteQueues();
+        expect(await store.getOrgGroup(ORG)).toMatchObject({ sessionStatus: 'revoked' });
+    });
+
     it('never has two runs working on one reply', async () => {
         const postId = await queuedReply();
 
@@ -419,5 +434,123 @@ describe('removeOrgGroupContent', () => {
 
         expect(await removeOrgGroupContent(ORG)).toEqual({ ok: true });
         expect(mockCallAntiphonyXrpc).not.toHaveBeenCalled();
+    });
+
+    it("deletes the org's prompts from the host when asked to", async () => {
+        host.records.set(PROMPT_URI, {});
+        await reply();
+
+        expect(await removeOrgGroupContent(ORG, { deletePrompts: true })).toEqual({ ok: true });
+        expect(host.records.size).toBe(0);
+        expect(registered.size).toBe(0);
+    });
+
+    it("leaves the org's prompts on the host unless asked", async () => {
+        host.records.set(PROMPT_URI, {});
+
+        expect(await removeOrgGroupContent(ORG)).toEqual({ ok: true });
+        expect([...host.records.keys()]).toEqual([PROMPT_URI]);
+    });
+
+    it("won't claim to delete prompts on a group that is no longer linked", async () => {
+        await store.deleteOrgGroup(ORG);
+
+        expect(await removeOrgGroupContent(ORG, { deletePrompts: true })).toMatchObject({ ok: false, status: 409 });
+        expect(registered.has(PROMPT_URI)).toBe(true);
+    });
+});
+
+describe('deleteOrgGroupPrompt', () => {
+    beforeEach(() => host.records.set(PROMPT_URI, {}));
+
+    it('deletes the prompt and its replies, waiting ones included, everywhere', async () => {
+        await reply();
+        await setSession('needs_reauth');
+        await reply();
+        await setSession('active');
+        expect(await store.countOrgGroupWrites(ORG)).toBe(1);
+
+        expect(await deleteOrgGroupPrompt(ORG, PROMPT)).toEqual({ ok: true });
+
+        expect(host.records.size).toBe(0);
+        expect(host.spaces.size).toBe(0);
+        expect(registered.size).toBe(0);
+        expect(await store.countOrgGroupWrites(ORG)).toBe(0);
+        expect(await store.listOrgRemoteReplies(ORG)).toEqual([]);
+        expect(await store.getOrgPromptOwnership(PROMPT)).toBeNull();
+        expect(await store.getOrgGroup(ORG)).not.toBeNull();
+    });
+
+    it('stays archived after a failure, and finishes when called again', async () => {
+        await reply();
+        host.failNext.set('com.atproto.repo.deleteRecord', { status: 502, error: 'Down', message: 'down' });
+
+        expect(await deleteOrgGroupPrompt(ORG, PROMPT)).toMatchObject({ ok: false, status: 502 });
+        expect(await store.getPromptAppState(PROMPT)).toMatchObject({ status: 'archived' });
+        expect((await reply()).status).toBe(404);
+
+        expect(await deleteOrgGroupPrompt(ORG, PROMPT)).toEqual({ ok: true });
+        expect(host.records.size).toBe(0);
+        expect(registered.size).toBe(0);
+    });
+
+    it('refuses, changing nothing, while the session is broken', async () => {
+        await setSession('needs_reauth');
+
+        expect(await deleteOrgGroupPrompt(ORG, PROMPT)).toMatchObject({ ok: false, status: 409 });
+        expect(await store.getPromptAppState(PROMPT)).toMatchObject({ status: 'live' });
+        expect(host.records.size).toBe(1);
+    });
+});
+
+describe('disconnectOrgGroupByOwner', () => {
+    /** A deleted reply whose removal can't reach the host yet. */
+    async function strandedRemoval(): Promise<void> {
+        const postId = (await reply()).data!.postId;
+        await setSession('needs_reauth');
+        await deleteOwnReply(context, postId, LISTENER);
+    }
+
+    it('finishes what is waiting, then disconnects', async () => {
+        await strandedRemoval();
+        await setSession('active');
+
+        expect(await disconnectOrgGroupByOwner(ORG)).toEqual({ ok: true });
+        expect(host.records.size).toBe(0);
+        expect(await store.getOrgGroup(ORG)).toBeNull();
+    });
+
+    it('refuses while a deleted reply is still on the host', async () => {
+        await strandedRemoval();
+
+        expect(await disconnectOrgGroupByOwner(ORG)).toEqual({
+            ok: false,
+            reason: 'writes_pending',
+            replies: 0,
+            removals: 1,
+        });
+        expect(await store.getOrgGroup(ORG)).not.toBeNull();
+    });
+
+    it('disconnects anyway when forced, keeping the removal for a later link', async () => {
+        await strandedRemoval();
+
+        expect(await disconnectOrgGroupByOwner(ORG, { force: true })).toEqual({ ok: true });
+        expect(await store.getOrgGroup(ORG)).toBeNull();
+        expect(await store.countOrgGroupWrites(ORG)).toBe(1);
+
+        await store.upsertOrgGroup({
+            orgId: ORG,
+            groupDid: GROUP,
+            groupHostUrl: 'https://groups.example',
+            authorizedByUserId: 'u-owner',
+        });
+        expect(await drainAllOrgGroupWriteQueues()).toMatchObject({ drained: 1 });
+        expect(host.records.size).toBe(0);
+    });
+
+    it('says when there is nothing linked', async () => {
+        await store.deleteOrgGroup(ORG);
+        expect(await disconnectOrgGroupByOwner(ORG)).toEqual({ ok: false, reason: 'not_linked' });
     });
 });

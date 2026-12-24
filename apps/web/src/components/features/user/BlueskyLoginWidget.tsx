@@ -277,6 +277,7 @@ const BlueskyLoginWidget: React.FC<BlueskyLoginWidgetProps> = ({ headingRef, cla
       // Hard navigation, not router.push: the auth adapter reads the browser
       // token cookie once at construction, so the app has to boot fresh for the
       // new session to be picked up. A soft push leaves it signed out.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- see above
       window.location.href = '/';
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {

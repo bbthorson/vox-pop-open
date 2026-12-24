@@ -640,6 +640,17 @@ export async function getOrgGroupWrite(id: string): Promise<OrgGroupQueuedWrite 
     return row ? rowToQueuedWrite(row) : null;
 }
 
+/** Replies to one prompt still waiting to be written. For deleting the prompt. */
+export async function listQueuedOrgRepliesByPrompt(promptPostId: string): Promise<OrgGroupQueuedWrite[]> {
+    const rows = parseRows(QueuedWriteRowSchema, await getSql()`
+        SELECT id, org_id, prompt_post_id, kind, payload, attempts, last_error, created_at, updated_at
+        FROM org_group_write_queue
+        WHERE kind = 'reply' AND prompt_post_id = ${promptPostId}
+        ORDER BY created_at
+    `);
+    return rows.map(rowToQueuedWrite);
+}
+
 /** One person's replies still waiting to be written. For account erasure. */
 export async function listQueuedOrgRepliesByAuthor(authorUid: string): Promise<OrgGroupQueuedWrite[]> {
     const rows = parseRows(QueuedWriteRowSchema, await getSql()`
@@ -706,4 +717,15 @@ export async function countOrgGroupWrites(orgId: string): Promise<number> {
         WHERE org_id = ${orgId}
     `);
     return row?.count ?? 0;
+}
+
+/** What is waiting, by kind: replies to publish, and deleted replies to remove. */
+export async function countOrgGroupWritesByKind(orgId: string): Promise<{ replies: number; removals: number }> {
+    const [row] = parseRows(z.object({ replies: sqlNumber, removals: sqlNumber }), await getSql()`
+        SELECT COUNT(*) FILTER (WHERE kind = 'reply')::int AS replies,
+               COUNT(*) FILTER (WHERE kind = 'delete_reply')::int AS removals
+        FROM org_group_write_queue
+        WHERE org_id = ${orgId}
+    `);
+    return row ?? { replies: 0, removals: 0 };
 }

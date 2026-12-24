@@ -31,16 +31,28 @@ const drain = vi.fn(async () => ({ drained: 0, failed: 0, remaining: 0 }));
 vi.mock('./queue.js', () => ({ drainOrgGroupWriteQueue: drain }));
 
 const store = await import('../ports/bindings.js');
-const { getGroupOAuthClient } = await import('./oauth.js');
+const { disconnectOrgGroup, getGroupOAuthClient, verifyOrgGroupSession } = await import('./oauth.js');
+
+type OrgGroup = NonNullable<Awaited<ReturnType<typeof store.getOrgGroup>>>;
 
 const GROUP = 'did:plc:group';
 const HOST = 'https://groups.voxpop.audio';
 const deleted: string[] = [];
-const authStore = { delete: async (key: string) => void deleted.push(key) } as unknown as AuthStore;
+const stored = new Map<string, string>();
+const authStore: AuthStore = {
+    get: async (key) => stored.get(key),
+    set: async (key, value) => void stored.set(key, value),
+    delete: async (key) => {
+        deleted.push(key);
+        stored.delete(key);
+    },
+};
+const signOut = vi.fn(async () => undefined);
 const runAfterResponse = vi.fn();
 
 const session = (scope = ATGRP_DIALECT.groupSessionScope, aud = HOST) => ({
     getTokenInfo: async () => ({ scope, aud, iss: aud }),
+    signOut,
 });
 
 /** Finish a sign-in and return where the browser is sent. */
@@ -60,6 +72,8 @@ beforeEach(() => {
     vi.stubEnv('ATPROTO_GROUP_HOST_URL', HOST);
     vi.stubEnv('ATPROTO_GROUP_LINKING', 'enabled');
     deleted.length = 0;
+    stored.clear();
+    signOut.mockClear();
     vi.mocked(store.upsertOrgGroup).mockClear();
     vi.mocked(store.updateOrgGroupSessionStatus).mockClear();
     vi.mocked(store.getOrgGroupByDid).mockResolvedValue(null);
@@ -88,7 +102,13 @@ describe('the group OAuth callback', () => {
 
         expect((await signIn()).get('group_error')).toBe(code);
         expect(store.upsertOrgGroup).not.toHaveBeenCalled();
-        expect(deleted).toEqual([`sess:${GROUP}`]);
+        expect(deleted).toEqual([`oauth:${GROUP}`]);
+    });
+
+    it('revokes a refused session at its host too', async () => {
+        restore.mockResolvedValue(session(undefined, 'https://bsky.social'));
+        await signIn();
+        expect(signOut).toHaveBeenCalledTimes(1);
     });
 
     it("leaves the other org's session alone when the group is already linked", async () => {
@@ -109,5 +129,54 @@ describe('the group OAuth callback', () => {
         await signIn({ mode: 'reauthorize', expectedGroupDid: GROUP });
 
         expect(store.updateOrgGroupSessionStatus).toHaveBeenCalledWith('org-1', 'needs_reauth', expect.anything());
+    });
+});
+
+describe('verifyOrgGroupSession', () => {
+    const connection = { orgId: 'org-1', groupDid: GROUP, sessionStatus: 'active' } as OrgGroup;
+    const verify = () => verifyOrgGroupSession('org-1', { store: authStore });
+
+    beforeEach(() => {
+        vi.mocked(store.getOrgGroup).mockResolvedValue(connection);
+        vi.mocked(store.updateOrgGroupSessionStatus).mockResolvedValue(connection);
+        stored.set(`oauth:${GROUP}`, 'sealed');
+    });
+
+    it.each([
+        ['restoring it fails', () => restore.mockResolvedValue(null)],
+        [
+            'reading its token fails',
+            () => restore.mockResolvedValue({ getTokenInfo: async () => Promise.reject(new Error('fetch failed')) }),
+        ],
+    ])('changes nothing when the host cannot be reached (%s)', async (_name, arrange) => {
+        arrange();
+        expect(await verify()).toEqual({ status: 'unreachable' });
+        expect(store.updateOrgGroupSessionStatus).not.toHaveBeenCalled();
+    });
+
+    it('marks it revoked when the host refused it, which deletes the session', async () => {
+        restore.mockResolvedValue(null);
+        stored.clear();
+
+        expect(await verify()).toMatchObject({ status: 'checked' });
+        expect(store.updateOrgGroupSessionStatus).toHaveBeenCalledWith('org-1', 'revoked', expect.anything());
+    });
+
+    it('marks a working session active', async () => {
+        expect(await verify()).toMatchObject({ status: 'checked' });
+        expect(store.updateOrgGroupSessionStatus).toHaveBeenCalledWith('org-1', 'active', expect.anything());
+    });
+});
+
+describe('disconnectOrgGroup', () => {
+    it('forgets the stored session even when the host cannot be reached', async () => {
+        vi.mocked(store.getOrgGroup).mockResolvedValue({ groupDid: GROUP } as OrgGroup);
+        stored.set(`oauth:${GROUP}`, 'sealed');
+        restore.mockResolvedValue(null);
+
+        await disconnectOrgGroup('org-1', { store: authStore });
+
+        expect(stored.size).toBe(0);
+        expect(store.deleteOrgGroup).toHaveBeenCalledWith('org-1');
     });
 });

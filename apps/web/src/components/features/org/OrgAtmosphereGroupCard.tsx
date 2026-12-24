@@ -6,6 +6,7 @@ import { Input } from '@vox-pop/ui/components/ui/input';
 import { Label } from '@vox-pop/ui/components/ui/label';
 import { Badge } from '@vox-pop/ui/components/ui/badge';
 import { toast } from 'sonner';
+import { ApiError } from '@vox-pop/bff-client/client';
 import { useAuthenticatedApi } from '@vox-pop/web-auth/components/auth/use-authenticated-api';
 import type { OrgGroupConnection, OrgGroupSessionStatus } from '@vox-pop/shared/types/records';
 import { AlertTriangle, CheckCircle2, Globe, Link2, RefreshCw, Unlink } from 'lucide-react';
@@ -27,6 +28,8 @@ interface OrgAtmosphereGroupCardProps {
     orgName: string;
     isAdmin: boolean;
     isOwner: boolean;
+    /** Told whether the org has a linked group, on load and when that changes. */
+    onLinkedChange?: (linked: boolean) => void;
 }
 
 const GROUP_ERROR_MESSAGES: Record<string, string> = {
@@ -68,7 +71,7 @@ function statusBadge(status: OrgGroupSessionStatus) {
     }
 }
 
-export function OrgAtmosphereGroupCard({ orgId, orgName, isAdmin, isOwner }: OrgAtmosphereGroupCardProps) {
+export function OrgAtmosphereGroupCard({ orgId, orgName, isAdmin, isOwner, onLinkedChange }: OrgAtmosphereGroupCardProps) {
     const api = useAuthenticatedApi();
     const [status, setStatus] = useState<OrgGroupStatusResponse | null>(null);
     const [loading, setLoading] = useState(true);
@@ -77,6 +80,13 @@ export function OrgAtmosphereGroupCard({ orgId, orgName, isAdmin, isOwner }: Org
     const [verifying, setVerifying] = useState(false);
     const [disconnecting, setDisconnecting] = useState(false);
     const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+    /** What disconnecting now would strand, once the server has said so. */
+    const [pendingWarning, setPendingWarning] = useState<string | null>(null);
+
+    const linked = status?.connection != null;
+    useEffect(() => {
+        onLinkedChange?.(linked);
+    }, [linked, onLinkedChange]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -167,14 +177,25 @@ export function OrgAtmosphereGroupCard({ orgId, orgName, isAdmin, isOwner }: Org
         }
     };
 
+    const closeDisconnect = () => {
+        setConfirmDisconnect(false);
+        setPendingWarning(null);
+    };
+
     const handleDisconnect = async () => {
         setDisconnecting(true);
         try {
-            await api.deleteData(`/organizations/${encodeURIComponent(orgId)}/group`);
+            await api.deleteData(
+                `/organizations/${encodeURIComponent(orgId)}/group${pendingWarning ? '?force=true' : ''}`,
+            );
             setStatus((prev) => (prev ? { ...prev, connection: null } : prev));
-            setConfirmDisconnect(false);
+            closeDisconnect();
             toast.success('Atmosphere Group disconnected');
         } catch (err) {
+            if (err instanceof ApiError && err.code === 'writes_pending') {
+                setPendingWarning(err.message);
+                return;
+            }
             toast.error(err instanceof Error ? err.message : 'Could not disconnect Atmosphere Group');
         } finally {
             setDisconnecting(false);
@@ -280,14 +301,20 @@ export function OrgAtmosphereGroupCard({ orgId, orgName, isAdmin, isOwner }: Org
                             <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-3">
                                 <p className="text-xs text-muted-foreground">
                                     Unlink this Atmosphere Group from {orgName}? The group itself stays intact on{' '}
-                                    <span className="font-mono">{conn.groupHostUrl}</span>.
+                                    <span className="font-mono">{conn.groupHostUrl}</span>, with its prompts and
+                                    replies, and Vox Pop can no longer delete them there.
+                                    {pendingWarning && (
+                                        <span role="alert" className="mt-2 block font-medium text-destructive">
+                                            {pendingWarning}
+                                        </span>
+                                    )}
                                 </p>
                                 <div className="flex items-center gap-2">
                                     <Button
                                         type="button"
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => setConfirmDisconnect(false)}
+                                        onClick={closeDisconnect}
                                     >
                                         Cancel
                                     </Button>
@@ -298,7 +325,7 @@ export function OrgAtmosphereGroupCard({ orgId, orgName, isAdmin, isOwner }: Org
                                         isLoading={disconnecting}
                                         onClick={() => void handleDisconnect()}
                                     >
-                                        Confirm disconnect
+                                        {pendingWarning ? 'Disconnect anyway' : 'Confirm disconnect'}
                                     </Button>
                                 </div>
                             </div>

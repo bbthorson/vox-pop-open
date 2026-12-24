@@ -3,9 +3,11 @@ import type { OAuthSession } from '@bbthorson/atproto-cf-auth/server';
 import { blobCid, FakeGroupHost } from '../../testing/fake-group-host.js';
 
 const mockRecordGroupWriteError = vi.fn();
+const mockHasStoredGroupSession = vi.fn();
 
 vi.mock('./oauth.js', () => ({
     recordGroupWriteError: mockRecordGroupWriteError,
+    hasStoredGroupSession: mockHasStoredGroupSession,
 }));
 
 const {
@@ -154,6 +156,24 @@ describe('atmosphere-groups/client', () => {
             expect(res.status).toBe(401);
         }
         expect(mockRecordGroupWriteError).toHaveBeenCalledWith('org-1', 401, 'Token revoked');
+    });
+
+    it.each([
+        ['kept: the refresh only failed on the way', true, { status: 503, sessionBroken: false }, 0],
+        ['deleted: the host refused it', false, { status: 401, sessionBroken: true }, 1],
+    ])('reads an expired token by what became of the session (%s)', async (_name, stored, expected, recorded) => {
+        mockHasStoredGroupSession.mockResolvedValue(stored);
+        const session = makeSession(async () =>
+            Response.json(
+                { error: 'invalid_token', message: 'expired' },
+                { status: 401, headers: { 'WWW-Authenticate': 'DPoP error="invalid_token"' } },
+            ),
+        );
+
+        const res = await ensureGroupReplySpace({ session, orgId: 'org-1', groupDid: 'did:plc:grp1', promptRkey: '3k1' });
+
+        expect(res).toMatchObject({ ok: false, ...expected });
+        expect(mockRecordGroupWriteError).toHaveBeenCalledTimes(recorded);
     });
 
     it('supports delete helpers with repo and space fields', async () => {

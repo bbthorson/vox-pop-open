@@ -77,8 +77,8 @@ describe('getForwardingConfig', () => {
 
     it('reads numberKind from a dedicated config row', async () => {
         const rec = mkRecord();
-        rec.settings = { ...rec.settings, numberKind: 'dedicated' } as never;
-        vi.mocked(apiRequest).mockResolvedValue({ success: true, data: rec });
+        const settings = { ...rec.settings, numberKind: 'dedicated' };
+        vi.mocked(apiRequest).mockResolvedValue({ success: true, data: { ...rec, settings } });
 
         const config = await getForwardingConfig({ mode: 'user', bearer: 'tok' });
 

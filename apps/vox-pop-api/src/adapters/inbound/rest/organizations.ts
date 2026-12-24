@@ -15,7 +15,7 @@ import { ConflictError } from 'shared/errors';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { RESERVED_HANDLES } from '../../../lib/handle-validation.js';
-import { removeOrgGroupContent } from '../../../lib/org-group-teardown.js';
+import { deleteOrgGroupPrompt, removeOrgGroupContent } from '../../../lib/org-group-teardown.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { OrganizationView, OrganizationViewPublic } from '../../../lib/openapi-components.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -43,6 +43,7 @@ import {
     getPromptAppStates,
     getPromptEnrichmentRollups,
     getFollowedOrgPromptIds,
+    getOrgPromptOwnership,
     listOrgPrompts,
     loadUserProfile,
     organizationService,
@@ -820,6 +821,61 @@ app.openapi(removeMemberRoute, async (c) => {
 });
 
 // ---------------------------------------------------------------------------
+// DELETE /{orgId}/prompts/{postId} — delete a prompt from the group host
+// ---------------------------------------------------------------------------
+//
+// Only for a prompt on a group host. Everywhere else Vox Pop archives prompts
+// and never deletes one; but a record on the group's own host is public to every
+// AT Protocol app, and archiving, which is Vox Pop's own state, can't hide it.
+
+const deleteOrgPromptRoute = createAppRoute({
+    method: 'delete',
+    path: '/{orgId}/prompts/{postId}',
+    tags: ['Organizations'],
+    operationId: 'deleteOrganizationPrompt',
+    summary: "Delete a prompt from the organization's Atmosphere Group",
+    description:
+        "The prompt's author, or an owner or admin. Permanently deletes the prompt and every reply to it from the " +
+        'group host, Antiphony and Vox Pop. If a step fails the prompt is left archived and the call can be ' +
+        'repeated. A prompt that is not on a group host can only be archived.',
+    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
+    request: {
+        params: OrgIdParam.extend({
+            postId: z.string().min(1).openapi({ param: { name: 'postId', in: 'path' }, description: 'The org prompt post id' }),
+        }),
+    },
+    responses: {
+        200: jsonResponse(z.null(), 'Prompt deleted'),
+        400: errorResponse('The prompt is not on a group host; archive it instead'),
+        401: errorResponse('Not authenticated'),
+        403: errorResponse('Not a member, or neither the author nor an owner or admin'),
+        404: errorResponse('No such prompt in this organization'),
+        409: errorResponse("The prompt's Atmosphere Group needs re-authorization, or is no longer linked"),
+        502: errorResponse('The group host or Antiphony failed; try again'),
+    },
+});
+
+app.openapi(deleteOrgPromptRoute, async (c) => {
+    const uid = c.get('viewerUid')!;
+    const { orgId, postId } = c.req.valid('param');
+
+    const role = await organizationService.getMemberRole(orgId, uid);
+    if (!role) return c.json(errorEnvelope(c, 'Not a member of this organization'), 403);
+    const prompt = await getOrgPromptOwnership(postId);
+    if (prompt?.orgId !== orgId) return c.json(errorEnvelope(c, 'Prompt not found'), 404);
+    if (role === 'member' && prompt.authorUid !== uid) {
+        return c.json(errorEnvelope(c, "Only the prompt's author, or an owner or admin, can delete it"), 403);
+    }
+    if (!prompt.remoteUri) {
+        return c.json(errorEnvelope(c, 'This prompt can only be archived'), 400);
+    }
+
+    const deleted = await deleteOrgGroupPrompt(orgId, postId, { origin: new URL(c.req.url).origin });
+    if (!deleted.ok) return c.json(errorEnvelope(c, deleted.message), deleted.status);
+    return c.json({ success: true as const, data: null }, 200);
+});
+
+// ---------------------------------------------------------------------------
 // DELETE /{orgId} — delete an organization
 // ---------------------------------------------------------------------------
 
@@ -830,9 +886,13 @@ const deleteOrgRoute = createAppRoute({
     operationId: 'deleteOrganization',
     summary: 'Delete an organization',
     description: 'Owner only. Deletes the organization, its memberships, invites, and org-scoped app state, and releases its slug. ' +
-        "A linked Atmosphere Group's reply spaces are deleted from the group host first; if that fails, the organization is kept and the call can be repeated.",
+        "A linked Atmosphere Group's reply spaces are deleted from the group host first; if that fails, the organization is kept and the call can be repeated. Its prompts " +
+        'there stay public, as the group\'s own, unless `groupPrompts=delete`.',
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive)] as const,
-    request: { params: OrgIdParam },
+    request: {
+        params: OrgIdParam,
+        query: z.object({ groupPrompts: z.enum(['keep', 'delete']).optional() }),
+    },
     responses: {
         200: jsonResponse(z.null(), 'Organization deleted'),
         401: errorResponse('Not authenticated'),
@@ -852,7 +912,10 @@ app.openapi(deleteOrgRoute, async (c) => {
         return c.json(errorEnvelope(c, 'Only the organization owner can delete this organization'), 403);
     }
 
-    const cleared = await removeOrgGroupContent(orgId, { origin: new URL(c.req.url).origin });
+    const cleared = await removeOrgGroupContent(orgId, {
+        origin: new URL(c.req.url).origin,
+        deletePrompts: c.req.valid('query').groupPrompts === 'delete',
+    });
     if (!cleared.ok) return c.json(errorEnvelope(c, cleared.message), cleared.status);
 
     await organizationService.deleteOrganization(orgId);

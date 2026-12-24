@@ -7,6 +7,7 @@ import { OrgGroupConnectionSchema, httpsUrl } from 'shared/types/records';
 import { requireAuth } from '../../../middleware/auth.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { runAfterResponse } from '../../../lib/after-response.js';
+import { disconnectOrgGroupByOwner } from '../../../lib/org-group-teardown.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse } from '../../../lib/openapi-envelopes.js';
@@ -14,7 +15,6 @@ import { getOrgGroup, loadUserProfile, organizationService } from '../../../lib/
 import {
     GROUP_OAUTH_BASE_PATH,
     createGroupOAuthStartToken,
-    disconnectOrgGroup,
     getAllowedGroupHosts,
     getDefaultGroupHostUrl,
     groupOAuthHealth,
@@ -220,7 +220,9 @@ export function registerOrgGroupRoutes(app: OpenAPIHono): void {
         tags: ['Organizations'],
         operationId: 'verifyOrganizationGroupSession',
         summary: 'Verify the organization Atmosphere Group OAuth session',
-        description: 'Admin+ only. Restores the stored group OAuth session and updates its health status.',
+        description:
+            'Admin+ only. Restores the stored group OAuth session and updates its health status. A host that ' +
+            "doesn't answer changes nothing.",
         middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
         request: { params: OrgIdParam },
         responses: {
@@ -228,6 +230,7 @@ export function registerOrgGroupRoutes(app: OpenAPIHono): void {
             401: errorResponse('Not authenticated'),
             403: errorResponse('Insufficient permissions'),
             404: errorResponse('Organization does not have a linked Atmosphere Group'),
+            502: errorResponse("The group host didn't answer; the stored status is unchanged"),
         },
     });
 
@@ -240,15 +243,18 @@ export function registerOrgGroupRoutes(app: OpenAPIHono): void {
             return c.json(errorEnvelope(c, 'Insufficient permissions'), 403);
         }
 
-        const updated = await verifyOrgGroupSession(orgId, {
+        const result = await verifyOrgGroupSession(orgId, {
             origin: new URL(c.req.url).origin,
             runAfterResponse: (work) => runAfterResponse(c, work),
         });
-        if (!updated) {
+        if (result.status === 'not_linked') {
             return c.json(errorEnvelope(c, 'Organization does not have a linked Atmosphere Group'), 404);
         }
+        if (result.status === 'unreachable') {
+            return c.json(errorEnvelope(c, "The group host didn't answer. Try again in a few minutes."), 502);
+        }
 
-        return c.json({ success: true as const, data: updated }, 200);
+        return c.json({ success: true as const, data: result.connection }, 200);
     });
 
     // -----------------------------------------------------------------------
@@ -262,14 +268,17 @@ export function registerOrgGroupRoutes(app: OpenAPIHono): void {
         summary: 'Disconnect the organization Atmosphere Group',
         description:
             'Owner only. Revokes the stored group OAuth session and unlinks the group from this organization. ' +
-            'Does not delete the group on its group host.',
+            'Does not delete the group on its group host. Writes still waiting for the host are tried first; if any ' +
+            'are left this answers 409, because they can only finish while the group is linked. `force=true` ' +
+            'disconnects anyway.',
         middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
-        request: { params: OrgIdParam },
+        request: { params: OrgIdParam, query: z.object({ force: z.enum(['true', 'false']).optional() }) },
         responses: {
             200: jsonResponse(z.null(), 'Atmosphere Group disconnected'),
             401: errorResponse('Not authenticated'),
             403: errorResponse('Only the organization owner can disconnect the Atmosphere Group'),
             404: errorResponse('Organization does not have a linked Atmosphere Group'),
+            409: errorResponse('Deleted or waiting replies have not reached the group host yet (`writes_pending`)'),
         },
     });
 
@@ -285,9 +294,18 @@ export function registerOrgGroupRoutes(app: OpenAPIHono): void {
             );
         }
 
-        const removed = await disconnectOrgGroup(orgId, { origin: new URL(c.req.url).origin });
-        if (!removed) {
+        const result = await disconnectOrgGroupByOwner(orgId, {
+            origin: new URL(c.req.url).origin,
+            force: c.req.valid('query').force === 'true',
+        });
+        if (!result.ok && result.reason === 'not_linked') {
             return c.json(errorEnvelope(c, 'Organization does not have a linked Atmosphere Group'), 404);
+        }
+        if (!result.ok) {
+            const message =
+                "Some changes haven't reached the group host yet. If you disconnect now, deleted replies stay on the " +
+                `host (${result.removals}) and waiting replies are never published (${result.replies}).`;
+            return c.json(errorEnvelope(c, message, { code: 'writes_pending' }), 409);
         }
 
         return c.json({ success: true as const, data: null }, 200);

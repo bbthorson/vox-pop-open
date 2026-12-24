@@ -266,6 +266,37 @@ export function getGroupOAuthClient(options: GroupOAuthClientOptions = {}): Atpr
     return auth;
 }
 
+/** Where `atproto-cf-auth` keeps a DID's OAuth session (its `sessionStore`). */
+const sessionKey = (groupDid: string): string => `oauth:${groupDid}`;
+
+/**
+ * Whether a group's session is still stored. The OAuth library deletes it when
+ * the host refuses it for good, and keeps it when the host merely couldn't be
+ * reached. `restore` answers null for both, so this is what tells them apart.
+ */
+export async function hasStoredGroupSession(
+    groupDid: string,
+    store: AuthStore = createGroupOAuthStore(),
+): Promise<boolean> {
+    return Boolean(await store.get(sessionKey(groupDid)));
+}
+
+/** Revoke a group's session at its host if it answers, and forget it either way. */
+async function dropGroupSession(
+    auth: AtprotoAuth | null,
+    store: AuthStore,
+    groupDid: string,
+    origin: string | undefined,
+): Promise<void> {
+    try {
+        const session = await auth?.restore(groupDid, origin ? { origin } : undefined);
+        await session?.signOut();
+    } catch (err) {
+        logger.warn({ err, groupDid }, '[group-oauth] could not revoke the session at its host');
+    }
+    await store.delete(sessionKey(groupDid));
+}
+
 async function finishGroupOAuthSignIn(
     event: SignInEvent,
     auth: AtprotoAuth,
@@ -285,7 +316,7 @@ async function finishGroupOAuthSignIn(
     /** Turn the sign-in down, keeping no session for it. */
     const refuse = async (code: string, detail: Record<string, unknown> = {}): Promise<Response> => {
         logger.warn({ orgId: ctx.orgId, groupDid, mode: ctx.mode, code, ...detail }, '[group-oauth] Sign-in refused');
-        await store.delete(`sess:${groupDid}`).catch(() => undefined);
+        await dropGroupSession(auth, store, groupDid, reqOrigin);
         // Re-authorizing replaced the linked group's stored session, and that is
         // now gone, so the link can't be left reading "active".
         if (ctx.mode === 'reauthorize' && ctx.expectedGroupDid === groupDid) {
@@ -416,55 +447,72 @@ export async function recordGroupWriteError(
     return updateOrgGroupSessionStatus(orgId, nextStatus, { sessionError: message });
 }
 
+type VerifyGroupResult =
+    | { status: 'checked'; connection: OrgGroupConnection }
+    | { status: 'not_linked' }
+    /** The host didn't answer. Says nothing about the session, so nothing was changed. */
+    | { status: 'unreachable' };
+
 /**
  * Verify that the org's stored group OAuth session can still be restored and
  * holds a valid token, updating `session_status` and `last_verified_at`.
+ *
+ * Only a refusal by the host counts against the session. Marking it broken
+ * stops the write queue until an admin steps in, so a network failure must not.
  */
 export async function verifyOrgGroupSession(
     orgId: string,
     options: GroupOAuthClientOptions = {},
-): Promise<OrgGroupConnection | null> {
+): Promise<VerifyGroupResult> {
     const existing = await getOrgGroup(orgId);
-    if (!existing) return null;
+    if (!existing) return { status: 'not_linked' };
 
-    const auth = getGroupOAuthClient(options);
+    const mark = async (
+        status: OrgGroupSessionStatus,
+        details: Parameters<typeof updateOrgGroupSessionStatus>[2],
+    ): Promise<VerifyGroupResult> => {
+        const connection = await updateOrgGroupSessionStatus(orgId, status, details);
+        return connection ? { status: 'checked', connection } : { status: 'not_linked' };
+    };
+
+    const store = options.store ?? createGroupOAuthStore();
+    const auth = getGroupOAuthClient({ ...options, store });
     if (!auth) {
-        return updateOrgGroupSessionStatus(orgId, 'needs_reauth', {
-            sessionError: 'Group OAuth is not configured on this server.',
-        });
+        return mark('needs_reauth', { sessionError: 'Group OAuth is not configured on this server.' });
     }
 
+    let scope: string | null = null;
     try {
         const session = await auth.restore(existing.groupDid, options.origin ? { origin: options.origin } : undefined);
-        if (!session) {
-            return updateOrgGroupSessionStatus(orgId, 'revoked', {
-                sessionError: 'Group OAuth session is missing or expired. An org admin must re-authorize.',
-            });
-        }
-        const { scope } = await session.getTokenInfo();
-        if (!grantsScope(scope, ATGRP_DIALECT.groupSessionScope, existing.groupDid)) {
-            return updateOrgGroupSessionStatus(orgId, 'needs_reauth', {
-                sessionError: 'This group has not granted everything Vox Pop needs. An org admin must re-authorize.',
-            });
-        }
-        const updated = await updateOrgGroupSessionStatus(orgId, 'active', {
-            sessionError: null,
-            lastVerifiedAt: new Date(),
-        });
-        drainQueueAfterResponse(orgId, options);
-        return updated;
+        if (session) scope = (await session.getTokenInfo()).scope;
     } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Group OAuth session verification failed';
         logger.warn({ err, orgId, groupDid: existing.groupDid }, '[group-oauth] Session verification failed');
-        return updateOrgGroupSessionStatus(orgId, 'revoked', {
-            sessionError: msg,
+    }
+    if (scope === null) {
+        if (await hasStoredGroupSession(existing.groupDid, store)) {
+            logger.warn({ orgId, groupDid: existing.groupDid }, '[group-oauth] Group host unreachable; status unchanged');
+            return { status: 'unreachable' };
+        }
+        return mark('revoked', {
+            sessionError: 'Group OAuth session is missing or expired. An org admin must re-authorize.',
         });
     }
+
+    if (!grantsScope(scope, ATGRP_DIALECT.groupSessionScope, existing.groupDid)) {
+        return mark('needs_reauth', {
+            sessionError: 'This group has not granted everything Vox Pop needs. An org admin must re-authorize.',
+        });
+    }
+    const result = await mark('active', { sessionError: null, lastVerifiedAt: new Date() });
+    drainQueueAfterResponse(orgId, options);
+    return result;
 }
 
 /**
  * Revoke/drop the stored group OAuth session and unlink the group from the org.
- * Does NOT delete the group on its group host.
+ * Does NOT delete the group on its group host. A person disconnecting goes
+ * through `disconnectOrgGroupByOwner` (`org-group-teardown.ts`), which first
+ * checks for writes this would strand.
  */
 export async function disconnectOrgGroup(
     orgId: string,
@@ -475,19 +523,6 @@ export async function disconnectOrgGroup(
 
     const store = options.store ?? createGroupOAuthStore();
     const auth = getGroupOAuthClient({ ...options, store });
-    if (auth) {
-        try {
-            const session = await auth.restore(
-                existing.groupDid,
-                options.origin ? { origin: options.origin } : undefined,
-            );
-            if (session) {
-                await session.signOut().catch(() => undefined);
-            }
-        } catch {
-            // Best-effort sign-out; always delete local session key below.
-        }
-    }
-    await store.delete(`sess:${existing.groupDid}`).catch(() => undefined);
+    await dropGroupSession(auth, store, existing.groupDid, options.origin);
     return deleteOrgGroup(orgId);
 }

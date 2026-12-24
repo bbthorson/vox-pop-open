@@ -384,6 +384,8 @@ describe('OpenAPI contract', () => {
             '/api/v1/organizations/slug/{slug} ⟷ /api/v1/organizations/{orgId}/transfer-ownership',
             '/api/v1/organizations/slug/{slug}/profile ⟷ /api/v1/organizations/{orgId}/invites/{inviteId}',
             '/api/v1/organizations/slug/{slug}/profile ⟷ /api/v1/organizations/{orgId}/members/{userId}',
+            // DELETE only, against `profile`'s GET, so neither can shadow the other.
+            '/api/v1/organizations/slug/{slug}/profile ⟷ /api/v1/organizations/{orgId}/prompts/{postId}',
             // Same family as the two below; `prompts.ts` registers `/by-author/*`
             // first, and `prompts-audio.test.ts` asserts `/by-author/audio`
             // still reaches it.

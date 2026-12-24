@@ -391,8 +391,20 @@ is fixed and now tested against a fake that enforces the released lexicons
 **How writes reach the host.** A reply the host or Antiphony can't take now waits in
 `org_group_write_queue`, and so does the removal of a deleted reply. The queue is worked right
 after a re-authorization and once an hour (`apps/vox-pop-api/src/lib/atmosphere-groups/queue.ts`).
-Deleting an org deletes its reply spaces from the host and unregisters its audio first, and is
-refused if that fails (`apps/vox-pop-api/src/lib/org-group-teardown.ts`).
+
+**Taking content off the host** (`apps/vox-pop-api/src/lib/org-group-teardown.ts`):
+
+- **Deleting an org** deletes its reply spaces and unregisters its audio first, and is refused if
+  that fails. Its prompts stay public in the group's repo, unless the owner asks for them to go too.
+- **Deleting one prompt** (`DELETE /organizations/{orgId}/prompts/{postId}`) removes it and its
+  replies. Only prompts on a group host can be deleted; every other prompt is archived. The
+  dashboard has no button for it yet.
+- **Disconnecting** is refused while the queue holds anything, because it can only be worked while
+  the group is linked. The owner can insist. Replies already on the host stay there, and Vox Pop
+  can't delete them any more.
+
+**A session is broken only when the host refuses it.** `restore` answers null for a refusal and for
+a network failure alike, so whether the session is still stored decides which it was.
 
 **Delegation, later.** Instead of `record`, pass a single-use `delegationToken` minted from a
 member's PDS, and Antiphony reads the record and blob itself. It needs a member with a

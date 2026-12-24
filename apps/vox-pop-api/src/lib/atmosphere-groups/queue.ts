@@ -18,6 +18,7 @@ import {
     markOrgGroupWriteAttempt,
     recordOrgRemoteReply,
     setOrgPromptReplySpaceUri,
+    updateOrgGroupSessionStatus,
     type OrgGroupQueuedWrite,
 } from '../ports/bindings.js';
 import { runReplyFollowUps } from '../reply-follow-ups.js';
@@ -29,7 +30,7 @@ import {
     type GroupHostResult,
 } from './client.js';
 import { ANTIPHONY_POST_COLLECTION, VOX_POP_REPLY_SPACE_TYPE } from './dialect.js';
-import { restoreGroupSession, type GroupOAuthClientOptions } from './oauth.js';
+import { hasStoredGroupSession, restoreGroupSession, type GroupOAuthClientOptions } from './oauth.js';
 import { uploadRecordAudio } from './record-audio.js';
 
 /**
@@ -251,7 +252,15 @@ async function openOrgSession(orgId: string, options: GroupOAuthClientOptions): 
     const group = await getOrgGroup(orgId);
     if (!group || group.sessionStatus !== 'active') return null;
     const session = await restoreGroupSession(group.groupDid, options);
-    return session ? { session, orgId, groupDid: group.groupDid } : null;
+    if (session) return { session, orgId, groupDid: group.groupDid };
+    // Refused for good, not just unreachable: tell the org's admins, or the
+    // sweep would retry a dead session every hour and nobody would know.
+    if (!(await hasStoredGroupSession(group.groupDid))) {
+        await updateOrgGroupSessionStatus(orgId, 'revoked', {
+            sessionError: 'Group OAuth session is missing or expired. An org admin must re-authorize.',
+        });
+    }
+    return null;
 }
 
 /** Claim one row and do its work. Null when another run has it. */

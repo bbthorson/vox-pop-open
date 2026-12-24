@@ -11,11 +11,13 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
         getOrganization: vi.fn(async () => ({ record: { id: 'org-1', slug: 'acme' } })),
     },
 }));
+vi.mock('../../../lib/org-group-teardown.js', () => ({ disconnectOrgGroupByOwner: vi.fn() }));
 vi.mock('../../../lib/auth/session-verifier.js', () =>
     import('../../../testing/session.js').then((m) => m.sessionVerifierModule()),
 );
 
 const { app } = await import('../../../app.js');
+const { disconnectOrgGroupByOwner } = await import('../../../lib/org-group-teardown.js');
 
 const start = (body: unknown) =>
     app().request('/api/v1/organizations/org-1/group/oauth/start', jsonRequest('POST', body, asUser('u-owner')));
@@ -46,5 +48,34 @@ describe('linking an Atmosphere Group', () => {
         expect(res.status).toBe(200);
         expect((await res.json()).data.authorizeUrl).toContain('/api/v1/group-oauth/start?t=');
         expect(await status()).toMatchObject({ linkingEnabled: true });
+    });
+});
+
+describe('disconnecting an Atmosphere Group', () => {
+    const disconnect = (query = '') =>
+        app().request(`/api/v1/organizations/org-1/group${query}`, { method: 'DELETE', headers: asUser('u-owner') });
+
+    it('answers 409 writes_pending when it would strand something', async () => {
+        vi.mocked(disconnectOrgGroupByOwner).mockResolvedValue({
+            ok: false,
+            reason: 'writes_pending',
+            replies: 0,
+            removals: 2,
+        });
+
+        const res = await disconnect();
+
+        expect(res.status).toBe(409);
+        expect((await res.json()).error.code).toBe('writes_pending');
+    });
+
+    it.each([
+        ['', false],
+        ['?force=true', true],
+    ])('passes on whether the owner insists (%s)', async (query, force) => {
+        vi.mocked(disconnectOrgGroupByOwner).mockResolvedValue({ ok: true });
+
+        expect((await disconnect(query)).status).toBe(200);
+        expect(disconnectOrgGroupByOwner).toHaveBeenCalledWith('org-1', expect.objectContaining({ force }));
     });
 });

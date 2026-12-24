@@ -432,6 +432,8 @@ export const listOrgIdsWithGroupWrites = postgresOrgContent.listOrgIdsWithGroupW
 export const claimOrgGroupWrite = postgresOrgContent.claimOrgGroupWrite;
 export const finishOrgGroupWrite = postgresOrgContent.finishOrgGroupWrite;
 export const countOrgGroupWrites = postgresOrgContent.countOrgGroupWrites;
+export const countOrgGroupWritesByKind = postgresOrgContent.countOrgGroupWritesByKind;
+export const listQueuedOrgRepliesByPrompt = postgresOrgContent.listQueuedOrgRepliesByPrompt;
 
 // --- Atmosphere Groups OAuth & org <-> group link (phase 6 M1, migration 0027) ---
 export {

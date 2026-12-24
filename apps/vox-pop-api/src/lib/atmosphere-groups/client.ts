@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { logger } from '../logger.js';
 import { spaceUri } from '../space-uri.js';
 import { ANTIPHONY_POST_COLLECTION, ATGRP_DIALECT, type GroupHostDialect } from './dialect.js';
-import { recordGroupWriteError } from './oauth.js';
+import { hasStoredGroupSession, recordGroupWriteError } from './oauth.js';
 
 /**
  * Group-host XRPC write client for Atmosphere Groups Phase 6 Milestone 2
@@ -16,7 +16,8 @@ import { recordGroupWriteError } from './oauth.js';
  *   - `403 Forbidden`: approving admin lost their role (refresh still succeeds;
  *     only detected on write) -> marks org group session `'needs_reauth'`.
  *   - `401 Unauthorized`: approving admin was removed or grant lapsed -> marks
- *     org group session `'revoked'`.
+ *     org group session `'revoked'`. Not when the token had merely expired and
+ *     refreshing it failed on the way (`refreshWasInterrupted`).
  *
  * Pitfall (spike finding): `com.atproto.space.createRecord` and other space
  * calls on `group-host` 0.9.0 require `repo: groupDid` alongside `space`.
@@ -84,6 +85,16 @@ async function callGroupHostXrpc(
     });
 }
 
+/**
+ * Whether a 401 means only that the token needed refreshing and the refresh
+ * didn't get through. The OAuth session answers with the original 401 then, and
+ * keeps itself stored; when the host refuses it for good, it is deleted.
+ */
+async function refreshWasInterrupted(session: OAuthSession, res: Response): Promise<boolean> {
+    if (!res.headers.get('WWW-Authenticate')?.includes('error="invalid_token"')) return false;
+    return hasStoredGroupSession(session.did).catch(() => false);
+}
+
 async function sendToGroupHost(
     session: OAuthSession,
     orgId: string,
@@ -124,6 +135,11 @@ async function sendToGroupHost(
             errParsed.success && errParsed.data.message
                 ? errParsed.data.message
                 : text || `Group host returned HTTP ${res.status}`;
+
+        if (res.status === 401 && (await refreshWasInterrupted(session, res))) {
+            logger.warn({ orgId, path }, '[group-host] token refresh failed to reach the host');
+            return { ok: false, status: 503, error: 'RefreshInterrupted', message, sessionBroken: false };
+        }
 
         const sessionBroken = res.status === 401 || res.status === 403;
         if (sessionBroken) {
