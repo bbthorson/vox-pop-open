@@ -92,6 +92,8 @@ rather than here (§ 2). Nor the plan gate: scoring only runs when the prompt au
   same. **If the space can't be had, they fail closed** with a 502 rather than store the audio
   flat: Antiphony fixes a blob's visibility at its first upload, so a flat fallback would
   publish a private reply permanently. Reply creation fails the same way.
+  For an org with a linked group the space is on the group host, and the upload names it with
+  `remoteSpace` instead ([`organizations.md`](organizations.md) § 5, "Remote posts"). Linking is off today.
 - **Record Creation:** Client calls `POST /api/v1/replies` with the blob ref as the audio embed. The BFF forwards the canonical write to Antiphony, placed in the prompt's reply space (created lazily for prompts from before reply spaces), and performs local app-enrichment record creation. Every reply-creating path (`POST /replies`, the pending bind, telephony, the inbound webhook) goes through `createReplyOrchestrated` in [`reply-creation.ts`](../apps/vox-pop-api/src/lib/reply-creation.ts), which asks Antiphony for `processing: { transcribe: true, denoise: true }`.
 - **Playback URLs for replies are signed.** A reply's `embed.url` carries a playback
   signature (`exp` + `sig`) and expires within the hour. It is a credential for the browser or

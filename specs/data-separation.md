@@ -141,11 +141,13 @@ space, under the prompt's authority: the org's DID for an org prompt, Vox Pop's 
 personal one. Vox Pop holds the id map either way ([`organizations.md`](organizations.md) § 5).
 **Revised 2026-11-11:** only the personal case is held by Antiphony. An org's prompts and
 replies live on the org's group host and reach Antiphony as registered remote posts, which
-carry no `authorId` at all, so for those the id map is keyed by the reply's URI.
-**Vox Pop stores post ids, never `at://` URIs** (2026-11-14). Postgres keys every row by the
-post's rkey, and the BFF builds and parses URIs only in
-`apps/vox-pop-api/src/lib/space-uri.ts`, because the space URI format may change before the
-Spaces public beta ([`organizations.md`](organizations.md) § 5, "Spaces public beta").
+carry no `authorId` at all, so for those the id map is `org_remote_replies`, which holds the
+reply's post id, its URI and the replier's uid. Built, and off until an org can link a group.
+**Vox Pop keys by post id, not by URI** (2026-11-14). Every row is keyed by the post's rkey, and
+the BFF builds and parses URIs only in `apps/vox-pop-api/src/lib/space-uri.ts`. The exception
+is content on an org's group host: `org_prompts` and `org_remote_replies` store its URIs, which
+Vox Pop needs to delete it there and unregister it, so a change to the space URI format would
+have to migrate those rows.
 The platform side of this decision is antiphony's
 [`atproto-authority-model.md`](https://github.com/bbthorson/antiphony/blob/master/specs/atproto-authority-model.md)
 § D2 and § D5.

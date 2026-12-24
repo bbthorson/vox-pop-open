@@ -385,7 +385,9 @@ Before touching `.github/workflows/ci.yml`:
 ### 2. Work in progress
 *   **Organizations:** `specs/organizations.md` — orgs own their prompts under their
     own DID, each prompt's replies live in a reply space, and the org decides who
-    hears them. Decided 2026-10-11; the container ships, nothing is scoped by it yet.
+    hears them. Phases 1–5 ship. Phase 6 (an org's prompts and replies on its own Atmosphere
+    Group host) is built, but no org can link a group until `ATPROTO_GROUP_LINKING=enabled`:
+    it has never run against a real host (§ 5, "Linking is off").
     Reply spaces for personal prompts are built (`apps/vox-pop-api/src/lib/reply-space.ts`):
     reply audio uploads name their parent, and reply playback URLs are signed and expire —
     never store one. The Spaces public beta (2026-12-01) is checked in its § 5; the BFF builds

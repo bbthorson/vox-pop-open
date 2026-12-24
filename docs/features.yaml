@@ -416,8 +416,8 @@
     `GET /prompts/by-author/{authorId}` for every caller, which is also what the
     sitemap and profile card read. Chosen at creation (web's "Show on my
     profile" box, ticked by default) or later from the prompt pane. Not on
-    mobile yet. Personal prompts only; org prompts are public records on the
-    group host. Decision: `docs/decisions/unlisted-prompts.md`.
+    mobile yet. An org prompt can be unlisted only where the org allows it, and one
+    on a group host stays a public record there. Decision: `docs/decisions/unlisted-prompts.md`.
 
 - id: prompts.live-limit
   name: One live prompt on free
@@ -465,8 +465,9 @@
   note: >-
     Phase 5's first slice (specs/organizations.md § 9) made a space per personal prompt. An org
     prompt's replies are heard by every member of the org, checked by the BFF on each read
-    (reply-access.ts), with the capture-surface line saying so. The spaces themselves move to the
-    group host with phase 6. Replies fall back to flat when Antiphony can't make the space.
+    (reply-access.ts), with the capture-surface line saying so. For an org with a
+    linked group the space is on its group host (organizations.atmosphere-group).
+    If the space can't be made, the reply is refused rather than stored publicly.
 
 - id: inbox.bulk-export
   name: Bulk audio export
@@ -771,8 +772,9 @@
     @vox-pop/api -- --uid … --operator …`. Loops Antiphony's
     `POST /authors/{id}/erase` with `replies: keep-with-did`, so a listener's
     reply survives when they linked an AT Protocol identity (decision 2), then
-    deletes empty reply spaces, R2 avatars and every Postgres row keyed to the
-    user, and writes an `admin_audit` row holding URIs and counts only. Not yet
+    deletes the person's replies on orgs' group hosts (retried hourly when a host
+    can't be reached), empty reply spaces, R2 avatars and every Postgres row keyed
+    to the user, and writes an `admin_audit` row holding URIs and counts only. Not yet
     reached: Twilio's copy of a phone recording, and uploads never posted
     (Antiphony's orphan sweep).
 
@@ -825,6 +827,27 @@
     says the org's team hears the reply.
     Orgs are minted at OrganizationRecord.tier 'free' (fixed 2026-08-13), which
     is what any future org-tier gate reads.
+
+- id: organizations.atmosphere-group
+  name: Atmosphere Group for an org
+  description: >-
+    Links an organization to a group it controls on AT Protocol, so its prompts and their
+    replies are kept on the group's own host.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/org-group.ts
+    - apps/vox-pop-api/src/lib/atmosphere-groups/oauth.ts
+    - apps/vox-pop-api/src/lib/atmosphere-groups/client.ts
+    - apps/vox-pop-api/src/lib/atmosphere-groups/queue.ts
+    - apps/vox-pop-api/src/lib/org-group-teardown.ts
+    - apps/web/src/components/features/org/OrgAtmosphereGroupCard.tsx
+  status: building
+  paid: false
+  ties_into: [organizations.create, inbox.reply-spaces]
+  note: >-
+    Off in production: linking needs `ATPROTO_GROUP_LINKING=enabled`, unset until the
+    write path has run against a real group host. The steps are in specs/organizations.md
+    § 5, "Linking is off". Deleting one prompt from the host is API only.
 
 - id: billing.subscriptions
   name: Subscription billing

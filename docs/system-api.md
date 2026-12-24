@@ -473,7 +473,9 @@ pending uploads. **Rate limit:** none.
 
 The manual door. The scheduled one is a **Cron Trigger** on the Worker
 (`wrangler.jsonc` § triggers, hourly at :07), dispatched by `worker.ts`'s
-`scheduled` handler on `controller.cron`.
+`scheduled` handler on `controller.cron`. The same hourly run also works the
+queue of writes waiting for orgs' group hosts
+(`apps/vox-pop-api/src/lib/atmosphere-groups/queue.ts`), which has no manual door.
 
 That trigger is new as of 2026-09-05, and its absence was the bug: Cloud
 Scheduler drove this route on Cloud Run, no scheduler survived the move to

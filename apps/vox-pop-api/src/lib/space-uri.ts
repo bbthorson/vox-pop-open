@@ -20,12 +20,15 @@
  *
  * ## What the BFF relies on today
  *
- * Very little. Vox Pop **stores no URIs**: Postgres keys everything by post id
- * (the rkey), and Antiphony mints every production URI. The BFF only reads a
- * post id back out of a URI Antiphony handed it, and that is the last path
- * segment in both formats. The builders below are used by the dev/test stub
- * (`antiphony-stub.ts`) and for a linked group's reply spaces
- * (`atmosphere-groups/client.ts`).
+ * For personal prompts, very little: Postgres keys everything by post id (the
+ * rkey), Antiphony mints the URIs, and the BFF only reads the post id back out,
+ * which is the last path segment in both formats.
+ *
+ * Content on an org's group host is different. The BFF builds those reply-space
+ * URIs itself (`atmosphere-groups/client.ts`), and `org_prompts`,
+ * `org_remote_replies` and queued removals **store** them. A format change would
+ * have to migrate those rows. The builders also serve the dev/test stub
+ * (`antiphony-stub.ts`).
  *
  * Out of scope here: `packages/bff-client/antiphony-view-adapter.ts`,
  * `apps/mobile/src/services/reply-wire.ts` and `apps/embed/src/App.tsx` each

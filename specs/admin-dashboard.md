@@ -790,7 +790,9 @@ status note at the top). It is reversible and requires a typed reason.
 `apps/vox-pop-api/src/lib/account-erasure.ts`, the same code as
 `apps/vox-pop-api/scripts/erase-account.ts`: posts on Antiphony (other people's
 replies under the account's prompts go too, unless from a linked AT Protocol
-identity), app state, reply spaces, avatars in R2, and every Postgres row. It
+identity), their replies on orgs' group hosts, app state, reply spaces, avatars in
+R2, and every Postgres row. Replies a group host hasn't given up yet are counted in
+`pendingHostDeletes` and retried hourly. It
 lives in the console because erasing posts means calling Antiphony with the
 app's DID signing key, which only the BFF Worker holds. The operator types the
 account's handle (or uid) and a reason; the BFF refuses the operator's own

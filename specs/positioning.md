@@ -60,10 +60,10 @@ itself a space; the space is the conversation under a prompt.
 Reply spaces for personal prompts are built ([`organizations.md`](./organizations.md) § 5):
 each new prompt gets a reply space on Antiphony, its replies are stored there, and their
 playback URLs are signed and expire. Orgs now scope prompts, member reply access, shared
-audience/notes/tags, public org profiles, and Atmosphere Group OAuth (`org.atgrp`), while
-hosting org prompts & reply spaces on a dedicated group host (Phase 6 M2) remains unbuilt.
-At the *buyer* level "space" is therefore still partly a borrow until group-host spaces
-ship.
+audience/notes/tags, public org profiles, and Atmosphere Group OAuth (`org.atgrp`). Putting an
+org's prompts and reply spaces on its own group host (Phase 6 M2) is built but switched off
+(2026-12-24): no org can link a group until it has run against a real host. At the *buyer*
+level "space" is therefore still partly a borrow until that is turned on.
 
 The rule for public copy holds either way: never imply that the product runs on
 atproto spaces beyond what is built. "Replies are private to you" is true and
@@ -140,7 +140,7 @@ should not drift. All four rungs already exist in
 | --- | --- | --- | --- |
 | User — hobby | Hobby (`free`) · $0 | a price | **Live.** Unlimited prompts and replies, widget, SMS verification, transcription, basic CRM, playback and raw download, public profile. |
 | User — working operation | Creator Pro (`creator_pro`) | Coming Soon | Not purchasable. SMS reply-back, noise removal, AI scoring (sentiment, energy, engagement): each a cost pass-through ([`open-core-placement.md`](./open-core-placement.md)). CSV export and widget colours are free on every plan when built. |
-| Space — managed | Business & Networks (`business`) | Coming Soon | Not purchasable. Org prompts, member reply access, shared audience/notes/tags, public org profiles, and Atmosphere Group OAuth (Phases 1–5 + Phase 6 M1) are built; group-host org reply spaces (Phase 6 M2) remain unbuilt. |
+| Space — managed | Business & Networks (`business`) | Coming Soon | Not purchasable. Org prompts, member reply access, shared audience/notes/tags, public org profiles, and Atmosphere Group OAuth (Phases 1–5 + Phase 6 M1) are built; group-host org reply spaces (Phase 6 M2) are built but switched off. |
 | PDS — hosted | Enterprise & Telecoms (`enterprise`) | Coming Soon | Not purchasable. Tagline already reads "dedicated tenant infrastructure for carriers & enterprise self-hosters". |
 
 ### A phone number is priced on its own, except where it is the point
@@ -306,8 +306,8 @@ promised the future. If a cap ships, that line changes with it.
 
 3. **`business` packaging is still unsettled.** Org prompts, member reply
    access, shared audience/notes/tags, and Atmosphere Group OAuth (Phases 1–5 +
-   Phase 6 M1) are built, while group-host deployment and org-hosted reply
-   spaces (Phase 6 M2) remain — the final shape of this tier may change before
+   Phase 6 M1) are built, and org-hosted reply spaces (Phase 6 M2) are built but
+   switched off until a group host is deployed and tested — the final shape of this tier may change before
    it is sold.
 
 4. **The consumer routing product still has no rung of its own.** § 4 says it is

@@ -153,10 +153,10 @@ Where tier boundaries cross, and what's left:
 |---|---|---|
 | Canonical records vs. app data | **Resolved by extraction.** Antiphony is a separate service in a separate repo, reached only over HTTP. | `apps/vox-pop-api/src/lib/antiphony-client.ts` |
 | Enrichment coupled to Firestore triggers | **Resolved.** Enrichment is a pull-first BFF consumer with a reconciliation sweep, not an `onWrite` trigger. | `apps/vox-pop-api/src/lib/reply-enrichment.ts` |
-| Org-scoped content | **Open, not blocked upstream** (since 2026-11-11). By design Antiphony never learns what an org is (no `orgId` filter, ever): org scoping is an app-tier Postgres index, and org content will live on the org's group host as remote posts. | `specs/organizations.md` § 5 and § 9 |
+| Org-scoped content | **Open, not blocked upstream** (since 2026-11-11). By design Antiphony never learns what an org is (no `orgId` filter, ever): org scoping is an app-tier Postgres index, and org content lives on the org's group host as remote posts once the org links a group. That is built, and linking is off until it has run against a real host. | `specs/organizations.md` § 5 and § 9 |
 | Auth tightly Firebase-specific | **Resolved.** Session JWTs are issued by the BFF (jose / Ed25519) and session cookies are managed same-origin. Firebase Auth is completely removed. | BFF ships the verifier; apps/web ships the issuance |
 | Storage Firebase-specific | **Resolved.** Audio blobs are stored in Antiphony and Cloudflare R2; staged audio is stored via `staged-audio-store.ts`. Firebase Storage is completely removed. | `apps/vox-pop-api/src/adapters/outbound/r2/staged-audio-store.ts` |
-| Two copies of the shared contract | **Resolved.** Upstream `@antiphony/shared` (0.14.1) is pinned and re-exported by `@vox-pop/shared` for protocol contracts; app-layer types remain local. | `packages/shared` |
+| Two copies of the shared contract | **Resolved.** Upstream `@antiphony/shared` is pinned exactly in `packages/shared/package.json` and re-exported by `@vox-pop/shared` for protocol contracts; app-layer types remain local. | `packages/shared` |
 | Logging stack split | **Resolved.** Unified on pino across `apps/vox-pop-api`, `apps/telephony`, and `packages/bff-client`. | All deployed services |
 
 ### Strategy going forward
