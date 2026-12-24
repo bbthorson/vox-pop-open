@@ -1012,6 +1012,7 @@ describe('POST /api/v1/admin/users/:uid/erase', () => {
         keptReplies: 0,
         spaces: { deleted: 1, absent: 0, keptNonEmpty: 0 },
         avatarsDeleted: 1,
+        pendingHostDeletes: 0,
         rows: { users: 1 },
     };
 

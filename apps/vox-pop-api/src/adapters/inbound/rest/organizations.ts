@@ -15,6 +15,7 @@ import { ConflictError } from 'shared/errors';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { RESERVED_HANDLES } from '../../../lib/handle-validation.js';
+import { removeOrgGroupContent } from '../../../lib/org-group-teardown.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { OrganizationView, OrganizationViewPublic } from '../../../lib/openapi-components.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -828,7 +829,8 @@ const deleteOrgRoute = createAppRoute({
     tags: ['Organizations'],
     operationId: 'deleteOrganization',
     summary: 'Delete an organization',
-    description: 'Owner only. Deletes the organization, its memberships, invites, and org-scoped app state, and releases its slug.',
+    description: 'Owner only. Deletes the organization, its memberships, invites, and org-scoped app state, and releases its slug. ' +
+        "A linked Atmosphere Group's reply spaces are deleted from the group host first; if that fails, the organization is kept and the call can be repeated.",
     middleware: [requireAuth(), rateLimit(RATE_LIMITS.sensitive)] as const,
     request: { params: OrgIdParam },
     responses: {
@@ -836,6 +838,8 @@ const deleteOrgRoute = createAppRoute({
         401: errorResponse('Not authenticated'),
         403: errorResponse('Owner role required'),
         404: errorResponse('Organization not found'),
+        409: errorResponse('The linked Atmosphere Group needs re-authorization, or disconnecting, first'),
+        502: errorResponse('The group host or Antiphony failed; try again'),
     },
 });
 
@@ -847,6 +851,9 @@ app.openapi(deleteOrgRoute, async (c) => {
     if (role !== 'owner') {
         return c.json(errorEnvelope(c, 'Only the organization owner can delete this organization'), 403);
     }
+
+    const cleared = await removeOrgGroupContent(orgId, { origin: new URL(c.req.url).origin });
+    if (!cleared.ok) return c.json(errorEnvelope(c, cleared.message), cleared.status);
 
     await organizationService.deleteOrganization(orgId);
     return c.json({ success: true as const, data: null }, 200);

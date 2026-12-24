@@ -562,8 +562,6 @@ export default function OrgSettingsClient({
 
             <OrgAtmosphereGroupCard orgId={org.id} orgName={org.name} isAdmin={isAdmin} isOwner={isOwner} />
 
-            <hr className="border-border" />
-
             {/* Danger zone */}
             <section className="space-y-4">
                 <h2 className="text-base font-medium text-destructive">Danger zone</h2>

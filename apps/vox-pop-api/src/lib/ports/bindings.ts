@@ -421,11 +421,16 @@ export const recordOrgRemoteReply = postgresOrgContent.recordOrgRemoteReply;
 export const getOrgRemoteReply = postgresOrgContent.getOrgRemoteReply;
 export const getOrgRemoteRepliesByUris = postgresOrgContent.getOrgRemoteRepliesByUris;
 export const listOrgRemoteRepliesByAuthor = postgresOrgContent.listOrgRemoteRepliesByAuthor;
+export const listOrgRemoteReplies = postgresOrgContent.listOrgRemoteReplies;
 export const deleteOrgRemoteReply = postgresOrgContent.deleteOrgRemoteReply;
 export const enqueueOrgGroupWrite = postgresOrgContent.enqueueOrgGroupWrite;
 export const listOrgGroupWrites = postgresOrgContent.listOrgGroupWrites;
 export const markOrgGroupWriteAttempt = postgresOrgContent.markOrgGroupWriteAttempt;
-export const deleteOrgGroupWrite = postgresOrgContent.deleteOrgGroupWrite;
+export const getOrgGroupWrite = postgresOrgContent.getOrgGroupWrite;
+export const listQueuedOrgRepliesByAuthor = postgresOrgContent.listQueuedOrgRepliesByAuthor;
+export const listOrgIdsWithGroupWrites = postgresOrgContent.listOrgIdsWithGroupWrites;
+export const claimOrgGroupWrite = postgresOrgContent.claimOrgGroupWrite;
+export const finishOrgGroupWrite = postgresOrgContent.finishOrgGroupWrite;
 export const countOrgGroupWrites = postgresOrgContent.countOrgGroupWrites;
 
 // --- Atmosphere Groups OAuth & org <-> group link (phase 6 M1, migration 0027) ---

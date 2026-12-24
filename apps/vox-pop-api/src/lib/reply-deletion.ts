@@ -5,15 +5,20 @@ import { getAntiphonyPost } from './antiphony-client.js';
 import { unregisterRemotePost } from './antiphony-remote-posts.js';
 import { callAntiphonyXrpc } from './antiphony-xrpc.js';
 import { postIdFromUri } from './antiphony-post-view.js';
-import { deleteGroupReplyRecord } from './atmosphere-groups/client.js';
-import { restoreGroupSession } from './atmosphere-groups/oauth.js';
+import { replySpaceUriForGroup } from './atmosphere-groups/client.js';
+import {
+    isRemotePostAbsent,
+    queueGroupReplyRemoval,
+    queuedReplyTarget,
+    tryQueuedGroupWrite,
+} from './atmosphere-groups/queue.js';
 import { errorEnvelope } from './error-envelope.js';
 import { logger } from './logger.js';
 import {
     deleteOrgRemoteReply,
     deletePostAppState,
     forgetReplyCounters,
-    getOrgGroup,
+    getOrgGroupWrite,
     getOrgPromptOwnership,
     getOrgRemoteReply,
 } from './ports/bindings.js';
@@ -40,6 +45,16 @@ import {
  * that no longer exists, and the retry clears them: Antiphony answers a read
  * of the deleted reply with `410`, which lands in the `already-deleted` branch
  * below.
+ *
+ * ## Replies on a group host
+ *
+ * A reply to a linked org's prompt also lives on the org's group host, which
+ * may be unreachable, or refuse us until an admin re-authorizes. The removal is
+ * queued before our own pointer to the reply is dropped
+ * (`atmosphere-groups/queue.ts`), tried at once, and retried hourly. "Deleted"
+ * here means nobody can reach the reply through Vox Pop or Antiphony; the
+ * host's copy goes as soon as the host lets us. A reply still waiting to be
+ * written is deleted the same way, and is never written.
  *
  * ## The counters
  *
@@ -69,8 +84,7 @@ export async function deleteOwnReply(c: Context, replyId: string, uid: string): 
             };
         }
         const unreg = await unregisterRemotePost(c, remoteReply.remoteUri);
-        const alreadyAbsent =
-            !unreg.ok && unreg.kind === 'xrpc' && (unreg.status === 404 || unreg.error === 'RemotePostNotFound');
+        const alreadyAbsent = !unreg.ok && isRemotePostAbsent(unreg);
         if (!unreg.ok && !alreadyAbsent) {
             return {
                 ok: false,
@@ -78,29 +92,37 @@ export async function deleteOwnReply(c: Context, replyId: string, uid: string): 
                 errorBody: errorEnvelope(c, unreg.kind === 'xrpc' ? unreg.message : 'Antiphony upstream error'),
             };
         }
-        try {
-            const group = await getOrgGroup(remoteReply.orgId);
-            if (group && group.sessionStatus === 'active') {
-                const session = await restoreGroupSession(group.groupDid);
-                if (session) {
-                    await deleteGroupReplyRecord({
-                        session,
-                        orgId: remoteReply.orgId,
-                        groupDid: remoteReply.groupDid,
-                        spaceUri: remoteReply.spaceUri,
-                        rkey: replyId,
-                    });
-                }
-            }
-        } catch (err) {
-            logger.warn({ err, replyId, orgId: remoteReply.orgId }, '[reply-deletion] group host delete failed (best-effort)');
-        }
+        await queueGroupReplyRemoval(remoteReply);
         await deleteOrgRemoteReply(replyId);
         await deletePostAppState([replyId]);
+        await tryQueuedGroupWrite(remoteReply.orgId, replyId);
         const ownership = await getOrgPromptOwnership(remoteReply.promptPostId).catch(() => null);
         await forgetCountersBestEffort(c, remoteReply.promptPostId, uid, ownership?.authorUid);
         logger.info({ requestId: c.get('requestId'), replyId }, '[reply-deletion] listener deleted their remote reply');
         return { ok: true, status: alreadyAbsent ? 'already-deleted' : 'deleted' };
+    }
+
+    const queued = await getOrgGroupWrite(replyId);
+    const queuedReply = queued?.kind === 'reply' ? queuedReplyTarget(queued) : null;
+    if (queued && queuedReply) {
+        if (queuedReply.authorUid !== uid) {
+            return {
+                ok: false,
+                status: 403,
+                errorBody: errorEnvelope(c, 'Only the person who recorded a reply can delete it'),
+            };
+        }
+        // Not simply dropped: an earlier attempt may have got as far as the host.
+        await queueGroupReplyRemoval({
+            postId: replyId,
+            orgId: queued.orgId,
+            promptPostId: queued.promptPostId,
+            groupDid: queuedReply.groupDid,
+            spaceUri: replySpaceUriForGroup(queuedReply.groupDid, queued.promptPostId),
+        });
+        await tryQueuedGroupWrite(queued.orgId, replyId);
+        logger.info({ requestId: c.get('requestId'), replyId }, '[reply-deletion] listener deleted their queued reply');
+        return { ok: true, status: 'deleted' };
     }
 
     const target = await getAntiphonyPost(c, replyId, { actingActor: uid });

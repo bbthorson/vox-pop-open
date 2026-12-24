@@ -88,6 +88,7 @@
 import { app as createApp } from './app.js';
 import { runEnrichmentSweep } from './lib/enrichment-sweep.js';
 import { runTtlSweep } from './lib/ttl-sweep.js';
+import { drainAllOrgGroupWriteQueues } from './lib/atmosphere-groups/queue.js';
 import { runPushReceiptSweep } from './lib/push-receipt-sweep.js';
 import { runReportReminder } from './lib/report-alerts.js';
 import { runAtprotoGraphRefreshSweep } from './lib/atproto-follow-graph.js';
@@ -199,6 +200,14 @@ export default {
                 }
             } catch (err) {
                 logger.error({ err }, '[cron] atproto graph refresh failed');
+            }
+            // Replies a group host hasn't got yet, or still has to give up
+            // (`lib/atmosphere-groups/queue.ts`).
+            try {
+                const result = await drainAllOrgGroupWriteQueues();
+                if (result.orgs > 0) logger.info({ ...result }, '[cron] group write queues drained');
+            } catch (err) {
+                logger.error({ err }, '[cron] group write queue drain failed');
             }
             return;
         }

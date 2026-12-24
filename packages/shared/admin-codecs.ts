@@ -354,6 +354,8 @@ export const AdminUserEraseResultSchema = z.object({
     keptNonEmpty: z.number().int().min(0),
   }),
   avatarsDeleted: z.number().int().min(0),
+  /** Replies still on an org's group host, which the hourly sweep keeps retrying. */
+  pendingHostDeletes: z.number().int().min(0),
   rows: z.record(z.string(), z.number().int().min(0)),
 });
 export type AdminUserEraseResult = z.infer<typeof AdminUserEraseResultSchema>;

@@ -157,6 +157,11 @@
         // The Antiphony platform — canonical posts, replies and audio blobs.
         "ANTIPHONY_API_BASE_URL": "https://api.antiphony.dev",
 
+        // This Worker's own origin. A group OAuth session is restored under a
+        // client id built from it, and the hourly cron has no request to take
+        // it from.
+        "API_PUBLIC_URL": "https://api.voxpop.audio",
+
         // Web Push (VAPID). Public by definition; the private half is the
         // VAPID_PRIVATE_KEY secret. The public key must match
         // NEXT_PUBLIC_VAPID_PUBLIC_KEY in apps/web/.env.production.
@@ -315,6 +320,11 @@
     //     group OAuth sessions — 90-day grants. Optional in loopback dev.)
     //   Optional vars: ATPROTO_GROUP_HOST_URL (default group host origin for
     //     `prompt=create`), ATPROTO_GROUP_HOST_ALLOWLIST (comma-separated origins).
+    //     List only hosts that hold groups and no people's accounts: that is
+    //     how a group is told from a person when it is linked.
+    //   ATPROTO_GROUP_LINKING is unset on purpose: orgs can link or create a
+    //     group only when it is `enabled` (specs/organizations.md § 5,
+    //     "Linking is off").
     //
     // NOT set, on purpose: TURNSTILE_SECRET_KEY. Binding it switches the
     // captcha on phone-code sign-in ON, and every current client fails it

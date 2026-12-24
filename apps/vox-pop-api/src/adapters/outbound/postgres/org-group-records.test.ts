@@ -23,9 +23,15 @@ const {
     enqueueOrgGroupWrite,
     listOrgGroupWrites,
     markOrgGroupWriteAttempt,
-    deleteOrgGroupWrite,
+    claimOrgGroupWrite,
+    finishOrgGroupWrite,
+    getOrgGroupWrite,
+    listOrgIdsWithGroupWrites,
+    listOrgRemoteReplies,
+    listQueuedOrgRepliesByAuthor,
     countOrgGroupWrites,
 } = await import('./org-content.js');
+const { upsertOrgGroup, updateOrgGroupSessionStatus } = await import('./organization-groups.js');
 
 async function seedOrg(id: string): Promise<void> {
     await harness.db.query(
@@ -140,38 +146,88 @@ describe('org_remote_replies (0033)', () => {
         expect(byAuthor).toHaveLength(1);
         expect(byAuthor[0].postId).toBe('r1');
 
+        expect((await listOrgRemoteReplies('org-grp')).map((r) => r.postId)).toEqual(['r1']);
+        expect(await listOrgRemoteReplies('org-hosted')).toEqual([]);
+
         await deleteOrgRemoteReply('r1');
         expect(await getOrgRemoteReply('r1')).toBeNull();
     });
 });
 
-describe('org_group_write_queue (0033)', () => {
-    it('enqueues, orders oldest-first, tracks attempts, counts, and deletes queued writes', async () => {
-        await enqueueOrgGroupWrite({
-            id: 'q1',
+describe('org_group_write_queue (0033, 0035)', () => {
+    const queueReply = (id: string, authorUid = 'u-listener') =>
+        enqueueOrgGroupWrite({
+            id,
             orgId: 'org-grp',
             promptPostId: 'p1',
             kind: 'reply',
-            payload: { rkey: 'q1', text: 'first' },
+            payload: { authorUid, text: id },
         });
-        await enqueueOrgGroupWrite({
-            id: 'q2',
+    const queueRemoval = (id: string) =>
+        enqueueOrgGroupWrite({ id, orgId: 'org-grp', promptPostId: 'p1', kind: 'delete_reply', payload: {} });
+
+    it('lists the least-tried rows first, then the oldest, and finishes them', async () => {
+        await queueReply('q1');
+        await queueReply('q2');
+        await queueReply('q3');
+        expect(await countOrgGroupWrites('org-grp')).toBe(3);
+        expect((await listOrgGroupWrites('org-grp', 10)).map((w) => w.id)).toEqual(['q1', 'q2', 'q3']);
+
+        await markOrgGroupWriteAttempt('q1', 'host down');
+        expect((await listOrgGroupWrites('org-grp', 10)).map((w) => w.id)).toEqual(['q2', 'q3', 'q1']);
+        expect(await getOrgGroupWrite('q1')).toMatchObject({ attempts: 1, lastError: 'host down' });
+
+        expect(await finishOrgGroupWrite('q1', 'reply')).toBe(true);
+        expect(await getOrgGroupWrite('q1')).toBeNull();
+    });
+
+    it('lets one run hold a row, until it lets go or its lease runs out', async () => {
+        await queueReply('q1');
+
+        expect(await claimOrgGroupWrite('q1')).toMatchObject({ id: 'q1' });
+        expect(await claimOrgGroupWrite('q1')).toBeNull();
+        expect(await listOrgGroupWrites('org-grp')).toEqual([]);
+
+        await markOrgGroupWriteAttempt('q1', 'host down');
+        expect(await claimOrgGroupWrite('q1')).not.toBeNull();
+        await harness.db.query(`UPDATE org_group_write_queue SET locked_until = now() - interval '1 second'`);
+        expect(await claimOrgGroupWrite('q1')).not.toBeNull();
+    });
+
+    it('turns a queued reply into its removal, and never the other way round', async () => {
+        await queueReply('q1');
+        await claimOrgGroupWrite('q1');
+
+        await queueRemoval('q1');
+        expect(await getOrgGroupWrite('q1')).toMatchObject({ kind: 'delete_reply', payload: {} });
+        // The run that was writing the reply learns it was replaced.
+        expect(await finishOrgGroupWrite('q1', 'reply')).toBe(false);
+
+        await queueReply('q1');
+        expect(await getOrgGroupWrite('q1')).toMatchObject({ kind: 'delete_reply' });
+    });
+
+    it("finds one person's queued replies", async () => {
+        await queueReply('q1');
+        await queueReply('q2', 'u-other');
+        await queueRemoval('q3');
+
+        expect((await listQueuedOrgRepliesByAuthor('u-listener')).map((w) => w.id)).toEqual(['q1']);
+    });
+
+    it('lists only orgs whose group session works', async () => {
+        await queueReply('q1');
+        expect(await listOrgIdsWithGroupWrites()).toEqual([]);
+
+        await upsertOrgGroup({
             orgId: 'org-grp',
-            promptPostId: 'p1',
-            kind: 'reply',
-            payload: { rkey: 'q2', text: 'second' },
+            groupDid: 'did:plc:grp1',
+            groupHostUrl: 'https://groups.example',
+            authorizedByUserId: 'owner-1',
         });
+        expect(await listOrgIdsWithGroupWrites()).toEqual(['org-grp']);
 
-        expect(await countOrgGroupWrites('org-grp')).toBe(2);
-        const list = await listOrgGroupWrites('org-grp', 10);
-        expect(list.map((w) => w.id)).toEqual(['q1', 'q2']);
-
-        await markOrgGroupWriteAttempt('q1', 'Forbidden: role revoked');
-        const afterAttempt = await listOrgGroupWrites('org-grp', 10);
-        expect(afterAttempt[0].attempts).toBe(1);
-        expect(afterAttempt[0].lastError).toBe('Forbidden: role revoked');
-
-        await deleteOrgGroupWrite('q1');
-        expect(await countOrgGroupWrites('org-grp')).toBe(1);
+        await updateOrgGroupSessionStatus('org-grp', 'needs_reauth');
+        expect(await listOrgIdsWithGroupWrites()).toEqual([]);
     });
 });

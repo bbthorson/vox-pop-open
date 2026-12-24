@@ -20,14 +20,27 @@ vi.mock('./ports/bindings.js', () => ({
     beginAdminAudit: vi.fn(async () => '42'),
     completeAdminAudit: vi.fn(async () => undefined),
     listOrgRemoteRepliesByAuthor: vi.fn(async () => []),
+    listQueuedOrgRepliesByAuthor: vi.fn(async () => []),
     deleteOrgRemoteReply: vi.fn(async () => undefined),
-    getOrgGroup: vi.fn(async () => null),
+    finishOrgGroupWrite: vi.fn(async () => true),
+}));
+vi.mock('./antiphony-remote-posts.js', () => ({ unregisterRemotePost: vi.fn() }));
+vi.mock('./atmosphere-groups/client.js', () => ({
+    replySpaceUriForGroup: (did: string, rkey: string) => `at:space/${did}/replies/${rkey}`,
+}));
+vi.mock('./atmosphere-groups/queue.js', () => ({
+    isRemotePostAbsent: vi.fn(() => false),
+    queueGroupReplyRemoval: vi.fn(async () => undefined),
+    queuedReplyTarget: vi.fn(),
+    tryQueuedGroupWrite: vi.fn(async () => true),
 }));
 
 const { eraseAccount, ErasureIncompleteError } = await import('./account-erasure.js');
 const { callAntiphonyXrpc } = await import('./antiphony-xrpc.js');
 const { listOwnedPromptIds } = await import('./account-deactivation.js');
 const { deleteReplySpace } = await import('./reply-space.js');
+const { unregisterRemotePost } = await import('./antiphony-remote-posts.js');
+const queue = await import('./atmosphere-groups/queue.js');
 const bindings = await import('./ports/bindings.js');
 const { avatarStore } = bindings;
 const store = bindings;
@@ -152,5 +165,76 @@ describe('eraseAccount', () => {
         );
         const [, result] = vi.mocked(audit.completeAdminAudit).mock.calls[0]!;
         expect(result).toMatchObject({ complete: true, deletedUris: [uri('p1')] });
+    });
+
+    describe('replies on an org group host', () => {
+        const queued = (id: string) => ({
+            id,
+            orgId: 'org-1',
+            promptPostId: 'op1',
+            kind: 'reply' as const,
+            payload: {},
+            attempts: 0,
+            lastError: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+        });
+        const written = {
+            postId: 'r-remote',
+            orgId: 'org-1',
+            promptPostId: 'op1',
+            groupDid: 'did:plc:grp',
+            spaceUri: 'at:space/did:plc:grp/replies/op1',
+            remoteUri: 'at:space/did:plc:grp/replies/op1/did:plc:grp/dev.antiphony.audio.post/r-remote',
+            remoteCid: 'bafy',
+            authorUid: UID,
+            createdAt: new Date(),
+        };
+        beforeEach(() => {
+            vi.mocked(callAntiphonyXrpc).mockResolvedValue(page(true, []));
+            vi.mocked(queue.queuedReplyTarget).mockReturnValue({ authorUid: UID, groupDid: 'did:plc:grp' });
+        });
+
+        it('queues the removal of every written and waiting reply before dropping its row', async () => {
+            vi.mocked(bindings.listQueuedOrgRepliesByAuthor).mockResolvedValueOnce([queued('r-waiting')]);
+            vi.mocked(bindings.listOrgRemoteRepliesByAuthor).mockResolvedValueOnce([written]);
+            vi.mocked(unregisterRemotePost).mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                data: { uri: written.remoteUri, deleted: true },
+            });
+
+            const report = await run();
+
+            const removed = vi.mocked(queue.queueGroupReplyRemoval).mock.calls.map(([r]) => r.postId);
+            expect(removed).toEqual(['r-waiting', 'r-remote']);
+            expect(vi.mocked(queue.queueGroupReplyRemoval).mock.invocationCallOrder[1]).toBeLessThan(
+                vi.mocked(bindings.deleteOrgRemoteReply).mock.invocationCallOrder[0]!,
+            );
+            expect(report.pendingHostDeletes).toBe(0);
+        });
+
+        it('completes, and says so, when the host cannot be reached yet', async () => {
+            vi.mocked(bindings.listOrgRemoteRepliesByAuthor).mockResolvedValueOnce([written]);
+            vi.mocked(unregisterRemotePost).mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                data: { uri: written.remoteUri, deleted: true },
+            });
+            vi.mocked(queue.tryQueuedGroupWrite).mockResolvedValueOnce(false);
+
+            expect((await run()).pendingHostDeletes).toBe(1);
+            expect(bindings.deleteUserRows).toHaveBeenCalledWith(UID);
+        });
+
+        it('drops a queued row it cannot read, which was never written', async () => {
+            vi.mocked(bindings.listQueuedOrgRepliesByAuthor).mockResolvedValueOnce([queued('r-bad')]);
+            vi.mocked(queue.queuedReplyTarget).mockReturnValue(null);
+
+            await run();
+
+            expect(bindings.finishOrgGroupWrite).toHaveBeenCalledWith('r-bad', 'reply');
+            expect(queue.queueGroupReplyRemoval).not.toHaveBeenCalled();
+        });
     });
 });

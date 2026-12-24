@@ -26,6 +26,8 @@ vi.mock('../../../lib/antiphony-client.js', () => ({
     getAntiphonyPosts: vi.fn(),
 }));
 
+vi.mock('../../../lib/org-group-teardown.js', () => ({ removeOrgGroupContent: vi.fn() }));
+
 vi.mock('../../../lib/atproto-identity.js', () => ({
     resolveAtprotoIdentifier: vi.fn(),
 }));
@@ -105,6 +107,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { organizationService } = await import('../../../lib/ports/bindings.js');
+const { removeOrgGroupContent } = await import('../../../lib/org-group-teardown.js');
 const { getAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
 const { resolveAtprotoIdentifier } = await import('../../../lib/atproto-identity.js');
 const {
@@ -1083,13 +1086,26 @@ describe('DELETE /api/v1/organizations/:orgId & POST /:orgId/transfer-ownership'
         });
         expect(denied.status).toBe(403);
 
+        expect(removeOrgGroupContent).not.toHaveBeenCalled();
+
         vi.mocked(organizationService.getMemberRole).mockResolvedValueOnce('owner');
+        vi.mocked(removeOrgGroupContent).mockResolvedValueOnce({ ok: true });
         const ok = await app().request('/api/v1/organizations/org-1', {
             method: 'DELETE',
             headers: asUser('u-owner'),
         });
         expect(ok.status).toBe(200);
         expect(organizationService.deleteOrganization).toHaveBeenCalledWith('org-1');
+    });
+
+    it("keeps the org when its group's replies can't be cleared", async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValueOnce('owner');
+        vi.mocked(removeOrgGroupContent).mockResolvedValueOnce({ ok: false, status: 409, message: 'Re-authorize' });
+
+        const res = await app().request('/api/v1/organizations/org-1', { method: 'DELETE', headers: asUser('u-owner') });
+
+        expect(res.status).toBe(409);
+        expect(organizationService.deleteOrganization).not.toHaveBeenCalled();
     });
 
     it('owner transfers ownership; non-owner is refused', async () => {

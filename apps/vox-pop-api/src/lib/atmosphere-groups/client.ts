@@ -20,9 +20,15 @@ import { recordGroupWriteError } from './oauth.js';
  *
  * Pitfall (spike finding): `com.atproto.space.createRecord` and other space
  * calls on `group-host` 0.9.0 require `repo: groupDid` alongside `space`.
+ *
+ * The tests check every body here against the released `com.atproto.*` lexicons
+ * (`testing/fake-group-host.ts`): a fake that accepts anything is how `type`
+ * was once sent for `spaceType`, which no host would have taken.
  */
 
 const GROUP_HOST_TIMEOUT_MS = 10_000;
+/** Up to 25 MB going out. */
+const GROUP_HOST_UPLOAD_TIMEOUT_MS = 60_000;
 
 export function replySpaceUriForGroup(
     groupDid: string,
@@ -42,6 +48,19 @@ export type GroupHostResult<T> =
           sessionBroken: boolean;
       };
 
+/**
+ * Whether the same call may work later: the session is broken until an admin
+ * re-authorizes, or the host was unreachable, failing or busy. Anything else is
+ * the host refusing what we sent.
+ */
+export function isRetryableGroupHostError(res: { status: number; sessionBroken: boolean }): boolean {
+    return res.sessionBroken || res.status >= 500 || res.status === 429 || res.status === 408;
+}
+
+const UploadBlobResultSchema = z.object({
+    blob: z.object({ ref: z.object({ $link: z.string().min(1) }) }),
+});
+
 const XrpcErrorSchema = z.object({
     error: z.string().optional(),
     message: z.string().optional(),
@@ -58,16 +77,29 @@ async function callGroupHostXrpc(
     path: string,
     body: unknown,
 ): Promise<GroupHostResult<unknown>> {
+    return sendToGroupHost(session, orgId, path, {
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+        timeoutMs: GROUP_HOST_TIMEOUT_MS,
+    });
+}
+
+async function sendToGroupHost(
+    session: OAuthSession,
+    orgId: string,
+    path: string,
+    request: { contentType: string; body: BodyInit; timeoutMs: number },
+): Promise<GroupHostResult<unknown>> {
     let res: Response;
     try {
         res = await session.fetchHandler(path, {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json',
+                'Content-Type': request.contentType,
                 Accept: 'application/json',
             },
-            body: JSON.stringify(body),
-            signal: AbortSignal.timeout(GROUP_HOST_TIMEOUT_MS),
+            body: request.body,
+            signal: AbortSignal.timeout(request.timeoutMs),
         });
     } catch (err) {
         const message = err instanceof Error ? err.message : 'Group host request failed';
@@ -105,6 +137,39 @@ async function callGroupHostXrpc(
     }
 
     return { ok: true, data: parsed };
+}
+
+/**
+ * Upload audio to the group's account, so a record there may reference it.
+ * `cid` is the blob the record will name; an upload that comes back as anything
+ * else could never satisfy the record, so it is an error here.
+ */
+export async function uploadGroupBlob(input: {
+    session: OAuthSession;
+    orgId: string;
+    bytes: ArrayBuffer;
+    mimeType: string;
+    cid: string;
+}): Promise<GroupHostResult<void>> {
+    const res = await sendToGroupHost(input.session, input.orgId, '/xrpc/com.atproto.repo.uploadBlob', {
+        // The bare type: scopes are matched on it, and `;codecs=opus` isn't part of one.
+        contentType: input.mimeType.split(';', 1)[0].trim().toLowerCase(),
+        body: input.bytes,
+        timeoutMs: GROUP_HOST_UPLOAD_TIMEOUT_MS,
+    });
+    if (!res.ok) return res;
+
+    const validated = UploadBlobResultSchema.safeParse(res.data);
+    if (!validated.success || validated.data.blob.ref.$link !== input.cid) {
+        return {
+            ok: false,
+            status: 422,
+            error: 'BlobMismatch',
+            message: 'The group host stored different audio than the record names',
+            sessionBroken: false,
+        };
+    }
+    return { ok: true, data: undefined };
 }
 
 export async function createGroupPromptRecord(input: {
@@ -161,8 +226,7 @@ export async function ensureGroupReplySpace(input: {
     const spaceUri = replySpaceUriForGroup(input.groupDid, input.promptRkey, dialect);
 
     const res = await callGroupHostXrpc(input.session, input.orgId, '/xrpc/com.atproto.space.createSpace', {
-        repo: input.groupDid,
-        type: dialect.spaces.replies,
+        spaceType: dialect.spaces.replies,
         skey: input.promptRkey,
         policy: dialect.buildReplySpacePolicy(),
     });
@@ -189,8 +253,38 @@ export async function createGroupReplyRecord(input: {
     record: Record<string, unknown>;
     rkey?: string;
 }): Promise<GroupHostResult<{ uri: string; cid: string }>> {
+    return writeGroupReplyRecord('/xrpc/com.atproto.space.createRecord', input);
+}
+
+/**
+ * Write a reply whether or not it is already there. For the queue, whose last
+ * attempt may have written it and then failed: `createRecord` would answer
+ * `RecordAlreadyExists` from then on.
+ */
+export async function putGroupReplyRecord(input: {
+    session: OAuthSession;
+    orgId: string;
+    groupDid: string;
+    spaceUri: string;
+    record: Record<string, unknown>;
+    rkey: string;
+}): Promise<GroupHostResult<{ uri: string; cid: string }>> {
+    return writeGroupReplyRecord('/xrpc/com.atproto.space.putRecord', input);
+}
+
+async function writeGroupReplyRecord(
+    path: string,
+    input: {
+        session: OAuthSession;
+        orgId: string;
+        groupDid: string;
+        spaceUri: string;
+        record: Record<string, unknown>;
+        rkey?: string;
+    },
+): Promise<GroupHostResult<{ uri: string; cid: string }>> {
     // `repo: input.groupDid` is required alongside `space` on group-host 0.9.0.
-    const res = await callGroupHostXrpc(input.session, input.orgId, '/xrpc/com.atproto.space.createRecord', {
+    const res = await callGroupHostXrpc(input.session, input.orgId, path, {
         repo: input.groupDid,
         space: input.spaceUri,
         collection: ANTIPHONY_POST_COLLECTION,
@@ -205,13 +299,14 @@ export async function createGroupReplyRecord(input: {
             ok: false,
             status: 502,
             error: 'InvalidResponse',
-            message: 'Group host returned an invalid space.createRecord response',
+            message: 'Group host returned an invalid response to a reply write',
             sessionBroken: false,
         };
     }
     return { ok: true, data: validated.data };
 }
 
+/** Succeeds when the reply, or its whole space, is already gone. */
 export async function deleteGroupReplyRecord(input: {
     session: OAuthSession;
     orgId: string;
@@ -225,20 +320,19 @@ export async function deleteGroupReplyRecord(input: {
         collection: ANTIPHONY_POST_COLLECTION,
         rkey: input.rkey,
     });
-    if (!res.ok) return res;
+    if (!res.ok && res.error !== 'RecordNotFound' && res.error !== 'SpaceNotFound') return res;
     return { ok: true, data: undefined };
 }
 
+/** Delete a prompt's reply space and every reply in it. Succeeds when it is already gone. */
 export async function deleteGroupReplySpace(input: {
     session: OAuthSession;
     orgId: string;
-    groupDid: string;
     spaceUri: string;
 }): Promise<GroupHostResult<void>> {
     const res = await callGroupHostXrpc(input.session, input.orgId, '/xrpc/com.atproto.space.deleteSpace', {
-        repo: input.groupDid,
         space: input.spaceUri,
     });
-    if (!res.ok) return res;
+    if (!res.ok && res.error !== 'SpaceNotFound') return res;
     return { ok: true, data: undefined };
 }

@@ -1,6 +1,6 @@
 ---
 status: draft
-last_validated: 2026-12-15
+last_validated: 2026-12-24
 ---
 
 # Organizations
@@ -18,7 +18,8 @@ last_validated: 2026-12-15
 > `0033_org_group_remote_posts.sql` (`org_prompts` remote metadata, `org_remote_replies`,
 > `org_group_write_queue`), group-host XRPC client (`apps/vox-pop-api/src/lib/atmosphere-groups/client.ts`),
 > Antiphony remote-post push/read helpers (`antiphony-remote-posts.ts`), `remoteSpace` upload routing,
-> durable reply queueing/drain on `401`/`403` write errors, and remote reply deletion/erasure.
+> durable reply queueing/drain, and remote reply deletion/erasure. **Linking a group is off**
+> since 2026-12-24 (§ 5, "Linking is off").
 > **TODO:** deploy a group host (e.g. `orgs.voxpop.audio` running `bluesky-social/group-host` on a
 > VPS/Fly.io box with SQLite backups to R2, then set `ATPROTO_GROUP_HOST_URL`).
 > **Where it stands (2026-12-15):** an org is an **atmospheric group** ([Atmosphere Groups](https://www.atmospheregroups.org/spec/), since 2026-12-02), and a
@@ -354,8 +355,8 @@ it has been run from this repo yet.
 **A public org prompt** (`at://{orgDid}/dev.antiphony.audio.post/{rkey}`):
 
 1. Write the record and its blob to the org's repo on the group host.
-2. Register it with Antiphony by `{ uri, cid }`. Antiphony fetches the record and blob itself
-   and verifies both.
+2. Register it with Antiphony by `{ uri, cid }`, and never `record`, which it refuses for a
+   public record. Antiphony fetches the record and blob itself and verifies both.
 
 **A reply in the prompt's private space, by push** (the path Vox Pop starts with):
 
@@ -369,6 +370,29 @@ it has been run from this repo yet.
 **Vox Pop must unregister a pushed reply when it is deleted.** Antiphony can't see into the
 space, so that call is its only signal. The same goes for erasing a person: Antiphony's author
 erase doesn't touch remote posts, so each URI is unregistered by Vox Pop.
+
+**Linking is off (2026-12-24).** No org can link or create a group unless the BFF has
+`ATPROTO_GROUP_LINKING=enabled`. A group that is already linked keeps working and can be
+re-authorized or disconnected. An audit found that the first version of the write path could not
+have worked: it never uploaded the audio to the host, sent `type` for `spaceType`, and sent
+Antiphony a `record` it refuses. Its tests had passed against fakes that accept anything. The code
+is fixed and now tested against a fake that enforces the released lexicons
+(`apps/vox-pop-api/src/testing/fake-group-host.ts`), but it has still never run against a real
+`group-host`. Before turning linking on:
+
+1. Run a `group-host` and post a prompt, a reply and a deletion through it. Confirm that Antiphony
+   returns a reply's audio by CID between its upload and its registration
+   (`apps/vox-pop-api/src/lib/atmosphere-groups/record-audio.ts` relies on it).
+2. Set its `BLOB_UPLOAD_LIMIT` to at least 25 MB, the most a reply's audio can be.
+3. Put only hosts that hold groups in `ATPROTO_GROUP_HOST_ALLOWLIST`. That list is how a group is
+   told from a person's account at linking.
+4. Build the account-status check before org playback (§ 8), which is still missing.
+
+**How writes reach the host.** A reply the host or Antiphony can't take now waits in
+`org_group_write_queue`, and so does the removal of a deleted reply. The queue is worked right
+after a re-authorization and once an hour (`apps/vox-pop-api/src/lib/atmosphere-groups/queue.ts`).
+Deleting an org deletes its reply spaces from the host and unregisters its audio first, and is
+refused if that fails (`apps/vox-pop-api/src/lib/org-group-teardown.ts`).
 
 **Delegation, later.** Instead of `record`, pass a single-use `delegationToken` minted from a
 member's PDS, and Antiphony reads the record and blob itself. It needs a member with a
@@ -594,7 +618,7 @@ host moving to the beta protocol, not on anything in this repo.
   ```
 
   Publish it at `at://{voxpop DID}/com.atproto.lexicon.schema/audio.voxpop.space.replies`, with
-  a `_lexicon.voxpop.audio` DNS record pointing at that repo. The declaration is always public,
+  a `_lexicon.space.voxpop.audio` DNS record pointing at that repo. The declaration is always public,
   so it must say nothing a reply space hides. The launch guides allow one way around
   publishing: a scope that lists `collection` explicitly doesn't need the type resolved. Don't
   rely on it, because consent screens still want the `title`. Personal reply spaces don't need
@@ -945,3 +969,6 @@ The status notes that used to head this spec, kept for the argument behind each 
   needs phase 6), and unlisting org prompts is an admin setting, off by default. On a group host
   this lets a reply space's policy grant `read` to `member` (§ 5), which retires `replies-reader`
   and the admins-move-the-group caveat (open questions 12 and 13). Built the same day.
+- **2026-12-24:** audited the group write path against the Spaces lexicons, `group-host` and
+  Bluesky's Bulletin sample app. Fixed it, and turned linking off until it has run against a real
+  host (§ 5, "Linking is off").

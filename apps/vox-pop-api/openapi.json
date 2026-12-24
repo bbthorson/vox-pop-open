@@ -8218,6 +8218,9 @@
                         "oauthConfigured": {
                           "type": "boolean"
                         },
+                        "linkingEnabled": {
+                          "type": "boolean"
+                        },
                         "confidential": {
                           "type": "boolean"
                         },
@@ -8233,6 +8236,7 @@
                       "required": [
                         "connection",
                         "oauthConfigured",
+                        "linkingEnabled",
                         "confidential",
                         "defaultGroupHostUrl"
                       ]
@@ -9199,7 +9203,7 @@
             }
           },
           "503": {
-            "description": "Group OAuth is not configured",
+            "description": "Group OAuth is not configured, or linking groups is turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -10656,7 +10660,7 @@
         ],
         "operationId": "deleteOrganization",
         "summary": "Delete an organization",
-        "description": "Owner only. Deletes the organization, its memberships, invites, and org-scoped app state, and releases its slug.",
+        "description": "Owner only. Deletes the organization, its memberships, invites, and org-scoped app state, and releases its slug. A linked Atmosphere Group's reply spaces are deleted from the group host first; if that fails, the organization is kept and the call can be repeated.",
         "security": [
           {
             "bearerAuth": []
@@ -10845,6 +10849,54 @@
               }
             }
           },
+          "409": {
+            "description": "The linked Atmosphere Group needs re-authorization, or disconnecting, first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {},
+                        "feature": {
+                          "type": "string"
+                        },
+                        "requiredTier": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit exceeded (5 per 60 min)",
             "content": {
@@ -10895,6 +10947,54 @@
           },
           "500": {
             "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "issues": {},
+                        "details": {},
+                        "feature": {
+                          "type": "string"
+                        },
+                        "requiredTier": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The group host or Antiphony failed; try again",
             "content": {
               "application/json": {
                 "schema": {

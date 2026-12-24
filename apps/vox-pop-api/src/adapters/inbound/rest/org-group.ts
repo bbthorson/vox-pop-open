@@ -6,6 +6,7 @@ import {
 import { OrgGroupConnectionSchema, httpsUrl } from 'shared/types/records';
 import { requireAuth } from '../../../middleware/auth.js';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
+import { runAfterResponse } from '../../../lib/after-response.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse } from '../../../lib/openapi-envelopes.js';
@@ -40,6 +41,7 @@ const jsonBody = <T extends z.ZodTypeAny>(schema: T) => ({
 const OrgGroupStatusResponseSchema = z.object({
     connection: OrgGroupConnectionSchema.nullable(),
     oauthConfigured: z.boolean(),
+    linkingEnabled: z.boolean(),
     confidential: z.boolean(),
     defaultGroupHostUrl: httpsUrl().nullable(),
 });
@@ -81,6 +83,7 @@ export function registerOrgGroupRoutes(app: OpenAPIHono): void {
                 data: {
                     connection,
                     oauthConfigured: health.configured,
+                    linkingEnabled: health.linkingEnabled,
                     confidential: health.confidential,
                     defaultGroupHostUrl: health.defaultGroupHostUrl,
                 },
@@ -111,7 +114,7 @@ export function registerOrgGroupRoutes(app: OpenAPIHono): void {
             403: errorResponse('Insufficient permissions'),
             404: errorResponse('Organization or group connection not found'),
             409: errorResponse('Organization already has a linked group'),
-            503: errorResponse('Group OAuth is not configured'),
+            503: errorResponse('Group OAuth is not configured, or linking groups is turned off'),
         },
     });
 
@@ -136,6 +139,9 @@ export function registerOrgGroupRoutes(app: OpenAPIHono): void {
 
         const existing = await getOrgGroup(orgId);
         const input = c.req.valid('json');
+        if (input.mode !== 'reauthorize' && !health.linkingEnabled) {
+            return c.json(errorEnvelope(c, 'Linking Atmosphere Groups is turned off for now'), 503);
+        }
         const user = await loadUserProfile(uid);
         const authorizedByDid = user?.bluesky?.did ?? undefined;
 
@@ -234,7 +240,10 @@ export function registerOrgGroupRoutes(app: OpenAPIHono): void {
             return c.json(errorEnvelope(c, 'Insufficient permissions'), 403);
         }
 
-        const updated = await verifyOrgGroupSession(orgId, { origin: new URL(c.req.url).origin });
+        const updated = await verifyOrgGroupSession(orgId, {
+            origin: new URL(c.req.url).origin,
+            runAfterResponse: (work) => runAfterResponse(c, work),
+        });
         if (!updated) {
             return c.json(errorEnvelope(c, 'Organization does not have a linked Atmosphere Group'), 404);
         }

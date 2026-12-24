@@ -3,6 +3,7 @@ import {
     consumeGroupOAuthStartToken,
     getGroupOAuthClient,
 } from '../../../lib/atmosphere-groups/oauth.js';
+import { runAfterResponse } from '../../../lib/after-response.js';
 import { logger } from '../../../lib/logger.js';
 
 /**
@@ -96,7 +97,10 @@ app.get('/start', async (c) => {
 });
 
 app.get('/callback', async (c) => {
-    const auth = getGroupOAuthClient({ origin: new URL(c.req.url).origin });
+    const auth = getGroupOAuthClient({
+        origin: new URL(c.req.url).origin,
+        runAfterResponse: (work) => runAfterResponse(c, work),
+    });
     if (!auth) return redirectToSettingsError(undefined, 'oauth_not_configured');
     const res = await auth.handle(c.req.raw);
     return res ?? c.text('Not found', 404);

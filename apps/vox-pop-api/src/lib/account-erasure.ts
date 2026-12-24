@@ -2,8 +2,13 @@ import { XRPC_NSID } from 'shared/nsid';
 import { EraseAuthorResultSchema, type EraseAuthorResult, type RepliesPolicy } from 'shared/types/deletion';
 import { callAntiphonyXrpc } from './antiphony-xrpc.js';
 import { unregisterRemotePost } from './antiphony-remote-posts.js';
-import { deleteGroupReplyRecord } from './atmosphere-groups/client.js';
-import { restoreGroupSession } from './atmosphere-groups/oauth.js';
+import { replySpaceUriForGroup } from './atmosphere-groups/client.js';
+import {
+    isRemotePostAbsent,
+    queueGroupReplyRemoval,
+    queuedReplyTarget,
+    tryQueuedGroupWrite,
+} from './atmosphere-groups/queue.js';
 import { listOwnedPromptIds } from './account-deactivation.js';
 import { deleteReplySpace } from './reply-space.js';
 import { logger } from './logger.js';
@@ -17,8 +22,9 @@ import {
     deleteUserRows,
     detachKeptReplies,
     getLinkedDid,
-    getOrgGroup,
+    finishOrgGroupWrite,
     listOrgRemoteRepliesByAuthor,
+    listQueuedOrgRepliesByAuthor,
     type UserRowCounts,
 } from './ports/bindings.js';
 
@@ -121,6 +127,8 @@ export interface ErasureReport {
     keptReplies: number;
     spaces: { deleted: number; absent: number; keptNonEmpty: number };
     avatarsDeleted: number;
+    /** Replies erased here that a group host hasn't given up yet; the hourly sweep retries them. */
+    pendingHostDeletes: number;
     rows: UserRowCounts;
 }
 
@@ -269,44 +277,59 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
         });
     }
 
-    // 4c. Remote replies stored in org Atmosphere Group reply spaces.
-    const remoteReplies = await withRetry('listing remote replies', async () => {
+    // 4c. Replies on orgs' group hosts, and replies still queued for one. Each
+    // becomes a queued removal that names no person, tried below and retried
+    // hourly: a group session that is broken today must not keep the reply on
+    // the host for good (`atmosphere-groups/queue.ts`).
+    const { queuedReplies, remoteReplies } = await withRetry('listing remote replies', async () => {
         try {
-            return { ok: true as const, value: await listOrgRemoteRepliesByAuthor(uid) };
+            return {
+                ok: true as const,
+                value: {
+                    queuedReplies: await listQueuedOrgRepliesByAuthor(uid),
+                    remoteReplies: await listOrgRemoteRepliesByAuthor(uid),
+                },
+            };
         } catch (err) {
-            log.warn({ err }, '[erasure] listOrgRemoteRepliesByAuthor failed');
+            log.warn({ err }, '[erasure] listing remote replies failed');
             return { ok: false as const, status: 503 };
         }
     });
+    const removals: { orgId: string; postId: string }[] = [];
+    for (const q of queuedReplies) {
+        const target = queuedReplyTarget(q);
+        if (!target) {
+            // Unreadable, so it can never have been written.
+            await finishOrgGroupWrite(q.id, 'reply');
+            continue;
+        }
+        await queueGroupReplyRemoval({
+            postId: q.id,
+            orgId: q.orgId,
+            promptPostId: q.promptPostId,
+            groupDid: target.groupDid,
+            spaceUri: replySpaceUriForGroup(target.groupDid, q.promptPostId),
+        });
+        removals.push({ orgId: q.orgId, postId: q.id });
+    }
     for (const r of remoteReplies) {
         await withRetry('unregistering remote reply', async () => {
             const unreg = await unregisterRemotePost(null, r.remoteUri);
-            if (unreg.ok) return { ok: true as const, value: undefined };
-            if (unreg.kind === 'xrpc' && (unreg.status === 404 || unreg.error === 'RemotePostNotFound')) {
-                return { ok: true as const, value: undefined };
-            }
+            if (unreg.ok || isRemotePostAbsent(unreg)) return { ok: true as const, value: undefined };
             return { ok: false as const, status: unreg.kind === 'invalid' ? 502 : unreg.status || 502 };
         });
-        try {
-            const group = await getOrgGroup(r.orgId);
-            if (group && group.sessionStatus === 'active') {
-                const session = await restoreGroupSession(group.groupDid);
-                if (session) {
-                    await deleteGroupReplyRecord({
-                        session,
-                        orgId: r.orgId,
-                        groupDid: r.groupDid,
-                        spaceUri: r.spaceUri,
-                        rkey: r.postId,
-                    });
-                }
-            }
-        } catch (err) {
-            log.warn({ err, postId: r.postId, orgId: r.orgId }, '[erasure] group host reply delete failed (best-effort)');
-        }
+        await queueGroupReplyRemoval(r);
         await deleteOrgRemoteReply(r.postId);
         await deletePostAppState([r.postId]);
         deletedUris.push(r.remoteUri);
+        removals.push({ orgId: r.orgId, postId: r.postId });
+    }
+    let pendingHostDeletes = 0;
+    for (const { orgId, postId } of removals) {
+        if (!(await tryQueuedGroupWrite(orgId, postId))) pendingHostDeletes++;
+    }
+    if (pendingHostDeletes > 0) {
+        log.warn({ auditId, pendingHostDeletes }, '[erasure] replies still on a group host; the hourly sweep will retry');
     }
 
     // 5. Every row keyed to the user, the `users` row last.
@@ -319,6 +342,7 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
         keptReplies,
         spaces,
         avatarsDeleted,
+        pendingHostDeletes,
         rows,
     };
     await completeAdminAudit(auditId, {
@@ -329,6 +353,7 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
         keptReplies,
         spaces,
         avatarsDeleted,
+        pendingHostDeletes,
         rows,
     });
     log.info({ auditId, deletedPosts: report.deletedPosts, keptReplies }, '[erasure] account erased');

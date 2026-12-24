@@ -30,6 +30,7 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     forgetReplyCounters: vi.fn(async () => undefined),
     getOrgRemoteReply: vi.fn(async () => null),
     deleteOrgRemoteReply: vi.fn(async () => undefined),
+    getOrgGroupWrite: vi.fn(async () => null),
     getOrgGroup: vi.fn(async () => null),
 }));
 
@@ -76,6 +77,7 @@ const del = (uid: string, headers = asResponder(uid)) =>
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(store.getOrgRemoteReply).mockResolvedValue(null);
+    vi.mocked(store.getOrgGroupWrite).mockResolvedValue(null);
 });
 
 describe('DELETE /api/v1/replies/{replyId}', () => {

@@ -19,8 +19,13 @@ import {
     remotePostViewToAntiphonyPostView,
 } from '../../../lib/antiphony-remote-posts.js';
 import { callAntiphonyXrpc } from '../../../lib/antiphony-xrpc.js';
-import { createGroupPromptRecord, ensureGroupReplySpace } from '../../../lib/atmosphere-groups/client.js';
+import {
+    createGroupPromptRecord,
+    deleteGroupPromptRecord,
+    ensureGroupReplySpace,
+} from '../../../lib/atmosphere-groups/client.js';
 import { recordGroupWriteError, restoreGroupSession } from '../../../lib/atmosphere-groups/oauth.js';
+import { uploadRecordAudio } from '../../../lib/atmosphere-groups/record-audio.js';
 import { ensureReplySpace } from '../../../lib/reply-space.js';
 import { actingIdentity } from '../../../lib/acting-identity.js';
 import { checkPromptManagement } from '../../../lib/reply-access.js';
@@ -275,6 +280,11 @@ app.openapi(createRouteDef, async (c) => {
                 503,
             );
         }
+        // A remote post is a registration of audio; Antiphony refuses one without.
+        if (!postInput.embed) {
+            await failIdempotency(c, uid);
+            return c.json(errorEnvelope(c, "This organization's prompts need audio"), 400);
+        }
         const origin = new URL(c.req.url).origin;
         const groupSession = await restoreGroupSession(orgGroup.groupDid, { origin });
         if (!groupSession) {
@@ -286,6 +296,18 @@ app.openapi(createRouteDef, async (c) => {
             );
         }
         const record = buildRemoteAudioPostRecord(postInput);
+        // Audio first: the host refuses a record whose blob it doesn't hold.
+        const uploaded = await uploadRecordAudio({
+            c,
+            session: groupSession,
+            orgId,
+            embed: postInput.embed,
+            actingActor: uid,
+        });
+        if (!uploaded.ok) {
+            await failIdempotency(c, uid);
+            return c.json(errorEnvelope(c, uploaded.message), uploaded.sessionBroken ? 503 : 502);
+        }
         const created = await createGroupPromptRecord({
             session: groupSession,
             orgId,
@@ -304,14 +326,27 @@ app.openapi(createRouteDef, async (c) => {
             {
                 uri: created.data.uri,
                 cid: created.data.cid,
-                record,
-                bytesFrom: 'upload',
+                // No `record`: Antiphony reads a public repo record from its
+                // host itself, and refuses one that is sent along.
                 processing: body.processing,
             },
             { idempotencyKey: c.req.header('idempotency-key') },
         );
         if (!registered.ok) {
             await failIdempotency(c, uid);
+            // The member is told it failed, so don't leave it published.
+            const undone = await deleteGroupPromptRecord({
+                session: groupSession,
+                orgId,
+                groupDid: orgGroup.groupDid,
+                rkey: postIdFromUri(created.data.uri),
+            });
+            if (!undone.ok) {
+                logger.error(
+                    { requestId: c.get('requestId'), orgId, uri: created.data.uri, reason: undone.message },
+                    '[prompts/createPrompt] an unregistered prompt is still public on the group host',
+                );
+            }
             const status = (registered.kind === 'invalid' ? 502 : registered.status || 502) as
                 | 400
                 | 401
