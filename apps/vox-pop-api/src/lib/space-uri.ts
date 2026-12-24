@@ -14,13 +14,18 @@
  * change touches only this file. Don't write a new `` `at://${…}` `` template or
  * a `uri.slice(uri.lastIndexOf('/') + 1)` anywhere else in the BFF.
  *
+ * Space URIs are spelled by `@bbthorson/atproto-cf-auth/spaces`, which every app of
+ * ours that uses spaces shares. It throws on a part that isn't valid (an authority
+ * that isn't a DID, say) instead of building a broken URI.
+ *
  * ## What the BFF relies on today
  *
  * Very little. Vox Pop **stores no URIs**: Postgres keys everything by post id
  * (the rkey), and Antiphony mints every production URI. The BFF only reads a
  * post id back out of a URI Antiphony handed it, and that is the last path
  * segment in both formats. The builders below are used by the dev/test stub
- * (`antiphony-stub.ts`) and by future org work (`specs/organizations.md` § 5).
+ * (`antiphony-stub.ts`) and for a linked group's reply spaces
+ * (`atmosphere-groups/client.ts`).
  *
  * Out of scope here: `packages/bff-client/antiphony-view-adapter.ts`,
  * `apps/mobile/src/services/reply-wire.ts` and `apps/embed/src/App.tsx` each
@@ -28,6 +33,7 @@
  * than importing the BFF. Those copies are also format-independent.
  */
 
+import * as spaces from '@bbthorson/atproto-cf-auth/spaces';
 import type { SpaceKey } from 'shared/types/spaces';
 
 /**
@@ -46,7 +52,7 @@ export function publicRecordUri(authority: string, collection: string, rkey: str
 
 /** A space's URI: `at:space/{authority}/{type}/{skey}`. */
 export function spaceUri(authority: string, space: SpaceKey): string {
-    return `at:space/${authority}/${space.type}/${space.skey}`;
+    return spaces.spaceUri({ authority, type: space.type, key: space.skey });
 }
 
 /**
@@ -62,5 +68,5 @@ export function spaceRecordUri(
     collection: string,
     rkey: string,
 ): string {
-    return `${spaceUri(authority, space)}/${author}/${collection}/${rkey}`;
+    return spaces.spaceRecordUri({ authority, type: space.type, key: space.skey, author, collection, rkey });
 }

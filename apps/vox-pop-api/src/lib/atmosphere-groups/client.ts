@@ -1,6 +1,7 @@
 import type { OAuthSession } from '@bbthorson/atproto-cf-auth/server';
 import { z } from 'zod';
 import { logger } from '../logger.js';
+import { spaceUri } from '../space-uri.js';
 import { ANTIPHONY_POST_COLLECTION, ATGRP_DIALECT, type GroupHostDialect } from './dialect.js';
 import { recordGroupWriteError } from './oauth.js';
 
@@ -28,7 +29,7 @@ export function replySpaceUriForGroup(
     promptRkey: string,
     dialect: GroupHostDialect = ATGRP_DIALECT,
 ): string {
-    return `at:space/${groupDid}/${dialect.spaces.replies}/${promptRkey}`;
+    return spaceUri(groupDid, { type: dialect.spaces.replies, skey: promptRkey });
 }
 
 export type GroupHostResult<T> =

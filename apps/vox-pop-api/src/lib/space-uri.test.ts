@@ -15,6 +15,12 @@ describe('space-uri', () => {
         );
     });
 
+    it('refuses to build a space URI from a part that is not valid', () => {
+        expect(() => spaceUri('did.voxpop.audio', SPACE)).toThrow();
+        expect(() => spaceUri(DID, { ...SPACE, skey: 'a/b' })).toThrow();
+        expect(() => spaceRecordUri(DID, SPACE, DID, 'post', 'r1')).toThrow();
+    });
+
     it('reads the rkey from a public URI, a space URI, and the alpha-era space form', () => {
         expect(postIdFromUri('at://did:plc:org/dev.antiphony.audio.post/p1')).toBe('p1');
         expect(postIdFromUri(spaceRecordUri(DID, SPACE, DID, 'dev.antiphony.audio.post', 'r1'))).toBe('r1');
