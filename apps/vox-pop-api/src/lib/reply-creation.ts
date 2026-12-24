@@ -15,31 +15,23 @@ import { callAntiphonyXrpc } from './antiphony-xrpc.js';
 import {
     createGroupReplyRecord,
     ensureGroupReplySpace,
-    replySpaceUriForGroup,
+    isRetryableGroupHostError,
 } from './atmosphere-groups/client.js';
 import { recordGroupWriteError, restoreGroupSession } from './atmosphere-groups/oauth.js';
+import { queueGroupReply, queueGroupReplyRemoval, tryQueuedGroupWrite } from './atmosphere-groups/queue.js';
+import { uploadRecordAudio } from './atmosphere-groups/record-audio.js';
 import { errorEnvelope } from './error-envelope.js';
 import { actingIdentity } from './acting-identity.js';
 import { ensureReplySpace } from './reply-space.js';
 import { runAfterResponse } from './after-response.js';
-import { notifyNewReply } from '../adapters/outbound/push/reply-notifications.js';
+import { runReplyFollowUps } from './reply-follow-ups.js';
 import {
-    enqueueOrgGroupWrite,
     getOrgGroup,
     getOrgPromptOwnership,
     getPromptAppState,
-    incrementPromptReplyCount,
-    recordOrgPersonReply,
     recordOrgRemoteReply,
-    listOrgPromptFollowers,
     setOrgPromptReplySpaceUri,
-    setReplyRootPostId,
-} from '../lib/ports/bindings.js';
-import {
-    loadUserProfile,
-    recordPersonReply,
 } from './ports/bindings.js';
-import { enqueueReplyEnrichment } from './enrichment-queue.js';
 import { denoiseClassForOrg, denoiseClassForUser } from './denoise-class.js';
 import { logger } from './logger.js';
 import { isPromptGoneToPublic } from './public-prompt.js';
@@ -264,171 +256,21 @@ export async function createReplyOrchestrated(
 
     const postId = postIdFromUri(createResult.data.uri);
 
-    // Best-effort follow-ups from here on — never block or fail the response,
-    // but each is registered with `runAfterResponse` so the Worker does not
-    // tear it down once the response is sent (see `lib/after-response.ts`).
-    // The immediate parent's author is always the correct recipient: in a
-    // 2-participant thread you're always answering whoever sent the message
-    // you're replying to, regardless of thread depth.
-    const recipientUid = parentView.authorId;
-    if (recipientUid && recipientUid !== authorUid) {
-        runAfterResponse(
-            c,
-            notifyRecipientBestEffort(recipientUid, authorUid, postId).catch((err) => {
-                logger.error({ err, requestId, recipientUid, postId }, '[reply-creation] notification failed');
-            }),
-        );
-    }
-
-    // Followers of an org prompt hear about every reply in its thread
-    // (`specs/organizations.md` § 3). Not the replier, and not whoever was just
-    // notified as the recipient.
+    // Off the response path, but registered with `runAfterResponse` so the
+    // Worker does not tear it down once the response is sent.
     runAfterResponse(
         c,
-        notifyFollowersBestEffort(postIdFromUri(reply.root.uri), authorUid, recipientUid, postId).catch((err) => {
-            logger.error({ err, requestId, postId }, '[reply-creation] follower notification failed');
-        }),
-    );
-
-    runAfterResponse(
-        c,
-        enqueueReplyEnrichment({ postId, parentUri: parentView.uri, authorId: authorUid }).catch((err) => {
-            logger.error({ err, requestId, postId }, '[reply-creation] enrichment enqueue failed');
-        }),
-    );
-
-    // Bump the THREAD ROOT's reply count (F2, "read composition") — a
-    // reply-to-a-reply still counts toward the original prompt's engagement.
-    // `reply.root` is already resolved above; no extra Antiphony call needed.
-    const rootPostId = postIdFromUri(reply.root.uri);
-    runAfterResponse(
-        c,
-        incrementPromptReplyCount(rootPostId).catch((err) => {
-            logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] prompt-app-state increment failed');
-        }),
-    );
-
-    // Tie the reply's enrichment row to its prompt, so the prompt's `analytics`
-    // rollup (avg engagement, sentiment) can group by it. Best-effort for the
-    // same reason as the counter; a miss is repaired by
-    // `scripts/backfill-reply-roots.ts`.
-    runAfterResponse(
-        c,
-        setReplyRootPostId(postId, rootPostId).catch((err) => {
-            logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] reply root write failed');
-        }),
-    );
-
-    // People projection (F5) — maintain the audience rollup here, at the one
-    // place every reply passes through exactly once. Replaces the `trackNewReplier`
-    // Cloud Function, which fired on `replies/{replyId}` writes that no longer
-    // happen now that replies are Antiphony posts.
-    runAfterResponse(
-        c,
-        recordAudienceReplyBestEffort(c, { parentView, reply, authorUid }).catch((err) => {
-            logger.error({ err, requestId, postId }, '[reply-creation] people projection failed');
+        runReplyFollowUps({
+            postId,
+            promptPostId: postIdFromUri(reply.root.uri),
+            promptUri: parentView.uri,
+            promptAuthorUid: parentView.authorId,
+            authorUid,
+            requestId,
         }),
     );
 
     return { ok: true, status: createResult.status, data: { postId } };
-}
-
-/**
- * Attribute a reply to the audience of the thread's ROOT author — the person
- * whose prompt started it, and whose People list this is.
- *
- * The root author is not the same as `parentView.authorId` in general: replying
- * to a *reply* makes the parent's author the other participant, not the prompt
- * owner. For the overwhelmingly common case (a direct reply to a prompt) the
- * parent IS the root, so we read the owner straight off `parentView` and spend
- * no extra call. Only the deeper case pays for a root fetch, and it does so off
- * the response path.
- *
- * Self-replies are skipped: answering your own prompt does not make you a member
- * of your own audience.
- */
-async function recordAudienceReplyBestEffort(
-    c: Context,
-    input: { parentView: AntiphonyPostView; reply: ReplyRef; authorUid: string },
-): Promise<void> {
-    const { parentView, reply, authorUid } = input;
-
-    let ownerUid: string | undefined;
-    if (parentView.kind === 'prompt') {
-        ownerUid = parentView.authorId;
-    } else {
-        const rootPostId = postIdFromUri(reply.root.uri);
-        const rootResult = await getAntiphonyPost(c, rootPostId, { actingActor: authorUid });
-        ownerUid = rootResult.ok ? rootResult.data?.authorId : undefined;
-    }
-
-    if (!ownerUid || ownerUid === authorUid) return;
-
-    const at = new Date();
-    await recordPersonReply({ ownerUid, personUid: authorUid, at });
-
-    // An org's prompt also counts toward the org's shared audience
-    // (`specs/organizations.md` § 6, phase 3), with the recorder kept in the
-    // per-member breakdown. The personal row above stays: the recorder's own
-    // People list and inbox still receive the reply (§ 3: the inbox is theirs,
-    // hearing is the org's). Replying as another member of the same org is not
-    // skipped — only answering your own prompt is.
-    const org = await getOrgPromptOwnership(postIdFromUri(reply.root.uri));
-    if (org) {
-        await recordOrgPersonReply({ orgId: org.orgId, personUid: authorUid, memberUid: ownerUid, at });
-    }
-}
-
-/**
- * Notify the followers of the reply's root prompt, if it is an org prompt
- * (`specs/organizations.md` § 3). Followers who have left the org are already
- * filtered out by `listOrgPromptFollowers`. One profile read for the sender,
- * shared by every follower.
- */
-async function notifyFollowersBestEffort(
-    rootPostId: string,
-    authorUid: string,
-    recipientUid: string | undefined,
-    postId: string,
-): Promise<void> {
-    const org = await getOrgPromptOwnership(rootPostId);
-    if (!org) return;
-    const followers = (await listOrgPromptFollowers(rootPostId)).filter(
-        (uid) => uid !== authorUid && uid !== recipientUid,
-    );
-    if (followers.length === 0) return;
-
-    const authorProfile = await loadUserProfile(authorUid);
-    const authorLabel = authorProfile?.handle || authorProfile?.displayName || 'Someone';
-    const baseUrl = (process.env.APP_BASE_URL || 'https://inbox.voxpop.audio').replace(/\/+$/, '');
-    const clickUrl = `${baseUrl}/dashboard?org=${encodeURIComponent(org.orgId)}`;
-
-    // Each follower independently: one failed send must not cost the rest theirs.
-    const results = await Promise.allSettled(
-        followers.map((uid) => notifyNewReply(uid, { authorLabel, clickUrl, postId, reason: 'follower' })),
-    );
-    const failed = results.filter((r) => r.status === 'rejected').length;
-    if (failed > 0) logger.warn({ postId, failed, total: followers.length }, '[reply-creation] some follower notifications failed');
-}
-
-/**
- * Resolve a sender label and build the notification, isolated in its own
- * function so `createReplyOrchestrated` only has one try/catch boundary to
- * reason about for "best-effort, never blocking".
- */
-async function notifyRecipientBestEffort(recipientUid: string, authorUid: string, postId: string): Promise<void> {
-    const authorProfile = await loadUserProfile(authorUid);
-    const authorLabel = authorProfile?.handle || authorProfile?.displayName || 'Someone';
-
-    // Deep-linking to the specific reply awaits the inbox FE rework (F5) —
-    // the dashboard root is the one stable, real route today.
-    const baseUrl = (process.env.APP_BASE_URL || 'https://inbox.voxpop.audio').replace(/\/+$/, '');
-
-    await notifyNewReply(recipientUid, {
-        authorLabel,
-        clickUrl: `${baseUrl}/`,
-        postId,
-    });
 }
 
 /**
@@ -439,9 +281,10 @@ async function notifyRecipientBestEffort(recipientUid: string, authorUid: string
  * push-registers it with Antiphony (`bytesFrom: 'upload'`) and stores reply
  * attribution in `org_remote_replies`.
  *
- * If the org's group session is unavailable or returns `401`/`403` on write
- * (spike finding #5), the reply is durably queued in `org_group_write_queue`
- * so listener replies are never lost while an admin re-authorizes.
+ * Anything that may work later (the org's group session is broken, or the host
+ * or Antiphony is failing) queues the reply in `org_group_write_queue` instead,
+ * and the listener is told it was received: `atmosphere-groups/queue.ts`
+ * finishes it. Only a refusal of the reply itself is an error.
  */
 async function createGroupReplyOrchestrated(
     c: Context,
@@ -456,6 +299,11 @@ async function createGroupReplyOrchestrated(
 ): Promise<AntiphonyResult<{ postId: string }>> {
     const { authorUid, parentPostId, text, embed, langs, selfLabels, idempotencyKey } = input;
     const requestId = c.get('requestId');
+
+    // A remote post is a registration of audio; Antiphony refuses one without.
+    if (!embed) {
+        return { ok: false, status: 400, errorBody: errorEnvelope(c, "Replies to this organization's prompts need audio") };
+    }
 
     const remoteParent = await getRemotePost(c, prompt.remoteUri);
     if (!remoteParent.ok) {
@@ -501,53 +349,61 @@ async function createGroupReplyOrchestrated(
     const identity = await actingIdentity(authorUid);
     const record = buildRemoteAudioPostRecord({ text, embed, reply, langs, selfLabels });
     const rkey = nextTid();
-    let spaceUri = prompt.replySpaceUri ?? replySpaceUriForGroup(prompt.groupDid, rootPostId);
-
     const queueAndAccept = async (reason: string): Promise<AntiphonyResult<{ postId: string }>> => {
         logger.warn({ requestId, orgId: prompt.orgId, parentPostId, rkey, reason }, '[reply-creation] queueing group reply');
-        await enqueueOrgGroupWrite({
-            id: rkey,
+        await queueGroupReply({
+            rkey,
             orgId: prompt.orgId,
             promptPostId: rootPostId,
-            kind: 'reply',
-            payload: {
-                rkey,
-                authorUid,
-                ...(identity.actingActorDid ? { authorDid: identity.actingActorDid } : {}),
-                parentPostId,
-                spaceUri,
-                record,
-                ...(idempotencyKey ? { idempotencyKey } : {}),
-            },
+            groupDid: prompt.groupDid,
+            authorUid,
+            authorDid: identity.actingActorDid,
+            record,
         });
         return { ok: true, status: 200, data: { postId: rkey } };
+    };
+    /** Queue what may work later; hand back what the host refused. */
+    const queueOrFail = async (
+        step: string,
+        res: { status: number; message: string; sessionBroken: boolean },
+    ): Promise<AntiphonyResult<{ postId: string }>> => {
+        if (isRetryableGroupHostError(res)) return queueAndAccept(`${step} failed with ${res.status}: ${res.message}`);
+        logger.error({ requestId, orgId: prompt.orgId, parentPostId, step, reason: res.message }, '[reply-creation] group reply refused');
+        return { ok: false, status: 502, errorBody: errorEnvelope(c, res.message) };
     };
 
     const group = await getOrgGroup(prompt.orgId);
     if (!group || group.sessionStatus !== 'active') {
         return queueAndAccept(group ? `group session status is ${group.sessionStatus}` : 'group disconnected');
     }
+    if (group.groupDid !== prompt.groupDid) {
+        return queueAndAccept(`the org is now linked to ${group.groupDid}`);
+    }
 
     const origin = new URL(c.req.url).origin;
-    const session = await restoreGroupSession(group.groupDid, { origin });
+    let session: Awaited<ReturnType<typeof restoreGroupSession>>;
+    try {
+        session = await restoreGroupSession(group.groupDid, { origin });
+    } catch (err) {
+        return queueAndAccept(`restoring the group session failed: ${err instanceof Error ? err.message : 'unknown'}`);
+    }
     if (!session) {
         await recordGroupWriteError(prompt.orgId, 401, 'Group OAuth session missing or expired');
         return queueAndAccept('group session missing or expired');
     }
 
-    if (!prompt.replySpaceUri) {
+    const uploaded = await uploadRecordAudio({ c, session, orgId: prompt.orgId, embed, actingActor: authorUid });
+    if (!uploaded.ok) return queueOrFail('uploadRecordAudio', uploaded);
+
+    let spaceUri = prompt.replySpaceUri;
+    if (!spaceUri) {
         const ensured = await ensureGroupReplySpace({
             session,
             orgId: prompt.orgId,
             groupDid: prompt.groupDid,
             promptRkey: rootPostId,
         });
-        if (!ensured.ok) {
-            if (ensured.sessionBroken) {
-                return queueAndAccept(`ensureGroupReplySpace failed with ${ensured.status}`);
-            }
-            return { ok: false, status: 502, errorBody: errorEnvelope(c, 'Reply space unavailable') };
-        }
+        if (!ensured.ok) return queueOrFail('ensureGroupReplySpace', ensured);
         spaceUri = ensured.data.spaceUri;
         await setOrgPromptReplySpaceUri(rootPostId, spaceUri).catch(() => undefined);
     }
@@ -560,12 +416,7 @@ async function createGroupReplyOrchestrated(
         rkey,
         record,
     });
-    if (!created.ok) {
-        if (created.sessionBroken) {
-            return queueAndAccept(`createGroupReplyRecord failed with ${created.status}`);
-        }
-        return { ok: false, status: 502, errorBody: errorEnvelope(c, created.message) };
-    }
+    if (!created.ok) return queueOrFail('createGroupReplyRecord', created);
 
     const registered = await registerRemotePost(
         c,
@@ -582,6 +433,19 @@ async function createGroupReplyOrchestrated(
     if (!registered.ok) {
         const status = registered.kind === 'invalid' ? 502 : registered.status || 502;
         const message = registered.kind === 'xrpc' ? registered.message : 'Antiphony upstream error';
+        if (isRetryableGroupHostError({ status, sessionBroken: false })) {
+            return queueAndAccept(`registerRemotePost failed with ${status}: ${message}`);
+        }
+        // Refused for good. The listener hears it failed, so the host must not
+        // keep a copy nobody here knows about.
+        await queueGroupReplyRemoval({
+            postId: rkey,
+            orgId: prompt.orgId,
+            promptPostId: rootPostId,
+            groupDid: prompt.groupDid,
+            spaceUri,
+        });
+        await tryQueuedGroupWrite(prompt.orgId, rkey, { origin });
         return { ok: false, status, errorBody: errorEnvelope(c, message) };
     }
 
@@ -598,48 +462,15 @@ async function createGroupReplyOrchestrated(
         ...(identity.actingActorDid ? { authorDid: identity.actingActorDid } : {}),
     });
 
-    const recipientUid = parentView.authorId;
-    if (recipientUid && recipientUid !== authorUid) {
-        runAfterResponse(
-            c,
-            notifyRecipientBestEffort(recipientUid, authorUid, postId).catch((err) => {
-                logger.error({ err, requestId, recipientUid, postId }, '[reply-creation] notification failed');
-            }),
-        );
-    }
-
     runAfterResponse(
         c,
-        notifyFollowersBestEffort(rootPostId, authorUid, recipientUid, postId).catch((err) => {
-            logger.error({ err, requestId, postId }, '[reply-creation] follower notification failed');
-        }),
-    );
-
-    runAfterResponse(
-        c,
-        enqueueReplyEnrichment({ postId, parentUri: parentView.uri, authorId: authorUid }).catch((err) => {
-            logger.error({ err, requestId, postId }, '[reply-creation] enrichment enqueue failed');
-        }),
-    );
-
-    runAfterResponse(
-        c,
-        incrementPromptReplyCount(rootPostId).catch((err) => {
-            logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] prompt-app-state increment failed');
-        }),
-    );
-
-    runAfterResponse(
-        c,
-        setReplyRootPostId(postId, rootPostId).catch((err) => {
-            logger.error({ err, requestId, postId, rootPostId }, '[reply-creation] reply root write failed');
-        }),
-    );
-
-    runAfterResponse(
-        c,
-        recordAudienceReplyBestEffort(c, { parentView, reply, authorUid }).catch((err) => {
-            logger.error({ err, requestId, postId }, '[reply-creation] people projection failed');
+        runReplyFollowUps({
+            postId,
+            promptPostId: rootPostId,
+            promptUri: parentView.uri,
+            promptAuthorUid: parentView.authorId,
+            authorUid,
+            requestId,
         }),
     );
 

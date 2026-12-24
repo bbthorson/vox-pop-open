@@ -1012,11 +1012,11 @@ interface FetchAntiphonyAudioOptions {
  * on under their own headers.
  */
 export async function fetchAntiphonyAudio(
-    c: Context,
+    c: Context | null,
     source: AntiphonyAudioSource,
     opts: FetchAntiphonyAudioOptions,
 ): Promise<AntiphonyAudioResult> {
-    const requestId = c.get('requestId');
+    const requestId = c?.get('requestId');
     const { blobPath, cid } = source;
     const notFound = { ok: false, status: 404, code: 'AUDIO_NOT_FOUND', message: 'Audio not found' } as const;
     const unavailable = {

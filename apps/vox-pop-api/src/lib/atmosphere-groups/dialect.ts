@@ -50,6 +50,7 @@ export interface GroupHostDialect {
      * - `atproto` base identity scope
      * - Public org prompts (`repo:dev.antiphony.audio.post`)
      * - Per-prompt private reply spaces (`space:audio.voxpop.space.replies?...`)
+     * - Uploading the audio those records hold (`blob:`)
      */
     readonly groupSessionScope: string;
     /** Build the `org.atgrp.policy` body for an org prompt's reply space (Phase 6 M2). */
@@ -63,6 +64,14 @@ const REPLY_SPACE_WRITE_PERMISSION =
 const REPLY_SPACE_SESSION_SCOPE =
     `space:${VOX_POP_REPLY_SPACE_TYPE}?collection=${ANTIPHONY_POST_COLLECTION}` +
     '&action=read&action=create&action=update&action=delete&manage=create&manage=update&manage=delete';
+
+/**
+ * The audio a record may hold: a host refuses a record whose blob wasn't
+ * uploaded to its account. The video types are what some browsers label an
+ * audio-only recording. One scope per type, which is how `group-host` grants
+ * them, so the granted scope can be compared with this one.
+ */
+const AUDIO_BLOB_SCOPES = ['blob:audio/*', 'blob:video/webm', 'blob:video/mp4'];
 
 export const ATGRP_DIALECT: GroupHostDialect = {
     id: 'org.atgrp',
@@ -92,7 +101,12 @@ export const ATGRP_DIALECT: GroupHostDialect = {
         admin: 'admin',
         member: 'member',
     },
-    groupSessionScope: ['atproto', `repo:${ANTIPHONY_POST_COLLECTION}`, REPLY_SPACE_SESSION_SCOPE].join(' '),
+    groupSessionScope: [
+        'atproto',
+        `repo:${ANTIPHONY_POST_COLLECTION}`,
+        REPLY_SPACE_SESSION_SCOPE,
+        ...AUDIO_BLOB_SCOPES,
+    ].join(' '),
     buildReplySpacePolicy(options = {}) {
         const approvingRole = options.approvingRole ?? 'admin';
         const readerRole = options.readerRole ?? 'member';

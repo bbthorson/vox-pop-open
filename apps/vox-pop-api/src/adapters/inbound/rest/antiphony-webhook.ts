@@ -7,6 +7,7 @@ import {
     WebhookEventSchema,
     verifyWebhookSignature,
     type PostDeletedWebhook,
+    type RemoteGoneWebhook,
     type StageSettledWebhook,
     type WebhookEvent,
 } from 'shared/types/webhooks';
@@ -14,7 +15,12 @@ import { runAfterResponse } from '../../../lib/after-response.js';
 import { resolveAntiphonyWebhookPublicKey } from '../../../lib/antiphony-webhook-verify.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import { logger } from '../../../lib/logger.js';
-import { deletePostAppState, replyAppEnrichmentService } from '../../../lib/ports/bindings.js';
+import {
+    deleteOrgRemoteReply,
+    deletePostAppState,
+    getOrgRemoteRepliesByUris,
+    replyAppEnrichmentService,
+} from '../../../lib/ports/bindings.js';
 import { runReplyEnrichment } from '../../../lib/reply-enrichment.js';
 
 /** Antiphony's bodies are a few hundred bytes; anything near this is not one. */
@@ -135,15 +141,14 @@ async function handleAntiphonyWebhookEvent(event: WebhookEvent, log: EventLogCon
         case 'post.deleted':
             return onPostDeleted(event, log);
         case 'remote.gone':
+            return onRemoteGone(event, log);
         case 'remote.changed':
         case 'remote.recheck_requested':
-            // This repo keeps no record of remote posts yet, so there is nothing
-            // to update. These get real handlers when org remote posts are built
-            // (`specs/organizations.md` § 5, "Remote posts"): `remote.gone` and
-            // `remote.changed` will touch whatever app state hangs off a remote
-            // post, and `remote.recheck_requested` will answer with
-            // `recheckRemoteSpace` over XRPC and a fresh delegation.
-            logger.info({ ...log, type: event.type, uri: event.uri }, '[antiphony-webhook] remote event; no remote posts here yet');
+            // Nothing to do for either. We never edit a record we wrote, and we
+            // push replies rather than delegate reading them, so Antiphony has
+            // no recheck of ours to ask for (`deletionCheck: "tenant"`). Worth
+            // a warning, because either one means someone else is involved.
+            logger.warn({ ...log, type: event.type, uri: event.uri }, '[antiphony-webhook] unexpected remote event; ignored');
             return;
     }
 }
@@ -171,13 +176,14 @@ async function handleAntiphonyWebhookEvent(event: WebhookEvent, log: EventLogCon
 async function onStageSettled(event: StageSettledWebhook, log: EventLogContext): Promise<void> {
     const ctx = { ...log, type: event.type, uri: event.uri, stage: event.stage, status: event.status };
 
-    if (event.postId === undefined) {
-        // A remote post. Nothing in this repo records one yet (see above).
-        logger.debug(ctx, '[antiphony-webhook] stage settled for a remote post; nothing to do');
+    if (!ENRICHMENT_STAGES.has(event.stage)) {
+        logger.debug(ctx, '[antiphony-webhook] stage does not feed enrichment; ignored');
         return;
     }
-    if (!ENRICHMENT_STAGES.has(event.stage)) {
-        logger.debug({ ...ctx, postId: event.postId }, '[antiphony-webhook] stage does not feed enrichment; ignored');
+    // A remote post has no hosted id: a reply on a group host is ours by its URI.
+    const postId = event.postId ?? (await getOrgRemoteRepliesByUris([event.uri])).get(event.uri)?.postId;
+    if (postId === undefined) {
+        logger.debug(ctx, '[antiphony-webhook] stage settled for a post that is not a reply here; ignored');
         return;
     }
 
@@ -186,14 +192,14 @@ async function onStageSettled(event: StageSettledWebhook, log: EventLogContext):
     // must not start spending on the strength of a webhook. Checked here rather
     // than left to `runReplyEnrichment`, which stamps `aiAttemptedAt` before it
     // reads anything and would create a row for a prompt.
-    const existing = await replyAppEnrichmentService.get(event.postId);
+    const existing = await replyAppEnrichmentService.get(postId);
     if (existing?.aiStatus === undefined) {
-        logger.debug({ ...ctx, postId: event.postId }, '[antiphony-webhook] no enrichment record for post; ignored');
+        logger.debug({ ...ctx, postId }, '[antiphony-webhook] no enrichment record for post; ignored');
         return;
     }
 
-    const outcome = await runReplyEnrichment(event.postId);
-    logger.info({ ...ctx, postId: event.postId, outcome: outcome.status }, '[antiphony-webhook] enrichment re-read');
+    const outcome = await runReplyEnrichment(postId);
+    logger.info({ ...ctx, postId, outcome: outcome.status }, '[antiphony-webhook] enrichment re-read');
 }
 
 /**
@@ -218,6 +224,21 @@ async function onPostDeleted(event: PostDeletedWebhook, log: EventLogContext): P
         { ...log, type: event.type, postId: event.postId, kind: event.kind },
         '[antiphony-webhook] post deleted; app state removed',
     );
+}
+
+/**
+ * Antiphony found a remote post's record gone from its host, and dropped it. For
+ * a reply of ours, so do we. Counters are left alone for the reason
+ * `onPostDeleted` gives. An org prompt needs nothing here: the org's prompt list
+ * prunes one Antiphony no longer returns.
+ */
+async function onRemoteGone(event: RemoteGoneWebhook, log: EventLogContext): Promise<void> {
+    const reply = (await getOrgRemoteRepliesByUris([event.uri])).get(event.uri);
+    if (reply) {
+        await deletePostAppState([reply.postId]);
+        await deleteOrgRemoteReply(reply.postId);
+    }
+    logger.info({ ...log, type: event.type, uri: event.uri, postId: reply?.postId }, '[antiphony-webhook] remote post gone');
 }
 
 export { app as antiphonyWebhookRoute };

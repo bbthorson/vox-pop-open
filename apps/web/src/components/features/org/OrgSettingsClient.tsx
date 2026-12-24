@@ -94,6 +94,8 @@ export default function OrgSettingsClient({
     const [transferring, setTransferring] = useState(false);
     const [deleteConfirmSlug, setDeleteConfirmSlug] = useState('');
     const [deleting, setDeleting] = useState(false);
+    const [groupLinked, setGroupLinked] = useState(false);
+    const [deleteGroupPrompts, setDeleteGroupPrompts] = useState(false);
     const [leaving, setLeaving] = useState(false);
 
     const fetchRoster = useCallback(async () => {
@@ -267,7 +269,8 @@ export default function OrgSettingsClient({
         if (deleteConfirmSlug.trim().toLowerCase() !== org.slug.toLowerCase()) return;
         setDeleting(true);
         try {
-            await api.deleteData(`/organizations/${encodeURIComponent(org.id)}`);
+            const query = groupLinked && deleteGroupPrompts ? '?groupPrompts=delete' : '';
+            await api.deleteData(`/organizations/${encodeURIComponent(org.id)}${query}`);
             toast.success(`Deleted ${org.name}`);
             router.push('/');
             router.refresh();
@@ -560,9 +563,13 @@ export default function OrgSettingsClient({
 
             <hr className="border-border" />
 
-            <OrgAtmosphereGroupCard orgId={org.id} orgName={org.name} isAdmin={isAdmin} isOwner={isOwner} />
-
-            <hr className="border-border" />
+            <OrgAtmosphereGroupCard
+                orgId={org.id}
+                orgName={org.name}
+                isAdmin={isAdmin}
+                isOwner={isOwner}
+                onLinkedChange={setGroupLinked}
+            />
 
             {/* Danger zone */}
             <section className="space-y-4">
@@ -635,6 +642,20 @@ export default function OrgSettingsClient({
                             Permanently deletes {org.name}, removes all memberships and shared notes, and releases @
                             {org.slug}. Type <strong>{org.slug}</strong> to confirm.
                         </p>
+                        {groupLinked && (
+                            <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                                <input
+                                    type="checkbox"
+                                    className="mt-0.5"
+                                    checked={deleteGroupPrompts}
+                                    onChange={(e) => setDeleteGroupPrompts(e.target.checked)}
+                                />
+                                <span>
+                                    Also delete its prompts from the linked Atmosphere Group. Otherwise they stay
+                                    public there. Replies are deleted either way.
+                                </span>
+                            </label>
+                        )}
                         <div className="flex flex-col gap-2 sm:flex-row">
                             <Input
                                 aria-label="Confirm organization handle"

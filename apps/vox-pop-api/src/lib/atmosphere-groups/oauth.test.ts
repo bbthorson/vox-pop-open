@@ -121,6 +121,29 @@ describe('Group OAuth client configuration and metadata', () => {
     });
 });
 
+describe('where the OAuth library keeps a group session', () => {
+    it('is the key we look for and delete', async () => {
+        vi.stubEnv('ATPROTO_GROUP_OAUTH_SECRET', TEST_SECRET);
+        const reads: string[] = [];
+        const store = {
+            get: async (key: string) => {
+                reads.push(key);
+                return undefined;
+            },
+            set: async () => undefined,
+            delete: async () => undefined,
+        };
+
+        await oauth.getGroupOAuthClient({ origin: 'https://api.voxpop.audio', store })!.restore('did:plc:abcdefghijklmnopqrstuvwx');
+        const [libraryKey] = reads;
+        await oauth.hasStoredGroupSession('did:plc:abcdefghijklmnopqrstuvwx', store);
+
+        expect(libraryKey).toBeDefined();
+        expect(reads.at(-1)).toBe(libraryKey);
+        expect(reads.length).toBeGreaterThan(1);
+    });
+});
+
 describe('Group OAuth start tokens and organization_groups persistence', () => {
     it('stores and consumes a single-use start token in atproto_group_oauth', async () => {
         const token = await oauth.createGroupOAuthStartToken({

@@ -33,15 +33,17 @@ subprocessor list and DPA, dedicated numbers, and widget branding. Phased plan:
 `0027`) with the Atmosphere Group settings card on `/orgs/[slug]/settings` and production secrets
 configured.
 
+**Milestone 2 is built, and linking is off (2026-12-24):** org prompts and reply spaces are written
+to the linked group host and registered with Antiphony, but no org can link a group until
+`ATPROTO_GROUP_LINKING=enabled` is set, because the code has never run against a real group host.
+What to do first: [`specs/organizations.md`](../specs/organizations.md) § 5, "Linking is off".
+
 **TODO (deferred):**
 - **Host a group host (`orgs.voxpop.audio`):** deploy `bluesky-social/group-host` (Rust + SQLite,
   wildcard `*.orgs.voxpop.audio`, Litestream backups to R2 — needs a small VPS/Fly.io box, not a
   Cloudflare Worker) and set `ATPROTO_GROUP_HOST_URL` in `apps/vox-pop-api/wrangler.jsonc`, or
   adopt a public `org.atgrp` host once one supports `prompt=create`. (`opensocial.fyi` still serves
   `fyi.opensocial.*` with `spacesAlpha: true` and `prompt_values_supported: ["consent"]` only.)
-- **Phase 6 Milestone 2:** write org prompts and `audio.voxpop.space.replies` spaces onto the
-  connected group host via `restoreGroupSession` and register them with Antiphony as remote posts
-  (push path).
 
 ### AI Enrichment
 > **Status (2026-10):** Scoring shipped in the BFF on Cloudflare Workers AI; transcription

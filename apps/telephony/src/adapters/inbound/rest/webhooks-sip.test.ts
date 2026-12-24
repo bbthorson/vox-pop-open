@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createHmac } from 'node:crypto';
+import type { CallForwardingConfig, NumberKind } from 'shared/types/records';
 
 vi.mock('../../../lib/ivr-service.js', () => ({
     ivrService: {
@@ -17,6 +18,19 @@ vi.mock('../../../lib/forwarding.js', () => ({
 const { app } = await import('../../../app.js');
 const ivrServiceMod = await import('../../../lib/ivr-service.js');
 const forwardingMod = await import('../../../lib/forwarding.js');
+
+const forwardingConfig = (numberKind: NumberKind): CallForwardingConfig => ({
+    phoneNumber: '+15551234567',
+    lineType: 'mobile',
+    carrier: 'verizon',
+    numberKind,
+    voxpopNumber: '+15558881234',
+    verificationStatus: 'pending',
+    verificationAttempts: 0,
+    enabled: false,
+    createdAt: new Date('2026-06-01T00:00:00Z'),
+    updatedAt: new Date('2026-06-01T00:00:00Z'),
+});
 
 const AUTH_TOKEN = 'test-twilio-auth-token-abcdef123456';
 const BASE = 'https://telephony.test';
@@ -152,11 +166,7 @@ describe('POST /webhooks/sip/verify-callback', () => {
     });
 
     it('marks verified on free-tier ForwardedFrom match', async () => {
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
-            phoneNumber: '+15551234567',
-            numberKind: 'shared',
-            voxpopNumber: '+15558881234',
-        } as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(forwardingConfig('shared'));
 
         const res = await signedPost('/webhooks/sip/verify-callback?uid=u-1', {
             ForwardedFrom: '+15551234567',
@@ -167,11 +177,7 @@ describe('POST /webhooks/sip/verify-callback', () => {
     });
 
     it('marks verified on a dedicated number when Called matches it', async () => {
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
-            phoneNumber: '+15551234567',
-            numberKind: 'dedicated',
-            voxpopNumber: '+15558881234',
-        } as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(forwardingConfig('dedicated'));
 
         const res = await signedPost('/webhooks/sip/verify-callback?uid=u-1', {
             Called: '+15558881234',
@@ -182,11 +188,7 @@ describe('POST /webhooks/sip/verify-callback', () => {
     });
 
     it('marks failed when ForwardedFrom does not match', async () => {
-        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue({
-            phoneNumber: '+15551234567',
-            numberKind: 'shared',
-            voxpopNumber: '+15558881234',
-        } as never);
+        vi.mocked(forwardingMod.getForwardingConfig).mockResolvedValue(forwardingConfig('shared'));
 
         const res = await signedPost('/webhooks/sip/verify-callback?uid=u-1', {
             ForwardedFrom: '+19999999999',

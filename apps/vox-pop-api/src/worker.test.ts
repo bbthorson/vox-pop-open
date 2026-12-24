@@ -23,11 +23,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('./lib/enrichment-sweep.js', () => ({ runEnrichmentSweep: vi.fn() }));
 vi.mock('./lib/ttl-sweep.js', () => ({ runTtlSweep: vi.fn() }));
 vi.mock('./lib/push-receipt-sweep.js', () => ({ runPushReceiptSweep: vi.fn() }));
+vi.mock('./lib/atmosphere-groups/queue.js', () => ({ drainAllOrgGroupWriteQueues: vi.fn() }));
 vi.mock('./app.js', () => ({ app: () => ({ fetch: vi.fn() }) }));
 
 const { runEnrichmentSweep } = await import('./lib/enrichment-sweep.js');
 const { runTtlSweep } = await import('./lib/ttl-sweep.js');
 const { runPushReceiptSweep } = await import('./lib/push-receipt-sweep.js');
+const { drainAllOrgGroupWriteQueues } = await import('./lib/atmosphere-groups/queue.js');
 const worker = (await import('./worker.js')).default;
 
 const ENRICHMENT_CRON = '*/10 * * * *';
@@ -61,14 +63,16 @@ beforeEach(() => {
     vi.mocked(runEnrichmentSweep).mockReset().mockResolvedValue(enrichmentResult);
     vi.mocked(runTtlSweep).mockReset().mockResolvedValue(ttlResult);
     vi.mocked(runPushReceiptSweep).mockReset().mockResolvedValue({ checked: 0, pruned: 0, expired: 0 });
+    vi.mocked(drainAllOrgGroupWriteQueues).mockReset().mockResolvedValue({ orgs: 0, drained: 0, failed: 0 });
 });
 
 describe('scheduled', () => {
-    it('runs the TTL and push receipt sweeps on their cron, and nothing else', async () => {
+    it('runs the TTL, push receipt and group queue sweeps on their cron, and nothing else', async () => {
         await worker.scheduled({ cron: TTL_CRON });
 
         expect(runTtlSweep).toHaveBeenCalledTimes(1);
         expect(runPushReceiptSweep).toHaveBeenCalledTimes(1);
+        expect(drainAllOrgGroupWriteQueues).toHaveBeenCalledTimes(1);
         expect(runEnrichmentSweep).not.toHaveBeenCalled();
     });
 
@@ -78,6 +82,15 @@ describe('scheduled', () => {
         await worker.scheduled({ cron: TTL_CRON });
 
         expect(runPushReceiptSweep).toHaveBeenCalledTimes(1);
+    });
+
+    it('still drains the group queues when the sweeps before it fail', async () => {
+        vi.mocked(runTtlSweep).mockRejectedValue(new Error('neon down'));
+        vi.mocked(runPushReceiptSweep).mockRejectedValue(new Error('expo down'));
+
+        await worker.scheduled({ cron: TTL_CRON });
+
+        expect(drainAllOrgGroupWriteQueues).toHaveBeenCalledTimes(1);
     });
 
     it('runs the enrichment sweep on its own cron, and nothing else', async () => {

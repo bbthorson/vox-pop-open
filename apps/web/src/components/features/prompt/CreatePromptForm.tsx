@@ -18,7 +18,7 @@ import {
     RecordingContent,
     type RecordPhase,
 } from "@vox-pop/brand-ui";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { cn } from "@vox-pop/ui/lib/utils";
 import { TIMING } from "@/config/timing";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";

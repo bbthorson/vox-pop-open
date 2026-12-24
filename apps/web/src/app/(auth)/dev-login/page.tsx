@@ -37,6 +37,7 @@ export default function DevLoginPage() {
             // Hard navigation, not router.push: the adapter reads the session
             // cookie once at construction, so the app has to boot fresh for the
             // new session to be picked up.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- see above
             window.location.assign("/");
         } catch (err) {
             if (err instanceof ApiError && err.status === 404) {

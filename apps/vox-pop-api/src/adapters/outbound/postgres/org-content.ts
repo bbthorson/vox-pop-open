@@ -530,19 +530,34 @@ export async function listOrgRemoteRepliesByAuthor(authorUid: string): Promise<O
     return rows.map(rowToOrgRemoteReply);
 }
 
+/** Every reply on record for an org's group-hosted prompts, oldest first. For org deletion. */
+export async function listOrgRemoteReplies(orgId: string): Promise<OrgRemoteReply[]> {
+    const rows = parseRows(RemoteReplyRowSchema, await getSql()`
+        SELECT post_id, org_id, prompt_post_id, group_did, space_uri,
+               remote_uri, remote_cid, author_uid, author_did, created_at
+        FROM org_remote_replies
+        WHERE org_id = ${orgId}
+        ORDER BY created_at
+    `);
+    return rows.map(rowToOrgRemoteReply);
+}
+
 export async function deleteOrgRemoteReply(postId: string): Promise<void> {
     await getSql()`DELETE FROM org_remote_replies WHERE post_id = ${postId}`;
 }
 
 // ---------------------------------------------------------------------------
-// org_group_write_queue — durable queue when group session is unavailable
+// org_group_write_queue — writes and removals the group host still owes us
 // ---------------------------------------------------------------------------
+
+/** `reply`: write it to the group host. `delete_reply`: take it off (migration 0035). */
+export type OrgGroupWriteKind = 'reply' | 'delete_reply';
 
 export interface OrgGroupQueuedWrite {
     id: string;
     orgId: string;
     promptPostId: string;
-    kind: 'reply';
+    kind: OrgGroupWriteKind;
     payload: Record<string, unknown>;
     attempts: number;
     lastError: string | null;
@@ -554,7 +569,7 @@ const QueuedWriteRowSchema = z.object({
     id: z.string(),
     org_id: z.string(),
     prompt_post_id: z.string(),
-    kind: z.literal('reply'),
+    kind: z.enum(['reply', 'delete_reply']),
     payload: z.record(z.string(), z.unknown()),
     attempts: sqlNumber,
     last_error: z.string().nullable(),
@@ -576,43 +591,123 @@ function rowToQueuedWrite(row: z.infer<typeof QueuedWriteRowSchema>): OrgGroupQu
     };
 }
 
+/**
+ * Queue a write. A removal replaces a queued reply with the same id, dropping
+ * its content; a reply never replaces anything. The lease is left alone, so a
+ * run already writing that reply finds the removal when it finishes.
+ */
 export async function enqueueOrgGroupWrite(input: {
     id: string;
     orgId: string;
     promptPostId: string;
-    kind: 'reply';
+    kind: OrgGroupWriteKind;
     payload: Record<string, unknown>;
 }): Promise<void> {
     await getSql()`
         INSERT INTO org_group_write_queue (id, org_id, prompt_post_id, kind, payload)
         VALUES (${input.id}, ${input.orgId}, ${input.promptPostId}, ${input.kind}, ${JSON.stringify(input.payload)}::jsonb)
-        ON CONFLICT (id) DO NOTHING
+        ON CONFLICT (id) DO UPDATE
+            SET kind = EXCLUDED.kind,
+                payload = EXCLUDED.payload,
+                attempts = 0,
+                last_error = NULL,
+                updated_at = now()
+            WHERE EXCLUDED.kind = 'delete_reply'
     `;
 }
 
+/**
+ * The org's rows no run is holding: least-tried first, then oldest, so rows
+ * that keep failing can't fill the page and starve the rest.
+ */
 export async function listOrgGroupWrites(orgId: string, limit = 50): Promise<OrgGroupQueuedWrite[]> {
     const rows = parseRows(QueuedWriteRowSchema, await getSql()`
         SELECT id, org_id, prompt_post_id, kind, payload, attempts, last_error, created_at, updated_at
         FROM org_group_write_queue
-        WHERE org_id = ${orgId}
-        ORDER BY created_at ASC, id ASC
+        WHERE org_id = ${orgId} AND (locked_until IS NULL OR locked_until < now())
+        ORDER BY attempts ASC, created_at ASC, id ASC
         LIMIT ${limit}
     `);
     return rows.map(rowToQueuedWrite);
 }
 
+export async function getOrgGroupWrite(id: string): Promise<OrgGroupQueuedWrite | null> {
+    const [row] = parseRows(QueuedWriteRowSchema, await getSql()`
+        SELECT id, org_id, prompt_post_id, kind, payload, attempts, last_error, created_at, updated_at
+        FROM org_group_write_queue
+        WHERE id = ${id}
+    `);
+    return row ? rowToQueuedWrite(row) : null;
+}
+
+/** Replies to one prompt still waiting to be written. For deleting the prompt. */
+export async function listQueuedOrgRepliesByPrompt(promptPostId: string): Promise<OrgGroupQueuedWrite[]> {
+    const rows = parseRows(QueuedWriteRowSchema, await getSql()`
+        SELECT id, org_id, prompt_post_id, kind, payload, attempts, last_error, created_at, updated_at
+        FROM org_group_write_queue
+        WHERE kind = 'reply' AND prompt_post_id = ${promptPostId}
+        ORDER BY created_at
+    `);
+    return rows.map(rowToQueuedWrite);
+}
+
+/** One person's replies still waiting to be written. For account erasure. */
+export async function listQueuedOrgRepliesByAuthor(authorUid: string): Promise<OrgGroupQueuedWrite[]> {
+    const rows = parseRows(QueuedWriteRowSchema, await getSql()`
+        SELECT id, org_id, prompt_post_id, kind, payload, attempts, last_error, created_at, updated_at
+        FROM org_group_write_queue
+        WHERE kind = 'reply' AND payload ->> 'authorUid' = ${authorUid}
+        ORDER BY created_at
+    `);
+    return rows.map(rowToQueuedWrite);
+}
+
+/** Orgs with queued rows and a working group session: what the hourly sweep visits. */
+export async function listOrgIdsWithGroupWrites(): Promise<string[]> {
+    const rows = parseRows(z.object({ org_id: z.string() }), await getSql()`
+        SELECT DISTINCT q.org_id
+        FROM org_group_write_queue q
+        JOIN organization_groups g ON g.org_id = q.org_id AND g.session_status = 'active'
+        ORDER BY q.org_id
+    `);
+    return rows.map((r) => r.org_id);
+}
+
+/**
+ * Take a row for ten minutes, longer than one row's work can last (every call
+ * in it has a timeout). Null when another run holds it or it is gone.
+ */
+export async function claimOrgGroupWrite(id: string): Promise<OrgGroupQueuedWrite | null> {
+    const [row] = parseRows(QueuedWriteRowSchema, await getSql()`
+        UPDATE org_group_write_queue
+        SET locked_until = now() + interval '10 minutes'
+        WHERE id = ${id} AND (locked_until IS NULL OR locked_until < now())
+        RETURNING id, org_id, prompt_post_id, kind, payload, attempts, last_error, created_at, updated_at
+    `);
+    return row ? rowToQueuedWrite(row) : null;
+}
+
+/** Record a failed attempt and let the row go. */
 export async function markOrgGroupWriteAttempt(id: string, lastError: string): Promise<void> {
     await getSql()`
         UPDATE org_group_write_queue
         SET attempts = attempts + 1,
             last_error = ${lastError},
+            locked_until = NULL,
             updated_at = now()
         WHERE id = ${id}
     `;
 }
 
-export async function deleteOrgGroupWrite(id: string): Promise<void> {
-    await getSql()`DELETE FROM org_group_write_queue WHERE id = ${id}`;
+/**
+ * Drop a finished row, if it is still the kind that was finished. False means
+ * a removal replaced the reply while it was being written.
+ */
+export async function finishOrgGroupWrite(id: string, kind: OrgGroupWriteKind): Promise<boolean> {
+    const rows = parseRows(z.object({ id: z.string() }), await getSql()`
+        DELETE FROM org_group_write_queue WHERE id = ${id} AND kind = ${kind} RETURNING id
+    `);
+    return rows.length > 0;
 }
 
 export async function countOrgGroupWrites(orgId: string): Promise<number> {
@@ -622,4 +717,15 @@ export async function countOrgGroupWrites(orgId: string): Promise<number> {
         WHERE org_id = ${orgId}
     `);
     return row?.count ?? 0;
+}
+
+/** What is waiting, by kind: replies to publish, and deleted replies to remove. */
+export async function countOrgGroupWritesByKind(orgId: string): Promise<{ replies: number; removals: number }> {
+    const [row] = parseRows(z.object({ replies: sqlNumber, removals: sqlNumber }), await getSql()`
+        SELECT COUNT(*) FILTER (WHERE kind = 'reply')::int AS replies,
+               COUNT(*) FILTER (WHERE kind = 'delete_reply')::int AS removals
+        FROM org_group_write_queue
+        WHERE org_id = ${orgId}
+    `);
+    return row ?? { replies: 0, removals: 0 };
 }

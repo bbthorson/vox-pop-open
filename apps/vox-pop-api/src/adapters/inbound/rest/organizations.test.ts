@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { asUser } from '../../../testing/requests.js';
 import {
     antiphonyError,
-    antiphonyPage,
     makeAntiphonyPost,
     makeOrganizationMemberView,
     makeOrganizationView,
@@ -25,6 +24,8 @@ import {
 vi.mock('../../../lib/antiphony-client.js', () => ({
     getAntiphonyPosts: vi.fn(),
 }));
+
+vi.mock('../../../lib/org-group-teardown.js', () => ({ deleteOrgGroupPrompt: vi.fn(), removeOrgGroupContent: vi.fn() }));
 
 vi.mock('../../../lib/atproto-identity.js', () => ({
     resolveAtprotoIdentifier: vi.fn(),
@@ -105,6 +106,7 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { organizationService } = await import('../../../lib/ports/bindings.js');
+const { deleteOrgGroupPrompt, removeOrgGroupContent } = await import('../../../lib/org-group-teardown.js');
 const { getAntiphonyPosts } = await import('../../../lib/antiphony-client.js');
 const { resolveAtprotoIdentifier } = await import('../../../lib/atproto-identity.js');
 const {
@@ -1083,13 +1085,26 @@ describe('DELETE /api/v1/organizations/:orgId & POST /:orgId/transfer-ownership'
         });
         expect(denied.status).toBe(403);
 
+        expect(removeOrgGroupContent).not.toHaveBeenCalled();
+
         vi.mocked(organizationService.getMemberRole).mockResolvedValueOnce('owner');
+        vi.mocked(removeOrgGroupContent).mockResolvedValueOnce({ ok: true });
         const ok = await app().request('/api/v1/organizations/org-1', {
             method: 'DELETE',
             headers: asUser('u-owner'),
         });
         expect(ok.status).toBe(200);
         expect(organizationService.deleteOrganization).toHaveBeenCalledWith('org-1');
+    });
+
+    it("keeps the org when its group's replies can't be cleared", async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValueOnce('owner');
+        vi.mocked(removeOrgGroupContent).mockResolvedValueOnce({ ok: false, status: 409, message: 'Re-authorize' });
+
+        const res = await app().request('/api/v1/organizations/org-1', { method: 'DELETE', headers: asUser('u-owner') });
+
+        expect(res.status).toBe(409);
+        expect(organizationService.deleteOrganization).not.toHaveBeenCalled();
     });
 
     it('owner transfers ownership; non-owner is refused', async () => {
@@ -1212,5 +1227,44 @@ describe('GET/PATCH /api/v1/organizations/:orgId/settings', () => {
 
         expect(res.status).toBe(400);
         expect(setOrgSettings).not.toHaveBeenCalled();
+    });
+});
+
+describe('DELETE /api/v1/organizations/:orgId/prompts/:postId', () => {
+    const del = (uid: string) =>
+        app().request('/api/v1/organizations/org-1/prompts/p1', { method: 'DELETE', headers: asUser(uid) });
+    const owned = (over: Record<string, unknown> = {}) => ({
+        orgId: 'org-1',
+        authorUid: 'u-recorder',
+        remoteUri: 'at://did:plc:grp/dev.antiphony.audio.post/p1',
+        ...over,
+    });
+
+    beforeEach(() => {
+        vi.mocked(deleteOrgGroupPrompt).mockReset().mockResolvedValue({ ok: true });
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue(owned());
+    });
+
+    it.each([
+        ['its recorder', 'member', 'u-recorder', 200],
+        ['an admin', 'admin', 'u-admin', 200],
+        ['another member', 'member', 'u-other', 403],
+        ['a stranger', null, 'u-stranger', 403],
+    ] as const)('answers %s (%s)', async (_name, role, uid, status) => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue(role);
+
+        expect((await del(uid)).status).toBe(status);
+        expect(deleteOrgGroupPrompt).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    });
+
+    it.each([
+        ["another org's prompt", { orgId: 'org-2' }, 404],
+        ['a prompt that is not on a group host', { remoteUri: undefined }, 400],
+    ])('refuses %s', async (_name, over, status) => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('owner');
+        vi.mocked(getOrgPromptOwnership).mockResolvedValue(owned(over));
+
+        expect((await del('u-owner')).status).toBe(status);
+        expect(deleteOrgGroupPrompt).not.toHaveBeenCalled();
     });
 });

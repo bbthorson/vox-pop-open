@@ -48,6 +48,8 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => {
     return {
         ...actual,
         deletePostAppState: vi.fn(async () => undefined),
+        deleteOrgRemoteReply: vi.fn(async () => undefined),
+        getOrgRemoteRepliesByUris: vi.fn(async () => new Map()),
         forgetReplyCounters: vi.fn(async () => undefined),
         replyAppEnrichmentService: { get: vi.fn() },
     };
@@ -61,12 +63,31 @@ vi.mock('../../../lib/auth/session-verifier.js', () =>
 
 const { app } = await import('../../../app.js');
 const { runReplyEnrichment } = await import('../../../lib/reply-enrichment.js');
-const { deletePostAppState, forgetReplyCounters, replyAppEnrichmentService } = await import('../../../lib/ports/bindings.js');
+const { deleteOrgRemoteReply, deletePostAppState, forgetReplyCounters, getOrgRemoteRepliesByUris, replyAppEnrichmentService } = await import('../../../lib/ports/bindings.js');
 const { runAfterResponse } = await import('../../../lib/after-response.js');
 
 const PATH = '/api/v1/webhooks/antiphony';
 const URI = 'at://did:plc:author/dev.antiphony.audio.post/r1';
 const SPACE_URI = 'at:space/did:plc:org/audio.voxpop.space.replies/p1';
+
+const REMOTE_URI = `${SPACE_URI}/did:plc:org/dev.antiphony.audio.post/r9`;
+const remoteReply = () =>
+    new Map([
+        [
+            REMOTE_URI,
+            {
+                postId: 'r9',
+                orgId: 'org-1',
+                promptPostId: 'p1',
+                groupDid: 'did:plc:org',
+                spaceUri: SPACE_URI,
+                remoteUri: REMOTE_URI,
+                remoteCid: 'bafyr9',
+                authorUid: 'u-listener',
+                createdAt: new Date(),
+            },
+        ],
+    ]);
 
 let keypair: CryptoKeyPair;
 let otherKeypair: CryptoKeyPair;
@@ -267,13 +288,24 @@ describe('POST /api/v1/webhooks/antiphony — stage.settled', () => {
         expect(runReplyEnrichment).toHaveBeenCalledTimes(2);
     });
 
-    it('does nothing for a remote post (no postId)', async () => {
+    it('does nothing for a remote post that is not a reply here', async () => {
         const res = await post(JSON.stringify(stageSettled({ postId: undefined })));
         await afterResponseWork();
 
         expect(res.status).toBe(202);
         expect(replyAppEnrichmentService.get).not.toHaveBeenCalled();
         expect(runReplyEnrichment).not.toHaveBeenCalled();
+    });
+
+    it('enriches a reply on a group host, found by its URI', async () => {
+        vi.mocked(getOrgRemoteRepliesByUris).mockResolvedValueOnce(remoteReply());
+        vi.mocked(replyAppEnrichmentService.get).mockResolvedValue({ id: 'r9', aiStatus: 'pending' });
+
+        await post(JSON.stringify(stageSettled({ postId: undefined, uri: REMOTE_URI })));
+        await afterResponseWork();
+
+        expect(getOrgRemoteRepliesByUris).toHaveBeenCalledWith([REMOTE_URI]);
+        expect(runReplyEnrichment).toHaveBeenCalledWith('r9');
     });
 
     it.each(['denoise', 'trim', 'waveform'])('does not trigger enrichment when %s settles', async (stage) => {
@@ -343,5 +375,16 @@ describe('POST /api/v1/webhooks/antiphony — remote events', () => {
         expect(runReplyEnrichment).not.toHaveBeenCalled();
         expect(deletePostAppState).not.toHaveBeenCalled();
         expect(replyAppEnrichmentService.get).not.toHaveBeenCalled();
+    });
+
+    it('forgets a reply whose record is gone from the group host', async () => {
+        vi.mocked(getOrgRemoteRepliesByUris).mockResolvedValueOnce(remoteReply());
+
+        await post(JSON.stringify({ type: 'remote.gone', uri: REMOTE_URI, originAppId: 'vox-pop', occurredAt: now() }));
+        await afterResponseWork();
+
+        expect(deletePostAppState).toHaveBeenCalledWith(['r9']);
+        expect(deleteOrgRemoteReply).toHaveBeenCalledWith('r9');
+        expect(forgetReplyCounters).not.toHaveBeenCalled();
     });
 });
