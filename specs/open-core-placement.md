@@ -149,7 +149,7 @@ manager feature under OCV's test.
 | Create an org, its DID and public profile (`organizations.create`) | small team | open | Free (decision 2) |
 | Members and the three fixed roles: member, admin, owner (`specs/organizations.md` § 3) | small team | open | With the org |
 | Org prompts, shared audience, notes and tags, member reply access | small team | open | With the org |
-| Atmosphere Group OAuth (`org.atgrp`) | small team | open | With the org |
+| An org's own Atmosphere Group (`organizations.atmosphere-group`) | small team | open | With the org |
 
 ### Operating the service
 

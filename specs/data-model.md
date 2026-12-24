@@ -29,11 +29,14 @@ Vox Pop separates **Canonical Storage** (open-core, Tier-1 records managed by An
      and `prompt_app_state` (reply count, last reply, status).
    - CRM state is per viewer: `people` (the owner's repliers rollup) and `person_enrichments`
      (notes, labels, merge aliases).
+   - Org content: `org_prompts` (which prompts are an org's, and where one on a group host lives),
+     `org_remote_replies` (who sent each reply kept on a group host), `org_group_write_queue`
+     (replies and removals a host hasn't taken yet). See [`organizations.md`](organizations.md) § 4.
    - Account and app state: `users`, `user_app_state`, `user_sip`, `handles`, `organizations` /
-     `organization_members` / `organization_invites`, `connector_configs`, `screening_rules`,
+     `organization_members` / `organization_invites`, `organization_groups`, `connector_configs`, `screening_rules`,
      `voicemail_extensions`, `inbound_webhooks`, `api_keys`, push delivery (`push_tokens`,
      `push_receipts`; `fcm_tokens` was dropped in migration 0013), plus auth and infrastructure
-     tables (`refresh_tokens`, `atproto_oauth_states`, `atproto_handoff_codes`,
+     tables (`refresh_tokens`, `atproto_oauth_states`, `atproto_group_oauth`, `atproto_handoff_codes`,
      `atproto_responder_handoffs`, `idempotency_keys`, `rate_limits`, `pending_uploads`,
      `admin_audit`).
    - Blobs: canonical audio is Antiphony's; the only bytes held here are staged uploads and

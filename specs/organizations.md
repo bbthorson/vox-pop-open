@@ -23,8 +23,8 @@ last_validated: 2026-12-24
 > **TODO:** deploy a group host (e.g. `orgs.voxpop.audio` running `bluesky-social/group-host` on a
 > VPS/Fly.io box with SQLite backups to R2, then set `ATPROTO_GROUP_HOST_URL`).
 > **Where it stands (2026-12-15):** an org is an **atmospheric group** ([Atmosphere Groups](https://www.atmospheregroups.org/spec/), since 2026-12-02), and a
-> group's host is its PDS, so an org's prompts and reply spaces will live on the group host
-> and reach Antiphony as **remote posts** (§ 5). Antiphony
+> group's host is its PDS, so once an org links a group its prompts and reply spaces live on the
+> group host and reach Antiphony as **remote posts** (§ 5). Antiphony
 > never calls Vox Pop to ask who may read a space; Vox Pop decides before it hands out a playback
 > URL (§ 8). The **Spaces public beta went live 2026-12-01**; what it changes here is § 5, "Spaces
 > public beta". What is unblocked and what is blocked: § 9.
@@ -80,7 +80,7 @@ on AT Protocol, owns what it publishes, and decides who on the team hears what.
 Roles are `owner` / `admin` / `member`; invites carry `admin` / `member` with a
 `pending` / `accepted` / `expired` / `revoked` lifecycle.
 
-**Phases 1–4 (built 2026-12-15).** An org prompt is still an ordinary Antiphony post under Vox
+**Phases 1–4 (built 2026-12-15).** Unless the org has linked a group (§ 5), an org prompt is an ordinary Antiphony post under Vox
 Pop's DID, authored by the member who recorded it; what makes it the org's is its row in the
 `org_prompts` index. Every org-scoped route is **path-scoped** (`/organizations/{orgId}/…`) and
 membership-gated per request, and the dashboard's org context is the `?org=` URL parameter,
@@ -94,8 +94,12 @@ may see each other's repliers' numbers), and each member's display label for a p
 and is notified of a followed prompt's new replies; admins and owners manage any org prompt; the
 org's `allowMemberUnlisting` setting gates unlisting; and the reply page says the org's team
 hears the reply (§ 3). The access check is `apps/vox-pop-api/src/lib/reply-access.ts`; follows
-and the setting are in `org-content.ts` (migration `0024`). **Not built:** keeping an org prompt
-when its recorder is erased (it needs phase 6, § 3), and the org create/manage UI.
+and the setting are in `org-content.ts` (migration `0024`). The org create/manage UI is at
+`/orgs/[slug]/settings` (#1208).
+
+**Phase 6 (built, off).** With a linked group, prompts and replies go to the group's host and are
+registered with Antiphony (§ 5). No new org can link one yet (§ 5, "Linking is off"). An org without
+a group is as described above, and its prompts are still deleted when their recorder is erased (§ 3).
 See [`docs/feature-gates.md`](../docs/feature-gates.md) for the gating side.
 
 ## 3. Access
@@ -172,10 +176,10 @@ your sidebar shows only what you joined. Seeing and hearing are the org's; the i
   archive, re-activate, list and unlist any org prompt. Built.
 - **Departure:** the prompt and its replies stay with the org, and the leaver loses access to
   them (above). Their contribution to `memberCounts` stays (open question 2).
-- **Account erasure removes the recorder's name, not the org's prompt.** *Not yet true.* Until
-  phase 6 an org prompt is a post its recorder authored under Vox Pop's DID, and erasing an
-  account deletes every post it authored on Antiphony, org prompts included. Once the group
-  authors its prompts (§ 5) erasure leaves them alone; until then this is a known gap.
+- **Account erasure removes the recorder's name, not the org's prompt.** *True only for a prompt on
+  a group host.* Any other org prompt is a post its recorder authored under Vox Pop's DID, and
+  erasing an account deletes every post it authored on Antiphony, org prompts included. The group
+  authors the ones on its host, and erasure leaves those alone (§ 5). For the rest this is a known gap.
 
 ### Unlisting org prompts
 
@@ -207,7 +211,10 @@ All additive; nothing existing changes shape.
   own rather than a column on `organizations`, so the org record and its codecs keep their shape.
   *Superseded 2026-12-15:* per-prompt reply access and Request access approvals, which are not
   built (§ 3).
-- **Org identity:** the org's DID, once minted (§ 5).
+- **Org identity:** `organization_groups`, the linked group's DID, host and session status (§ 5).
+- **Content on a group host** (migrations `0033`, `0035`): the prompt's group DID, URI, CID and
+  reply space on `org_prompts`; `org_remote_replies`, one row per reply with its URI and the
+  replier's uid; and `org_group_write_queue`, replies and removals the host hasn't taken yet.
 
 ## 5. On AT Protocol
 
@@ -349,8 +356,8 @@ org's DID yet, so nothing is sealed into an `at://` URI that would have to move.
 
 A **remote post** is a `dev.antiphony.audio.post` that lives in someone else's repo and that
 Antiphony processes and serves without holding the record. Org content is remote posts; this
-section is taken from Antiphony's description of what is deployed (contract 0.10.8), and none of
-it has been run from this repo yet.
+section is taken from Antiphony's description of what is deployed (contract 0.10.8). It is built
+here, and has only run against fakes ("Linking is off" below).
 
 **A public org prompt** (`at://{orgDid}/dev.antiphony.audio.post/{rkey}`):
 
@@ -386,7 +393,9 @@ is fixed and now tested against a fake that enforces the released lexicons
 2. Set its `BLOB_UPLOAD_LIMIT` to at least 25 MB, the most a reply's audio can be.
 3. Put only hosts that hold groups in `ATPROTO_GROUP_HOST_ALLOWLIST`. That list is how a group is
    told from a person's account at linking.
-4. Build the account-status check before org playback (§ 8), which is still missing.
+4. Build the account-status check before org playback ("Account status", below), which is still
+   missing.
+5. Decide open question 11: deleting an org prompt also deletes replies its listeners kept.
 
 **How writes reach the host.** A reply the host or Antiphony can't take now waits in
 `org_group_write_queue`, and so does the removal of a deleted reply. The queue is worked right
@@ -433,8 +442,9 @@ unverified against the proposal.
 
 ### Reply spaces
 
-> **Personal prompts: built.** **Org prompts: not built, and no longer blocked on Antiphony**
-> (2026-11-11). For an org, `{authority}` below is the org's DID and the space lives on its group
+> **Personal prompts: built.** **Org prompts: built 2026-12-20, reworked
+> 2026-12-24 and switched off** ("Linking is
+> off", above). For an org with a linked group, `{authority}` below is the org's DID and the space lives on its group
 > host, not in Antiphony; its replies reach Antiphony as remote posts (above).
 
 Each prompt's replies live in an atproto space for that prompt, owned by the prompt's
@@ -468,12 +478,21 @@ reply:        at:space/{authority}/audio.voxpop.space.replies/{promptRkey}/{auth
 - **The NSID root is `audio.voxpop`**, the reverse of `voxpop.audio`. It replaces the legacy
   `com.voxpop` root, which names a domain Vox Pop doesn't control.
 - Spaces are access control, not encryption: Antiphony can read replies, as it can today.
-- *Superseded 2026-12-15 by org-wide reply access (§ 3); kept for the reasoning.* Under it a
-  reply space's policy grants `read` to `member` (and to `admin`, for an org whose admins don't
-  also hold `member`), in place of `replies-reader`; the `permissions` grant for the approving
-  role stays as below. What that accepts: a space credential names no user, so any app the group
-  uses can play the org's replies, and a member who leaves keeps what they synced. Both fit "the
-  org owns it". The text that follows was the rule until then.
+- **The policy an org reply space gets** (`buildReplySpacePolicy` in
+  `apps/vox-pop-api/src/lib/atmosphere-groups/dialect.ts`): every member reads, and only a session
+  approved by an `admin` writes. Both roles exist on every host, so Vox Pop creates none.
+
+  ```json
+  { "$type": "org.atgrp.policy", "unlisted": true, "publicRead": false,
+    "grants": [{ "role": "admin", "read": true, "write": false,
+                 "permissions": ["space:audio.voxpop.space.replies?collection=dev.antiphony.audio.post&action=create&action=update&action=delete"] },
+               { "role": "member", "read": true, "write": false }] }
+  ```
+
+  What this accepts: a space credential names no user, so any app the group uses can play the
+  org's replies, and a member who leaves keeps what they synced. Both fit "the org owns it".
+- *The next three points were superseded 2026-12-15 by org-wide reply access (§ 3) and the policy
+  above; kept for the reasoning.*
 - **No member reads a reply space on the host** (decided 2026-12-01). On a group host, an org
   reply space grants read to no role: never the org's members, never `publicRead`. Three
   protocol facts force it (field guide, ch. 1, 6 and 8): read is all-or-nothing per space, a
@@ -528,8 +547,8 @@ reply:        at:space/{authority}/audio.voxpop.space.replies/{promptRkey}/{auth
   `com.atproto.space.deleteSpace` doesn't require an empty space, unlike Antiphony's
   `409 SPACE_NOT_EMPTY` that `deleteReplySpace` relies on for personal prompts, and it deletes
   the authority's own records, which is every reply here. So for an org prompt, erasing the
-  prompt also erases a listener's kept reply (decision 2) unless org erasure checks first. Not
-  decided; open question 11. *Run 2026-12-02:* on group-host the replies are gone for good;
+  prompt also erases a listener's kept reply (decision 2). As built, deleting an org or one of its
+  prompts does exactly that, with no check; open question 11. *Run 2026-12-02:* on group-host the replies are gone for good;
   recreating the same type and skey brings back only the policy record.
 
 ### Spaces public beta (checked 2026-11-14, re-checked 2026-11-22 and 2026-12-01)
@@ -565,12 +584,12 @@ Checked against this repo:
 | OAuth scopes | `atproto` only, for creators and repliers | None now; see "When this is built" below |
 | `audio.voxpop.space.replies` lexicon | Not published or vendored: a constant in `packages/shared/nsid.ts` | None. Publish it when a member's PDS has to grant a scope for it (below) |
 | Personal reply spaces | Antiphony's `PUT` / `DELETE /api/v1/spaces`, both policies `managing-app` | None: those policy names are Antiphony's own and never reach another host. Antiphony's REST contract is unchanged (0.10.9) |
-| Org reply spaces, remote posts, delegation, rechecks | Not built. The webhook receiver logs `remote.*` events and does nothing | None |
+| Org reply spaces, remote posts, delegation, rechecks | Reply spaces and pushed remote posts are built, and off ("Linking is off"). `remote.gone` is handled; `remote.changed` and `remote.recheck_requested` are logged, since we push and don't delegate | None |
 | Managing-app endpoint | None served, none planned (§ 8) | None |
 | Alpha PDS (`pds-spaces-alpha`, `spaces-alpha.host.bsky.network`) | Not used | None |
-| Space URIs | Nothing stores one (Postgres keys by post id). The BFF builds and parses them only in `apps/vox-pop-api/src/lib/space-uri.ts` | Change that one file if the format changes |
+| Space URIs | The BFF builds and parses them only in `apps/vox-pop-api/src/lib/space-uri.ts`. `org_prompts`, `org_remote_replies` and queued removals store them for content on a group host; nothing else does | If the format changes, change that file and migrate those rows |
 | Clients holding URIs | apps/mobile's `inbox_cache` keys replies by post id and keeps a URI only for prompts, which are public. `PromptRecord.atprotoUri` (`at://` regex) is filled only for prompts | None |
-| Remote-post registration (delegation or push) | Neither is built, so there is no delegated registration to fall back from | When it is built, fall back to push on `422 REMOTE_RECORD_INVALID` (below) |
+| Remote-post registration (delegation or push) | Push is built; delegation isn't | If delegation is built, fall back to push on `422 REMOTE_RECORD_INVALID` (below) |
 
 **The space URI format is `at:space/` (decided 2026-11-24).** The Spaces alpha of 2026-11-24
 moved space URIs to `at:space/<authority>/<type>/<skey>/<author>/<collection>/<rkey>` from
@@ -662,21 +681,20 @@ host moving to the beta protocol, not on anything in this repo.
 
 ### Prompt create
 
-`POST /api/v1/prompts` accepts `orgId` (built 2026-12-15, steps 1 and 4; steps 2 and 3 are phase
-6). Until then:
+`POST /api/v1/prompts` accepts `orgId`:
 
 1. If `orgId` is present, assert the author is a **member** (`getMemberRole`; this is
    membership, not ownership). Non-member → 403.
-2. If the org has no DID yet, create its group on the group host (opensocial.fyi for the
-   prototype), keeping the rotation key. *(Not built.)*
+2. Look up the org's linked group. A group is linked or created by an owner or admin in the org's
+   settings, not here. An org without one posts under Vox Pop's DID; one whose group session is
+   broken is refused with a 503.
 3. Create the post under the right authority, with the creator as the acting actor, then create
    its reply space. A personal prompt goes to Antiphony under Vox Pop's DID
    (`PUT /api/v1/spaces/audio.voxpop.space.replies/{promptRkey}`; built). An org prompt goes to
-   the org's repo on its group host, written with an OAuth session as the org (§ 5), then is
-   registered with Antiphony as a remote post; its reply space is created on the group host, not
-   on Antiphony. *(Not built; § 5, "Remote posts".)*
-4. Write the org → prompt index and reverse pointer, and the prompt's reply access from the
-   org's default.
+   the org's repo on its linked group's host, written with an OAuth session as the org (§ 5), then
+   is registered with Antiphony as a remote post; its reply space is created on the group host, not
+   on Antiphony.
+4. Write the org → prompt index and reverse pointer.
 
 If the index write fails after the post exists, fail the request and surface it: a prompt that
 is real but invisible to its org is a silent wrong answer.
@@ -684,10 +702,10 @@ is real but invisible to its org is a silent wrong answer.
 ### Reply create
 
 `createReplyOrchestrated` (`apps/vox-pop-api/src/lib/reply-creation.ts`) already resolves the
-thread's root author and updates the personal rollup. Add:
+thread's root author and updates the personal rollup. For an org prompt it also does these:
 
-1. Upload the reply's audio into the prompt's reply space, and create the reply there. For an
-   org prompt that is three steps (§ 5, "Remote posts"): write to the group host, upload the
+1. Upload the reply's audio into the prompt's reply space, and create the reply there. For a
+   prompt on a group host that is three steps (§ 5, "Remote posts"): write to the group host, upload the
    bytes to Antiphony with `remoteSpace`, register with the record. Record the replier against
    the reply's URI in Vox Pop's own data, since the remote post carries no `authorId`.
 2. Point-read the reverse pointer. If the prompt belongs to an org, also increment the org
@@ -701,8 +719,8 @@ thread's root author and updates the personal rollup. Add:
 - **`GET /organizations/{orgId}/prompts`:** membership gate, page the index by `createdAt`
   desc, hydrate the page's posts from Antiphony with `getPosts` (25 ids a call, batches in
   parallel; `getAntiphonyPosts`). Pagination is app-side. A post Antiphony leaves out is gone
-  (deleted upstream, erased, or not ours): drop and prune the row. A failed read fails the page. Once an org's
-  prompts are remote posts, hydrate by URI with `getRemotePosts` (25 URIs a call; a URI that
+  (deleted upstream, erased, or not ours): drop and prune the row. A failed read fails the page.
+  Prompts on a group host are hydrated by URI with `getRemotePosts` (25 URIs a call; a URI that
   isn't registered is left out, not an error).
 - **`GET /organizations/slug/{slug}/profile`:** the same index, live prompts only.
 - **`GET /organizations/{orgId}/people`** (built as a path-scoped route, not as a claim-scoped
@@ -748,8 +766,8 @@ thread's root author and updates the personal rollup. Add:
 | **3** | Org people rollup on the reply path + org-scoped People tab. **Built 2026-12-15** | Yes: the actual feature |
 | **4** | Org-scoped notes and tags. **Built 2026-12-15** | Yes: team CRM |
 | **5** | Reply spaces for every prompt; org-wide reply access, follows and the org's unlisting setting; the capture-surface line. **Built 2026-12-15** (reply spaces for personal prompts 2026-10-11; the org's reply spaces are phase 6's) | Yes |
-| **6** | Org DIDs: the group created at the first kept org post, prompts and reply spaces on the group host and registered with Antiphony as remote posts, org URLs and branding. Not blocked on Antiphony since 2026-11-11; needs the OAuth client work in [`docs/roadmap.md`](../docs/roadmap.md) and a first run against opensocial.fyi | Yes |
-| — | Org create/manage UI, as the org's own settings (§ 11). Ordinary CRUD over routes that already work; blocks nothing | Yes |
+| **6** | Org DIDs: the group created at the first kept org post, prompts and reply spaces on the group host and registered with Antiphony as remote posts, org URLs and branding. **Prompts, reply spaces and remote posts built, and off** until a first run against a real group host (§ 5, "Linking is off"). A group is linked from the org's settings rather than created at the first post. Org URLs and branding not built | Not yet |
+| — | Org create/manage UI, as the org's own settings (§ 11). **Built** (#1208) | Yes |
 
 **Phase 5 as built (2026-10-11), personal prompts only.** Prompt create `PUT`s the prompt's
 reply space with both policies `managing-app`; the prompt stays flat. Reply audio names its
@@ -760,14 +778,16 @@ reply there. Prompts from before this get their space lazily, on their first rep
 deliberate fallbacks to a flat reply, both logged: when the space can't be had (Antiphony
 without a playback secret answers 503), and when a spaced create is refused with audio uploaded
 flat (a client from before this change). Antiphony refuses spaced audio on a flat post, so the
-fallback never publishes private audio. Reply playback URLs are signed and expiring and are
+fallback never publishes private audio. *Both fallbacks are gone:* a flat
+upload is public for good, so the BFF now answers 502 instead
+(`apps/vox-pop-api/src/lib/reply-space.ts`). Reply playback URLs are signed and expiring and are
 never stored. Not built then: org DIDs, per-prompt reply access and Request access, the consent line.
 
 **Phase 5 as built (2026-12-15), org prompts.** Org-wide reply access, follows, admin control of
 org prompts, the unlisting setting and the capture-surface line, all in the BFF and Postgres
 (migration `0024_org_follows_settings.sql`), per § 3 as decided that day. Per-prompt reply
 access and Request access were dropped, not deferred. An org prompt's replies sit in a reply
-space under Vox Pop's DID like a personal prompt's until phase 6 moves them to the group host.
+space under Vox Pop's DID like a personal prompt's, unless the org has linked a group.
 The exact `@antiphony/shared` pin moved to 0.9.0 with it (API contract 0.9.x), the first
 release exporting the space shapes; Vox Pop re-exports them from `packages/shared/types/spaces.ts`.
 
@@ -781,6 +801,9 @@ reply's placement in a space on a group host is the remote-post push path (§ 5)
 deployed.
 
 ### Unblocked now vs. blocked (2026-11-02)
+
+> Written before phase 6 was built. What is left is the "Linking is off" list (§ 5), membership
+> from the members space, and org URLs. opensocial.fyi is no longer the plan (open question 9).
 
 **Unblocked: none of these touch an org's DID or where its records live.**
 
@@ -874,7 +897,8 @@ opensocial.fyi.
 11. **Erasing an org prompt with kept replies.** A protocol `deleteSpace` takes the replies
     with it (§ 5, "Reply spaces"). Either refuse or defer org space deletion while a listener
     has kept a reply, matching decision 2 for personal prompts, or accept that erasing an org
-    prompt erases its kept replies and say so where a listener keeps one.
+    prompt erases its kept replies and say so where a listener keeps one. *Still open, 2026-12-24:*
+    the code does the second without telling the listener. Decide before linking is turned on.
 12. **Admins and private replies.** *Moot since 2026-12-15:* no org prompt is private to its
     author (§ 3). *Decided 2026-12-02: accepted.* On a group host the org's
     admins can read every reply space through another app (§ 5, "Reply spaces"). § 3's
@@ -983,4 +1007,4 @@ The status notes that used to head this spec, kept for the argument behind each 
   and the admins-move-the-group caveat (open questions 12 and 13). Built the same day.
 - **2026-12-24:** audited the group write path against the Spaces lexicons, `group-host` and
   Bluesky's Bulletin sample app. Fixed it, and turned linking off until it has run against a real
-  host (§ 5, "Linking is off").
+  host (§ 5, "Linking is off"). Brought the rest of this spec up to date with phase 6 as built.

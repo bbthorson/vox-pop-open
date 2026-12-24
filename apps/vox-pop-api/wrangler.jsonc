@@ -290,7 +290,7 @@
     //   npx wrangler secret put SYSTEM_AUTH_TOKEN_OPS        --name vox-pop-api
     //     (one per caller of /api/v1/system/*, each the same value as that
     //     caller's Worker holds; docs/system-api.md § Per-caller secrets. The
-    //     shared SYSTEM_AUTH_TOKEN and ANTIPHONY_SERVICE_TOKEN are not read.)
+    //     shared SYSTEM_AUTH_TOKEN is not read.)
     //   npx wrangler secret put SESSION_JWT_PRIVATE_KEY  --name vox-pop-api
     //   npx wrangler secret put DATABASE_URL             --name vox-pop-api
     //   npx wrangler secret put TWILIO_ACCOUNT_SID       --name vox-pop-api
@@ -358,11 +358,11 @@
     //    BFF presents to Antiphony, and unset or malformed, every upstream call
     //    is refused with a 503. Its public half must match the key published at
     //    did.voxpop.audio/.well-known/did.json (compare against GET /health).
-    //    ANTIPHONY_SERVICE_TOKEN above is no longer read and can be deleted.
+    //    It replaced ANTIPHONY_SERVICE_TOKEN, deleted 2026-12-24.
     //  - Antiphony's webhooks (`POST /api/v1/webhooks/antiphony`,
     //    `adapters/inbound/rest/antiphony-webhook.ts`) are ES256-signed with
     //    Antiphony's #atproto key, read from its /.well-known/did.json — no
-    //    secret. ANTIPHONY_WEBHOOK_SECRET is no longer read and can be deleted.
+    //    secret. (ANTIPHONY_WEBHOOK_SECRET was deleted 2026-12-24.)
     //    If the key cannot be resolved the receiver answers 503, which loses
     //    latency only — the enrichment sweep still scores everything.
     //  - ADMIN_DIDS is the comma-separated DID allowlist for `/admin`
