@@ -236,7 +236,9 @@ Where it lives: **(a)** ships in a deployed Worker bundle, **(b)** build/dev too
 
 | Alert | Reason | Justification |
 |---|---|---|
-| #1 `zod` | Leave open | Same package as the 2026-10-27 entry's #105. Clears when `@atproto/*` moves to zod 4. |
+| #1 `zod` | Risk is tolerable | Same package as the 2026-10-27 entry's #105, now with sign-in downloads limited (below). Clears when `@atproto/*` moves to zod 4. |
 | #5 to #13 `css-what`, `domutils` | Vulnerable code not actually used | `react-native-svg` loads them only from its `react-native-svg/css` entry, which apps/mobile does not import. Astro loads `svgo` only when SVG optimisation is configured, and it is not. |
 | #2, #3 `minimatch` | Vulnerable code not actually used | `@expo/fingerprint` matches our own ignore patterns at build time and never calls `minimatch.escape()`. |
 | #4 `terser` | Vulnerable code not actually used | OpenNext's Cloudflare build sets `minify = false`, so its terser never runs. |
+
+**#1 exposure reduced the same day:** `@bbthorson/atproto-cf-auth` 0.9.2 limits what a sign-in downloads to 64 KB and about 1,000 entries per answer. Before that, a 32 KB DID document from someone's own server could use over 120 MB in zod 3, close to a Worker's 128 MB. The vulnerable zod is still installed; the limit is what stands in front of it. It does not cover calls made to a user's PDS once they are signed in.
