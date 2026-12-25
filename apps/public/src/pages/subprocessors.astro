@@ -19,7 +19,7 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
  * Adding a provider, SDK, script tag or font host anywhere in apps/* means
  * adding it here, and bumping LAST_UPDATED, in the same PR.
  */
-const LAST_UPDATED = 'October 28, 2026';
+const LAST_UPDATED = 'December 25, 2026';
 
 type Provider = {
   name: string;
@@ -43,14 +43,15 @@ const GOOGLE_CLOUD_DPA = {
 const providers: Provider[] = [
   {
     name: 'Cloudflare',
-    role: 'Hosting, network, storage and reply scoring',
+    role: 'Hosting, network, storage, reply scoring and bot checks',
     receives: [
       'Every request to voxpop.audio, inbox.voxpop.audio, embed.voxpop.audio, api.voxpop.audio and telephony.voxpop.audio, including your IP address. All of Vox Pop runs on Cloudflare Workers, and Cloudflare keeps request logs for us.',
       'Profile photos, stored in Cloudflare R2.',
       'Reply audio for the short time between uploading it and attaching it to a reply.',
       "Reply transcripts, which Cloudflare's Workers AI scores for sentiment and energy.",
+      'When you ask for a sign-in code by text on voxpop.audio, browser and device signals that Cloudflare Turnstile uses to tell people from bots.',
     ],
-    why: 'It runs every Vox Pop app and our API, stores files, and scores replies so podcasters can sort them.',
+    why: 'It runs every Vox Pop app and our API, stores files, scores replies so podcasters can sort them, and keeps bots from sending sign-in texts.',
     where:
       "Requests are handled in the Cloudflare data center closest to you. R2 storage is in eastern North America. Workers AI runs on Cloudflare's network and isn't pinned to one region.",
     terms: CLOUDFLARE_DPA,

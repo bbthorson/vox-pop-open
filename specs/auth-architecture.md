@@ -126,20 +126,19 @@ one is in scope is the whole story of a surface's auth posture:
 > guards the route. An earlier "fail closed in production" version refused every
 > send, because no client could produce a token yet.
 >
-> The widget is built and also off: `apps/public/src/lib/turnstile.ts` loads
-> nothing until the app is built with `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. A
-> signed-in creator linking a number skips the check, so apps/web and
-> apps/mobile need no widget.
+> The widget is `apps/public/src/lib/turnstile.ts`, on whenever the app is built
+> with `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (set in `apps/public/.env.production`).
+> The BFF accepts a token only for the `phone-code` action and a hostname in
+> `TURNSTILE_HOSTNAMES`. A signed-in creator linking a number skips the check, so
+> apps/web and apps/mobile need no widget.
 >
 > **Turning Turnstile on**, in this order:
 >
 > 1. In the Cloudflare dashboard, create a Turnstile widget (Managed) for
->    `voxpop.audio`. It gives a site key and a secret key.
-> 2. Set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in `apps/public/.env.production`, add
->    the check to Cloudflare's entry in
->    `apps/public/src/pages/subprocessors.astro`, and deploy apps/public. Request
->    a code on a prompt page and confirm it still arrives.
-> 3. Only then bind the secret on the BFF:
+>    `voxpop.audio`. Done 2026-12-25.
+> 2. Deploy apps/public with the site key, and the BFF with
+>    `TURNSTILE_HOSTNAMES`. Request a code on the site and confirm it arrives.
+> 3. Only then bind the widget's secret on the BFF:
 >    `npx wrangler secret put TURNSTILE_SECRET_KEY --name vox-pop-api`. Request a
 >    code again, and a resend.
 >
