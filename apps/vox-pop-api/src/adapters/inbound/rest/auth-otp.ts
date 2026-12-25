@@ -169,6 +169,16 @@ async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolea
     }
 }
 
+/** Must equal the `action` the widget is rendered with (apps/public/src/lib/turnstile.ts). */
+const TURNSTILE_ACTION = 'phone-code';
+
+const SiteverifySchema = z.object({
+    success: z.boolean(),
+    action: z.string().optional(),
+    hostname: z.string().optional(),
+    'error-codes': z.array(z.string()).optional(),
+});
+
 /**
  * Check the Turnstile token, when a challenge is actually deployed.
  *
@@ -199,14 +209,31 @@ async function verifyTurnstileToken(token: string | undefined): Promise<boolean>
     }
     if (!token) return false;
 
+    // Hostnames the widget may have run on. Unset refuses everyone, loudly: a
+    // token from some other page would otherwise pass.
+    const hostnames = (process.env.TURNSTILE_HOSTNAMES ?? '').split(',').map((h) => h.trim()).filter(Boolean);
+    if (hostnames.length === 0) {
+        logger.error('[auth-otp] TURNSTILE_HOSTNAMES is not set; refusing every bot check');
+        return false;
+    }
+
     try {
         const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            signal: AbortSignal.timeout(10_000),
             body: new URLSearchParams({ secret, response: token }),
         });
-        const data = (await res.json()) as { success: boolean };
-        return data.success;
+        if (!res.ok) throw new Error(`siteverify answered ${res.status}`);
+        const data = SiteverifySchema.parse(await res.json());
+        if (data.success && data.action === TURNSTILE_ACTION && hostnames.includes(data.hostname ?? '')) {
+            return true;
+        }
+        logger.warn(
+            { errorCodes: data['error-codes'], action: data.action, hostname: data.hostname },
+            '[auth-otp] Turnstile token refused',
+        );
+        return false;
     } catch (err) {
         logger.error({ err }, '[auth-otp] Turnstile verification request failed');
         return false;

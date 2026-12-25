@@ -95,6 +95,7 @@ export function useTurnstile() {
                     widgetId.current =
                         api.render(container, {
                             sitekey: siteKey,
+                            // The BFF refuses a token with any other action.
                             action: 'phone-code',
                             // Run when a code is requested, not when the sheet
                             // opens: a token expires after five minutes.

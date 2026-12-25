@@ -185,6 +185,10 @@
         // TELEPHONY_ALLOWED_CALLING_CODES to prevent IRSF / SMS pumping.
         "OTP_ALLOWED_CALLING_CODES": "1",
 
+        // Hostnames whose Turnstile tokens phone sign-in accepts. Read only once
+        // TURNSTILE_SECRET_KEY is bound. Never list localhost here.
+        "TURNSTILE_HOSTNAMES": "voxpop.audio",
+
         // Antiphony serves mp3 renditions from `?format=mp3`. This used to be a
         // flag with a fallback: `AUDIO_RENDITION_FUNCTION_URL` pointed at
         // `apps/audio-rendition` on Cloud Run for any source Antiphony could not

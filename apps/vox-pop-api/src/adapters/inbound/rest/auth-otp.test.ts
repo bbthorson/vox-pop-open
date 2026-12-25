@@ -359,12 +359,30 @@ describe('OTP routes with Twilio unconfigured in production', () => {
         expect((await garbage.json()).error.code).toBe('INVALID_CAPTCHA');
     });
 
+    it.each([
+        ['our page and action', { success: true, action: 'phone-code', hostname: 'voxpop.audio' }, 'SMS_NOT_CONFIGURED'],
+        ['a refused or replayed token', { success: false, 'error-codes': ['timeout-or-duplicate'] }, 'INVALID_CAPTCHA'],
+        ['another action', { success: true, action: 'login', hostname: 'voxpop.audio' }, 'INVALID_CAPTCHA'],
+        ['another hostname', { success: true, action: 'phone-code', hostname: 'localhost' }, 'INVALID_CAPTCHA'],
+        ['no action or hostname', { success: true }, 'INVALID_CAPTCHA'],
+    ])('checks where a Turnstile token came from: %s', async (_name, verdict, code) => {
+        vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-secret');
+        vi.stubEnv('TURNSTILE_HOSTNAMES', 'voxpop.audio');
+        vi.stubGlobal('fetch', vi.fn(async () => Response.json(verdict)));
+        const res = await instance.request(
+            '/api/v1/auth/otp/send',
+            jsonRequest('POST', { phoneNumber: '+15551234567', captchaToken: 'token' }),
+        );
+        expect((await res.json()).error.code).toBe(code);
+    });
+
     it('503s on /send instead of reporting a `pending` SMS it never dispatched', async () => {
         vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-secret');
+        vi.stubEnv('TURNSTILE_HOSTNAMES', 'voxpop.audio');
         const origFetch = global.fetch;
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ success: true }),
+            json: async () => ({ success: true, action: 'phone-code', hostname: 'voxpop.audio' }),
         } as unknown as Response)); // a minimal fetch Response; only ok/json are read
 
         try {
