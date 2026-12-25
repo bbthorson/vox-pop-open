@@ -42,6 +42,20 @@ interface MemberItem {
     };
 }
 
+/**
+ * True for a member whose account was deactivated: their membership stays, but
+ * the API has no profile to send, only the id. Every live member joined through
+ * an invite to their AT Protocol account, so a live profile always has a name.
+ */
+function isDeactivated(m: MemberItem): boolean {
+    return !m.profile.displayName && !m.profile.handle && !m.profile.bluesky;
+}
+
+function memberLabel(m: MemberItem): string {
+    if (isDeactivated(m)) return 'Deactivated account';
+    return m.profile.displayName || m.profile.handle || m.record.userId;
+}
+
 interface InviteItem {
     record: {
         id: string;
@@ -281,7 +295,8 @@ export default function OrgSettingsClient({
         }
     };
 
-    const nonOwnerMembers = members.filter((m) => m.record.userId !== currentUserId);
+    // The API refuses to hand an org to a deactivated account, so don't offer it.
+    const transferTargets = members.filter((m) => m.record.userId !== currentUserId && !isDeactivated(m));
     const publicProfileUrl = `${APP_CONFIG.PUBLIC_BASE_URL}/@${org.slug}`;
 
     return (
@@ -436,7 +451,7 @@ export default function OrgSettingsClient({
                 ) : (
                     <div className="divide-y divide-border rounded-lg border border-border">
                         {members.map((m) => {
-                            const label = m.profile.displayName || m.profile.handle || m.record.userId;
+                            const label = memberLabel(m);
                             const sub = m.profile.bluesky?.handle
                                 ? `@${m.profile.bluesky.handle}`
                                 : m.profile.handle
@@ -595,7 +610,7 @@ export default function OrgSettingsClient({
                     </div>
                 )}
 
-                {isOwner && nonOwnerMembers.length > 0 && (
+                {isOwner && transferTargets.length > 0 && (
                     <div className="space-y-3 rounded-lg border border-border p-4">
                         <div className="flex items-center gap-2">
                             <Shield className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -612,9 +627,9 @@ export default function OrgSettingsClient({
                                 className="h-9 flex-1 rounded-md border border-input bg-background px-3 text-sm text-foreground"
                             >
                                 <option value="">Select a member…</option>
-                                {nonOwnerMembers.map((m) => (
+                                {transferTargets.map((m) => (
                                     <option key={m.record.userId} value={m.record.userId}>
-                                        {m.profile.displayName || m.profile.handle || m.record.userId} ({m.record.role})
+                                        {memberLabel(m)} ({m.record.role})
                                     </option>
                                 ))}
                             </select>

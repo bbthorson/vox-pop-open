@@ -12746,7 +12746,7 @@
             }
           },
           "409": {
-            "description": "Already the owner",
+            "description": "Already the owner, or the target's account is deactivated",
             "content": {
               "application/json": {
                 "schema": {

@@ -7,7 +7,6 @@ import type {
     OrgInviteRecord,
 } from 'shared/types/records';
 import { ProfileViewBasicSchema, type ProfileView } from 'shared/types/views';
-import { NotFoundError } from 'shared/errors';
 
 const NOW = new Date('2026-11-23T12:00:00.000Z');
 
@@ -292,12 +291,22 @@ describe('OrganizationService', () => {
             expect(JSON.stringify(member)).not.toContain('+15550100');
         });
 
-        it('hydrateMember throws NotFoundError when user profile is missing', async () => {
-            const { deps } = fakeDeps();
+        it('lists a deactivated member by id, so an admin can still remove them', async () => {
+            // No profile for `gone-2`: `loadUser` answers null once deactivated.
+            const { deps } = fakeDeps({ users: [makeProfile('owner-1')] });
             const svc = new OrganizationService(deps);
             const org = await svc.createOrganization('owner-1', { name: 'Studio', slug: 'studio' });
+            await deps.saveMember({ orgId: org.id, userId: 'gone-2', role: 'member', joinedAt: NOW });
 
-            await expect(svc.getMembers(org.id)).rejects.toThrow(NotFoundError);
+            const members = await svc.getMembers(org.id);
+            expect(members.map((m) => [m.record.userId, m.profile.id, m.profile.handle])).toEqual([
+                ['owner-1', 'owner-1', 'user_owner-1'],
+                ['gone-2', 'gone-2', undefined],
+            ]);
+
+            await expect(svc.transferOwnership(org.id, 'owner-1', 'gone-2')).rejects.toThrow('deactivated');
+            await svc.removeMember(org.id, 'gone-2');
+            expect(await svc.isMember(org.id, 'gone-2')).toBe(false);
         });
     });
 

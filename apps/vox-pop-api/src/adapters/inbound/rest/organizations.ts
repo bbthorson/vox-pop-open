@@ -899,7 +899,7 @@ const transferOwnershipRoute = createAppRoute({
         401: errorResponse('Not authenticated'),
         403: errorResponse('Owner role required'),
         404: errorResponse('Target user is not a member'),
-        409: errorResponse('Already the owner'),
+        409: errorResponse("Already the owner, or the target's account is deactivated"),
     },
 });
 

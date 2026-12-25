@@ -217,6 +217,11 @@ export class OrganizationService {
         if (targetRole === null) {
             throw new NotFoundError('Target user is not a member of this organization');
         }
+        // A deactivated account keeps its membership but can't sign in, so it
+        // would leave the organization with nobody able to run it.
+        if (!(await this.deps.loadUser(newOwnerId))) {
+            throw new ConflictError("This member's account is deactivated");
+        }
 
         await this.deps.transferOwnership(orgId, currentOwnerId, newOwnerId);
     }
@@ -419,13 +424,16 @@ export class OrganizationService {
      * projection here is what keeps a member's private fields from the rest of
      * the org: `OrganizationMemberView` being typed as basic does not, because
      * the wider profile is assignable to it.
+     *
+     * `loadUser` returns null for a deactivated account, whose membership row
+     * stays. Such a member is listed by id alone: throwing here would fail the
+     * whole list, and with it an admin's only way to remove them.
      */
     async hydrateMember(record: OrganizationMemberRecord): Promise<OrganizationMemberView> {
         const loaded = await this.deps.loadUser(record.userId);
-        if (!loaded) throw new NotFoundError(`User profile not found for member ${record.userId}`);
         return {
             record,
-            profile: toProfileViewBasic(loaded),
+            profile: toProfileViewBasic(loaded ?? { id: record.userId }),
         };
     }
 
