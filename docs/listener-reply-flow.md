@@ -66,7 +66,7 @@ To verify the responder's identity and prevent spam submissions:
 1. The listener is prompted to enter their phone number (`AuthGateSheet` in `apps/public`).
 2. The BFF sends the code through **Twilio Verify** (`POST /api/v1/auth/otp/send`,
    `apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts`); bot mitigation is per-IP and
-   per-number rate limits plus an optional Cloudflare Turnstile check, all server-side.
+   per-number rate limits plus a Cloudflare Turnstile check, all enforced server-side.
 3. The listener enters the code (`POST /api/v1/auth/otp/verify`) and receives a
    responder-audience session JWT (12-hour TTL, no refresh token), held by
    `packages/web-auth/lib/auth/http-otp-adapter.ts`.
