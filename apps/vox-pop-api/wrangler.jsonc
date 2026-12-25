@@ -185,8 +185,8 @@
         // TELEPHONY_ALLOWED_CALLING_CODES to prevent IRSF / SMS pumping.
         "OTP_ALLOWED_CALLING_CODES": "1",
 
-        // Hostnames whose Turnstile tokens phone sign-in accepts. Read only once
-        // TURNSTILE_SECRET_KEY is bound. Never list localhost here.
+        // Hostnames whose Turnstile tokens phone sign-in accepts. Unset, every
+        // check is refused. Never list localhost here.
         "TURNSTILE_HOSTNAMES": "voxpop.audio",
 
         // Antiphony serves mp3 renditions from `?format=mp3`. This used to be a
@@ -330,10 +330,11 @@
     //     group only when it is `enabled` (specs/organizations.md § 5,
     //     "Linking is off").
     //
-    // NOT set, on purpose: TURNSTILE_SECRET_KEY. Binding it switches the
-    // captcha on phone-code sign-in ON. Bind it only once apps/public is live
-    // with NEXT_PUBLIC_TURNSTILE_SITE_KEY, or phone sign-in fails for everyone
-    // (specs/auth-architecture.md, "Turning Turnstile on").
+    // TURNSTILE_SECRET_KEY (set 2026-12-25) enforces the bot check on phone-code
+    // sign-in. It needs apps/public live with NEXT_PUBLIC_TURNSTILE_SITE_KEY, or
+    // phone sign-in fails for everyone; deleting it turns the check off
+    // (specs/auth-architecture.md, "Turning Turnstile on"). Its value comes from
+    // the Cloudflare dashboard's Turnstile page, not Secret Manager.
     //
     // Copy each out of Secret Manager without printing it:
     //   gcloud secrets versions access latest --secret=SESSION_JWT_PRIVATE_KEY \

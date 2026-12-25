@@ -117,14 +117,13 @@ one is in scope is the whole story of a surface's auth posture:
 | Adapter | Used by | Credential |
 | :--- | :--- | :--- |
 | `session-token-adapter.ts` | apps/web creators | The creator-audience **session JWT**, minted server-side by the AT Protocol callback (`apps/web/src/lib/auth/server-login.ts`), carried in the readable `__session` cookie, presented to the BFF as `Authorization: Bearer`. |
-| `http-otp-adapter.ts` | apps/public responders | Phone OTP over the BFF's `/api/v1/auth/otp/{send,verify}`. No Firebase Web SDK (~200kB saved). Bot mitigation is server-side: per-IP and per-phone rate limits plus optional Turnstile. There is no reCAPTCHA on any surface. |
+| `http-otp-adapter.ts` | apps/public responders | Phone OTP over the BFF's `/api/v1/auth/otp/{send,verify}`. No Firebase Web SDK (~200kB saved). Bot mitigation is server-side: per-IP and per-phone rate limits plus Turnstile. There is no reCAPTCHA on any surface. |
 | `stub-adapter.ts` | anonymous routes | Answers every read as `signed-out`. A real adapter, not a throwing proxy, so anonymous surfaces render without special-casing. |
 
-> **Turnstile is enforced only when `TURNSTILE_SECRET_KEY` is bound**, in
-> production included (`verifyTurnstileToken`, `auth-otp.ts`). It is not bound
-> today, so rate limiting (per-IP `auth`, 5/min; per-number, 3/hour) is what
-> guards the route. An earlier "fail closed in production" version refused every
-> send, because no client could produce a token yet.
+> **Turnstile guards phone-code sends in production**, enforced since
+> 2026-12-25, on top of the rate limits (per-IP `auth`, 5/min; per-number,
+> 3/hour). The switch is `TURNSTILE_SECRET_KEY` on the BFF: unset, as in local
+> dev, the check is off (`verifyTurnstileToken`, `auth-otp.ts`).
 >
 > The widget is `apps/public/src/lib/turnstile.ts`, on whenever the app is built
 > with `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (set in `apps/public/.env.production`).
@@ -132,18 +131,19 @@ one is in scope is the whole story of a surface's auth posture:
 > `TURNSTILE_HOSTNAMES`. A signed-in creator linking a number skips the check, so
 > apps/web and apps/mobile need no widget.
 >
-> **Turning Turnstile on**, in this order:
+> **Turning Turnstile on** (done; for a new widget or environment), in this order:
 >
 > 1. In the Cloudflare dashboard, create a Turnstile widget (Managed) for
->    `voxpop.audio`. Done 2026-12-25.
+>    `voxpop.audio`.
 > 2. Deploy apps/public with the site key, and the BFF with
 >    `TURNSTILE_HOSTNAMES`. Request a code on the site and confirm it arrives.
 > 3. Only then bind the widget's secret on the BFF:
 >    `npx wrangler secret put TURNSTILE_SECRET_KEY --name vox-pop-api`. Request a
 >    code again, and a resend.
 >
-> Doing 3 before 2 breaks phone sign-in for everyone. Deleting the secret turns
-> the check off again at once.
+> Doing 3 before 2 breaks phone sign-in for everyone, and so does removing the
+> site key while the secret is bound. Deleting the secret turns the check off
+> again at once.
 >
 > **Client-side classification lives in one place**, `lib/auth/otp-error-classification.ts`,
 > shared by both adapters that call these routes. It branches on the envelope's
@@ -730,7 +730,7 @@ User-facing copy for those errors has a single source of truth: **`packages/web-
 There is no reCAPTCHA on any surface. It was an `AuthPort` responsibility
 (`getRecaptchaVerifier()`) while phone auth ran on Firebase, and left the port when
 Firebase phone auth was removed from apps/web and apps/mobile. Bot mitigation for
-`/api/v1/auth/otp/send` is server-side: rate limits plus optional Turnstile (see
+`/api/v1/auth/otp/send` is server-side: rate limits plus Turnstile (see
 [Core Components](#core-components)).
 
 ## Country Code Support
