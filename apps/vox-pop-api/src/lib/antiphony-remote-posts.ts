@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import { XRPC_NSID } from 'shared/nsid';
 import type { AudioEmbed, ReplyRef } from 'shared/types/audio';
 import {
+    MAX_REMOTE_POSTS_BATCH,
     DeleteRemotePostResultSchema,
     RemotePostViewSchema,
     RemotePostsViewSchema,
@@ -51,18 +52,39 @@ export async function getRemotePost(
     );
 }
 
+/**
+ * Fetch several remote posts by URI (`dev.antiphony.audio.getRemotePosts`).
+ *
+ * Any number of URIs: Antiphony refuses more than `MAX_REMOTE_POSTS_BATCH` (25)
+ * in one call, so they are sent that many at a time, the batches in parallel.
+ * Any failed batch fails the whole call, as in `getAntiphonyPosts`: the caller
+ * prunes its index on what is missing, so a page with holes would delete rows
+ * for posts that still exist.
+ */
 export async function getRemotePosts(
     c: Context | null,
     uris: string[],
 ): Promise<XrpcResult<RemotePostsView>> {
-    if (uris.length === 0) {
-        return { ok: true, status: 200, data: { posts: [] } };
+    const wanted = [...new Set(uris)];
+    const batches: string[][] = [];
+    for (let i = 0; i < wanted.length; i += MAX_REMOTE_POSTS_BATCH) {
+        batches.push(wanted.slice(i, i + MAX_REMOTE_POSTS_BATCH));
     }
-    return callAntiphonyXrpc(
-        c,
-        { type: 'query', nsid: XRPC_NSID.GetRemotePosts, params: { uris } },
-        RemotePostsViewSchema,
+    const pages = await Promise.all(
+        batches.map((batch) =>
+            callAntiphonyXrpc(
+                c,
+                { type: 'query', nsid: XRPC_NSID.GetRemotePosts, params: { uris: batch } },
+                RemotePostsViewSchema,
+            ),
+        ),
     );
+    const posts: RemotePostsView['posts'] = [];
+    for (const page of pages) {
+        if (!page.ok) return page;
+        posts.push(...page.data.posts);
+    }
+    return { ok: true, status: 200, data: { posts } };
 }
 
 export async function getRemoteThread(
