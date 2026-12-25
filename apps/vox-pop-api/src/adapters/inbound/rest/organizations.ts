@@ -74,13 +74,6 @@ import {
  * capture a literal segment ("slug") as {orgId}.
  */
 
-// Direct add-member (admin bypass of the email-invite flow). Kept inline rather
-// than promoted to api-codecs because it has no other consumers yet.
-const AddMemberSchema = z.object({
-    userId: z.string().min(1, 'userId is required'),
-    role: z.enum(['admin', 'member'], { message: 'role must be admin or member' }),
-});
-
 const SlugParam = z.object({ slug: z.string().openapi({ param: { name: 'slug', in: 'path' } }) });
 const OrgIdParam = z.object({ orgId: z.string().openapi({ param: { name: 'orgId', in: 'path' } }) });
 const OrgMemberParams = z.object({
@@ -710,41 +703,6 @@ app.openapi(updateOrgRoute, async (c) => {
 
     const view = await organizationService.hydrateOrganization(updated, role);
     return c.json({ success: true as const, data: view }, 200);
-});
-
-// ---------------------------------------------------------------------------
-// POST /{orgId}/members — direct-add a member
-// ---------------------------------------------------------------------------
-
-const addMemberRoute = createAppRoute({
-    method: 'post',
-    path: '/{orgId}/members',
-    tags: ['Organizations'],
-    operationId: 'addOrganizationMember',
-    summary: 'Directly add a member',
-    description: 'Admin+ only. Bypasses the email-invite flow (caller already knows the target UID).',
-    middleware: [requireAuth(), rateLimit(RATE_LIMITS.write)] as const,
-    request: { params: OrgIdParam, ...jsonBody(AddMemberSchema) },
-    responses: {
-        200: jsonResponse(z.record(z.string(), z.unknown()), 'The added member'),
-        400: errorResponse('Invalid request body'),
-        401: errorResponse('Not authenticated'),
-        403: errorResponse('Insufficient permissions'),
-    },
-});
-
-app.openapi(addMemberRoute, async (c) => {
-    const uid = c.get('viewerUid')!;
-    const { orgId } = c.req.valid('param');
-
-    const role = await organizationService.getMemberRole(orgId, uid);
-    if (!role || (role !== 'owner' && role !== 'admin')) {
-        return c.json(errorEnvelope(c, 'Insufficient permissions'), 403);
-    }
-
-    const input = c.req.valid('json');
-    const member = await organizationService.addMember(orgId, input.userId, input.role, uid);
-    return c.json({ success: true as const, data: member }, 200);
 });
 
 // ---------------------------------------------------------------------------

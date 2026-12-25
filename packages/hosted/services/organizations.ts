@@ -6,7 +6,12 @@ import {
     OrgInviteRecord,
     OrgInviteRecordSchema,
 } from 'shared/types/records';
-import type { OrganizationView, OrganizationMemberView, OrgInviteView } from 'shared/types/views';
+import {
+    toProfileViewBasic,
+    type OrganizationView,
+    type OrganizationMemberView,
+    type OrgInviteView,
+} from 'shared/types/views';
 import { ConflictError, ForbiddenError, NotFoundError } from 'shared/errors';
 import type { OrganizationDependencies } from '../ports/organizations-dependencies';
 
@@ -172,34 +177,6 @@ export class OrganizationService {
     async getMembers(orgId: string): Promise<OrganizationMemberView[]> {
         const records = await this.deps.listMembers(orgId);
         return this.hydrateMembers(records);
-    }
-
-    /**
-     * Adds a user as a member of an organization.
-     */
-    async addMember(
-        orgId: string,
-        userId: string,
-        role: 'admin' | 'member',
-        invitedBy?: string,
-    ): Promise<OrganizationMemberRecord> {
-        const existingRole = await this.deps.getMemberRole(orgId, userId);
-        if (existingRole !== null) throw new ConflictError('User is already a member');
-
-        const targetUser = await this.deps.loadUser(userId);
-        if (!targetUser) throw new NotFoundError('User not found');
-
-        const memberData: OrganizationMemberRecord = {
-            orgId,
-            userId,
-            role,
-            joinedAt: this.deps.now(),
-            invitedBy,
-        };
-
-        const validated = OrganizationMemberRecordSchema.parse(memberData);
-        await this.deps.saveMember(validated);
-        return validated;
     }
 
     /**
@@ -434,13 +411,21 @@ export class OrganizationService {
         );
     }
 
-    /** Hydrate a single member record into its View (record + profile). */
+    /**
+     * Hydrate a single member record into its View (record + profile).
+     *
+     * `loadUser` returns the full self profile, decrypted phone number included,
+     * and nothing validates a response body against its schema at runtime. So the
+     * projection here is what keeps a member's private fields from the rest of
+     * the org: `OrganizationMemberView` being typed as basic does not, because
+     * the wider profile is assignable to it.
+     */
     async hydrateMember(record: OrganizationMemberRecord): Promise<OrganizationMemberView> {
         const loaded = await this.deps.loadUser(record.userId);
         if (!loaded) throw new NotFoundError(`User profile not found for member ${record.userId}`);
         return {
             record,
-            profile: loaded,
+            profile: toProfileViewBasic(loaded),
         };
     }
 

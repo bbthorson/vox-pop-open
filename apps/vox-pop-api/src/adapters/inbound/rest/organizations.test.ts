@@ -84,7 +84,6 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
         updateOrganization: vi.fn(),
         deleteOrganization: vi.fn(),
         transferOwnership: vi.fn(),
-        addMember: vi.fn(),
         updateMemberRole: vi.fn(),
         removeMember: vi.fn(),
         createInvite: vi.fn(),
@@ -753,55 +752,15 @@ describe('PATCH /api/v1/organizations/:orgId', () => {
 });
 
 describe('POST /api/v1/organizations/:orgId/members', () => {
-    beforeEach(() => {
-        vi.resetAllMocks();
-    });
-
-    it('adds a member when caller is admin+', async () => {
-        vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
-        vi.mocked(organizationService.addMember).mockResolvedValue(
-            makeOrganizationMemberRecord({
-                orgId: 'org-1',
-                userId: 'u-new',
-                role: 'member',
-                joinedAt: new Date(),
-            }),
-        );
-
+    // Joining takes an accepted invite. A direct add by uid put anyone in an org
+    // without asking them (docs/security-log.md, 2026-12-25).
+    it('does not exist, even for an owner', async () => {
+        vi.mocked(organizationService.getMemberRole).mockResolvedValue('owner');
         const res = await app().request(
             '/api/v1/organizations/org-1/members',
-            jsonInit('u-admin', { userId: 'u-new', role: 'member' }),
+            jsonInit('u-owner', { userId: 'u-new', role: 'member' }),
         );
-
-        expect(res.status).toBe(200);
-        expect(organizationService.addMember).toHaveBeenCalledWith('org-1', 'u-new', 'member', 'u-admin');
-    });
-
-    it('401s without auth', async () => {
-        const res = await app().request('/api/v1/organizations/org-1/members', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ userId: 'u-new', role: 'member' }),
-        });
-        expect(res.status).toBe(401);
-    });
-
-    it('403 when caller is not admin+', async () => {
-        vi.mocked(organizationService.getMemberRole).mockResolvedValue('member');
-        const res = await app().request(
-            '/api/v1/organizations/org-1/members',
-            jsonInit('u-member', { userId: 'u-new', role: 'member' }),
-        );
-        expect(res.status).toBe(403);
-    });
-
-    it('400 on invalid role', async () => {
-        vi.mocked(organizationService.getMemberRole).mockResolvedValue('admin');
-        const res = await app().request(
-            '/api/v1/organizations/org-1/members',
-            jsonInit('u-admin', { userId: 'u-new', role: 'superuser' }),
-        );
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(404);
     });
 });
 
