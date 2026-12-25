@@ -11,7 +11,8 @@ import { listAntiphonyPosts, uploadBlobToAntiphony } from '../../../lib/antiphon
 import { postIdFromUri } from '../../../lib/antiphony-post-view.js';
 import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
 import { resolveReplyUploadTarget } from '../../../lib/reply-space.js';
-import { validateAudioFile } from '../../../lib/audio-validation.js';
+import { AUDIO_TOO_LARGE_MESSAGE, MAX_AUDIO_SIZE, validateAudioFile } from '../../../lib/audio-validation.js';
+import { readUploadForm } from '../../../lib/upload-form.js';
 import { createReplyOrchestrated } from '../../../lib/reply-creation.js';
 import {
     checkIdempotency,
@@ -246,12 +247,14 @@ app.openapi(ingestRoute, async (c) => {
         );
     }
 
-    let formData: FormData;
-    try {
-        formData = await c.req.formData();
-    } catch {
+    const received = await readUploadForm(c, MAX_AUDIO_SIZE);
+    if (!received.ok) {
+        if (received.reason === 'too-large') {
+            return c.json(errorEnvelope(c, AUDIO_TOO_LARGE_MESSAGE, { code: 'validation_failed' }), 400);
+        }
         return c.json(errorEnvelope(c, 'Expected multipart/form-data', { code: 'validation_failed' }), 400);
     }
+    const formData = received.form;
 
     const file = formData.get('file');
     if (!file || !(file instanceof File)) {

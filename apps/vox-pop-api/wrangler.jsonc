@@ -327,9 +327,9 @@
     //     "Linking is off").
     //
     // NOT set, on purpose: TURNSTILE_SECRET_KEY. Binding it switches the
-    // captcha on phone-code sign-in ON, and every current client fails it
-    // because none renders the widget yet. Set it only in the same change that
-    // ships the widget (apps/vox-pop-api/src/adapters/inbound/rest/auth-otp.ts).
+    // captcha on phone-code sign-in ON. Bind it only once apps/public is live
+    // with NEXT_PUBLIC_TURNSTILE_SITE_KEY, or phone sign-in fails for everyone
+    // (specs/auth-architecture.md, "Turning Turnstile on").
     //
     // Copy each out of Secret Manager without printing it:
     //   gcloud secrets versions access latest --secret=SESSION_JWT_PRIVATE_KEY \

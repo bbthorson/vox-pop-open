@@ -80,8 +80,11 @@ export function classifyOtpError(error: unknown, which: 'phone' | 'code'): AuthE
 
     switch (error.code) {
         case OTP_ERROR_CODES.invalidCaptcha:
+            // Only sent when the check is switched on, so the visitor's attempt
+            // really was refused, and another try runs a new check.
+            return { code: 'bot-check-failed' };
         case OTP_ERROR_CODES.smsNotConfigured:
-            // Both are configuration faults on our side. `verification-mis-
+            // A configuration fault on our side. `verification-mis-
             // configured` is the one catalog entry that tells the user the
             // truth ("contact the site owner") instead of sending them back to
             // re-type a number that was never the problem.

@@ -23,6 +23,7 @@ vi.mock('./ports/bindings.js', () => ({
 const {
     buildRemoteAudioPostRecord,
     getPostById,
+    getRemotePosts,
     remotePostViewToAntiphonyPostView,
 } = await import('./antiphony-remote-posts.js');
 
@@ -52,6 +53,41 @@ describe('antiphony-remote-posts', () => {
                 values: [{ val: 'nsfw' }],
             },
             createdAt: '2026-12-20T00:00:00.000Z',
+        });
+    });
+
+    describe('getRemotePosts', () => {
+        const uris = Array.from({ length: 50 }, (_, i) => `at://did:plc:grp1/dev.antiphony.audio.post/p${i}`);
+        type Call = { params: { uris: string[] } };
+
+        it('sends a full 50-prompt org page as two batches of 25, in order', async () => {
+            mockCallAntiphonyXrpc.mockImplementation(async (_c: unknown, call: Call) => ({
+                ok: true,
+                status: 200,
+                data: { posts: call.params.uris.map((uri) => ({ uri })) },
+            }));
+
+            const result = await getRemotePosts(null, uris);
+
+            expect(mockCallAntiphonyXrpc.mock.calls.map(([, call]) => call.params.uris)).toEqual([
+                uris.slice(0, 25),
+                uris.slice(25),
+            ]);
+            expect(result.ok && result.data.posts.map((p) => p.uri)).toEqual(uris);
+        });
+
+        it('fails the whole read when one batch fails, so nothing is pruned as missing', async () => {
+            const failure = { ok: false, kind: 'transport', status: 502, message: 'down', timedOut: false };
+            mockCallAntiphonyXrpc
+                .mockResolvedValueOnce({ ok: true, status: 200, data: { posts: [] } })
+                .mockResolvedValueOnce(failure);
+
+            expect(await getRemotePosts(null, uris)).toEqual(failure);
+        });
+
+        it('makes no call for no URIs', async () => {
+            expect(await getRemotePosts(null, [])).toEqual({ ok: true, status: 200, data: { posts: [] } });
+            expect(mockCallAntiphonyXrpc).not.toHaveBeenCalled();
         });
     });
 

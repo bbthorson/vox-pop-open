@@ -4,6 +4,7 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { avatarStore, loadUserProfile } from '../../../lib/ports/bindings.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
+import { readUploadForm } from '../../../lib/upload-form.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
 
@@ -47,6 +48,7 @@ const app = new OpenAPIHono({ defaultHook: envelopeValidationHook });
 
 /** Mirrors the `storage.rules` avatar clause the browser used to satisfy. */
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+const AVATAR_TOO_LARGE_MESSAGE = 'Image too large. Maximum size is 5MB.';
 
 /**
  * Extension is taken from the validated MIME type, never from the uploaded
@@ -91,12 +93,12 @@ const uploadAvatarRoute = createAppRoute({
 app.openapi(uploadAvatarRoute, async (c) => {
     const uid = c.get('viewerUid')!;
 
-    let formData: FormData;
-    try {
-        formData = await c.req.formData();
-    } catch {
+    const received = await readUploadForm(c, MAX_AVATAR_BYTES);
+    if (!received.ok) {
+        if (received.reason === 'too-large') return c.json(errorEnvelope(c, AVATAR_TOO_LARGE_MESSAGE), 400);
         return c.json(errorEnvelope(c, 'Expected multipart/form-data'), 400);
     }
+    const formData = received.form;
 
     const file = formData.get('file');
     if (!file || !(file instanceof File)) {
@@ -104,7 +106,7 @@ app.openapi(uploadAvatarRoute, async (c) => {
     }
 
     if (file.size > MAX_AVATAR_BYTES) {
-        return c.json(errorEnvelope(c, 'Image too large. Maximum size is 5MB.'), 400);
+        return c.json(errorEnvelope(c, AVATAR_TOO_LARGE_MESSAGE), 400);
     }
 
     const extension = IMAGE_EXTENSIONS[file.type];

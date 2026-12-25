@@ -51,6 +51,8 @@ const PUBLIC_ENV_KEYS = [
   'NEXT_PUBLIC_SALES_EMAIL',
   'NEXT_PUBLIC_SUPPORT_EMAIL',
   'NEXT_PUBLIC_TELEPHONY_BASE_URL',
+  // Unset = no bot check on phone sign-in (src/lib/turnstile.ts).
+  'NEXT_PUBLIC_TURNSTILE_SITE_KEY',
   'NEXT_PUBLIC_VOXPOP_API_BASE_URL',
 ];
 

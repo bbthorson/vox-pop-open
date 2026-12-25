@@ -6,8 +6,7 @@ import type {
     OrganizationMemberRecord,
     OrgInviteRecord,
 } from 'shared/types/records';
-import type { ProfileView } from 'shared/types/views';
-import { NotFoundError } from 'shared/errors';
+import { ProfileViewBasicSchema, type ProfileView } from 'shared/types/views';
 
 const NOW = new Date('2026-11-23T12:00:00.000Z');
 
@@ -191,7 +190,7 @@ describe('OrganizationService', () => {
             const svc = new OrganizationService(deps);
 
             const org = await svc.createOrganization('owner-1', { name: 'Show A', slug: 'show-a' });
-            await svc.addMember(org.id, 'member-2', 'member', 'owner-1');
+            await deps.saveMember({ orgId: org.id, userId: 'member-2', role: 'member', joinedAt: NOW });
 
             const byId = await svc.getOrganization(org.id, 'member-2');
             expect(byId).toEqual({
@@ -222,7 +221,7 @@ describe('OrganizationService', () => {
             });
             const svc = new OrganizationService(deps);
             const org = await svc.createOrganization('owner-1', { name: 'Show B', slug: 'show-b' });
-            await svc.addMember(org.id, 'member-2', 'member', 'owner-1');
+            await deps.saveMember({ orgId: org.id, userId: 'member-2', role: 'member', joinedAt: NOW });
 
             await expect(svc.transferOwnership(org.id, 'owner-1', 'owner-1')).rejects.toThrow('already own');
             await expect(svc.transferOwnership(org.id, 'member-2', 'owner-1')).rejects.toThrow('Only the organization owner');
@@ -239,16 +238,15 @@ describe('OrganizationService', () => {
     });
 
     describe('member management', () => {
-        it('enforces duplicate check, owner protection, and member hydration', async () => {
+        it('enforces owner protection, and member hydration', async () => {
             const { deps } = fakeDeps({
                 users: [makeProfile('owner-1'), makeProfile('user-2')],
             });
             const svc = new OrganizationService(deps);
             const org = await svc.createOrganization('owner-1', { name: 'Studio', slug: 'studio' });
 
-            await svc.addMember(org.id, 'user-2', 'member', 'owner-1');
+            await deps.saveMember({ orgId: org.id, userId: 'user-2', role: 'member', joinedAt: NOW });
             expect(await svc.isMember(org.id, 'user-2')).toBe(true);
-            await expect(svc.addMember(org.id, 'user-2', 'admin')).rejects.toThrow('User is already a member');
 
             await svc.updateMemberRole(org.id, 'user-2', 'admin');
             expect(await svc.getMemberRole(org.id, 'user-2')).toBe('admin');
@@ -269,12 +267,46 @@ describe('OrganizationService', () => {
             expect(await svc.isMember(org.id, 'user-2')).toBe(false);
         });
 
-        it('hydrateMember throws NotFoundError when user profile is missing', async () => {
-            const { deps } = fakeDeps();
+        it("never gives members each other's private profile fields", async () => {
+            const { deps } = fakeDeps({
+                users: [
+                    makeProfile('owner-1', {
+                        phoneNumber: '+15550100',
+                        lastSeenAt: NOW,
+                        usageIntent: 'podcast',
+                        unreadReplyCount: 3,
+                        newReplierCount: 2,
+                        tier: 'creator_pro',
+                    }),
+                ],
+            });
             const svc = new OrganizationService(deps);
             const org = await svc.createOrganization('owner-1', { name: 'Studio', slug: 'studio' });
 
-            await expect(svc.getMembers(org.id)).rejects.toThrow(NotFoundError);
+            const [member] = await svc.getMembers(org.id);
+
+            // `strict` so any field outside the public profile fails, not only
+            // the ones listed above.
+            expect(() => ProfileViewBasicSchema.strict().parse(member?.profile)).not.toThrow();
+            expect(JSON.stringify(member)).not.toContain('+15550100');
+        });
+
+        it('lists a deactivated member by id, so an admin can still remove them', async () => {
+            // No profile for `gone-2`: `loadUser` answers null once deactivated.
+            const { deps } = fakeDeps({ users: [makeProfile('owner-1')] });
+            const svc = new OrganizationService(deps);
+            const org = await svc.createOrganization('owner-1', { name: 'Studio', slug: 'studio' });
+            await deps.saveMember({ orgId: org.id, userId: 'gone-2', role: 'member', joinedAt: NOW });
+
+            const members = await svc.getMembers(org.id);
+            expect(members.map((m) => [m.record.userId, m.profile.id, m.profile.handle])).toEqual([
+                ['owner-1', 'owner-1', 'user_owner-1'],
+                ['gone-2', 'gone-2', undefined],
+            ]);
+
+            await expect(svc.transferOwnership(org.id, 'owner-1', 'gone-2')).rejects.toThrow('deactivated');
+            await svc.removeMember(org.id, 'gone-2');
+            expect(await svc.isMember(org.id, 'gone-2')).toBe(false);
         });
     });
 

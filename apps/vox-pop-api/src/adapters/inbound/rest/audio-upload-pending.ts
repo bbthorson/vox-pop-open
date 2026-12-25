@@ -2,7 +2,8 @@ import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { getPostById } from '../../../lib/antiphony-remote-posts.js';
 import { createPendingUpload, hashIp, extractClientIp } from '../../../lib/pending-uploads.js';
-import { validateAudioFile } from '../../../lib/audio-validation.js';
+import { AUDIO_TOO_LARGE_MESSAGE, MAX_AUDIO_SIZE, validateAudioFile } from '../../../lib/audio-validation.js';
+import { readUploadForm } from '../../../lib/upload-form.js';
 import { errorEnvelope } from '../../../lib/error-envelope.js';
 import type { ErrorCode } from '../../../lib/error-codes.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
@@ -180,12 +181,12 @@ const uploadPendingRoute = createAppRoute({
 });
 
 app.openapi(uploadPendingRoute, async (c) => {
-    let formData: FormData;
-    try {
-        formData = await c.req.formData();
-    } catch {
+    const received = await readUploadForm(c, MAX_AUDIO_SIZE);
+    if (!received.ok) {
+        if (received.reason === 'too-large') return invalid(c, AUDIO_TOO_LARGE_MESSAGE);
         return invalid(c, 'Invalid multipart body');
     }
+    const formData = received.form;
 
     const fileField = formData.get('file');
     const promptId = formData.get('promptId');

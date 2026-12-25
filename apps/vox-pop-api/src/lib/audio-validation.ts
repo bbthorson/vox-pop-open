@@ -26,6 +26,9 @@ const ALLOWED_AUDIO_TYPES = new Set([
 /** The largest audio file the BFF will move in either direction (25 MB). */
 export const MAX_AUDIO_SIZE = 25 * 1024 * 1024;
 
+/** Said by `validateAudioFile`, and by the routes when the request itself is over the limit. */
+export const AUDIO_TOO_LARGE_MESSAGE = 'File too large (max 25MB)';
+
 type AudioValidation = { ok: true; mimeType: string } | { ok: false; message: string };
 
 /**
@@ -41,7 +44,7 @@ export function validateAudioFile(file: File): AudioValidation {
         return { ok: false, message: 'Audio file is empty' };
     }
     if (file.size > MAX_AUDIO_SIZE) {
-        return { ok: false, message: 'File too large (max 25MB)' };
+        return { ok: false, message: AUDIO_TOO_LARGE_MESSAGE };
     }
 
     // Mirror Antiphony's `normalizeAudioMimeType`: strip parameters such as

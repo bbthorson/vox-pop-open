@@ -187,6 +187,23 @@ describe('POST /api/v1/audio/upload-pending', () => {
         expect(createPendingUpload).not.toHaveBeenCalled();
     });
 
+    it('400s a request that declares more than the limit, before reading or checking anything', async () => {
+        const res = await app().request('/api/v1/audio/upload-pending', {
+            method: 'POST',
+            headers: {
+                'content-type': 'multipart/form-data; boundary=x',
+                'content-length': String(100 * 1024 * 1024),
+            },
+            body: '--x--',
+        });
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toMatchObject({
+            code: 'validation_failed',
+            message: 'File too large (max 25MB)',
+        });
+        expect(getAntiphonyPost).not.toHaveBeenCalled();
+    });
+
     it('400s an oversized file', async () => {
         const res = await post(audioFile(25 * 1024 * 1024 + 1), 'post-1');
 

@@ -120,21 +120,31 @@ one is in scope is the whole story of a surface's auth posture:
 | `http-otp-adapter.ts` | apps/public responders | Phone OTP over the BFF's `/api/v1/auth/otp/{send,verify}`. No Firebase Web SDK (~200kB saved). Bot mitigation is server-side: per-IP and per-phone rate limits plus optional Turnstile. There is no reCAPTCHA on any surface. |
 | `stub-adapter.ts` | anonymous routes | Answers every read as `signed-out`. A real adapter, not a throwing proxy, so anonymous surfaces render without special-casing. |
 
-> **Turnstile is enforced only when it is deployed, and "deployed" means the
-> secret is bound.** `verifyTurnstileToken` (`auth-otp.ts`) passes when
-> `TURNSTILE_SECRET_KEY` is unset, in production included. That reads like a
-> hole and is the opposite: no client renders a Turnstile widget and no client
-> populates `captchaToken`, so the previous "fail closed in production" line
-> rejected every single `POST /auth/otp/send` on the deployed Worker (where the
-> secret has never been bound) with a 400 `INVALID_CAPTCHA` — before Twilio was
-> ever called. Nobody could sign in to reply, and because the client collapsed
-> every 400 into `invalid-credential`, the page told each responder their own
-> phone number looked wrong. Rate limiting (per-IP `auth`, 5/min; per-number,
-> 3/hour) is what actually guards the route today.
+> **Turnstile is enforced only when `TURNSTILE_SECRET_KEY` is bound**, in
+> production included (`verifyTurnstileToken`, `auth-otp.ts`). It is not bound
+> today, so rate limiting (per-IP `auth`, 5/min; per-number, 3/hour) is what
+> guards the route. An earlier "fail closed in production" version refused every
+> send, because no client could produce a token yet.
 >
-> ⚠️ Binding `TURNSTILE_SECRET_KEY` switches enforcement on and would break
-> every current client, since none sends a token. Set it in the same change
-> that renders the widget, never before.
+> The widget is built and also off: `apps/public/src/lib/turnstile.ts` loads
+> nothing until the app is built with `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. A
+> signed-in creator linking a number skips the check, so apps/web and
+> apps/mobile need no widget.
+>
+> **Turning Turnstile on**, in this order:
+>
+> 1. In the Cloudflare dashboard, create a Turnstile widget (Managed) for
+>    `voxpop.audio`. It gives a site key and a secret key.
+> 2. Set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in `apps/public/.env.production`, add
+>    the check to Cloudflare's entry in
+>    `apps/public/src/pages/subprocessors.astro`, and deploy apps/public. Request
+>    a code on a prompt page and confirm it still arrives.
+> 3. Only then bind the secret on the BFF:
+>    `npx wrangler secret put TURNSTILE_SECRET_KEY --name vox-pop-api`. Request a
+>    code again, and a resend.
+>
+> Doing 3 before 2 breaks phone sign-in for everyone. Deleting the secret turns
+> the check off again at once.
 >
 > **Client-side classification lives in one place**, `lib/auth/otp-error-classification.ts`,
 > shared by both adapters that call these routes. It branches on the envelope's

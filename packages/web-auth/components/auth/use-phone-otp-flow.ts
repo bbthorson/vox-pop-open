@@ -23,6 +23,11 @@ interface UsePhoneOtpFlowOptions {
   resendCooldownSeconds?: number;
   /** Seeds the digits once on mount (e.g. LoginWidget's `?phone=` deep link). */
   initialDigits?: string;
+  /**
+   * Produces a bot-check token for each send, resends included (a token works
+   * once). Runs while `isProcessing` is true. `undefined` sends without one.
+   */
+  getCaptchaToken?: () => Promise<string | undefined>;
 }
 
 type PhoneOtpSendResult = { ok: true } | { ok: false; error: AuthError };
@@ -65,6 +70,7 @@ export function usePhoneOtpFlow(options: UsePhoneOtpFlowOptions = {}): UsePhoneO
     defaultCountryCode = '+1',
     resendCooldownSeconds = DEFAULT_RESEND_COOLDOWN_SECONDS,
     initialDigits = '',
+    getCaptchaToken,
   } = options;
 
   const authAdapter = useAuthAdapter();
@@ -110,12 +116,14 @@ export function usePhoneOtpFlow(options: UsePhoneOtpFlowOptions = {}): UsePhoneO
         // This used to acquire a verifier first, because Firebase phone auth
         // required one. Every surface now verifies through the BFF's Twilio
         // Verify endpoints, which run their own rate limiting (per IP and per
-        // number) and an optional Turnstile check server-side. The adapter
-        // classifies whatever the backend rejects into a typed AuthError.
+        // number) and, once it is switched on, check a Turnstile token
+        // server-side. The adapter classifies whatever the backend rejects
+        // into a typed AuthError.
         const fullPhoneNumber = `${countryCode}${digits}`;
         const signInResult = await authAdapter.signIn({
           method: 'phone-otp',
           phoneNumber: fullPhoneNumber,
+          captchaToken: await getCaptchaToken?.(),
         });
         if (!signInResult.ok) {
           setError(signInResult.error);
@@ -135,7 +143,7 @@ export function usePhoneOtpFlow(options: UsePhoneOtpFlowOptions = {}): UsePhoneO
         setIsProcessing(false);
       }
     },
-    [authAdapter, countryCode, phoneDigits, resendCooldownSeconds],
+    [authAdapter, countryCode, phoneDigits, resendCooldownSeconds, getCaptchaToken],
   );
 
   const verifyOtp = useCallback(

@@ -195,7 +195,7 @@ export function makeOrganizationView(
     return OrganizationViewSchema.parse({ record: makeOrganizationRecord(record), ...rest });
 }
 
-/** A membership record, as `addMember` / `acceptInvite` return it. */
+/** A membership record, as `acceptInvite` returns it. */
 export function makeOrganizationMemberRecord(overrides: Partial<z.input<typeof OrganizationMemberRecordSchema>> = {}) {
     return OrganizationMemberRecordSchema.parse({ orgId: 'org-1', userId: 'u-member', role: 'member', joinedAt: T0, ...overrides });
 }

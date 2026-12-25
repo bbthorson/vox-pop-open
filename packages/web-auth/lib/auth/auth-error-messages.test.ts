@@ -26,6 +26,7 @@ const ALL_ERRORS: AuthError[] = [
     { code: 'refresh-failed', cause: 'token revoked' },
     { code: 'session-lost' },
     { code: 'verification-misconfigured', cause: 'Invalid domain for site key' },
+    { code: 'bot-check-failed' },
     { code: 'invalid-credential', which: 'phone' },
     { code: 'invalid-credential', which: 'code' },
     { code: 'invalid-credential', which: 'token' },

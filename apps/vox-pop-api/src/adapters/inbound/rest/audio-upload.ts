@@ -4,7 +4,8 @@ import { rateLimit, RATE_LIMITS } from '../../../middleware/rate-limit.js';
 import { requireAuth } from '../../../middleware/auth.js';
 import { uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
 import { readParentPostIdField, resolveReplyUploadTarget } from '../../../lib/reply-space.js';
-import { validateAudioFile } from '../../../lib/audio-validation.js';
+import { AUDIO_TOO_LARGE_MESSAGE, MAX_AUDIO_SIZE, validateAudioFile } from '../../../lib/audio-validation.js';
+import { readUploadForm } from '../../../lib/upload-form.js';
 import { errorEnvelope, narrowUpstreamStatus } from '../../../lib/error-envelope.js';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
@@ -130,12 +131,12 @@ const uploadRoute = createAppRoute({
 app.openapi(uploadRoute, async (c) => {
     const uid = c.get('viewerUid')!;
 
-    let formData: FormData;
-    try {
-        formData = await c.req.formData();
-    } catch {
+    const received = await readUploadForm(c, MAX_AUDIO_SIZE);
+    if (!received.ok) {
+        if (received.reason === 'too-large') return c.json(errorEnvelope(c, AUDIO_TOO_LARGE_MESSAGE), 400);
         return c.json(errorEnvelope(c, 'Expected multipart/form-data'), 400);
     }
+    const formData = received.form;
 
     const file = formData.get('file');
     if (!file || !(file instanceof File)) {

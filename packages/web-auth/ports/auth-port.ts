@@ -103,7 +103,7 @@ export const err = <E>(error: E): Result<never, E> => ({ ok: false, error });
  *   - **Pre-flight / state errors**: `not-signed-in`, `hydrating`,
  *     `refresh-failed`, `session-lost`.
  *   - **Sign-in errors**: `invalid-credential` (wrong OTP, invalid
- *     phone), `rate-limited` (Firebase too-many-attempts), and the
+ *     phone), `bot-check-failed`, `rate-limited`, and the
  *     catch-all `internal-error` (everything else the adapter can't
  *     classify into a known code).
  *   - **Configuration errors**: `verification-misconfigured` — the
@@ -134,6 +134,10 @@ export const AuthErrorSchema = z.discriminatedUnion('code', [
         code: z.literal('verification-misconfigured'),
         /** Underlying error message — for logs + diagnostic display. */
         cause: z.string(),
+    }),
+    z.object({
+        /** The backend refused the bot check. Trying again runs a new one. */
+        code: z.literal('bot-check-failed'),
     }),
     z.object({
         code: z.literal('invalid-credential'),
@@ -325,7 +329,7 @@ export type SignInOptions =
           /**
            * Bot-mitigation token, when the adapter's backend asks for one
            * (the BFF checks Cloudflare Turnstile if it is configured).
-           * Optional because no surface renders a challenge widget today.
+           * Optional because the check is off until both keys are set.
            */
           captchaToken?: string;
       }

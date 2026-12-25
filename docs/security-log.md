@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-12-24
+last_validated: 2026-12-25
 ---
 
 # Security Incident Log
@@ -242,3 +242,8 @@ Where it lives: **(a)** ships in a deployed Worker bundle, **(b)** build/dev too
 | #4 `terser` | Vulnerable code not actually used | OpenNext's Cloudflare build sets `minify = false`, so its terser never runs. |
 
 **#1 exposure reduced the same day:** `@bbthorson/atproto-cf-auth` 0.9.2 limits what a sign-in downloads to 64 KB and about 1,000 entries per answer. Before that, a 32 KB DID document from someone's own server could use over 120 MB in zod 3, close to a Worker's 128 MB. The vulnerable zod is still installed; the limit is what stands in front of it. It does not cover calls made to a user's PDS once they are signed in.
+
+## 2026-12-25 - Org Member List Returned Phone Numbers, and Anyone Could Be Added to an Org
+**Vulnerability:** `GET /organizations/{orgId}/members` returned each member's full self profile: decrypted `phoneNumber`, `tier`, `lastSeenAt`, `usageIntent` and unread counts. On its own that exposed teammates to each other. `POST /organizations/{orgId}/members` made it reach everyone: an org admin could add any uid with no invite and no consent, orgs are free to create, and uids are public (`authorId`, the public profile's `id`). So any signed-in creator could read the phone number of any account whose uid they knew, in three requests. Reproduced against a local BFF.
+**Learning:** Two safeguards looked present and were not. The route declared `OrganizationMemberViewSchema`, whose profile is the public one, but response schemas only document: nothing parses a response on the way out. And `hydrateMember` was typed to return that public shape, but a wider object is assignable to a narrower type, so the compiler accepted the full profile. The route tests used a factory that builds a member with only an id and handle, which cannot show that a phone number is returned. This is the 2026-09-05 organization-record lesson again.
+**Prevention:** `hydrateMember` projects through `toProfileViewBasic()`, with a test that gives the member every private field and parses the result with a strict public schema. The direct-add route and `OrganizationService.addMember` are removed; no client used them, and joining now always takes an invite the person accepts. Any code that turns a `loadUserProfile` result into a response needs a projection, whatever its return type says.
