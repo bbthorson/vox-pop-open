@@ -227,6 +227,8 @@ describe('Result<T, E> helpers', () => {
                     return 'Session lost. Sign in again.';
                 case 'verification-misconfigured':
                     return `Verification setup issue: ${error.cause}`;
+                case 'bot-check-failed':
+                    return 'Security check failed. Try again.';
                 case 'invalid-credential':
                     return error.which === 'phone'
                         ? 'Invalid phone number.'

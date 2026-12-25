@@ -13,6 +13,7 @@ import { OtpInput } from './OtpInput';
 import { Button } from '@vox-pop/ui/components/ui/button';
 import { resolveBase } from '@vox-pop/bff-client/client';
 import { stageRecording, startAtprotoSignIn } from '@/lib/atproto-responder';
+import { useTurnstile } from '@/lib/turnstile';
 
 type AuthMethod = 'atproto' | 'phone';
 const LAST_AUTH_METHOD_KEY = 'voxpop:reply-auth-method';
@@ -114,6 +115,8 @@ export function AuthGate({
     const authState = useAuthState();
     const user = authState.status === 'signed-in' ? authState.user : null;
 
+    const { enabled: botCheckEnabled, containerRef: botCheckRef, getToken: getCaptchaToken } = useTurnstile();
+
     // Shared phone-OTP state machine (dialpad input + send + verify + resend).
     const {
         countryCode,
@@ -128,7 +131,7 @@ export function AuthGate({
         verifyOtp,
         resend,
         resendCooldown,
-    } = usePhoneOtpFlow();
+    } = usePhoneOtpFlow({ getCaptchaToken });
 
     const canUseAtproto = !!replyTarget?.creatorHandle;
     const defaultMethod: AuthMethod = canUseAtproto
@@ -396,10 +399,23 @@ export function AuthGate({
                             terms that govern this step. Google requires that
                             branding *when* reCAPTCHA runs; showing it when it
                             doesn't is a misstatement, not a safe default.
-
-                            If Turnstile is ever switched on (the BFF already
-                            reads `TURNSTILE_SECRET_KEY`), the notice that
-                            belongs here is Cloudflare's, not Google's. */}
+ The bot check that can run here is
+                            Cloudflare Turnstile, so the notice is Cloudflare's
+                            and shows only when the check is switched on. */}
+                        {botCheckEnabled && (
+                            <p className="text-2xs text-ink-subtle text-center leading-snug">
+                                Protected by Cloudflare Turnstile. See Cloudflare&rsquo;s{' '}
+                                <a
+                                    href="https://www.cloudflare.com/turnstile-privacy-policy/"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="underline underline-offset-2 hover:text-ink-muted"
+                                >
+                                    privacy notice
+                                </a>
+                                .
+                            </p>
+                        )}
                         {/* No VoIP caveat either ("VoIP numbers are not
                             supported"). Twilio Verify does not carry that
                             restriction by default, so the line would turn away
@@ -549,6 +565,9 @@ export function AuthGate({
                     </motion.div>
                 )}
             </AnimatePresence>
+            {/* Outside the phases: a resend on the code step needs it too. Empty
+                unless Cloudflare asks this visitor to click. */}
+            <div ref={botCheckRef} className="mt-3" />
         </div>
     );
 }

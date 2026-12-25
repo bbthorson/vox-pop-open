@@ -174,7 +174,6 @@ describe('OpenAPI contract', () => {
             // no bearer session (or presents the refresh token / phone code /
             // AT Protocol handoff code / API key in the body as its credential).
             'POST /api/v1/auth/atproto/responder',
-            'POST /api/v1/auth/otp/send',
             'POST /api/v1/auth/otp/verify',
             'POST /api/v1/auth/session/refresh',
             'POST /api/v1/auth/session/revoke',
@@ -195,6 +194,9 @@ describe('OpenAPI contract', () => {
             'GET /api/v1/organizations/slug/{slug}',
             'GET /api/v1/prompts/by-author/{authorId}',
             'GET /api/v1/prompts/{postId}',
+            // anonymous responders, plus a signed-in creator linking a number,
+            // who skips the bot check
+            'POST /api/v1/auth/otp/send',
         ]);
     });
 
@@ -311,7 +313,6 @@ describe('OpenAPI contract', () => {
             // no bearer session (or presents the refresh token / phone code /
             // AT Protocol handoff code / API key in the body as its credential).
             'POST /api/v1/auth/atproto/responder',
-            'POST /api/v1/auth/otp/send',
             'POST /api/v1/auth/otp/verify',
             'POST /api/v1/auth/session/refresh',
             'POST /api/v1/auth/session/revoke',

@@ -64,6 +64,20 @@ describe('usePhoneOtpFlow', () => {
         expect(result.current.error).toBeNull();
     });
 
+    it('gets a fresh bot-check token for the send and for the resend', async () => {
+        const adapter = fakeAdapter();
+        const getCaptchaToken = vi.fn().mockResolvedValueOnce('token-1').mockResolvedValueOnce('token-2');
+        const { result } = renderFlow(adapter, { getCaptchaToken });
+
+        await act(async () => void (await result.current.sendOtp({ digits: '5558675309' })));
+        await act(async () => void (await result.current.resend()));
+
+        expect(vi.mocked(adapter.signIn).mock.calls.map(([opts]) => opts)).toEqual([
+            { method: 'phone-otp', phoneNumber: '+15558675309', captchaToken: 'token-1' },
+            { method: 'phone-otp', phoneNumber: '+15558675309', captchaToken: 'token-2' },
+        ]);
+    });
+
     it('sendOtp rejects a short number without calling signIn', async () => {
         const adapter = fakeAdapter();
         const { result } = renderFlow(adapter);

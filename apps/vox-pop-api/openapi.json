@@ -24529,9 +24529,14 @@
         "tags": [
           "Auth"
         ],
-        "security": [],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
         "x-voxpop-audiences": [
-          "anonymous"
+          "creator"
         ],
         "requestBody": {
           "content": {

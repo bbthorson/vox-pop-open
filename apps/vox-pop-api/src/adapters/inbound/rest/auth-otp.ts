@@ -18,7 +18,7 @@ import {
     AccountUnavailableError,
     issueSession,
 } from '../../../lib/identity/issue-session.js';
-import { requireAuth } from '../../../middleware/auth.js';
+import { optionalAuth, requireAuth } from '../../../middleware/auth.js';
 import { ConflictError } from 'shared/errors';
 import { createAppRoute } from '../../../lib/openapi-route.js';
 import { jsonResponse, errorResponse, envelopeValidationHook } from '../../../lib/openapi-envelopes.js';
@@ -173,27 +173,16 @@ async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolea
  * Check the Turnstile token, when a challenge is actually deployed.
  *
  * Enforcement is gated on the SECRET being bound, not on the environment,
- * because "fail closed in production" only protects something when a client
- * can produce a token to pass. No surface renders a Turnstile widget — the
- * capture sheet says so in as many words (`AuthGate.tsx`, "If Turnstile is
- * ever switched on…"), `usePhoneOtpFlow` calls `signIn` with no
- * `captchaToken`, and the field has never been populated anywhere in the
- * tree — so the old `!secret → !isProduction()` line did not make the route
- * strict, it made it **dead**: with `TURNSTILE_SECRET_KEY` unset on the
- * Worker (it is not among the twelve secrets in `wrangler.jsonc`) and
- * `NODE_ENV=production` set there, EVERY `POST /auth/otp/send` answered 400
- * `INVALID_CAPTCHA` before it reached Twilio. The public prompt page renders
- * that 400 as "That phone number doesn't look right", so the failure read as
- * the responder's typo rather than as our own missing configuration, and
- * on-site replies were impossible for everyone.
+ * so an unset secret means the check is off. An earlier version failed closed
+ * in production instead, while no client could produce a token: every send
+ * answered 400 before reaching Twilio, and nobody could reply by phone.
  *
- * What still guards this route: the per-IP `auth` preset (5/min) on the
- * middleware, and the per-phone-number bucket below (3/hour). Those are the
- * limits that were doing the real work the whole time.
+ * What guards this route without it: the per-IP `auth` preset (5/min) on the
+ * middleware, and the per-phone-number bucket below (3/hour).
  *
- * ⚠️ Binding `TURNSTILE_SECRET_KEY` switches enforcement ON, and every
- * current client would immediately start failing again because none of them
- * sends a token. Set it only in the same change that renders the widget.
+ * ⚠️ Binding `TURNSTILE_SECRET_KEY` switches enforcement ON. apps/public sends
+ * a token only when it was BUILT with `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, so that
+ * must be live first (`specs/auth-architecture.md`, "Turning Turnstile on").
  */
 async function verifyTurnstileToken(token: string | undefined): Promise<boolean> {
     const secret = process.env.TURNSTILE_SECRET_KEY;
@@ -236,9 +225,10 @@ authOtpRouter.openapi(
         summary: 'Send phone OTP code',
         description: 'Sends a 6-digit SMS verification code to an E.164 phone number via Twilio Verify API.',
         tags: ['Auth'],
-        // Unauthenticated: this is how a responder gets a session at all.
-        security: [],
-        middleware: [rateLimit(RATE_LIMITS.auth)],
+        // Anonymous callers are the normal case: this is how a responder gets a
+        // session at all. A signed-in creator adding a number is recognised
+        // only so they can skip the bot check below.
+        middleware: [optionalAuth(), rateLimit(RATE_LIMITS.auth)],
         request: {
             body: {
                 content: {
@@ -272,9 +262,11 @@ authOtpRouter.openapi(
             );
         }
 
-        // 1. Verify Turnstile Bot Protection (only when one is deployed —
-        //    see `isTurnstileConfigured`).
-        const isBotCheckPassed = await verifyTurnstileToken(body.captchaToken);
+        // 1. Turnstile, when it is switched on, for anonymous callers. A creator
+        //    session took an AT Protocol sign-in to get, and the clients that
+        //    link a number from one (apps/web, apps/mobile) render no widget.
+        //    The rate limits still apply to them.
+        const isBotCheckPassed = Boolean(c.get('viewerUid')) || (await verifyTurnstileToken(body.captchaToken));
         if (!isBotCheckPassed) {
             // Only reachable with a challenge deployed — the unconfigured case
             // passes above — so `INVALID_CAPTCHA` is now a true statement about

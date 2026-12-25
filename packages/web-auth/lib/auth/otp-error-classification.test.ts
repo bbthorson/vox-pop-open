@@ -16,19 +16,16 @@ import { describeAuthError } from './auth-error-messages';
  * else goes wrong upstream.
  */
 describe('classifyOtpError', () => {
-    it('never blames the phone number for an unconfigured captcha', () => {
+    it('never blames the phone number for a refused bot check', () => {
         const error = classifyOtpError(
             new ApiError(400, 'Captcha verification failed', { code: 'INVALID_CAPTCHA' }),
             'phone',
         );
 
-        expect(error).toEqual({
-            code: 'verification-misconfigured',
-            cause: '400: Captcha verification failed',
-        });
+        expect(error).toEqual({ code: 'bot-check-failed' });
         // The copy the user actually reads is the point of the whole change.
         expect(describeAuthError(error).message).not.toMatch(/phone number/i);
-        expect(describeAuthError(error).recovery).toBe('contact-support');
+        expect(describeAuthError(error).recovery).toBe('refresh');
     });
 
     it('never blames the phone number for a BFF with no SMS provider bound', () => {

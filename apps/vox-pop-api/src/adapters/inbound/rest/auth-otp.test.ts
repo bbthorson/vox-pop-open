@@ -345,6 +345,20 @@ describe('OTP routes with Twilio unconfigured in production', () => {
         }
     });
 
+    it('lets a signed-in creator linking a number through without a token, but not a responder', async () => {
+        vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-secret');
+        const send = (init: RequestInit) => instance.request('/api/v1/auth/otp/send', init);
+        const body = { phoneNumber: '+15551234567' };
+
+        // 503 is the next check after the captcha: Twilio is not configured here.
+        expect((await send(jsonRequest('POST', body, asUser('creator-1')))).status).toBe(503);
+
+        const responder = await send(jsonRequest('POST', body, asUser('caller-1', 'responder')));
+        expect((await responder.json()).error.code).toBe('INVALID_CAPTCHA');
+        const garbage = await send(jsonRequest('POST', body, { authorization: 'Bearer nonsense' }));
+        expect((await garbage.json()).error.code).toBe('INVALID_CAPTCHA');
+    });
+
     it('503s on /send instead of reporting a `pending` SMS it never dispatched', async () => {
         vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-secret');
         const origFetch = global.fetch;

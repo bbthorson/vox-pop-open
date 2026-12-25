@@ -107,6 +107,12 @@ export function describeAuthError(error: AuthError): AuthErrorMessage {
                     'Phone verification isn’t configured for this site. Please contact the site owner.',
                 recovery: 'contact-support',
             };
+        case 'bot-check-failed':
+            return {
+                message:
+                    'The security check didn’t finish. Please try again. If it keeps failing, turn off any content blocker for this page.',
+                recovery: 'refresh',
+            };
         case 'invalid-credential':
             switch (error.which) {
                 case 'phone':
