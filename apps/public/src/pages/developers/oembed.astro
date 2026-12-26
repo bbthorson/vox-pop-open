@@ -30,7 +30,7 @@ const response = `{
   "author_url": "${base}/@${sample.handle}",
   "width": 400,
   "height": 600,
-  "html": "<iframe src=\\"${embedBase}/${sample.handle}/${sample.promptId}\\" width=\\"400\\" height=\\"600\\" frameborder=\\"0\\" allow=\\"microphone\\" ...></iframe>",
+  "html": "<iframe src=\\"${embedBase}/${sample.handle}/${sample.promptId}\\" width=\\"400\\" height=\\"600\\" frameborder=\\"0\\" allow=\\"microphone; screen-wake-lock\\" ...></iframe>",
   "thumbnail_url": "${base}/og/${sample.handle}/${sample.promptId}.png",
   "thumbnail_width": 1200,
   "thumbnail_height": 630

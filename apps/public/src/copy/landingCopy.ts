@@ -34,10 +34,15 @@ export const marketingCopy = {
             'Post a question, share the link, and your listeners record an answer from their phone or browser. You get the audio, a transcript, and a way to reach them again. Free for one show.',
         headline: 'Get voice messages from your listeners.',
         subheadline:
-            'Listeners record an answer from their phone or browser, with no app or account. You get the audio and a transcript.',
+            'Listeners record an answer from their phone or browser, with no app to install and no new account. You get the audio and a transcript.',
         cta: 'Ask your first question',
         ctaHref: `${APP_URL}/login`,
         ctaNote: 'Free for one show. No credit card.',
+        // Creators can only sign in with an AT Protocol account, so say it next
+        // to the button that asks for one.
+        signInNote: "You'll sign in with a Bluesky account, or any other AT Protocol account.",
+        signInHelp: 'How sign-in works',
+        signInHelpHref: '/help/where-your-account-lives',
     },
 
     howItWorks: {
@@ -47,7 +52,7 @@ export const marketingCopy = {
             {
                 number: '01',
                 title: 'Ask a question',
-                description: 'Write it in the dashboard. It gets its own page and a link.',
+                description: 'Sign in with your Bluesky account and write it in the dashboard. It gets its own page and a link.',
             },
             {
                 number: '02',
@@ -64,8 +69,10 @@ export const marketingCopy = {
         ],
         screenshot: {
             src: '/screens/inbox.png',
-            alt: 'The Vox Pop inbox with one reply open: the reply list on the left, and on the right the replier, a play button, the transcript, sentiment and engagement tags, and a private notes field.',
-            caption: 'The inbox, one reply open',
+            /** The same reply on a phone, where the full inbox would be too small to read. */
+            mobileSrc: '/screens/reply-mobile.png',
+            alt: 'A listener reply open in the Vox Pop inbox, with the listener, a play button, a download button, the transcript and a private notes field.',
+            caption: 'The inbox with one reply open. Sample replies.',
         },
     },
 
@@ -78,12 +85,17 @@ export const marketingCopy = {
         {
             question: 'Do listeners need an app or an account?',
             answer:
-                'No. They open the link, press record and confirm their phone number with a one-time code. That keeps spam out and means every reply is from a real person.',
+                "They don't need an app, and there's nothing new to sign up for. They open the link and press record, then confirm who they are with a Bluesky account or a code we text to their phone. Texted codes only work for +1 numbers, like the US and Canada, right now.",
+        },
+        {
+            question: 'Do I need a Bluesky account?',
+            answer:
+                "Yes, or an account on any other AT Protocol server. It's how you sign in, so there's no separate Vox Pop password. If you don't have one, you can make one for free at bsky.app.",
         },
         {
             question: 'Can I take my recordings with me?',
             answer:
-                "Yes. Every reply downloads as a normal audio file, and you sign in with your own Bluesky account rather than one we issue. The audio platform underneath, Antiphony, is open source.",
+                "Yes. Every reply downloads as a normal audio file, and your sign-in is your own Bluesky account, so it stays yours if you leave. The audio platform underneath, Antiphony, is open source.",
         },
     ],
 
@@ -104,10 +116,10 @@ export const marketingCopy = {
             "Vox Pop is free for one person running one show. It isn't a trial, and you don't need a credit card.",
         headline: 'Free for one show',
         subheadline:
-            "Everything Vox Pop does today is free for one person running one show. It isn't a trial, and you don't need a credit card.",
+            "Asking questions and collecting voice replies is free for one person running one show. It isn't a trial, and you don't need a credit card.",
         includedTitle: "What's included",
         paidNote:
-            "Paid plans for bigger shows and teams are on the way. They aren't for sale yet, so there's nothing to compare here.",
+            "Paid plans for bigger shows and teams are on the way, with extras like AI reply scoring and call forwarding. They aren't for sale yet.",
         networksNote: 'Running a network?',
         networksLink: 'See Vox Pop for networks →',
     },
@@ -122,7 +134,7 @@ export const marketingCopy = {
             badge: 'For podcast networks',
             headline: "Find out who's actually listening to your shows.",
             subheadline:
-                'Each show on your network can collect voice replies from listeners who verify a phone number to send one. That gives you a count of real people you can show advertisers.',
+                'Each show on your network can collect voice replies from listeners, who confirm a phone number or a Bluesky account to send one. That gives you a count of people who spoke up, which you can show advertisers.',
             cta: 'Book a call',
         },
         points: [
@@ -130,7 +142,7 @@ export const marketingCopy = {
                 status: 'IN PRODUCTION',
                 title: 'A listener count advertisers can trust',
                 description:
-                    'Download numbers get questioned in every ad deal. A count of listeners who recorded a message and confirmed their phone number is much harder to argue with.',
+                    'Download numbers get questioned in every ad deal. A count of listeners who recorded a message and confirmed who they are is much harder to argue with.',
             },
             {
                 status: 'IN DESIGN',
@@ -172,13 +184,13 @@ export const marketingCopy = {
                 {
                     number: '02',
                     title: 'We greet, record and transcribe',
-                    description: 'Subscribers record their own greeting or use a branded one. Every message is transcribed.',
+                    description: 'Callers hear a short line saying Vox Pop manages the voicemail, then the greeting your subscriber recorded. Every message is transcribed.',
                 },
                 {
                     number: '03',
                     title: 'Messages arrive in an inbox',
                     description:
-                        'Subscribers read, search and share messages on the web, and can answer with a voice reply instead of calling back.',
+                        'Subscribers read, search and play their messages on the web, and can download any of them as an MP3.',
                 },
             ],
         },

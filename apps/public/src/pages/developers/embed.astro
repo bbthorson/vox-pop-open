@@ -19,13 +19,13 @@ const sample = { handle: 'myshow.bsky.social', promptId: '3mi5a5dynk2n3' };
 const snippet = promptEmbedCode(sample, embedBase);
 const promptUrl = promptPublicUrl(sample, APP_CONFIG.PUBLIC_BASE_URL);
 
-const sized = `<${WIDGET_TAG} handle="${sample.handle}" prompt-id="${sample.promptId}" height="500px"></${WIDGET_TAG}>`;
+const sized = `<${WIDGET_TAG} handle="${sample.handle}" prompt-id="${sample.promptId}" height="720px"></${WIDGET_TAG}>`;
 
 const ref = (route: keyof typeof API_ROUTES) => referenceHref(API_ROUTES[route][0], API_ROUTES[route][1]);
 const calls = [
   { route: 'getPrompt', what: 'reads the prompt: its text, and its audio if it was recorded.' },
   { route: 'getPublicProfile', what: "reads the podcaster's public profile, to show their name." },
-  { route: 'uploadPending', what: "holds the visitor's recording until they confirm their phone number." },
+  { route: 'uploadPending', what: "holds the visitor's recording until they confirm who they are." },
 ] as const;
 
 const iframe = `<iframe
@@ -67,8 +67,8 @@ const iframe = `<iframe
     </li>
     <li><code>prompt-id</code> (required): the prompt's id, the last part of its link.</li>
     <li>
-      <code>height</code>: any CSS length, like <code>500px</code>. Without it the widget is at least
-      600 pixels tall. It always fills the width of its container.
+      <code>height</code>: any CSS length, like <code>720px</code>. The widget is never shorter than
+      600 pixels, so a smaller value has no effect. It always fills the width of its container.
     </li>
   </ul>
   <CodeBlock label="HTML" code={sized} />
@@ -95,7 +95,8 @@ const iframe = `<iframe
   </p>
 
   <p>
-    After recording, the visitor confirms their phone number before the reply is sent. To do that the
+    After recording, the visitor confirms who they are, with a Bluesky account or a code texted to
+    their phone, before the reply is sent. To do that the
     widget moves the whole tab to the prompt's page on <code>{APP_CONFIG.PUBLIC_BASE_URL}</code>, so
     don't put the widget inside a sandboxed iframe of your own.
   </p>
@@ -116,12 +117,12 @@ const iframe = `<iframe
   </ul>
   <p>
     The widget makes no other calls to the API. The audio plays from the link in the prompt, and the
-    reply is sent from the prompt's page once the visitor has confirmed their number.
+    reply is sent from the prompt's page once the visitor has confirmed who they are.
   </p>
 
   <h2>Source code</h2>
   <p>
-    The widget is open source under the MIT licence:{' '}
+    The widget is open source under the MIT license:{' '}
     <a href="https://github.com/bbthorson/vox-pop-open/tree/master/apps/embed">apps/embed</a> in the
     Vox Pop repository on GitHub. It is the code that runs at <code>{embedBase}</code>. Issues and
     pull requests are welcome there.
