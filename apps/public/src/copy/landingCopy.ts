@@ -34,10 +34,15 @@ export const marketingCopy = {
             'Post a question, share the link, and your listeners record an answer from their phone or browser. You get the audio, a transcript, and a way to reach them again. Free for one show.',
         headline: 'Get voice messages from your listeners.',
         subheadline:
-            'Listeners record an answer from their phone or browser, with no app or account. You get the audio and a transcript.',
+            'Listeners record an answer from their phone or browser, with no app to install and no new account. You get the audio and a transcript.',
         cta: 'Ask your first question',
         ctaHref: `${APP_URL}/login`,
         ctaNote: 'Free for one show. No credit card.',
+        // Creators can only sign in with an AT Protocol account, so say it next
+        // to the button that asks for one.
+        signInNote: "You'll sign in with a Bluesky account, or any other AT Protocol account.",
+        signInHelp: 'How sign-in works',
+        signInHelpHref: '/help/where-your-account-lives',
     },
 
     howItWorks: {
@@ -47,7 +52,7 @@ export const marketingCopy = {
             {
                 number: '01',
                 title: 'Ask a question',
-                description: 'Write it in the dashboard. It gets its own page and a link.',
+                description: 'Sign in with your Bluesky account and write it in the dashboard. It gets its own page and a link.',
             },
             {
                 number: '02',
@@ -64,8 +69,10 @@ export const marketingCopy = {
         ],
         screenshot: {
             src: '/screens/inbox.png',
-            alt: 'The Vox Pop inbox with one reply open: the reply list on the left, and on the right the replier, a play button, the transcript, sentiment and engagement tags, and a private notes field.',
-            caption: 'The inbox, one reply open',
+            /** The same reply on a phone, where the full inbox would be too small to read. */
+            mobileSrc: '/screens/reply-mobile.png',
+            alt: 'A listener reply open in the Vox Pop inbox, with the listener, a play button, the transcript, and sentiment and engagement scores.',
+            caption: 'The inbox with one reply open. Sample replies.',
         },
     },
 
@@ -78,12 +85,17 @@ export const marketingCopy = {
         {
             question: 'Do listeners need an app or an account?',
             answer:
-                'No. They open the link, press record and confirm their phone number with a one-time code. That keeps spam out and means every reply is from a real person.',
+                "They don't need an app, and there's nothing new to sign up for. They open the link and press record, then confirm who they are with a Bluesky account or a code we text to their phone. Texted codes only work for +1 numbers, like the US and Canada, right now.",
+        },
+        {
+            question: 'Do I need a Bluesky account?',
+            answer:
+                "Yes, or an account on any other AT Protocol server. It's how you sign in, so there's no separate Vox Pop password. If you don't have one, you can make one for free at bsky.app.",
         },
         {
             question: 'Can I take my recordings with me?',
             answer:
-                "Yes. Every reply downloads as a normal audio file, and you sign in with your own Bluesky account rather than one we issue. The audio platform underneath, Antiphony, is open source.",
+                "Yes. Every reply downloads as a normal audio file, and your sign-in is your own Bluesky account, so it stays yours if you leave. The audio platform underneath, Antiphony, is open source.",
         },
     ],
 

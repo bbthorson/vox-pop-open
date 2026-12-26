@@ -185,7 +185,9 @@ decoration, and did not match the widget's dots anyway.
 
 Allowed on the marketing surface as of 2026-09-01, and required on the
 homepage's "how it works" beat: today one screenshot, the inbox with a reply
-open (`/screens/inbox.png`). They are neither photography nor illustration (§ 7's ban is
+open (`/screens/inbox.png`), swapped below 768px for the same reply on a phone
+(`/screens/reply-mobile.png`). Take them at 2x with believable sample replies and
+no dev-tool overlays, and caption them as samples. They are neither photography nor illustration (§ 7's ban is
 unchanged) — they are the product. Real UI, real-shaped data, `alt` text that
 says what the screen shows rather than that it is a screenshot.
 

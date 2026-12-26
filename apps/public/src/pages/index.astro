@@ -71,6 +71,10 @@ const structuredData = {
             <a href={hero.ctaHref} class={cn(buttonVariants({ size: 'lg' }), 'px-8')}>{hero.cta}</a>
             <span class="font-mono text-2xs uppercase tracking-meta text-ink-subtle">{hero.ctaNote}</span>
           </div>
+          <p class="mt-4 max-w-[44ch] text-sm leading-relaxed text-muted-foreground">
+            {hero.signInNote}{' '}
+            <a href={hero.signInHelpHref} class="text-foreground underline underline-offset-2">{hero.signInHelp}</a>
+          </p>
           <p class="mt-4">
             <a href="/atproto" class="font-mono text-2xs uppercase tracking-meta text-ink-subtle transition-colors hover:text-foreground">
               Built on AT Protocol →
@@ -102,7 +106,10 @@ const structuredData = {
       </ol>
       <figure class="m-0 mt-14">
         <div class="overflow-hidden rounded-plate border border-rule bg-surface-raised shadow-editorial">
-          <img src={howItWorks.screenshot.src} alt={howItWorks.screenshot.alt} loading="lazy" decoding="async" class="block w-full" width="1400" height="880" />
+          <picture>
+            <source media="(max-width: 767px)" srcset={howItWorks.screenshot.mobileSrc} width="780" height="1688" />
+            <img src={howItWorks.screenshot.src} alt={howItWorks.screenshot.alt} loading="lazy" decoding="async" class="block h-auto w-full" width="2800" height="1760" />
+          </picture>
         </div>
         <figcaption class="mt-2 font-mono text-2xs uppercase tracking-meta text-ink-subtle">{howItWorks.screenshot.caption}</figcaption>
       </figure>

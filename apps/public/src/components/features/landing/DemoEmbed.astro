@@ -39,27 +39,62 @@ import { APP_CONFIG } from '@vox-pop/bff-client/config/app';
  * `vox-pop-embed` project before changing anything here; unsetting either demo
  * var remains the switch to hide the demo.
  *
+ * ## When the widget doesn't load
+ *
+ * A blocked or failed `widget.js` never defines the element, so CSS's
+ * `:defined` is the whole switch: until then the card shows a link to the same
+ * question on its own page, and the "press the mic" caption stays hidden. The
+ * link fades in after two seconds so a normal load doesn't flash it.
+ *
  * The prompt ID is an Antiphony post rkey.
  */
 const demoHandle = process.env.NEXT_PUBLIC_DEMO_HANDLE || 'voxpop.audio';
 const demoPromptId = process.env.NEXT_PUBLIC_DEMO_PROMPT_ID || '3mi5a5dynk2n3';
 const hasDemo = Boolean(demoHandle && demoPromptId);
 
+const demoPageHref = `/@${encodeURIComponent(demoHandle)}/${encodeURIComponent(demoPromptId)}`;
 const widgetSrc = `${APP_CONFIG.EMBED_BASE_URL}/${APP_CONFIG.WIDGET_SCRIPT}`;
 ---
 
 {
   hasDemo && (
-    <div class="mx-auto w-full max-w-sm shrink-0 lg:ml-auto lg:mr-0 lg:max-w-md">
-      <div class="overflow-hidden rounded-plate border border-rule bg-surface-raised shadow-editorial">
+    <div class="demo mx-auto w-full max-w-sm shrink-0 lg:ml-auto lg:mr-0 lg:max-w-md">
+      <div class="demo-card relative overflow-hidden rounded-plate border border-rule bg-surface-raised shadow-editorial">
         <script is:inline async src={widgetSrc} />
         {/* APP_CONFIG.WIDGET_TAG — hardcoded because it is a literal tag name
             in the markup, and it is the same string every creator pastes. */}
-        <vox-pop-prompt handle={demoHandle} prompt-id={demoPromptId} height="500px" />
+        <vox-pop-prompt handle={demoHandle} prompt-id={demoPromptId} height="600px" />
+        <div class="demo-fallback absolute inset-0 flex flex-col items-center justify-center gap-4 p-8 text-center">
+          <p class="text-lg text-foreground">Try it yourself: record an answer to our demo question.</p>
+          <a href={demoPageHref} class="font-medium text-primary underline underline-offset-4">Open the demo question</a>
+        </div>
       </div>
-      <p class="mt-3 text-center font-mono text-2xs uppercase tracking-meta text-ink-subtle">
+      <p class="demo-caption mt-3 text-center font-mono text-2xs uppercase tracking-meta text-ink-subtle">
         This is the real widget. Press the mic to try it.
       </p>
     </div>
   )
 }
+
+<style>
+  /* widget.js never renders shorter than 600px, whatever `height` says. Hold
+     that plus the card's 1px borders from the start so nothing shifts. */
+  .demo-card {
+    min-height: 602px;
+  }
+  .demo-fallback {
+    animation: demo-fallback-in 0.3s 2s both;
+  }
+  .demo-card:has(:global(vox-pop-prompt:defined)) .demo-fallback {
+    display: none;
+  }
+  .demo:has(:global(vox-pop-prompt:not(:defined))) .demo-caption {
+    visibility: hidden;
+  }
+  @keyframes demo-fallback-in {
+    from {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+</style>
