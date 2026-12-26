@@ -360,6 +360,16 @@ describe('OTP routes with Twilio unconfigured in production', () => {
     });
 
     it.each([
+        ['+15550001234', 'SMS_NOT_CONFIGURED'], // past the captcha, stopped at the next check
+        ['+15550011234', 'INVALID_CAPTCHA'],
+        ['+12125550123', 'INVALID_CAPTCHA'],
+    ])('exempts only the deploy probe numbers from the bot check: %s', async (phoneNumber, code) => {
+        vi.stubEnv('TURNSTILE_SECRET_KEY', 'test-secret');
+        const res = await instance.request('/api/v1/auth/otp/send', jsonRequest('POST', { phoneNumber }));
+        expect((await res.json()).error.code).toBe(code);
+    });
+
+    it.each([
         ['our page and action', { success: true, action: 'phone-code', hostname: 'voxpop.audio' }, 'SMS_NOT_CONFIGURED'],
         ['a refused or replayed token', { success: false, 'error-codes': ['timeout-or-duplicate'] }, 'INVALID_CAPTCHA'],
         ['another action', { success: true, action: 'login', hostname: 'voxpop.audio' }, 'INVALID_CAPTCHA'],

@@ -169,6 +169,16 @@ async function isOtpCodeValid(phoneNumber: string, code: string): Promise<boolea
     }
 }
 
+/**
+ * The numbers the post-deploy probe sends to (`.github/workflows/deploy.yml`),
+ * which reach Twilio without a bot check: CI cannot pass one, and the probe is
+ * what catches a deploy whose Twilio calls are broken. Safe to exempt because
+ * area code 555 is unassigned, so Twilio refuses them (60200) and no text is
+ * sent or billed. The rate limits still apply. Never widen this to numbers that
+ * can receive a text.
+ */
+const DEPLOY_PROBE_NUMBER = /^\+1555000\d{4}$/;
+
 /** Must equal the `action` the widget is rendered with (apps/public/src/lib/turnstile.ts). */
 const TURNSTILE_ACTION = 'phone-code';
 
@@ -293,7 +303,10 @@ authOtpRouter.openapi(
         //    session took an AT Protocol sign-in to get, and the clients that
         //    link a number from one (apps/web, apps/mobile) render no widget.
         //    The rate limits still apply to them.
-        const isBotCheckPassed = Boolean(c.get('viewerUid')) || (await verifyTurnstileToken(body.captchaToken));
+        const isBotCheckPassed =
+            Boolean(c.get('viewerUid')) ||
+            DEPLOY_PROBE_NUMBER.test(body.phoneNumber) ||
+            (await verifyTurnstileToken(body.captchaToken));
         if (!isBotCheckPassed) {
             // Only reachable with a challenge deployed — the unconfigured case
             // passes above — so `INVALID_CAPTCHA` is now a true statement about

@@ -108,7 +108,7 @@ that takes every client down at once.
 
 The workflow then checks that sign-in codes can be sent. By hand, read the same
 `/health` response and confirm it contains `"twilioVerify":{"configured":true}`.
-The workflow also posts an unassigned 555 number to `/api/v1/auth/otp/send` and
+The workflow also posts an unassigned `+1555000xxxx` number to `/api/v1/auth/otp/send` and
 expects a 400 `SMS_INVALID_NUMBER`, which proves the Twilio secrets work without
 sending a text.
 

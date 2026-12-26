@@ -226,8 +226,9 @@ jobs:
           #    the 3/hr per-phone rate limit on rapid back-to-back deploys).
           #    Twilio Verify rejects unassigned 555 numbers with 60200 without
           #    sending or billing an SMS, which the BFF maps to 400 SMS_INVALID_NUMBER.
-          #    Any transport crash, bad Twilio secret, or Turnstile misconfig
-          #    returns SMS_SEND_FAILED / SMS_NOT_CONFIGURED / INVALID_CAPTCHA instead.
+          #    Any transport crash or bad Twilio secret returns SMS_SEND_FAILED /
+          #    SMS_NOT_CONFIGURED instead. The BFF lets exactly these +1555000xxxx
+          #    numbers past the bot check (DEPLOY_PROBE_NUMBER in auth-otp.ts).
           PROBE_PHONE=$(printf '+1555000%04d' $((RANDOM % 10000)))
           TMP=$(mktemp)
           STATUS=$(curl -sS --max-time 15 -o "$TMP" -w '%{http_code}' \
@@ -242,6 +243,18 @@ jobs:
           if [ "$STATUS" != "400" ] || ! echo "$BODY" | grep -q '"code":"SMS_INVALID_NUMBER"'; then
               echo "::error::OTP probe expected HTTP 400 SMS_INVALID_NUMBER (Twilio 60200) but got HTTP ${STATUS}: ${BODY}"
               exit 1
+          fi
+
+          # 3. Any other number without a token must be refused by the bot check.
+          #    Also a 555 number, so nothing is texted if the check is off. Only a
+          #    warning: deleting TURNSTILE_SECRET_KEY is the documented way to
+          #    switch the check off, and that must not block a deploy.
+          BODY=$(curl -sS --max-time 15 \
+              -X POST https://api.voxpop.audio/api/v1/auth/otp/send \
+              -H 'Content-Type: application/json' \
+              -d "{\"phoneNumber\":\"$(printf '+1555555%04d' $((RANDOM % 10000)))\"}" || true)
+          if ! echo "$BODY" | grep -q '"code":"INVALID_CAPTCHA"'; then
+              echo "::warning::The bot check on phone sign-in is not being enforced: ${BODY}"
           fi
 
   # ── Telephony Worker (apps/telephony) ──────────────────────────────────────
