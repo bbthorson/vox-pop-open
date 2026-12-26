@@ -96,10 +96,11 @@
     // job `reply-enrichment-sweep` (us-east4), which POSTed the same work to the
     // Cloud Run service on this schedule.
     //
-    // Keep the interval AT 10 minutes unless you have re-read
-    // `lib/enrichment-sweep.ts`: a pass claims at most SWEEP_BATCH_SIZE (100)
-    // records, so the schedule — not the batch size — is what drains a backlog.
-    // Slowing it down does not reduce work, it defers it.
+    // Every 30 minutes. A pass claims at most SWEEP_BATCH_SIZE (100) records
+    // (`lib/enrichment-sweep.ts`), so the schedule, not the batch size, is what
+    // drains a backlog: slowing it defers work rather than removing it. When
+    // nothing is pending the pass stops at a KV read and never wakes Neon
+    // (`lib/enrichment-pending-flag.ts`).
     //
     // This is not optional infrastructure. The create-seam trigger sees
     // `pending` almost every time, so without this essentially nothing gets
@@ -118,8 +119,10 @@
     // row is never used, which is exactly what makes a sweep that never runs
     // invisible.
     //
-    // **:07, not :00.** `*/10` fires on the hour, and two passes starting in
-    // the same instant compete for the same connection pool for no reason.
+    // **:07, not :00.** The half-hourly cron fires on the hour and half hour, and
+    // two passes starting in the same instant compete for the same connection
+    // pool for no reason. This hourly slot also runs the enrichment sweep,
+    // ungated, after its other passes.
     //
     // `worker.ts`'s `scheduled` handler dispatches on `controller.cron`, and it
     // holds these two strings as constants — change one here, change it there.
@@ -139,6 +142,7 @@
     },
 
     // ── MCP OAuth KV (`specs/drafts/mcp-server.md`) ───────────────────────────
+    // Also holds the enrichment sweep's pending marker (key prefix `cron:`).
     // Stores MCP OAuth 2.1 clients, grants, and tokens (hashed and sealed by
     // `@cloudflare/workers-oauth-provider`). Activates `/mcp` and `/oauth/*`.
     "kv_namespaces": [
