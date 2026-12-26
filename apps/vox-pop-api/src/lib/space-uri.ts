@@ -37,6 +37,7 @@
  */
 
 import * as spaces from '@bbthorson/atproto-cf-auth/spaces';
+import { SPACE_NSID } from 'shared/nsid';
 import type { SpaceKey } from 'shared/types/spaces';
 
 /**
@@ -72,4 +73,17 @@ export function spaceRecordUri(
     rkey: string,
 ): string {
     return spaces.spaceRecordUri({ authority, type: space.type, key: space.skey, author, collection, rkey });
+}
+
+/**
+ * Whether a post lives in a private prompt's space: the prompt itself, or the
+ * reply to it, which Antiphony always places in the prompt's space.
+ *
+ * Looks for the space type anywhere in the path rather than parsing the URI
+ * strictly, so a form this module doesn't know (the alpha-era `at://…/space/…`,
+ * or the next one) still reads as private. Nothing else in a post's URI can
+ * equal the type: the other segments are a DID, record keys and a record NSID.
+ */
+export function isPrivatePostUri(uri: string): boolean {
+    return uri.split('/').includes(SPACE_NSID.Private);
 }

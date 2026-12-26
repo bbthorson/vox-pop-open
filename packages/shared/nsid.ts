@@ -71,6 +71,12 @@ export function nsidForCollection(collection: string): NsidValue | undefined {
 export const SPACE_NSID = {
     /** One per prompt, keyed by the prompt's rkey: where its replies live. */
     Replies: 'audio.voxpop.space.replies',
+    /**
+     * One per private prompt, with a random key: the prompt and its reply both
+     * live in it. The BFF hides every post in this space type unless a caller
+     * asks for it (`apps/vox-pop-api/src/lib/antiphony-client.ts`).
+     */
+    Private: 'audio.voxpop.space.private',
 } as const;
 
 /**

@@ -17,9 +17,12 @@ import { Notice } from '@vox-pop/ui/components/ui/notice';
 export function ResolveReportControl({
     subjectId,
     alreadyHidden,
+    canHide = true,
 }: {
     subjectId: string;
     alreadyHidden: boolean;
+    /** False for a private prompt: there is no public page to hide. */
+    canHide?: boolean;
 }) {
     const api = useAuthenticatedApi();
     const router = useRouter();
@@ -64,15 +67,17 @@ export function ResolveReportControl({
                     onChange={(e) => setReason(e.target.value)}
                     className="h-9 min-w-56 flex-1"
                 />
-                <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => run('hide')}
-                    isLoading={busy === 'hide'}
-                    disabled={busy !== null || empty}
-                >
-                    {alreadyHidden ? 'Close as hidden' : 'Hide prompt'}
-                </Button>
+                {canHide && (
+                    <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => run('hide')}
+                        isLoading={busy === 'hide'}
+                        disabled={busy !== null || empty}
+                    >
+                        {alreadyHidden ? 'Close as hidden' : 'Hide prompt'}
+                    </Button>
+                )}
                 <Button
                     size="sm"
                     variant="outline"

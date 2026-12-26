@@ -387,7 +387,10 @@ app.openapi(mineRoute, async (c) => {
     const res = await listAntiphonyPosts(
         c,
         { kind: 'reply', limit, cursor },
-        { actingActor: uid },
+        // Their own replies to private prompts too: this list is how a listener
+        // finds what they recorded in order to delete it. Only the viewer's own
+        // are kept below.
+        { actingActor: uid, includePrivate: true },
     );
     if (!res.ok || !res.data) {
         return c.json(

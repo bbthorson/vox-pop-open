@@ -1,6 +1,6 @@
 ---
 status: active
-last_validated: 2026-12-20
+last_validated: 2026-12-26
 ---
 
 # Moderation: reports and takedowns
@@ -11,9 +11,15 @@ moderation reports before you launch"; this is that plan.
 
 ## What can be reported
 
-**Public prompts.** They are the only thing Vox Pop shows to people who did not
-make them: the prompt page, embeds, link previews and the creator's public
+**Public prompts.** They are the only thing Vox Pop shows to just anyone: the prompt page, embeds, link previews and the creator's public
 profile.
+
+**Private prompts, by the person they were sent to.** Once signed in, the
+recipient can report one or block its sender. It joins the same queue, which
+names the account that sent it, since operators can't play or hide a private
+prompt: the account is what they act on. If the sender takes the prompt back
+first, their uid is in the `[private-prompts] report received` log line. See
+[`decisions/private-prompts.md`](decisions/private-prompts.md).
 
 Replies are not reportable. A reply is private to the prompt's owner (and, on an
 org prompt, the org's members) and is never published, so its only audience is

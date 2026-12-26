@@ -153,6 +153,15 @@ export async function deleteUserRows(uid: string): Promise<UserRowCounts> {
     await counted('idempotency_keys', sql`
         WITH d AS (DELETE FROM idempotency_keys WHERE uid = ${uid} RETURNING 1) SELECT count(*)::int AS n FROM d
     `);
+    // Blocks they set, which name them by DID. Everything else about private
+    // prompts was deleted with the recordings, or goes with the `users` row.
+    await counted('private_prompt_blocks', sql`
+        WITH d AS (
+            DELETE FROM private_prompt_blocks
+            WHERE recipient_did = (SELECT bluesky_did FROM users WHERE uid = ${uid})
+            RETURNING 1
+        ) SELECT count(*)::int AS n FROM d
+    `);
     await counted('users', sql`
         WITH d AS (DELETE FROM users WHERE uid = ${uid} RETURNING 1) SELECT count(*)::int AS n FROM d
     `);

@@ -100,7 +100,7 @@ describe('GET /system/voicemail/routing', () => {
 
         expect(body.data.default.postId).toBe('p_newest');
         // The fallback is the LIST query, not a by-id fetch.
-        expect(listAntiphonyPosts).toHaveBeenCalledWith(expect.anything(), { kind: 'prompt', limit: 1 }, { actingActor: 'owner' });
+        expect(listAntiphonyPosts).toHaveBeenCalledWith(expect.anything(), { kind: 'prompt', limit: 25 }, { actingActor: 'owner' });
     });
 
     it('falls back to the newest prompt when the configured default no longer resolves', async () => {

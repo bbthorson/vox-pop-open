@@ -419,6 +419,24 @@
     mobile yet. An org prompt can be unlisted only where the org allows it, and one
     on a group host stays a public record there. Decision: `docs/decisions/unlisted-prompts.md`.
 
+- id: prompts.private
+  name: Private prompts
+  description: Record a prompt for one person, by their AT Protocol account. Only the two of you can play it or the reply.
+  layer: hosted
+  surfaces:
+    - apps/vox-pop-api/src/adapters/inbound/rest/private-prompts.ts
+    - apps/vox-pop-api/src/lib/private-prompt-access.ts
+    - apps/vox-pop-api/migrations/0036_private_prompts.sql
+  status: building
+  paid: false
+  ties_into: [prompts.authoring, prompts.unlisted]
+  note: >-
+    The API is built; the recipient's page and the create screens are not. A
+    resource of its own (`/private-prompts`), not a third `visibility`: every other
+    route treats one as a prompt that does not exist. Never scored; transcription
+    can be turned off per prompt. 20 a day, deleted after 30 days unopened.
+    Decision: `docs/decisions/private-prompts.md`.
+
 - id: prompts.live-limit
   name: One live prompt on free
   description: Would have capped free accounts at a single live prompt at a time.

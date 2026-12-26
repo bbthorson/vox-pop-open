@@ -52,18 +52,36 @@ export default async function AdminReportsPage() {
                     {queue.items.map((item) => (
                         <li key={`${item.subjectType}/${item.subjectId}`} className="px-4 py-3 text-sm">
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                <Link
-                                    href={`/admin/content/${encodeURIComponent(item.subjectId)}`}
-                                    className="font-medium text-primary hover:underline"
-                                >
-                                    <code>{item.subjectId}</code>
-                                </Link>
+                                {item.privateAuthorUid ? (
+                                    <span className="font-medium">
+                                        <code>{item.subjectId}</code>
+                                    </span>
+                                ) : (
+                                    <Link
+                                        href={`/admin/content/${encodeURIComponent(item.subjectId)}`}
+                                        className="font-medium text-primary hover:underline"
+                                    >
+                                        <code>{item.subjectId}</code>
+                                    </Link>
+                                )}
                                 <span className="text-xs text-muted-foreground">
                                     {item.openCount} open · first {when(item.firstReportedAt)}
                                     {item.openCount > 1 && ` · last ${when(item.lastReportedAt)}`}
                                 </span>
                             </div>
                             <div className="mt-1 text-xs">{reasonLine(item.reasons)}</div>
+                            {item.privateAuthorUid && (
+                                <div className="mt-1 text-xs text-muted-foreground">
+                                    A private prompt, so it can&apos;t be played or hidden here. Sent by{' '}
+                                    <Link
+                                        href={`/admin/users/${encodeURIComponent(item.privateAuthorUid)}`}
+                                        className="text-primary hover:underline"
+                                    >
+                                        this account
+                                    </Link>
+                                    .
+                                </div>
+                            )}
                             {item.details.length > 0 && (
                                 <ul className="mt-2 space-y-1">
                                     {item.details.map((d, i) => (
@@ -82,7 +100,11 @@ export default async function AdminReportsPage() {
                                     {item.hidden.reason && `: ${item.hidden.reason}`}
                                 </div>
                             )}
-                            <ResolveReportControl subjectId={item.subjectId} alreadyHidden={item.hidden !== null} />
+                            <ResolveReportControl
+                                subjectId={item.subjectId}
+                                alreadyHidden={item.hidden !== null}
+                                canHide={item.privateAuthorUid === null}
+                            />
                         </li>
                     ))}
                 </ul>

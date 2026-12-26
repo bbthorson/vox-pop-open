@@ -83,6 +83,7 @@ const GroupRowSchema = z.object({
     moderation_hidden_at: sqlDate.nullable(),
     moderation_reason: z.string().nullable(),
     moderation_by: z.string().nullable(),
+    private_author_uid: z.string().nullable(),
 });
 
 export interface ContentReportGroup {
@@ -94,6 +95,8 @@ export interface ContentReportGroup {
     lastReportedAt: Date;
     details: string[];
     hidden: { hiddenAt: Date; reason: string | null; by: string | null } | null;
+    /** Who sent it, when it is a private prompt that still exists. */
+    privateAuthorUid: string | null;
 }
 
 /**
@@ -115,13 +118,16 @@ export async function listOpenReportGroups(limit: number): Promise<ContentReport
                count(*) FILTER (WHERE r.reason = 'other')      AS n_other,
                (array_agg(r.details ORDER BY r.created_at DESC)
                     FILTER (WHERE r.details IS NOT NULL))[1:${DETAILS_IN_QUEUE}] AS details,
-               p.moderation_hidden_at, p.moderation_reason, p.moderation_by
+               p.moderation_hidden_at, p.moderation_reason, p.moderation_by,
+               pp.author_uid AS private_author_uid
         FROM content_reports r
         LEFT JOIN prompt_app_state p
                ON r.subject_type = 'prompt' AND p.post_id = r.subject_id
+        LEFT JOIN private_prompts pp
+               ON r.subject_type = 'prompt' AND pp.post_id = r.subject_id
         WHERE r.resolved_at IS NULL
         GROUP BY r.subject_type, r.subject_id,
-                 p.moderation_hidden_at, p.moderation_reason, p.moderation_by
+                 p.moderation_hidden_at, p.moderation_reason, p.moderation_by, pp.author_uid
         ORDER BY min(r.created_at) ASC
         LIMIT ${limit}
     `);
@@ -149,6 +155,7 @@ export async function listOpenReportGroups(limit: number): Promise<ContentReport
             hidden: row.moderation_hidden_at
                 ? { hiddenAt: row.moderation_hidden_at, reason: row.moderation_reason, by: row.moderation_by }
                 : null,
+            privateAuthorUid: row.private_author_uid,
         };
     });
 }

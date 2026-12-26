@@ -164,6 +164,8 @@ describe('OpenAPI contract', () => {
             'GET /api/v1/media/{token}',
             // the anonymous public org page
             'GET /api/v1/organizations/slug/{slug}/profile',
+            // who a private prompt is from, for the page its link opens
+            'GET /api/v1/private-prompts/link/{token}',
             // public identity surface (Stance A)
             'GET /api/v1/resolve/{handle}',
             'GET /api/v1/users/handles',
@@ -305,6 +307,8 @@ describe('OpenAPI contract', () => {
             'GET /api/v1/media/{token}',
             // no auth middleware at all — the anonymous public org page
             'GET /api/v1/organizations/slug/{slug}/profile',
+            // the sender's name only; the link's token is what is presented
+            'GET /api/v1/private-prompts/link/{token}',
             'GET /api/v1/resolve/{handle}',
             'GET /api/v1/users/handles',
             'GET /api/v1/users/{handle}',

@@ -9,6 +9,7 @@ import { XRPC_NSID } from 'shared/nsid';
 
 vi.mock('./antiphony-xrpc.js', () => ({ callAntiphonyXrpc: vi.fn() }));
 vi.mock('./account-deactivation.js', () => ({ listOwnedPromptIds: vi.fn() }));
+vi.mock('./private-prompts.js', () => ({ erasePrivatePrompts: vi.fn(async () => ({ ok: true, deleted: 0 })) }));
 vi.mock('./reply-space.js', () => ({ deleteReplySpace: vi.fn() }));
 vi.mock('./ports/bindings.js', () => ({
     avatarStore: { deleteByPrefix: vi.fn() },

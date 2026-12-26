@@ -10,6 +10,7 @@ import {
     tryQueuedGroupWrite,
 } from './atmosphere-groups/queue.js';
 import { listOwnedPromptIds } from './account-deactivation.js';
+import { erasePrivatePrompts } from './private-prompts.js';
 import { deleteReplySpace } from './reply-space.js';
 import { logger } from './logger.js';
 import {
@@ -39,6 +40,8 @@ import {
  *
  * ## What it removes, in order
  *
+ * 0. **Private prompts they sent or were sent**, with any reply, whoever
+ *    recorded it (`docs/decisions/private-prompts.md`).
  * 1. **Everything the user posted, on Antiphony.** `POST
  *    /api/v1/authors/{uid}/erase` with `replies: keep-with-did`, looped until
  *    `complete` (Antiphony's `specs/deletion.md` § 4.2). Their prompts and
@@ -129,6 +132,8 @@ export interface ErasureReport {
     avatarsDeleted: number;
     /** Replies erased here that a group host hasn't given up yet; the hourly sweep retries them. */
     pendingHostDeletes: number;
+    /** Prompts to one person that they sent or were sent, replies included. */
+    privatePromptsDeleted: number;
     rows: UserRowCounts;
 }
 
@@ -186,6 +191,20 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
     const knownPrompts = await withRetry('listing prompts', async () => {
         const listed = await listOwnedPromptIds(null, uid);
         return listed.ok ? { ok: true as const, value: listed.ids } : listed;
+    });
+
+    // 0. Private prompts they sent or were sent, before the author erase below:
+    // it would keep the other person's reply to a prompt that no longer exists,
+    // and never touches a prompt someone else sent them.
+    const linkedDid = await getLinkedDid(uid);
+    const privatePromptsDeleted = await withRetry('deleting private prompts', async () => {
+        try {
+            const erased = await erasePrivatePrompts(uid, linkedDid);
+            return erased.ok ? { ok: true as const, value: erased.deleted } : erased;
+        } catch (err) {
+            log.warn({ err }, '[erasure] deleting private prompts failed');
+            return { ok: false as const, status: 503 };
+        }
     });
 
     // 1–2. Erase on Antiphony, a page at a time, and the app state with it.
@@ -264,7 +283,6 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
 
     // 4b. Any stored Atmosphere posting OAuth session (keyed by DID, not uid,
     // so the users cascade cannot remove it).
-    const linkedDid = await getLinkedDid(uid);
     if (linkedDid) {
         await withRetry('deleting Atmosphere posting session', async () => {
             try {
@@ -343,6 +361,7 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
         spaces,
         avatarsDeleted,
         pendingHostDeletes,
+        privatePromptsDeleted,
         rows,
     };
     await completeAdminAudit(auditId, {
@@ -354,6 +373,7 @@ export async function eraseAccount(opts: EraseAccountOptions): Promise<ErasureRe
         spaces,
         avatarsDeleted,
         pendingHostDeletes,
+        privatePromptsDeleted,
         rows,
     });
     log.info({ auditId, deletedPosts: report.deletedPosts, keptReplies }, '[erasure] account erased');

@@ -356,6 +356,8 @@ export const AdminUserEraseResultSchema = z.object({
   avatarsDeleted: z.number().int().min(0),
   /** Replies still on an org's group host, which the hourly sweep keeps retrying. */
   pendingHostDeletes: z.number().int().min(0),
+  /** Prompts to one person that they sent or were sent. */
+  privatePromptsDeleted: z.number().int().min(0),
   rows: z.record(z.string(), z.number().int().min(0)),
 });
 export type AdminUserEraseResult = z.infer<typeof AdminUserEraseResultSchema>;
@@ -441,6 +443,11 @@ export const AdminReportGroupSchema = z.object({
   details: z.array(z.string()),
   /** The current takedown, when the prompt is already hidden. */
   hidden: AdminModerationSchema.nullable(),
+  /**
+   * Set when this is a private prompt (`docs/decisions/private-prompts.md`): who
+   * sent it. Operators can't play one, so the account is what they act on.
+   */
+  privateAuthorUid: z.string().nullable().default(null),
 });
 export type AdminReportGroup = z.infer<typeof AdminReportGroupSchema>;
 

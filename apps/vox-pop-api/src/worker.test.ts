@@ -54,6 +54,7 @@ const ttlResult: Awaited<ReturnType<typeof runTtlSweep>> = {
     rateLimits: 0,
     pendingUploads: 0,
     stagedObjects: 0,
+    privatePrompts: 0,
     idempotencyKeys: 0,
     failed: [],
     durationMs: 0,

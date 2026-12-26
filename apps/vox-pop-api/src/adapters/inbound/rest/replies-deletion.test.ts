@@ -27,6 +27,7 @@ vi.mock('../../../lib/ports/bindings.js', async (orig) => ({
     ...(await orig<typeof import('../../../lib/ports/bindings.js')>()),
     deletePostAppState: vi.fn(async () => undefined),
     detachKeptReplies: vi.fn(async () => undefined),
+    detachPrivatePromptReply: vi.fn(async () => undefined),
     forgetReplyCounters: vi.fn(async () => undefined),
     getOrgRemoteReply: vi.fn(async () => null),
     deleteOrgRemoteReply: vi.fn(async () => undefined),
@@ -206,6 +207,7 @@ describe('GET /api/v1/replies/mine', () => {
         });
         expect(listAntiphonyPosts).toHaveBeenCalledWith(expect.anything(), { kind: 'reply', limit: 10, cursor: undefined }, {
             actingActor: LISTENER,
+            includePrivate: true,
         });
     });
 

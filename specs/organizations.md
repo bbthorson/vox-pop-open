@@ -458,6 +458,10 @@ reply:        at:space/{authority}/audio.voxpop.space.replies/{promptRkey}/{auth
 
 - **One space per prompt**, never per org: nothing that can change, such as which org a prompt
   belongs to, is sealed into reply URIs.
+- **Private prompts use a different space type.** A personal prompt addressed to one person
+  ([decision](../docs/decisions/private-prompts.md)) lives with its reply in one
+  `audio.voxpop.space.private` space, so the prompt itself is not public and its URI says so.
+  Org prompts have no private kind.
 - **The author segment is the authority's DID**, never the replier's. A replier verified by SMS
   has no DID; one whose phone matches a user with a linked DID gets it in the `authorDid` facet,
   correctable later. *2026-11-01:* this follows the cross-app rule that the publisher keeps what

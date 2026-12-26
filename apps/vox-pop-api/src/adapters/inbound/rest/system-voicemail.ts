@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { requireSystemAuth } from '../../../middleware/system-auth.js';
-import { listAntiphonyPosts } from '../../../lib/antiphony-client.js';
+import { newestPrompt } from '../../../lib/newest-prompt.js';
 import { getPostById } from '../../../lib/antiphony-remote-posts.js';
 import { postIdFromUri, type AntiphonyPostView } from '../../../lib/antiphony-post-view.js';
 import {
@@ -110,8 +110,7 @@ app.get('/routing', requireSystemAuth({ callers: ['telephony'] }), async (c) => 
                 '[system-voicemail] configured default prompt no longer resolves; falling back to newest',
             );
         }
-        const newest = await listAntiphonyPosts(c, { kind: 'prompt', limit: 1 }, { actingActor: uid });
-        defaultPost = newest.ok ? (newest.data?.items?.[0] ?? null) : null;
+        defaultPost = await newestPrompt(c, uid);
     }
 
     const allPostIds = [

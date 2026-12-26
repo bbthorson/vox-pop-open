@@ -3,8 +3,8 @@ import { getSql } from './neon.js';
 import { parseRows } from './sql-rows.js';
 import { resolveHandleToDid } from './atproto-handle-resolver.js';
 
-const DID_RE = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
-const HANDLE_RE = /^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
+export const DID_RE = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
+export const HANDLE_RE = /^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
 
 export interface ResolvedAtprotoIdentity {
     did: string;

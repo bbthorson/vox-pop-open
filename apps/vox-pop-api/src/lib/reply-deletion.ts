@@ -1,10 +1,10 @@
 import type { Context } from 'hono';
 import { XRPC_NSID } from 'shared/nsid';
 import { DeletePostResultSchema, type DeletedPostRef } from 'shared/types/deletion';
-import { getAntiphonyPost } from './antiphony-client.js';
+import { getAntiphonyPost, postNotFoundBody } from './antiphony-client.js';
 import { unregisterRemotePost } from './antiphony-remote-posts.js';
 import { callAntiphonyXrpc } from './antiphony-xrpc.js';
-import { postIdFromUri } from './antiphony-post-view.js';
+import { isPrivatePostUri, postIdFromUri } from './space-uri.js';
 import { replySpaceUriForGroup } from './atmosphere-groups/client.js';
 import {
     isRemotePostAbsent,
@@ -17,6 +17,7 @@ import { logger } from './logger.js';
 import {
     deleteOrgRemoteReply,
     deletePostAppState,
+    detachPrivatePromptReply,
     forgetReplyCounters,
     getOrgGroupWrite,
     getOrgPromptOwnership,
@@ -125,10 +126,15 @@ export async function deleteOwnReply(c: Context, replyId: string, uid: string): 
         return { ok: true, status: 'deleted' };
     }
 
-    const target = await getAntiphonyPost(c, replyId, { actingActor: uid });
+    // Private replies included: this is how their recipient deletes one. Below,
+    // anyone but the person who recorded it gets the 404 a made-up id would.
+    const target = await getAntiphonyPost(c, replyId, { actingActor: uid, includePrivate: true });
 
     if (!target.ok || !target.data) {
         if (target.deleted) {
+            // Repairs a private prompt left pointing at a reply that is gone,
+            // when an earlier delete stopped halfway. A no-op otherwise.
+            await detachPrivatePromptReply(replyId);
             // Antiphony 410 does not disclose authorship, so answer 404 rather
             // than exposing whether an arbitrary postId was deleted vs absent.
             return {
@@ -145,6 +151,10 @@ export async function deleteOwnReply(c: Context, replyId: string, uid: string): 
     }
 
     const reply = target.data;
+    const isPrivate = isPrivatePostUri(reply.uri);
+    if (isPrivate && (reply.kind !== 'reply' || reply.viewer?.isAuthor !== true)) {
+        return { ok: false, status: 404, errorBody: postNotFoundBody(c, replyId) };
+    }
     if (reply.kind !== 'reply') {
         return { ok: false, status: 404, errorBody: errorEnvelope(c, 'Reply not found') };
     }
@@ -187,7 +197,10 @@ export async function deleteOwnReply(c: Context, replyId: string, uid: string): 
         if (res.data.complete) break;
     }
 
-    if (removedTarget) {
+    if (isPrivate) {
+        // Frees them to record another. Nothing was counted, so nothing to undo.
+        await detachPrivatePromptReply(replyId);
+    } else if (removedTarget) {
         const rootUri = reply.record.reply?.root?.uri;
         if (rootUri) await forgetCountersBestEffort(c, postIdFromUri(rootUri), uid);
     }
