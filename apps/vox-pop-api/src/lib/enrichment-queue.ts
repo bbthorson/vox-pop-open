@@ -1,3 +1,4 @@
+import { markEnrichmentPending } from './enrichment-pending-flag.js';
 import { logger } from './logger.js';
 import { replyAppEnrichmentService } from './ports/bindings.js';
 import { runReplyEnrichment } from './reply-enrichment.js';
@@ -52,6 +53,9 @@ export async function enqueueReplyEnrichment(input: EnrichmentQueueInput): Promi
         aiStatus: 'pending',
         aiAttemptedAt: new Date(),
     });
+    // After the row, so a sweep that clears the marker first still sees one or
+    // the other (`worker.ts` § runPendingEnrichment).
+    await markEnrichmentPending();
 
     // Optimistic single attempt — no retry, no poll. Expected to return
     // `pending` almost every time; it pays off only for a short reply that
