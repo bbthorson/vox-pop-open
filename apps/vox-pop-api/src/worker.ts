@@ -86,7 +86,13 @@
  */
 
 import { app as createApp } from './app.js';
-import { runEnrichmentSweep } from './lib/enrichment-sweep.js';
+import { SWEEP_BATCH_SIZE, runEnrichmentSweep } from './lib/enrichment-sweep.js';
+import {
+    bindEnrichmentPendingFlag,
+    clearEnrichmentPending,
+    markEnrichmentPending,
+    mayHaveEnrichmentPending,
+} from './lib/enrichment-pending-flag.js';
 import { runTtlSweep } from './lib/ttl-sweep.js';
 import { drainAllOrgGroupWriteQueues } from './lib/atmosphere-groups/queue.js';
 import { runPushReceiptSweep } from './lib/push-receipt-sweep.js';
@@ -118,6 +124,31 @@ interface ScheduledController {
 const ENRICHMENT_CRON = '*/30 * * * *';
 const TTL_CRON = '7 * * * *';
 
+/**
+ * One sweep pass, keeping the KV marker in step with what it leaves behind.
+ *
+ * Cleared BEFORE the query and set again if work remains, so a reply enqueued
+ * while the pass runs keeps its own mark. A pass that throws counts as work
+ * remaining.
+ */
+async function runPendingEnrichment(): Promise<void> {
+    await clearEnrichmentPending();
+    try {
+        const result = await runEnrichmentSweep();
+        const workRemains =
+            result.stillPending > 0 ||
+            result.errors > 0 ||
+            result.notConfigured > 0 ||
+            // A full batch may have more behind it.
+            result.examined >= SWEEP_BATCH_SIZE;
+        if (workRemains) await markEnrichmentPending();
+        logger.info({ ...result }, '[cron] enrichment sweep complete');
+    } catch (err) {
+        await markEnrichmentPending();
+        logger.error({ err }, '[cron] enrichment sweep failed');
+    }
+}
+
 export default {
     /**
      * `env` is read for Workers AI (`lib/workers-ai.ts`) and, when bound,
@@ -125,6 +156,7 @@ export default {
      * Without `OAUTH_KV`, `withMcpOAuth` is a no-op pass-through.
      */
     fetch(request: Request, env?: unknown, ctx?: unknown) {
+        bindEnrichmentPendingFlag(env);
         return mcpWrapped.fetch(
             request,
             (env ?? {}) as Record<string, unknown>,
@@ -134,6 +166,11 @@ export default {
 
     /**
      * The scheduled work. Schedules live in `wrangler.jsonc`'s `triggers`.
+     *
+     * **The frequent cron is gated, the hourly one is not.** The enrichment
+     * cron reads a KV marker first and leaves the database alone when nothing
+     * is pending (`lib/enrichment-pending-flag.ts`). The hourly cron runs the
+     * sweep after its own passes regardless.
      *
      * **Two crons, dispatched on `controller.cron`.** This handler took no
      * argument and ran the enrichment sweep unconditionally, which meant a
@@ -167,6 +204,7 @@ export default {
      */
     async scheduled(controller: ScheduledController, env?: unknown): Promise<void> {
         bindWorkersAi(env);
+        bindEnrichmentPendingFlag(env);
         if (controller?.cron === TTL_CRON) {
             try {
                 const result = await runTtlSweep();
@@ -209,6 +247,10 @@ export default {
             } catch (err) {
                 logger.error({ err }, '[cron] group write queue drain failed');
             }
+            // The backstop for the KV marker: the database is awake for the
+            // passes above, so look for pending replies whatever the marker says.
+            // Last, so it also sees anything the queue drain just enqueued.
+            await runPendingEnrichment();
             return;
         }
 
@@ -219,11 +261,12 @@ export default {
             );
         }
 
-        try {
-            const result = await runEnrichmentSweep();
-            logger.info({ ...result }, '[cron] enrichment sweep complete');
-        } catch (err) {
-            logger.error({ err }, '[cron] enrichment sweep failed');
+        // Nothing marked pending: return without touching the database, so it
+        // can stay suspended.
+        if (!(await mayHaveEnrichmentPending())) {
+            logger.debug('[cron] no replies awaiting enrichment; skipping the sweep');
+            return;
         }
+        await runPendingEnrichment();
     },
 };
