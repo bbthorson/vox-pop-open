@@ -41,7 +41,7 @@ const f = (label: string, description?: string): Omit<PlanFeature, 'included'> =
 const FEATURES = {
     unlimitedPrompts: f('Unlimited web prompts & replies'),
     widgetEmbed: f('Website widget embed'),
-    smsVerification: f('SMS verification on capture'),
+    smsVerification: f('Listener verification by Bluesky or text'),
     basicTranscriptions: f('Speech-to-text transcriptions', 'Automatic speech transcription on all incoming voice replies'),
     basicCrm: f('Basic listener CRM'),
     audioPlayback: f('Audio playback & raw download'),

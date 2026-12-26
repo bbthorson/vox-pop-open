@@ -26,7 +26,7 @@ from `@vox-pop/design-tokens`.
 | --- | --- |
 | `handle` | The creator's Vox Pop handle, without the `@`. |
 | `prompt-id` | The prompt's id, from its URL (`voxpop.audio/@handle/PROMPT_ID`). |
-| `height` | Optional CSS height. The default is a 600px minimum. |
+| `height` | Optional CSS height. The widget is never shorter than 600px, so smaller values have no effect. |
 | `mode` | Optional. `card` is a compact layout that sizes itself; the default is `embed`. |
 
 The iframe asks for `allow="microphone; screen-wake-lock"`. The listener's

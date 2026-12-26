@@ -71,7 +71,7 @@ export const marketingCopy = {
             src: '/screens/inbox.png',
             /** The same reply on a phone, where the full inbox would be too small to read. */
             mobileSrc: '/screens/reply-mobile.png',
-            alt: 'A listener reply open in the Vox Pop inbox, with the listener, a play button, the transcript, and sentiment and engagement scores.',
+            alt: 'A listener reply open in the Vox Pop inbox, with the listener, a play button, a download button, the transcript and a private notes field.',
             caption: 'The inbox with one reply open. Sample replies.',
         },
     },
@@ -116,10 +116,10 @@ export const marketingCopy = {
             "Vox Pop is free for one person running one show. It isn't a trial, and you don't need a credit card.",
         headline: 'Free for one show',
         subheadline:
-            "Everything Vox Pop does today is free for one person running one show. It isn't a trial, and you don't need a credit card.",
+            "Asking questions and collecting voice replies is free for one person running one show. It isn't a trial, and you don't need a credit card.",
         includedTitle: "What's included",
         paidNote:
-            "Paid plans for bigger shows and teams are on the way. They aren't for sale yet, so there's nothing to compare here.",
+            "Paid plans for bigger shows and teams are on the way, with extras like AI reply scoring and call forwarding. They aren't for sale yet.",
         networksNote: 'Running a network?',
         networksLink: 'See Vox Pop for networks →',
     },
@@ -134,7 +134,7 @@ export const marketingCopy = {
             badge: 'For podcast networks',
             headline: "Find out who's actually listening to your shows.",
             subheadline:
-                'Each show on your network can collect voice replies from listeners who verify a phone number to send one. That gives you a count of real people you can show advertisers.',
+                'Each show on your network can collect voice replies from listeners, who confirm a phone number or a Bluesky account to send one. That gives you a count of people who spoke up, which you can show advertisers.',
             cta: 'Book a call',
         },
         points: [
@@ -142,7 +142,7 @@ export const marketingCopy = {
                 status: 'IN PRODUCTION',
                 title: 'A listener count advertisers can trust',
                 description:
-                    'Download numbers get questioned in every ad deal. A count of listeners who recorded a message and confirmed their phone number is much harder to argue with.',
+                    'Download numbers get questioned in every ad deal. A count of listeners who recorded a message and confirmed who they are is much harder to argue with.',
             },
             {
                 status: 'IN DESIGN',
@@ -184,13 +184,13 @@ export const marketingCopy = {
                 {
                     number: '02',
                     title: 'We greet, record and transcribe',
-                    description: 'Subscribers record their own greeting or use a branded one. Every message is transcribed.',
+                    description: 'Callers hear a short line saying Vox Pop manages the voicemail, then the greeting your subscriber recorded. Every message is transcribed.',
                 },
                 {
                     number: '03',
                     title: 'Messages arrive in an inbox',
                     description:
-                        'Subscribers read, search and share messages on the web, and can answer with a voice reply instead of calling back.',
+                        'Subscribers read, search and play their messages on the web, and can download any of them as an MP3.',
                 },
             ],
         },

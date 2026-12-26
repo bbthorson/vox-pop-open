@@ -26,16 +26,16 @@ export const helpArticles: HelpArticle[] = [
     {
         slug: 'getting-started',
         title: 'Getting started with Vox Pop',
-        summary: 'Create your account, claim your handle, and understand the core loop.',
+        summary: 'Sign in, find your public page, and learn the three steps.',
         intro:
-            'You ask a question and listeners answer it by voice. They don’t need an app or an account. Here’s how to get set up.',
+            'You ask a question and listeners answer it by voice. They don’t need an app or a new account. Here’s how to get set up.',
         sections: [
             {
                 heading: 'Create your account',
                 body: [
                     'Sign in with your Bluesky handle, or any other ATmosphere account. That’s the only way to sign in, and it means you use an account you already have instead of another password. "Where your account lives" explains how this works.',
                     'You don’t need a credit card. The free plan includes unlimited prompts and replies.',
-                    'During onboarding you’ll pick a handle, like @yourshow. Your public prompts live at that address.',
+                    `Your public page uses the handle you sign in with, like ${PUBLIC_HOST}/@yourshow.bsky.social. Your prompts live there.`,
                 ],
             },
             {
@@ -44,7 +44,7 @@ export const helpArticles: HelpArticle[] = [
                 list: [
                     'Ask a question from your dashboard. This is your prompt.',
                     'Share it: paste the widget on your site, put the link in your show notes, or post it on social.',
-                    'Collect replies. Listeners verify their phone number once, then record. You listen, rate, and download the ones you want.',
+                    'Collect replies. Listeners record, then confirm who they are with a Bluesky account or a code we text them. You listen, read the transcripts, and download the ones you want.',
                 ],
             },
         ],
@@ -67,15 +67,15 @@ export const helpArticles: HelpArticle[] = [
                 heading: 'What signing in actually does',
                 body: [
                     'You type a handle. Vox Pop looks it up, finds the server that holds the account, and sends you there to approve the sign-in. You enter your password on that server. Vox Pop never sees it or stores it, so there’s no Vox Pop password to reset or leak.',
-                    'What comes back is permission to act as that account, and nothing else.',
-                    'This is a different handle from the one you pick during onboarding. Your sign-in handle identifies your account on the network. Your Vox Pop handle (@yourshow) is the public address where your prompts are published.',
+                    'What comes back is confirmation that the account is yours. Vox Pop can’t post to it unless you turn that on yourself in Settings.',
+                    `Your handle is also the address of your public page: ${PUBLIC_HOST}/@yourname.bsky.social. If you change your handle on the network, sign in again and Vox Pop picks up the new one.`,
                 ],
             },
             {
                 heading: 'Why it works this way',
                 body: [
                     'Vox Pop didn’t issue your account, so Vox Pop can’t take it away. The same handle works in every other app on the network.',
-                    'The platform underneath Vox Pop is Antiphony, which stores the audio and produces the transcripts. It’s open source under the MIT licence, so anyone can run it. The idea is the same as with sign-in: the parts your show depends on shouldn’t depend on one company staying around.',
+                    'The platform underneath Vox Pop is Antiphony, which stores the audio and produces the transcripts. It’s open source under the MIT license, so anyone can run it. The idea is the same as with sign-in: the parts your show depends on shouldn’t depend on one company staying around.',
                 ],
             },
             {
@@ -97,7 +97,7 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'Write the question',
                 body: [
-                    'From your dashboard, choose New Prompt and type your question. Keep it conversational. "What’s the worst dating advice you’ve ever followed?" gets far better replies than "Share your thoughts on dating."',
+                    'From your dashboard, choose New prompt and type your question. Keep it conversational. "What’s the worst dating advice you’ve ever followed?" gets far better replies than "Share your thoughts on dating."',
                 ],
                 list: [
                     'Be specific. People answer narrow questions more easily.',
@@ -108,13 +108,14 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'Publish and find your link',
                 body: [
-                    `Publishing puts the prompt on your public page (${PUBLIC_HOST}/@yourhandle). Every prompt gets its own link and an embeddable widget.`,
+                    `Publishing puts the prompt on your public page (${PUBLIC_HOST}/@yourname.bsky.social), unless you choose to keep it off your profile. Every prompt gets its own link and an embeddable widget.`,
                 ],
             },
             {
-                heading: 'Edit or close a prompt',
+                heading: 'Close a prompt',
                 body: [
-                    'You can edit a prompt’s text any time, or close it to stop accepting new replies while keeping the ones you already have.',
+                    'Archive a prompt to stop new replies. Its page goes offline and you keep the replies you already have. You can make it live again later.',
+                    'You can’t change a prompt’s wording after you publish it. Archive it and publish a new one instead.',
                 ],
             },
         ],
@@ -122,22 +123,23 @@ export const helpArticles: HelpArticle[] = [
     {
         slug: 'collect-and-manage-replies',
         title: 'Collect & manage replies',
-        summary: 'Listen to, rate, tag, and download replies in your Voice Inbox.',
+        summary: 'Listen to, read, search and download the replies in your inbox.',
         intro:
-            'Every reply lands in your Voice Inbox, already transcribed. That’s where you listen, rate, and decide what to do with each one.',
+            'Every reply lands in your inbox and gets a transcript. That’s where you listen and decide what to do with each one.',
         sections: [
             {
                 heading: 'How listeners reply',
                 body: [
-                    'Listeners tap record on your prompt, speak, and submit. The first time, they verify their phone number with a one-time SMS code. That keeps out spam and gives you a verified contact for everyone who replies.',
-                    'They don’t need to download an app or create an account.',
+                    'Listeners tap record on your prompt, speak, and submit. Before the reply is sent, they confirm who they are with a Bluesky account or a one-time code we text to their phone. That helps keep out spam and tells you who replied. Texted codes only work for +1 numbers, like the US and Canada, right now.',
+                    'They don’t need to download an app or sign up for anything new.',
                 ],
             },
             {
                 heading: 'Work your inbox',
                 list: [
                     'Listen in the browser without downloading anything.',
-                    'Rate and tag replies to keep track of the good ones.',
+                    'Search the transcripts to find a reply you remember.',
+                    'Archive replies you’re done with.',
                     'Add private notes to a reply for your own reference.',
                     'Download the audio as an MP3 and drop it into your editor.',
                 ],
@@ -145,7 +147,7 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'Privacy & consent',
                 body: [
-                    'When someone submits a reply, they give you a license to use that recording in your content. Repliers can delete their own replies at any time. You’re responsible for how you use listener data. The Terms have the details.',
+                    'When someone submits a reply, they give you a license to use that recording in your content. Someone who replied with their phone number can delete that reply at /account. Anyone else can email us and we’ll help. You’re responsible for how you use listener data. The Terms have the details.',
                 ],
             },
         ],
@@ -153,9 +155,9 @@ export const helpArticles: HelpArticle[] = [
     {
         slug: 'listener-crm',
         title: 'Your listener CRM',
-        summary: 'Everyone who replies becomes a verified contact you can look back on.',
+        summary: 'Everyone who replies becomes a contact you can look back on.',
         intro:
-            'Everyone who replies becomes a verified contact. Over time that adds up to a list of the listeners who cared enough to record something.',
+            'Everyone who replies becomes a contact in Relationships. Over time that adds up to a list of the listeners who cared enough to record something.',
         sections: [
             {
                 heading: 'People & history',
@@ -166,7 +168,7 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'Your data is yours',
                 body: [
-                    'You can download any reply’s audio from your inbox, export all reply audio in bulk through the preview API at /developers, and delete your account and its data at any time from Settings. Exporting your whole contact list is planned for Creator Pro.',
+                    'You can download any reply’s audio from your inbox, export all reply audio in bulk through the preview API at /developers, and email us to have your account and its data erased. There’s no way to export your whole contact list yet. When there is, it’ll be free on every plan.',
                 ],
             },
         ],
@@ -187,7 +189,7 @@ export const helpArticles: HelpArticle[] = [
             {
                 heading: 'Auto-embeds (oEmbed)',
                 body: [
-                    'Paste a prompt link into Slack, Discord, Notion or WordPress and it turns into a playable embed on its own, using oEmbed. No snippet needed.',
+                    'Prompt links support oEmbed, so a site or tool that looks for it can turn a pasted link into the recorder without the snippet. Whether that happens is up to the tool. Most chat apps show a preview image and a link instead.',
                 ],
             },
             {
@@ -203,12 +205,12 @@ export const helpArticles: HelpArticle[] = [
         title: 'Share',
         summary: 'Promote prompts with shareable links.',
         intro:
-            'Once a prompt is live, get it in front of people. Every prompt and reply has its own link.',
+            'Once a prompt is live, get it in front of people. Every prompt has its own link.',
         sections: [
             {
                 heading: 'Share links',
                 body: [
-                    'Drop the link in show notes, a newsletter or a post. Anywhere that shows link previews will show a playable one.',
+                    'Drop the link in show notes, a newsletter or a post. Anywhere that shows link previews will show a card with your question on it.',
                 ],
             },
         ],
@@ -218,16 +220,16 @@ export const helpArticles: HelpArticle[] = [
         title: 'Account & billing basics',
         summary: 'Plans, what is free, and managing your account.',
         intro:
-            'Everything available today is on the free plan. Here’s what it includes, what’s planned for paid plans, and how to manage your account.',
+            'Collecting voice replies is free. Here’s what the free plan includes, what’s planned for paid plans, and how to manage your account.',
         sections: [
             {
                 heading: 'What the free plan includes',
                 list: [
                     'Unlimited prompts and replies.',
-                    'The embeddable widget and oEmbed unfurls.',
-                    'SMS verification for every replier.',
+                    'The website widget and oEmbed support.',
+                    'Listener verification with Bluesky or a texted code.',
                     'Automatic transcription on every reply.',
-                    'Raw audio playback and download.',
+                    'Audio playback and MP3 download.',
                     'A basic listener CRM.',
                 ],
             },
@@ -235,13 +237,13 @@ export const helpArticles: HelpArticle[] = [
                 heading: 'Paid plans',
                 body: [
                     'Transcription is on the free plan and will stay there, since it’s how you get through a hundred replies without playing every one.',
-                    'Paid plans for bigger shows and teams are on the way, but none of them are for sale yet.',
+                    'Paid plans for bigger shows and teams are on the way, but none of them are for sale yet. A few features, like AI reply scoring and call forwarding, are part of those plans.',
                 ],
             },
             {
                 heading: 'Managing your account',
                 body: [
-                    'You can update your profile or delete your account at any time from Settings. Deleting your account removes your data in line with our Privacy Policy.',
+                    `You can update your profile at any time from Settings. Deleting your account there deactivates it: your prompts are archived, your public page goes away and you can’t sign in again, but nothing is erased. To have your recordings and data erased, email ${APP_CONFIG.SUPPORT_EMAIL}. The Privacy Policy explains what that covers.`,
                 ],
             },
         ],
