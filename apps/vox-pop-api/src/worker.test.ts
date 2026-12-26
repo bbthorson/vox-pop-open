@@ -20,7 +20,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * rather than the outcome.
  */
 
-vi.mock('./lib/enrichment-sweep.js', () => ({ runEnrichmentSweep: vi.fn() }));
+vi.mock('./lib/enrichment-sweep.js', () => ({ runEnrichmentSweep: vi.fn(), SWEEP_BATCH_SIZE: 100 }));
 vi.mock('./lib/ttl-sweep.js', () => ({ runTtlSweep: vi.fn() }));
 vi.mock('./lib/push-receipt-sweep.js', () => ({ runPushReceiptSweep: vi.fn() }));
 vi.mock('./lib/atmosphere-groups/queue.js', () => ({ drainAllOrgGroupWriteQueues: vi.fn() }));
@@ -30,9 +30,23 @@ const { runEnrichmentSweep } = await import('./lib/enrichment-sweep.js');
 const { runTtlSweep } = await import('./lib/ttl-sweep.js');
 const { runPushReceiptSweep } = await import('./lib/push-receipt-sweep.js');
 const { drainAllOrgGroupWriteQueues } = await import('./lib/atmosphere-groups/queue.js');
+const { ENRICHMENT_PENDING_KEY, markEnrichmentPending, resetEnrichmentPendingFlagForTest } = await import(
+    './lib/enrichment-pending-flag.js'
+);
 const worker = (await import('./worker.js')).default;
 
-const ENRICHMENT_CRON = '*/10 * * * *';
+/** An in-memory stand-in for the KV binding. */
+function fakeKv(initial: Record<string, string> = {}) {
+    const data = new Map(Object.entries(initial));
+    return {
+        data,
+        get: vi.fn(async (key: string) => data.get(key) ?? null),
+        put: vi.fn(async (key: string, value: string) => void data.set(key, value)),
+        delete: vi.fn(async (key: string) => void data.delete(key)),
+    };
+}
+
+const ENRICHMENT_CRON = '*/30 * * * *';
 const TTL_CRON = '7 * * * *';
 
 const enrichmentResult: Awaited<ReturnType<typeof runEnrichmentSweep>> = {
@@ -61,6 +75,7 @@ const ttlResult: Awaited<ReturnType<typeof runTtlSweep>> = {
 };
 
 beforeEach(() => {
+    resetEnrichmentPendingFlagForTest();
     vi.mocked(runEnrichmentSweep).mockReset().mockResolvedValue(enrichmentResult);
     vi.mocked(runTtlSweep).mockReset().mockResolvedValue(ttlResult);
     vi.mocked(runPushReceiptSweep).mockReset().mockResolvedValue({ checked: 0, pruned: 0, expired: 0 });
@@ -68,13 +83,13 @@ beforeEach(() => {
 });
 
 describe('scheduled', () => {
-    it('runs the TTL, push receipt and group queue sweeps on their cron, and nothing else', async () => {
+    it('runs the TTL, push receipt, group queue and enrichment sweeps on the hourly cron', async () => {
         await worker.scheduled({ cron: TTL_CRON });
 
         expect(runTtlSweep).toHaveBeenCalledTimes(1);
         expect(runPushReceiptSweep).toHaveBeenCalledTimes(1);
         expect(drainAllOrgGroupWriteQueues).toHaveBeenCalledTimes(1);
-        expect(runEnrichmentSweep).not.toHaveBeenCalled();
+        expect(runEnrichmentSweep).toHaveBeenCalledTimes(1);
     });
 
     it('still checks push receipts when the TTL sweep fails', async () => {
@@ -133,5 +148,74 @@ describe('scheduled', () => {
         await worker.scheduled({ cron: TTL_CRON });
 
         expect(settled).toBe(true);
+    });
+
+    describe('enrichment pending marker', () => {
+        const marked = { [ENRICHMENT_PENDING_KEY]: '1' };
+
+        it('skips the sweep when nothing is marked pending', async () => {
+            await worker.scheduled({ cron: ENRICHMENT_CRON }, { OAUTH_KV: fakeKv() });
+
+            expect(runEnrichmentSweep).not.toHaveBeenCalled();
+        });
+
+        it('sweeps when marked, and clears the marker once nothing remains', async () => {
+            const kv = fakeKv(marked);
+
+            await worker.scheduled({ cron: ENRICHMENT_CRON }, { OAUTH_KV: kv });
+
+            expect(runEnrichmentSweep).toHaveBeenCalledTimes(1);
+            expect(kv.data.has(ENRICHMENT_PENDING_KEY)).toBe(false);
+        });
+
+        it.each([
+            ['a reply is still pending', { examined: 1, stillPending: 1 }],
+            ['an attempt failed', { examined: 1, errors: 1 }],
+            ['scoring is not configured', { examined: 1, notConfigured: 1 }],
+            ['the batch was full', { examined: 100, scored: 100 }],
+        ])('keeps the marker when %s', async (_name, counts) => {
+            vi.mocked(runEnrichmentSweep).mockResolvedValue({ ...enrichmentResult, ...counts });
+            const kv = fakeKv(marked);
+
+            await worker.scheduled({ cron: ENRICHMENT_CRON }, { OAUTH_KV: kv });
+
+            expect(kv.data.has(ENRICHMENT_PENDING_KEY)).toBe(true);
+        });
+
+        it('keeps the marker when the sweep throws', async () => {
+            vi.mocked(runEnrichmentSweep).mockRejectedValue(new Error('neon down'));
+            const kv = fakeKv(marked);
+
+            await worker.scheduled({ cron: ENRICHMENT_CRON }, { OAUTH_KV: kv });
+
+            expect(kv.data.has(ENRICHMENT_PENDING_KEY)).toBe(true);
+        });
+
+        it('keeps a marker written while the sweep is running', async () => {
+            const kv = fakeKv(marked);
+            vi.mocked(runEnrichmentSweep).mockImplementation(async () => {
+                await markEnrichmentPending();
+                return enrichmentResult;
+            });
+
+            await worker.scheduled({ cron: ENRICHMENT_CRON }, { OAUTH_KV: kv });
+
+            expect(kv.data.has(ENRICHMENT_PENDING_KEY)).toBe(true);
+        });
+
+        it('sweeps when the marker cannot be read', async () => {
+            const kv = fakeKv();
+            kv.get.mockRejectedValue(new Error('kv down'));
+
+            await worker.scheduled({ cron: ENRICHMENT_CRON }, { OAUTH_KV: kv });
+
+            expect(runEnrichmentSweep).toHaveBeenCalledTimes(1);
+        });
+
+        it('sweeps on the hourly cron even with no marker', async () => {
+            await worker.scheduled({ cron: TTL_CRON }, { OAUTH_KV: fakeKv() });
+
+            expect(runEnrichmentSweep).toHaveBeenCalledTimes(1);
+        });
     });
 });
