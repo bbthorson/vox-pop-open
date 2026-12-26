@@ -17,7 +17,7 @@ import { signAntiphonyServiceAuth } from './antiphony-service-auth.js';
 import { errorEnvelope } from './error-envelope.js';
 import { antiphonyStubEnabled, stubAudioBytes, stubUpstream } from './antiphony-stub.js';
 import { AntiphonyPostViewSchema, type AntiphonyPostView } from './antiphony-post-view.js';
-import { postIdFromUri } from './space-uri.js';
+import { isPrivatePostUri, postIdFromUri } from './space-uri.js';
 
 /**
  * Thin HTTP client for the Antiphony platform service (standalone
@@ -626,17 +626,55 @@ function parseAntiphonyPayload<T>(
     return { ok: true, status: 200, data: parsed.data };
 }
 
+/**
+ * Options of the four reads that return posts.
+ *
+ * ## Private prompts are hidden unless asked for
+ *
+ * The BFF reads Antiphony as the tenant, so Antiphony serves it every post,
+ * private prompts included (`docs/decisions/private-prompts.md`). These four
+ * functions therefore treat a post in a private prompt's space as one that does
+ * not exist: `404`, `missing`, or left out of a page. Every route built on them
+ * (public pages, embeds, exports, scoring, voicemail) is safe without knowing
+ * private prompts exist, and so is the next one.
+ *
+ * `includePrivate` turns that off. The caller then owns the question of who may
+ * see the post. `private-post-reads.test.ts` lists the only files allowed to
+ * pass it.
+ */
+type ReadPostOptions = Pick<CallOptions, 'actingActor' | 'timeoutMs'> & { includePrivate?: boolean };
+
+const isHidden = (post: { uri: string }, opts: ReadPostOptions): boolean =>
+    opts.includePrivate !== true && isPrivatePostUri(post.uri);
+
+/** Word for word what Antiphony answers for an id that was never a post. */
+export function postNotFoundBody(c: Context | null, id: string): NonNullable<AntiphonyResult<never>['errorBody']> {
+    return {
+        success: false,
+        error: { message: `Post not found: ${id}`, code: 'RecordNotFound' },
+        requestId: c?.get('requestId') ?? 'no-request-context',
+    };
+}
+
+const postNotFound = (c: Context | null, id: string): AntiphonyResult<never> => ({
+    ok: false,
+    status: 404,
+    errorBody: postNotFoundBody(c, id),
+});
+
 export async function getAntiphonyPost(
     c: Context | null,
     id: string,
-    opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
+    opts: ReadPostOptions = {},
 ): Promise<AntiphonyResult<AntiphonyPostView>> {
     const requestId = c?.get('requestId');
     const path = `/xrpc/${XRPC_NSID.GetPost}`;
     try {
         const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
         const data = await client.getPost(id, { actor: opts.actingActor, requestId });
-        return parseAntiphonyPayload(c, AntiphonyPostViewSchema, data, path);
+        const parsed = parseAntiphonyPayload(c, AntiphonyPostViewSchema, data, path);
+        if (parsed.ok && parsed.data && isHidden(parsed.data, opts)) return postNotFound(c, id);
+        return parsed;
     } catch (err) {
         return mapClientError(c, err, path);
     }
@@ -654,11 +692,14 @@ export async function getAntiphonyPost(
  * answers an error when a read fails, so a caller may prune an index on
  * `missing`. Any failed batch fails the whole call: a page with holes would
  * read as "fewer posts", which is untrue.
+ *
+ * A private prompt or its reply is reported `missing` too (see
+ * {@link ReadPostOptions}); no index that prunes on `missing` holds one.
  */
 export async function getAntiphonyPosts(
     c: Context | null,
     ids: string[],
-    opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
+    opts: ReadPostOptions = {},
 ): Promise<AntiphonyResult<{ posts: AntiphonyPostView[]; missing: string[] }>> {
     const wanted = [...new Set(ids)];
     if (wanted.length === 0) return { ok: true, status: 200, data: { posts: [], missing: [] } };
@@ -676,6 +717,7 @@ export async function getAntiphonyPosts(
             const parsed = parseAntiphonyPayload(c, z.object({ posts: z.array(AntiphonyPostViewSchema) }), page, path);
             if (!parsed.ok) return { ok: false, status: parsed.status, errorBody: parsed.errorBody };
             for (const post of parsed.data!.posts) {
+                if (isHidden(post, opts)) continue;
                 byId.set(postIdFromUri(post.uri), post);
             }
         }
@@ -692,35 +734,43 @@ export async function getAntiphonyPosts(
     }
 }
 
+const ListPageSchema = z.object({
+    posts: z.array(AntiphonyPostViewSchema).default([]),
+    cursor: z.string().nullable().optional(),
+});
+
+/** How many pages of nothing but private posts one list call reads past. */
+const MAX_HIDDEN_PAGES = 10;
+
 /** List posts over XRPC (`dev.antiphony.audio.listPosts`) via `@antiphony/client`. */
 export async function listAntiphonyPosts(
     c: Context | null,
     params: ListPostsParams = {},
-    opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
+    opts: ReadPostOptions = {},
 ): Promise<AntiphonyResult<{ items: AntiphonyPostView[]; nextCursor: string | null }>> {
     const requestId = c?.get('requestId');
     const path = `/xrpc/${XRPC_NSID.ListPosts}`;
     try {
         const client = createVoxPopAntiphonyClient(c, { timeoutMs: opts.timeoutMs });
-        const data = await client.listPosts(params, { actor: opts.actingActor, requestId });
-        const parsed = parseAntiphonyPayload(
-            c,
-            z.object({
-                posts: z.array(AntiphonyPostViewSchema).default([]),
-                cursor: z.string().nullable().optional(),
-            }),
-            data,
-            path,
-        );
-        if (!parsed.ok) return { ok: false, status: parsed.status, errorBody: parsed.errorBody };
-        return {
-            ok: true,
-            status: 200,
-            data: {
-                items: parsed.data!.posts,
-                nextCursor: parsed.data!.cursor ?? null,
-            },
+        const fetchPage = async (cursor: string | undefined) => {
+            const data = await client.listPosts({ ...params, cursor }, { actor: opts.actingActor, requestId });
+            return parseAntiphonyPayload(c, ListPageSchema, data, path);
         };
+        // A page can hold nothing but private posts. Handing that back as an
+        // empty page with a cursor reads as "no posts" to a client that only
+        // looks at the items, so look further, within reason.
+        let cursor = params.cursor;
+        for (let page = 1; ; page++) {
+            const parsed = await fetchPage(cursor);
+            if (!parsed.ok) return { ok: false, status: parsed.status, errorBody: parsed.errorBody };
+            const { posts, cursor: next } = parsed.data!;
+            const items = posts.filter((post) => !isHidden(post, opts));
+            const allHidden = items.length === 0 && posts.length > 0;
+            if (!allHidden || !next || page >= MAX_HIDDEN_PAGES) {
+                return { ok: true, status: 200, data: { items, nextCursor: next ?? null } };
+            }
+            cursor = next;
+        }
     } catch (err) {
         return mapClientError(c, err, path);
     }
@@ -730,7 +780,7 @@ export async function listAntiphonyPosts(
 export async function getAntiphonyThread(
     c: Context | null,
     params: GetThreadParams,
-    opts: Pick<CallOptions, 'actingActor' | 'timeoutMs'> = {},
+    opts: ReadPostOptions = {},
 ): Promise<AntiphonyResult<ThreadPage>> {
     const requestId = c?.get('requestId');
     const path = `/xrpc/${XRPC_NSID.GetThread}`;
@@ -739,7 +789,10 @@ export async function getAntiphonyThread(
         const data = await client.getThread(params, { actor: opts.actingActor, requestId });
         const parsed = parseAntiphonyPayload(c, ThreadPageSchema, data, path);
         if (!parsed.ok) return { ok: false, status: parsed.status, errorBody: parsed.errorBody };
-        return { ok: true, status: 200, data: parsed.data as unknown as ThreadPage };
+        const { parent, replies, cursor } = parsed.data!;
+        if (isHidden(parent, opts)) return postNotFound(c, params.id);
+        const visible = { parent, cursor, replies: replies.filter((reply) => !isHidden(reply, opts)) };
+        return { ok: true, status: 200, data: visible as unknown as ThreadPage };
     } catch (err) {
         return mapClientError(c, err, path);
     }

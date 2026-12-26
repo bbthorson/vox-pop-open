@@ -28,6 +28,7 @@ const RESULT = {
     rateLimits: 5,
     pendingUploads: 1,
     stagedObjects: 1,
+    privatePrompts: 0,
     idempotencyKeys: 3,
     failed: [] as string[],
     durationMs: 9,

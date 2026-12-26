@@ -26,6 +26,7 @@ import { devAvatarsRoute } from './adapters/inbound/rest/dev-avatars.js';
 import { usersPublicRoute } from './adapters/inbound/rest/users-public.js';
 import { resolveRoute } from './adapters/inbound/rest/resolve.js';
 import { reachRoute } from './adapters/inbound/rest/reach.js';
+import { privatePromptsRoute } from './adapters/inbound/rest/private-prompts.js';
 import { reportsRoute } from './adapters/inbound/rest/reports.js';
 import { callForwardingLookupRoute } from './adapters/inbound/rest/call-forwarding-lookup.js';
 import { rateLimitCheckRoute } from './adapters/inbound/rest/rate-limit-check.js';
@@ -175,6 +176,7 @@ export const OPENAPI_INFO = {
         { name: 'Users', description: 'The signed-in viewer, public profiles, and handle resolution.' },
         { name: 'Prompts', description: 'Creating, listing, and closing prompts — the question a creator asks.' },
         { name: 'Replies', description: "The audio answers to a prompt: the creator's inbox, triage, search, and download." },
+        { name: 'Private prompts', description: 'A prompt addressed to one person, which only they and the author can play or answer.' },
         { name: 'Audio', description: 'Direct and pre-auth (anonymous embed) audio uploads.' },
         { name: 'People', description: 'Listener CRM — who replied, private notes, and identity merging. Not user accounts.' },
         { name: 'Organizations', description: 'Shared inboxes: membership, roles, and invites.' },
@@ -189,6 +191,9 @@ export const OPENAPI_INFO = {
         { name: 'Moderation', description: 'Reporting public content to the Vox Pop operators.' },
     ],
 };
+
+/** Answers holding a credential or a private recording: never kept by a browser or a proxy. */
+const NO_STORE_PATHS = ['/api/v1/auth/', '/api/v1/users/me/api-keys', '/api/v1/private-prompts'];
 
 export function app(): OpenAPIHono {
     // OpenAPIHono, not Hono: `.route()` only merges a sub-app's OpenAPI
@@ -219,7 +224,7 @@ export function app(): OpenAPIHono {
         c.header('X-Content-Type-Options', 'nosniff');
         c.header('Referrer-Policy', 'no-referrer');
         c.header('X-Frame-Options', 'DENY');
-        if (c.req.path.startsWith('/api/v1/auth/') || c.req.path.startsWith('/api/v1/users/me/api-keys')) {
+        if (NO_STORE_PATHS.some((prefix) => c.req.path.startsWith(prefix))) {
             c.header('Cache-Control', 'no-store');
         }
     });
@@ -400,6 +405,9 @@ export function app(): OpenAPIHono {
     // Public content reports (`docs/moderation.md`). Anonymous for the same
     // reason as `/reach`: whoever can see a prompt can report it.
     a.route('/api/v1/reports', reportsRoute);
+
+    // Private prompts to one person (`docs/decisions/private-prompts.md`).
+    a.route('/api/v1/private-prompts', privatePromptsRoute);
 
     // Call-forwarding reverse-index (`/api/v1/call-forwarding`, system-auth) —
     // apps/telephony's SIP webhook resolves an inbound number → uid here. Uses the

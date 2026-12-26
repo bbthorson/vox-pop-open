@@ -706,6 +706,7 @@ app.get('/reports', ...adminRoute(RATE_LIMITS.read), async (c) => {
                 hidden: g.hidden
                     ? { hiddenAt: g.hidden.hiddenAt.toISOString(), reason: g.hidden.reason, by: g.hidden.by }
                     : null,
+                privateAuthorUid: g.privateAuthorUid,
             })),
             nextCursor: null,
         }),

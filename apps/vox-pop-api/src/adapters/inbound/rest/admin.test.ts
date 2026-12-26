@@ -1013,6 +1013,7 @@ describe('POST /api/v1/admin/users/:uid/erase', () => {
         spaces: { deleted: 1, absent: 0, keptNonEmpty: 0 },
         avatarsDeleted: 1,
         pendingHostDeletes: 0,
+        privatePromptsDeleted: 0,
         rows: { users: 1 },
     };
 
@@ -1255,6 +1256,7 @@ describe('GET /api/v1/admin/reports', () => {
                 lastReportedAt: new Date('2026-12-02T00:00:00Z'),
                 details: ['buy followers here'],
                 hidden: null,
+                privateAuthorUid: null,
             },
         ]);
 
@@ -1272,6 +1274,7 @@ describe('GET /api/v1/admin/reports', () => {
                     lastReportedAt: '2026-12-02T00:00:00.000Z',
                     details: ['buy followers here'],
                     hidden: null,
+                    privateAuthorUid: null,
                 },
             ],
             nextCursor: null,

@@ -7,7 +7,8 @@ import {
     getVoicemailRouting,
     verifyInboundWebhook,
 } from '../../../lib/ports/bindings.js';
-import { listAntiphonyPosts, uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
+import { uploadBlobToAntiphony } from '../../../lib/antiphony-client.js';
+import { newestPrompt } from '../../../lib/newest-prompt.js';
 import { postIdFromUri } from '../../../lib/antiphony-post-view.js';
 import { checkPromptOwnership } from '../../../lib/prompt-ownership.js';
 import { resolveReplyUploadTarget } from '../../../lib/reply-space.js';
@@ -91,12 +92,7 @@ async function resolveTargetPromptId(
         if (owned.ok) return { ok: true, promptId: postIdFromUri(owned.post.uri) };
     }
 
-    const newest = await listAntiphonyPosts(
-        c,
-        { kind: 'prompt', limit: 1 },
-        { actingActor: ownerUid },
-    );
-    const first = newest.ok ? newest.data?.items?.[0] : undefined;
+    const first = await newestPrompt(c, ownerUid);
     if (first && first.viewer?.isAuthor === true) {
         return { ok: true, promptId: postIdFromUri(first.uri) };
     }

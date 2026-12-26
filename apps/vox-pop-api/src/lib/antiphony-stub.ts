@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import { NSID, XRPC_NSID } from 'shared/nsid';
+import { NSID, SPACE_NSID, XRPC_NSID } from 'shared/nsid';
 import { MAX_POSTS_BATCH } from 'shared/types/audio';
 import type { StatCounts, TenantStats } from 'shared/types/stats';
 import { RedriveProcessingRequestSchema, type ProcessingHealth } from 'shared/types/processing-health';
@@ -263,7 +263,7 @@ const posts = new Map<string, StubPost>(FIXTURE.map((p) => [p.postId, { ...p }])
 let createdCount = 0;
 
 /** Spaces by `{type}/{skey}`, with the policies the last `PUT` set. */
-const spaces = new Map<string, { readPolicy: string; writePolicy: string }>();
+const spaces = new Map<string, { readPolicy: string; writePolicy: string; createdAt: string; updatedAt: string }>();
 /**
  * Where each uploaded blob is stored: its space, or null for public. As on
  * Antiphony, the first upload of a CID decides and later ones never change it.
@@ -487,7 +487,7 @@ function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCa
         if (!id) return xrpcError(400, 'InvalidRequest', 'Missing required param: id');
         if (deletedPosts.has(id)) return xrpcError(410, 'PostDeleted', 'Post deleted');
         const p = posts.get(id);
-        if (!p) return xrpcError(404, 'RecordNotFound', 'Post not found');
+        if (!p) return xrpcError(404, 'RecordNotFound', `Post not found: ${id}`);
         return xrpcOk(toPostView(p, actingActor));
     }
 
@@ -529,7 +529,7 @@ function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCa
         if (!id) return xrpcError(400, 'InvalidRequest', 'Missing required param: id');
         if (deletedPosts.has(id)) return xrpcError(410, 'PostDeleted', 'Post deleted');
         const parent = posts.get(id);
-        if (!parent) return xrpcError(404, 'RecordNotFound', 'Post not found');
+        if (!parent) return xrpcError(404, 'RecordNotFound', `Post not found: ${id}`);
         const replies = [...posts.values()]
             .filter((p) => p.kind === 'reply' && p.parentUri && postIdFromUri(p.parentUri) === id)
             .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -679,7 +679,11 @@ function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCa
             parentUri: body.reply?.parent?.uri,
             audioUrl: SEED_AUDIO_URL,
             durationMs: body.embed?.durationMs,
-            ...(!isReply && body.processing?.transcribe ? { transcribe: 'ready' as const } : {}),
+            // A reply in an inbox stays untranscribed, so the seeded fallback
+            // transcripts show; one to a private prompt follows its request.
+            ...((!isReply || space?.type === SPACE_NSID.Private) && body.processing?.transcribe
+                ? { transcribe: 'ready' as const }
+                : {}),
             ...(space ? { space } : {}),
             ...(opts.actingActorDid ? { authorDid: opts.actingActorDid } : {}),
         };
@@ -694,7 +698,7 @@ function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCa
         const space = { type, skey };
         const found = spaces.get(spaceId(space));
         if (!found) return xrpcError(404, 'RecordNotFound', 'Space not found');
-        return xrpcOk({ uri: spaceUri(STUB_APP_DID, space), type, skey, ...found });
+        return xrpcOk({ uri: spaceUri(STUB_APP_DID, space), authority: STUB_APP_DID, type, skey, ...found });
     }
 
     if (method === 'POST' && nsid === XRPC_NSID.PutSpace) {
@@ -706,12 +710,15 @@ function stubXrpc(method: string, nsid: string, q: URLSearchParams, opts: StubCa
         };
         if (!body.type || !body.skey) return xrpcError(400, 'InvalidRequest', 'type and skey are required');
         const space = { type: body.type, skey: body.skey };
-        const policies = {
+        const now = new Date().toISOString();
+        const config = {
             readPolicy: body.readPolicy ?? 'member-list',
             writePolicy: body.writePolicy ?? 'member-list',
+            createdAt: spaces.get(spaceId(space))?.createdAt ?? now,
+            updatedAt: now,
         };
-        spaces.set(spaceId(space), policies);
-        return xrpcOk({ uri: spaceUri(STUB_APP_DID, space), type: space.type, skey: space.skey, ...policies });
+        spaces.set(spaceId(space), config);
+        return xrpcOk({ uri: spaceUri(STUB_APP_DID, space), authority: STUB_APP_DID, ...space, ...config });
     }
 
     if (method === 'POST' && nsid === XRPC_NSID.DeleteSpace) {
@@ -835,7 +842,8 @@ export function stubUpstream(
             uri: spaceUri(STUB_APP_DID, space),
             type: space.type,
             skey: space.skey,
-            ...policies,
+            readPolicy: policies.readPolicy,
+            writePolicy: policies.writePolicy,
         });
         if (method === 'PUT') {
             const body = (opts.body ?? {}) as { readPolicy?: string; writePolicy?: string };
@@ -843,7 +851,8 @@ export function stubUpstream(
                 readPolicy: body.readPolicy ?? 'member-list',
                 writePolicy: body.writePolicy ?? 'member-list',
             };
-            spaces.set(spaceId(space), policies);
+            const now = new Date().toISOString();
+            spaces.set(spaceId(space), { ...policies, createdAt: now, updatedAt: now });
             return okData(view(policies));
         }
         if (method === 'GET') {

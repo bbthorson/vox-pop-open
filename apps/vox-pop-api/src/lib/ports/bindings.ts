@@ -48,6 +48,7 @@ import type { PersonRollup } from './people-projection.js';
 export * from './bindings-storage.js';
 export * from './bindings-auth.js';
 export * from './bindings-identity.js';
+export * from './bindings-private-prompts.js';
 
 // ===========================================================================
 // Wave 1 — the seven leaf adapters

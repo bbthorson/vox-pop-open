@@ -8,6 +8,7 @@ import { deleteExpiredRateLimits } from '../adapters/outbound/postgres/rate-limi
 import { deleteExpiredPendingUploads } from '../adapters/outbound/postgres/pending-upload-store.js';
 import { deleteExpiredIdempotencyKeys } from '../adapters/outbound/postgres/idempotency-store.js';
 import { isNeonConfigured } from './neon.js';
+import { deleteExpiredPrivatePrompts } from './private-prompts.js';
 import { stagedAudioStore } from './ports/bindings.js';
 import { logger } from './logger.js';
 
@@ -77,6 +78,8 @@ interface TtlSweepResult {
     /** Staged blobs deleted alongside their expired `pending_uploads` rows. */
     stagedObjects: number;
     idempotencyKeys: number;
+    /** Private prompts nobody opened in time, deleted from Antiphony and here. */
+    privatePrompts: number;
     /** Tables whose delete threw. Empty on a clean pass. */
     failed: string[];
     durationMs: number;
@@ -135,6 +138,7 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
             pendingUploads: 0,
             stagedObjects: 0,
             idempotencyKeys: 0,
+            privatePrompts: 0,
             failed,
             durationMs: 0,
         };
@@ -160,6 +164,10 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
     const rateLimits = await sweep('rate_limits', deleteExpiredRateLimits);
     const idempotencyKeys = await sweep('idempotency_keys', deleteExpiredIdempotencyKeys);
 
+    // The only sweep that calls another service. Late is safe here too: the
+    // access rule already refuses an expired prompt (`private-prompt-access.ts`).
+    const privatePrompts = await sweep('private_prompts', deleteExpiredPrivatePrompts);
+
     // Pending uploads are two things — a row and the staged bytes it points at
     // — so this is two deletes. The row delete hands back the storage paths and
     // the objects go next; a row swept without its object is a blob that lives
@@ -184,6 +192,7 @@ export async function runTtlSweep(): Promise<TtlSweepResult> {
         pendingUploads,
         stagedObjects: orphanedObjects,
         idempotencyKeys,
+        privatePrompts,
         failed,
         durationMs: Date.now() - startedAt,
     };
